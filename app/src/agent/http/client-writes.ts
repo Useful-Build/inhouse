@@ -3,7 +3,7 @@ import { isSupportedTimeZone } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
-import type { AgentClient, ConnectionsClient, SlackClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
+import type { AgentClient, CheckRulesClient, ConnectionsClient, SlackClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
 import { libraryDownloadPath, libraryPreviewPath, uploadLibraryFile } from './library'
 import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { setRoutineToggle } from './routines'
@@ -400,6 +400,12 @@ export class HttpAgentWrites extends HttpAgentReads {
   ceiling = async (): Promise<CeilingList> => { const m = await import('./ceiling'); return this.plain(() => m.readCeiling(this.http)) }
   setCeiling = async (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) }
   shopifyTools = async (): Promise<ToolList> => { const m = await import('./ceiling'); return this.plain(() => m.readShopifyTools(this.http)) }
+  // ----- The store check's rules (routes 191 to 193) -----
+  readonly checkRules: CheckRulesClient = {
+    list: async () => { const m = await import('./check-rules'); return this.plain(() => m.readCheckRules(this.http)) },
+    add: async (rule) => { const m = await import('./check-rules'); const k = await this.http.contract(); return this.plain(() => m.postCheckRule(this.http, k, rule)) },
+    remove: async (id) => { const m = await import('./check-rules'); return this.plain(() => m.deleteCheckRule(this.http, id)) },
+  }
   // ----- Connecting a tool by address (routes 160 to 171); ./connections loads on first call, as short as it can be -----
   readonly connections: ConnectionsClient = {
     detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },

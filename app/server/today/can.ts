@@ -1,13 +1,15 @@
 // What the button on each of Today's cards can do for this viewer, from facts already stored: the hub's own record of
-// each connection, the Shopify account's row and pause, "What the agent can do", and the newest answer of a change that
-// was tried. No tool and no store is ever called to find out. A fact nobody has stored makes the answer unknown (null):
-// the card then says nothing about it, rather than a guess.
+// each connection and of the permissions the store gave (which it renews itself), the Shopify account's row and pause,
+// "What the agent can do", the changes already sent, and the newest answer of one that was tried. A fact nobody has
+// makes the answer unknown (null): the card then says nothing about it, rather than a guess.
+import { z } from 'zod'
 import { adminNames, doOrAsk } from '../../shared/admins.ts'
-import { KIND_ACTIONS } from '../../shared/contract/today-actions.ts'
-import type { KindNeed } from '../../shared/contract/today-actions.ts'
+import { HOLD_ORDERS, KIND_ACTIONS, LEFT_LABEL } from '../../shared/contract/today-actions.ts'
+import type { KindAction, KindNeed } from '../../shared/contract/today-actions.ts'
 import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
-import type { TodayCan } from '../../shared/contract/today.ts'
+import { SOURCES_MAX, StoredTodayItemSchema } from '../../shared/contract/today.ts'
+import type { StoredTodayItem, TodayCan } from '../../shared/contract/today.ts'
 import { operationData } from '../../shared/packs/installed.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { turnOnTool } from '../../shared/turn-on-tool.ts'
@@ -19,6 +21,8 @@ import type { HubConnection } from '../db/tool-connections.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
 import { hashId } from '../routines/keys.ts'
 import { safeError } from '../safe-error.ts'
+import { stopRows, stoppedNames } from './stopped.ts'
+import type { StopRow } from './stopped.ts'
 
 type StepKey = Extract<TodayCan, { mode: 'needs_setup' }>['step']['key']
 /** The one thing in the way: what someone must do, as the end of "Ask Sam to ...". */
@@ -29,7 +33,9 @@ export interface CanFacts {
   shopify: { connected: boolean; paused: boolean; writes: boolean } | null
   /** The built-in changes an Admin allowed. */
   allowed: ReadonlySet<string>
-  /** By built-in change: the Shopify permission its newest try was refused for. */
+  /** The permissions the store has given the write app, as the hub says now. Null: it doesn't know, or an older hub. */
+  scopes: readonly string[] | null
+  /** Only while `scopes` is null: by built-in change, the Shopify permission its newest try was refused for. */
   missing: ReadonlyMap<string, string>
   /** The tools connected by address that this viewer's task could use. Null: the hub couldn't say. */
   connections: readonly HubConnection[] | null
@@ -38,6 +44,12 @@ export interface CanFacts {
   /** Null for an Admin, who takes the step themselves; else who a Member asks. */
   admins: readonly string[] | null
 }
+
+/** What a card gives `cansOf`: its problem, its next step and the records it lists. */
+export interface CanCard { kind: ProblemKey; next: string; sources: StoredTodayItem['sources'] }
+
+/** The step that adds a permission, as the end of "Ask Sam to ...". */
+const addPermission = (scope: string) => `add the ${scope} permission to Inhouse’s write app in Shopify and approve it for the store`
 
 const step = (key: StepKey, tool: CheckTool, action: string): Step => ({ key, tool, action })
 
@@ -88,8 +100,8 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
     if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in What the agent can do`)
     if (f.shopify === null) return 'unknown'
     if (!f.shopify.writes) return step('write_app', 'shopify', 'have Inhouse’s write app set up for the store')
-    const scope = f.missing.get(need.operation)
-    return scope === undefined ? 'ok' : step('permission', 'shopify', `add the ${scope} permission to Inhouse’s write app in Shopify and approve it for the store`)
+    const scope = f.scopes === null ? f.missing.get(need.operation) : f.scopes.includes(need.scope) ? undefined : need.scope
+    return scope === undefined ? 'ok' : step('permission', 'shopify', addPermission(scope))
   }
   const { tool, names } = need
   return through(f, tool, need.orCopy ? 'person' : connect(tool), c => {
@@ -102,9 +114,8 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
   })
 }
 
-/** What the button on a card of this kind can do, or null when a fact it turns on isn't known. */
-export function canDo(kind: ProblemKey, f: CanFacts): TodayCan | null {
-  const { label, need } = KIND_ACTIONS[kind]
+/** What the button on a card of this kind can do, or null when a fact it turns on isn't known. `action`: what it does, when that isn't the kind's own. */
+export function canDo(kind: ProblemKey, f: CanFacts, { label, need }: Pick<KindAction, 'label' | 'need'> = KIND_ACTIONS[kind]): TodayCan | null {
   const reads = PROBLEM_KINDS[kind].tools
   const verdicts = [...reads.map(t => readable(f, t)), able(f, need, reads)]
   const blocked = verdicts.find(v => typeof v === 'object')
@@ -113,6 +124,42 @@ export function canDo(kind: ProblemKey, f: CanFacts): TodayCan | null {
   }
   if (verdicts.includes('unknown')) return null
   return { mode: verdicts.includes('person') ? 'guide' : 'agent', label }
+}
+
+/** Past this many, the card's own list names them. */
+const NAMED_MAX = 3
+const nameList = new Intl.ListFormat('en-GB', { type: 'conjunction' })
+
+/**
+ * What a card says once all it lists was stopped, or null. A list that is full may leave out a record that wasn't, so
+ * nothing is said of it.
+ */
+export function stoppedText(card: CanCard, rows: readonly StopRow[]): string | null {
+  const { need, stop } = KIND_ACTIONS[card.kind]
+  if (stop === undefined || need.by !== 'operation' || card.sources.length === 0 || card.sources.length >= SOURCES_MAX) return null
+  const stopped = stoppedNames(rows, need.operation, stop.undo)
+  const names = [...new Set(card.sources.map(s => s.n.trim()))]
+  if (!names.every(n => stopped.has(n))) return null
+  return `${stop.was} on ${names.length > NAMED_MAX ? 'everything listed here' : nameList.format(names)}. What’s left is to ${stop.left}.`
+}
+
+/** The change that stops a kind's problem and the one that undoes it, where it has them. */
+const stopOf = (kind: ProblemKey): { stop: string; undo: string }[] => {
+  const { need, stop } = KIND_ACTIONS[kind]
+  return need.by === 'operation' && stop !== undefined ? [{ stop: need.operation, undo: stop.undo }] : []
+}
+
+/** What a card's button can do: its kind's, unless what that would stop was stopped already. */
+export function cardCan(card: CanCard, f: CanFacts, rows: readonly StopRow[]): TodayCan | null {
+  const stopped = stoppedText(card, rows)
+  const can = stopped === null ? canDo(card.kind, f) : canDo(card.kind, f, { label: LEFT_LABEL, need: { by: 'reading' } })
+  if (can?.mode !== 'agent') return can
+  // Tagging still works, so a missing permission to hold is said, and stops nothing.
+  const { scopes } = f
+  const noHold = KIND_ACTIONS[card.kind].holds === true && f.allowed.has(HOLD_ORDERS.operation) && scopes !== null && !HOLD_ORDERS.scopes.some(s => scopes.includes(s))
+  if (stopped === null && !noHold) return can
+  const said = stopped ?? `${card.next.replace(/\.$/, '')}.`
+  return { ...can, text: noHold ? `${said} Orders can’t be put on hold yet. ${doOrAsk(f.admins, addPermission(HOLD_ORDERS.scopes[0]))}.` : said }
 }
 
 /**
@@ -153,6 +200,21 @@ async function connectionsFor(hub: Pick<ConnectGateway, 'listConnections'> | und
   }
 }
 
+const AccountsSchema = z.array(z.object({ accountId: z.string(), writeScopes: z.array(z.string()).optional() }))
+
+/** The permissions the store gave the write app, in the hub's words; null when it doesn't say or can't answer. */
+async function grantedScopes(hub: Pick<ConnectGateway, 'listAccounts'> | undefined, nowMs: number): Promise<string[] | null> {
+  if (hub === undefined) return null
+  try {
+    const answer = plainAnswer(await hub.listAccounts({ kind: 'server', job: 'today', requestId: await hashId('tcs_', String(nowMs)) }))
+    if (!answer.ok) throw new Error(`the hub's account list failed (${answer.error.code})`)
+    return AccountsSchema.parse(answer.value).find(a => a.accountId === ACCOUNT_IDS.shopify)?.writeScopes ?? null
+  } catch (err) {
+    console.error({ event: 'today_can_scopes_failed', error: safeError(err) })
+    return null
+  }
+}
+
 /** The first names a Member asks. */
 export const askableAdmins = async (db: D1Database): Promise<string[]> => adminNames(await all<{ name: string; role: 'admin'; status: 'active' }>(db, stmt(
   "SELECT name, role, status FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND name IS NOT NULL ORDER BY id",
@@ -160,18 +222,19 @@ export const askableAdmins = async (db: D1Database): Promise<string[]> => adminN
 
 /** What the button on each card can do, by card id. A card whose answer isn't known is left out. */
 export async function cansOf(
-  { db, hub }: { db: D1Database; hub?: Pick<ConnectGateway, 'listConnections'> | undefined },
-  cards: ReadonlyMap<string, ProblemKey>, viewer: { id: string | null; admin: boolean }, nowMs: number,
+  { db, hub, accounts }: { db: D1Database; hub?: Pick<ConnectGateway, 'listConnections'> | undefined; accounts?: Pick<ConnectGateway, 'listAccounts'> | undefined },
+  cards: ReadonlyMap<string, CanCard>, viewer: { id: string | null; admin: boolean }, nowMs: number,
 ): Promise<Record<string, TodayCan>> {
   if (cards.size === 0) return {}
-  const kinds = [...new Set(cards.values())]
+  const kinds = [...new Set([...cards.values()].map(c => c.kind))]
   const operations = kinds.flatMap(k => { const { need } = KIND_ACTIONS[k]; return need.by === 'operation' ? [need.operation] : [] })
-  const [row, pauses, allowed, listed, admins] = await Promise.all([
+  const [row, pauses, allowed, listed, admins, scopes] = await Promise.all([
     first<{ last_state: string; connected_at_ms: number | null; disconnected_at_ms: number | null; shop: string | null }>(db, stmt('SELECT last_state, connected_at_ms, disconnected_at_ms, shop FROM connector_accounts WHERE account_id = ?', ACCOUNT_IDS.shopify)),
     connectorAccountStore({ db }).lastPauses(),
     all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1')),
     connectionsFor(hub, viewer.id, nowMs),
     viewer.admin ? null : askableAdmins(db),
+    operations.length === 0 ? null : grantedScopes(accounts, nowMs),
   ])
   const facts: CanFacts = {
     shopify: row && {
@@ -181,10 +244,22 @@ export async function cansOf(
       writes: row.shop !== null,
     },
     allowed: new Set(allowed.map(c => c.operation)),
-    missing: operations.length === 0 ? new Map() : await missingPermissions(db, operations, Math.max(nowMs - REFUSAL_BELIEVED_MS, row?.connected_at_ms ?? 0)),
+    scopes,
+    missing: operations.length === 0 || scopes !== null ? new Map() : await missingPermissions(db, operations, Math.max(nowMs - REFUSAL_BELIEVED_MS, row?.connected_at_ms ?? 0)),
     ...listed,
     admins,
   }
-  const byKind = new Map(kinds.map(k => [k, canDo(k, facts)]))
-  return Object.fromEntries([...cards].flatMap(([id, kind]) => { const can = byKind.get(kind); return can ? [[id, can]] : [] }))
+  const stops = kinds.flatMap(stopOf)
+  const rows = stops.length === 0 || row === null || row.shop === null ? [] : await stopRows(db, stops, row.shop, nowMs)
+  return Object.fromEntries([...cards].flatMap(([id, card]) => { const can = cardCan(card, facts, rows); return can ? [[id, can]] : [] }))
+}
+
+/** Whether all a stored card lists was stopped already, as the card itself says it: a fix's first message says so too. */
+export async function stopWasSent(db: D1Database, { kind, itemId }: { kind: ProblemKey; itemId: string }, nowMs: number): Promise<boolean> {
+  const stops = stopOf(kind)
+  if (stops.length === 0) return false
+  const row = await first<{ item_json: string; shop: string | null }>(db, stmt(
+    'SELECT item_json, (SELECT shop FROM connector_accounts WHERE account_id = ?) AS shop FROM today_items WHERE id = ?', ACCOUNT_IDS.shopify, itemId))
+  if (row === null || row.shop === null) return false
+  return stoppedText({ ...StoredTodayItemSchema.parse(JSON.parse(row.item_json)), kind }, await stopRows(db, stops, row.shop, nowMs)) !== null
 }

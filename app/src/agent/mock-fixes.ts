@@ -7,12 +7,14 @@ import fixesRaw from '@sample/fixes.json'
 import { ACTION_CARRIED_ON_TEXT, FIX_STARTED_TEXT } from '../../shared/server-turn-text'
 import type { TodayFix, TodayFixed } from '../../shared/contract/today'
 import type { MockActions, ProposedBatch, ProposedSingle } from './mock-actions'
+import { ORDER_FILE } from './demo-files'
+import type { ProposedOrder } from './mock-order'
 import type { Script } from './mock-saved'
 import type { ActionCard, ActionStep, Instant, MessagePart } from './types'
 
-type Change = ProposedSingle | ProposedBatch
+type Change = ProposedSingle | ProposedBatch | ProposedOrder
 type Round = { steps: string[]; text: string; changes: Change[]; stopAt?: number }
-type Story = { kind: string; rounds: Round[]; left?: Round; again: string; done: string; partly: string; nothing: string }
+type Story = { kind: string; rounds: Round[]; left?: Round; stopped?: Round; again: string; done: string; partly: string; nothing: string }
 const STORIES = fixesRaw.stories as unknown as Record<string, Story>
 
 /** A step every 800 ms (mock-data.ts `THINKING_STEP_MS`). */
@@ -78,8 +80,8 @@ export class MockFixes {
   private readonly h: MockFixesHost
   constructor(h: MockFixesHost) { this.h = h }
 
-  /** Starts the card's fix, or finds it running: one press or many, one task. A stopped one starts again in its own task. The card shows it by the time this answers. */
-  async start(card: { id: string; next: string; title: string }, model: string): Promise<string> {
+  /** Starts the card's fix, or finds it running: one press or many, one task. A stopped one starts again in its own task. `stopped`: the card says its stop was done before, so only what's left is offered. The card shows it by the time this answers. */
+  async start(card: { id: string; next: string; title: string }, model: string, stopped = false): Promise<string> {
     const have = this.open.get(card.id)
     if (have && !have.told) return have.taskId
     const story = Object.hasOwn(STORIES, card.id) ? STORIES[card.id]! : null
@@ -88,7 +90,7 @@ export class MockFixes {
     }
     this.open.set(card.id, fix)
     if (!have) this.h.makeTask(fix.taskId, `Fix: ${card.title}`)
-    this.play(fix, 'fix')
+    this.play(fix, 'fix', stopped ? story?.stopped : undefined)
     await this.moved()
     return fix.taskId
   }
@@ -164,7 +166,7 @@ export class MockFixes {
 
   private sayEnd(fix: Fix, verdict: NonNullable<TodayFix['result']>['verdict']) {
     const text = verdict === 'done' ? fix.story!.done : verdict === 'partly' ? fix.story!.partly : fix.story!.nothing
-    this.h.turn(fix.taskId, 'action', ACTION_CARRIED_ON_TEXT, { thinking: [], delayMs: 0, trace: 'generic', parts: [{ type: 'text', text }] }, fix.model)
+    this.h.turn(fix.taskId, 'action', ACTION_CARRIED_ON_TEXT, { thinking: [], delayMs: 0, trace: 'generic', parts: [{ type: 'text', text }], files: verdict === 'done' && fix.cards.some(c => c.changes.some(x => 'supplier' in x)) ? [ORDER_FILE] : [] }, fix.model)
   }
 
   /** The store check ran again: a problem whose fix only answered is still there, so its card has its button back. */

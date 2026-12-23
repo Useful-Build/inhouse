@@ -6,6 +6,9 @@
 //  5. a permission refusal is believed for ever, or after a later try went out;
 //  6. someone else's own connection counts;
 //  7. it names a tool by the name its server calls it, not the title the Tools page shows.
+//  8. it offers a stop that was done, or says one was done that wasn't: undone since, another variant or store, a list
+//     that may leave one out, or a change that may not have gone out;
+//  9. a permission the store hasn't given is named only after someone approved, or named when the store gave it.
 // The vendors' tool names are held to their reviewed lists in hub/connectors/mcp/manifests/manifests.test.ts.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,9 +17,11 @@ import type { TodayCan } from '../../shared/contract/today.ts'
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { HubConnection } from '../db/tool-connections.ts'
-import { canDo } from './can.ts'
-import type { CanFacts } from './can.ts'
+import { canDo, cardCan, stopWasSent, stoppedText } from './can.ts'
+import type { CanCard, CanFacts } from './can.ts'
 import { itemId } from './ids.ts'
+import { stoppedNames } from './stopped.ts'
+import type { StopRow } from './stopped.ts'
 import { todayStore } from './store.ts'
 import type { TodayHub } from './store.ts'
 import { DAY, addSlot } from './test-kit.ts'
@@ -33,7 +38,7 @@ const conn = (tool: CheckTool, over: Partial<HubConnection> = {}): HubConnection
 })
 const each = (over: (tool: CheckTool) => Partial<HubConnection>) => VENDORS.map(t => conn(t, over(t)))
 const OPS = ['shopify.inventory.restock', 'shopify.product.stop_overselling', 'shopify.product.pause_selling']
-const READY: CanFacts = { shopify: { connected: true, paused: false, writes: true }, allowed: new Set(OPS), missing: new Map(), connections: each(() => ({})), unreadable: false, admins: null }
+const READY: CanFacts = { shopify: { connected: true, paused: false, writes: true }, allowed: new Set(OPS), scopes: null, missing: new Map(), connections: each(() => ({})), unreadable: false, admins: null }
 
 const FACTS = {
   connected: READY,
@@ -141,6 +146,67 @@ describe('canDo (failures 1 and 2)', () => {
   })
 })
 
+const STOP = 'shopify.product.stop_overselling', ALLOW = 'shopify.product.allow_overselling'
+const change = (operation: string, record: string, sku: string | null, product = `Shirt ${record}`): StopRow =>
+  ({ operation, record, detail: sku === null ? null : JSON.stringify({ rows: [{ ref: `Variant ${record}`, product, sku }] }) })
+const card = (names: string[], kind: ProblemKey = 'oversold'): CanCard => ({ kind, next: 'Stop overselling the shirt', sources: names.map(n => ({ n, text: '' })) })
+
+describe('a stop that was done (failure 8)', () => {
+  it('says so and offers what is left, once every record listed was stopped', () => {
+    const rows = [change(STOP, '1', 'A-1'), change(STOP, '2', 'B-2'), change(STOP, '3', 'C-3'), change(STOP, '4', 'D-4')]
+    expect(cardCan(card(['A-1']), READY, rows)).toEqual({ mode: 'agent', label: 'Handle what’s left', text: 'Overselling was already stopped on A-1. What’s left is to count the stock, and hold or tag the orders.' })
+    expect(stoppedText(card(['A-1', 'B-2', 'A-1', 'C-3']), rows)).toContain('already stopped on A-1, B-2 and C-3. ')
+    expect(stoppedText(card(['A-1', 'B-2', 'C-3', 'D-4']), rows)).toContain('already stopped on everything listed here. ')
+    expect(stoppedText(card(['Shirt 1']), rows)).toContain('on Shirt 1. ')
+    expect(stoppedText(card(['Linen shirt'], 'defect-batch-cluster'), [{ operation: 'shopify.product.pause_selling', record: '9', detail: '{"rows":[{"ref":"Product 9","product":"Linen shirt"}]}' }]))
+      .toBe('Selling was already paused on Linen shirt. What’s left is to check the stock, and hold or tag the orders.')
+    // What's left needs no allowed change, only the store.
+    expect(cardCan(card(['A-1']), { ...READY, allowed: new Set() }, rows)?.mode).toBe('agent')
+    expect(brief(cardCan(card(['A-1']), { ...READY, shopify: { connected: true, paused: true, writes: true } }, rows))).toBe('resume shopify')
+  })
+
+  it.each<[string, string[], StopRow[]]>([
+    ['one of them never stopped', ['A-1', 'B-2'], [change(STOP, '1', 'A-1')]],
+    ['undone since, by an undo that kept no names', ['A-1'], [change(STOP, '1', 'A-1'), change(ALLOW, '1', null)]],
+    ['another variant with its SKU sells on', ['A-1'], [change(STOP, '1', 'A-1'), change(ALLOW, '2', 'A-1')]],
+    ['the store gave no names', ['A-1'], [change(STOP, '1', null)]],
+    ['a title that was cut short', ['Shirt…'], [change(STOP, '1', 'A-1', 'Shirt…')]],
+    ['no records listed', [], [change(STOP, '1', 'A-1')]],
+    ['a full list may leave one out', Array.from({ length: 10 }, () => 'A-1'), [change(STOP, '1', 'A-1')]],
+    ['a pause is no stop to overselling', ['A-1'], [change('shopify.product.pause_selling', '1', 'A-1')]],
+  ])('reads as before: %s', (_, names, rows) => {
+    expect(cardCan(card(names), READY, rows)).toEqual({ mode: 'agent', label: 'Stop overselling' })
+  })
+
+  it('the demo’s card says it in the same words', () => {
+    const raw = Object.values(import.meta.glob('../../src/agent/sample-data/today-scenes.json', { query: '?raw', import: 'default', eager: true }))[0] as string
+    const { negative } = (JSON.parse(raw) as { scenes: { 'Partly checked': { can: { negative: TodayCan } } } }).scenes['Partly checked'].can
+    expect(cardCan(card(['TRJ-M', 'TRJ-L']), READY, [change(STOP, '1', 'TRJ-M'), change(STOP, '2', 'TRJ-L')])).toEqual(negative)
+  })
+
+  it('stopped again after an undo counts', () => {
+    expect([...stoppedNames([change(STOP, '1', 'A-1'), change(ALLOW, '1', 'A-1'), change(STOP, '1', 'A-1')], STOP, ALLOW)].sort()).toEqual(['A-1', 'Shirt 1'])
+  })
+})
+
+describe('the permissions the store gave (failure 9)', () => {
+  const ALL = ['write_inventory', 'write_products', 'write_third_party_fulfillment_orders']
+  it('names the missing one before anyone presses, and the hub’s word outranks an older refusal', () => {
+    expect(brief(canDo('oversold', { ...READY, scopes: ['write_inventory'] }))).toBe('permission shopify')
+    expect(brief(canDo('returns-not-restocked', { ...READY, scopes: ['write_inventory'] }))).toBe('agent')
+    expect(brief(canDo('oversold', { ...FACTS.noPermission, scopes: ALL }))).toBe('agent')
+  })
+  it('without either permission to hold orders the card says so and still starts', () => {
+    const allowed = new Set([...OPS, 'shopify.order.hold'])
+    const text = (f: Partial<CanFacts>, rows: StopRow[] = []) => { const c = cardCan(card(['A-1']), { ...READY, allowed, ...f }, rows); return c?.mode === 'agent' ? c.text : brief(c) }
+    const NO_HOLD = 'Orders can’t be put on hold yet. Add the write_merchant_managed_fulfillment_orders permission to Inhouse’s write app in Shopify and approve it for the store.'
+    expect(text({ scopes: ['write_products'] })).toBe(`Stop overselling the shirt. ${NO_HOLD}`)
+    expect(text({ scopes: ['write_products'], admins: ['Sam'] })).toContain('Orders can’t be put on hold yet. Ask Sam to add the write_merchant')
+    expect(text({ scopes: ['write_products'] }, [change(STOP, '1', 'A-1')])).toMatch(/^Overselling was already stopped on A-1\. .* Orders can’t be put on hold yet\./)
+    for (const f of [{ scopes: ALL }, { scopes: null }, { scopes: ['write_products'], allowed: new Set(OPS) }]) expect(text(f)).toBeUndefined()
+  })
+})
+
 describe('GET /api/today `can`', () => {
   const db = env.DB
   const NOW = Date.parse('2026-06-01T15:00:00Z')
@@ -171,7 +237,7 @@ describe('GET /api/today `can`', () => {
     return [await of('late-orders'), await of('oversold')]
   }
   let n = 0
-  const tried = (state: string, atMs: number, result: unknown, items: [string, unknown][] = []) => {
+  const tried = (state: string, atMs: number, result: unknown, items: [string, unknown][] = [], itemArgs = '{}') => {
     const id = `ac_can${++n}`
     return db.batch([
       db.prepare(
@@ -180,7 +246,7 @@ describe('GET /api/today `can`', () => {
          VALUES (?, 1, ?, 'exact', 'chat', 'tool', ?, ?, 'c_can', 'shopify:store', 1, 'shopify.product.stop_overselling', 1, '{}', 'k', '{}', ?, 1, 1, '{}', ?, 'tool', ?, 9e15, ?, ?, ?, ?)`,
       ).bind(id, state, MEMBER, MEMBER, id, JSON.stringify(result), atMs, items.length > 0 ? 'batch' : 'single', items.length, atMs, atMs),
       ...items.map(([s, r], i) => db.prepare(`INSERT INTO outbox_items (item_id, action_id, n, chat_id, args_json, payload_hash, line, records, units, state, result_json, created_at_ms, updated_at_ms)
-        VALUES (?, ?, ?, 'c_can', '{}', ?, 'x', 1, 1, ?, ?, ?, ?)`).bind(`${id}_${i}`, id, i + 1, `${id}_${i}`, s, JSON.stringify(r), atMs, atMs)),
+        VALUES (?, ?, ?, 'c_can', ?, ?, 'x', 1, 1, ?, ?, ?, ?)`).bind(`${id}_${i}`, id, i + 1, itemArgs, `${id}_${i}`, s, JSON.stringify(r), atMs, atMs)),
     ])
   }
 
@@ -237,5 +303,62 @@ describe('GET /api/today `can`', () => {
     expect(await can(listing())).toEqual(['guide', 'permission shopify'])
     await db.prepare('UPDATE connector_accounts SET connected_at_ms = ?').bind(NOW - 1000).run()
     expect(await can(listing())).toEqual(['guide', 'agent'])
+  })
+
+  const DETAIL = JSON.stringify({ rows: [{ ref: 'Variant 7', product: 'Shirt, M', sku: 'SH-M' }] })
+  /** One change of variant 7 to this store, as the outbox keeps it: alone, or as a batch's only item. */
+  const sent = async (operation: string, o: { state?: string; atMs: number; shop?: string; item?: boolean; result?: unknown }) => {
+    const args = '{"variantId":"gid://shopify/ProductVariant/7"}'
+    await tried(o.item ? 'sent' : o.state ?? 'sent', o.atMs, o.item ? null : o.result ?? { ref: 'x' }, o.item ? [[o.state ?? 'sent', { ref: 'x' }]] : [], args)
+    const id = `ac_can${n}`
+    await db.prepare('UPDATE outbox_actions SET operation = ?, scope_json = ?, args_json = ?, detail_json = ? WHERE id = ?').bind(operation, JSON.stringify({ shop: o.shop ?? 'store-a' }), args, o.item ? null : DETAIL, id).run()
+    if (o.item) await db.prepare('UPDATE outbox_items SET detail_json = ? WHERE action_id = ?').bind(DETAIL, id).run()
+  }
+  const label = async (h?: TodayHub) => {
+    const c = (await todayStore({ db, ...(h ? { hub: h } : {}) }).read(NOW, true, MEMBER)).can![await itemId('oversold', DAY)]!
+    return c.mode === 'needs_setup' ? brief(c) : c.label
+  }
+  const listing7 = async () => {
+    const id = await itemId('oversold', DAY)
+    await db.prepare("UPDATE today_items SET item_json = json_set(item_json, '$.sources', json(?)) WHERE id = ?").bind('[{"n":"SH-M","text":"3 below zero"}]', id).run()
+  }
+
+  it('the next day’s card knows its stop went out, alone or in a batch, until it may have been undone (failure 8)', async () => {
+    await listing7()
+    /** The card's button, with the fix's first message told the same. */
+    const label = async () => {
+      const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![await itemId('oversold', DAY)]!
+      if (c.mode === 'needs_setup') throw new Error(brief(c))
+      expect(await stopWasSent(db, { kind: 'oversold', itemId: await itemId('oversold', DAY) }, NOW)).toBe(c.label === 'Handle what’s left')
+      return c.label
+    }
+    await sent(STOP, { state: 'failed', atMs: NOW - 60 * HOUR })
+    await sent(STOP, { atMs: NOW - 50 * HOUR, shop: 'store-b' })
+    await sent(STOP, { atMs: NOW - 31 * 24 * HOUR })
+    expect(await label()).toBe('Stop overselling')
+    await sent(STOP, { atMs: NOW - 40 * HOUR })
+    expect(await label()).toBe('Handle what’s left')
+    await sent(ALLOW, { state: 'failed', atMs: NOW - 30 * HOUR })
+    expect(await label()).toBe('Handle what’s left')
+    await sent(ALLOW, { state: 'needs_check', atMs: NOW - 20 * HOUR })
+    expect(await label()).toBe('Stop overselling')
+    await sent(STOP, { atMs: NOW - 10 * HOUR, item: true })
+    expect(await label()).toBe('Handle what’s left')
+    await sent(ALLOW, { state: 'failed', atMs: NOW - 5 * HOUR, result: { already: true } })
+    expect(await label()).toBe('Stop overselling')
+    expect(await stopWasSent(db, { kind: 'late-orders', itemId: await itemId('late-orders', DAY) }, NOW)).toBe(false)
+  })
+
+  it('asks the hub which permissions the store gave; one that can’t say leaves the newest refusal to speak (failure 9)', async () => {
+    const accounts = (listAccounts: () => Promise<unknown>) => ({ ...listing(), accounts: { listAccounts } }) as unknown as TodayHub
+    const giving = (writeScopes?: string[]) => accounts(async () => ({ ok: true, value: [{ accountId: 'shopify:store', ...(writeScopes ? { writeScopes } : {}) }] }))
+    expect(await label(giving(['write_orders']))).toBe('permission shopify')
+    await tried('failed', NOW - HOUR, { missingScope: 'write_products' })
+    expect(await label(giving(['write_products']))).toBe('Stop overselling')
+    expect(await label(giving())).toBe('permission shopify')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await label(accounts(async () => { throw new Error('down') }))).toBe('permission shopify')
+    expect(log).toHaveBeenCalledTimes(1)
+    log.mockRestore()
   })
 })

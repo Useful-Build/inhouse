@@ -394,11 +394,13 @@ describe('failure modes', () => {
 
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-1' }
 const server: CallerScope = { kind: 'server', job: 'today-figures', requestId: 'req-2' }
-const SERVER_ONLY = ['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page']
+const SERVER_ONLY = ['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page']
 const INPUTS: Record<string, unknown> = {
   figures_sales_page: { tz: 'UTC', from: '2026-11-10', to: '2026-11-11' },
   figures_refunds_page: { tz: 'UTC', from: '2026-11-10', to: '2026-11-11' },
   figures_waiting_page: {},
+  stock_sales_page: { tz: 'UTC', from: '2026-11-10', to: '2026-11-11' },
+  stock_levels_page: { ids: ['gid://shopify/ProductVariant/1'] },
 }
 
 function gateway(): ReadyGatewayDeps {

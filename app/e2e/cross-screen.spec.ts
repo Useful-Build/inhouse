@@ -308,6 +308,8 @@ test('Demo switcher: no page puts a control under it at 1440', async ({ page }) 
   for (const hash of ['#/library', '#/settings/you-general', '#/today', '#/chats/refunds', '#/usage', '#/approvals']) {
     await page.goto('/?demo' + hash)
     await expect(page.getByRole('button', { name: /^Demo switches/ })).toBeVisible()
+    // Monday's line lands after its own read, and it's the page's nearest control to that corner.
+    if (hash === '#/today') await expect(page.locator('[data-last-week]')).toBeVisible()
     await nothingUnderSwitcher(page)
   }
   await page.goto('/?demo#/library')

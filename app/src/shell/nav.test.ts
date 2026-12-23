@@ -9,7 +9,7 @@ describe('nav order', () => {
     expect(SIDEBAR.map(n => n.label)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Plugins'])
   })
   test('the palette still lists every page once', () => {
-    expect(PAGES.map(n => n.label).sort()).toEqual(['Activity', 'Approvals', 'Library', 'Routines', 'Skills', 'Today', 'Tools', 'Usage'])
+    expect(PAGES.map(n => n.label).sort()).toEqual(['Activity', 'Approvals', 'Library', 'Results', 'Routines', 'Skills', 'Today', 'Tools', 'Usage'])
   })
   test('every page selects a sidebar item, but tasks, Usage and Settings, which open from elsewhere', () => {
     const items = new Set(SIDEBAR.map(n => n.key))

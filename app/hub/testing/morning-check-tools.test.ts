@@ -151,10 +151,10 @@ describe('faults reach the hub as failures, and only tools/call meets them (fail
 })
 
 describe('the cases (failure 5)', () => {
-  // The title's count is from before the busy day and the switched-off tool joined the set (a renamed test is a
-  // declared removal): 8 are graded.
+  // The title's count is from before the busy day, the switched-off tool and the team's rule joined the set (a renamed
+  // test is a declared removal): 9 are graded.
   it('has 6 graded, 1 clean and 1 outage case, ids unique and apart from the Shopify set, each on one of its shops', () => {
-    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(8)
+    expect(TOOL_META.filter(c => c.group === 'graded')).toHaveLength(9)
     expect(TOOL_META.filter(c => c.group === 'clean')).toHaveLength(1)
     expect(TOOL_META.filter(c => c.group === 'outage')).toHaveLength(1)
     const ids = [...META, ...TOOL_META].map(c => c.id)
@@ -199,7 +199,10 @@ describe('the literal expectations equal what the rules find (failure 4)', () =>
         expect(typeof want.sev === 'string' ? [want.sev] : want.sev, `${c.id} ${want.key}`).toContain(sevOf(f.sev))
         for (const name of want.sources) expect(typeof name === 'string' ? f.sources.includes(name) : name.some(n => f.sources.includes(n)), `${c.id} ${want.key} ${String(name)}`).toBe(true)
         // Its number first: a list's other value (null) is only what the check may fall back to.
-        expect([want.headline].flat()[0], `${c.id} ${want.key}`).toBe(f.headline)
+        const first = [want.headline].flat()[0]!
+        // The rules here don't know the team's own: what one leaves out is all that may be missing from its kind's number.
+        if (c.rule?.kind === want.key) expect(first, `${c.id} ${want.key}`).toBeLessThan(f.headline!)
+        else expect(first, `${c.id} ${want.key}`).toBe(f.headline)
       }
     })
 

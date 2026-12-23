@@ -24,33 +24,30 @@ export const worthALook = (picks: { sets: readonly (readonly PickCard[])[] } | n
   // Today's set first: it holds one question per tool, so the check's other leads wait in the sets after it.
   (picks?.sets ?? []).flat().filter(c => c.id.startsWith('lead:') && !(salesShown && c.id === 'lead:sales-change')).slice(0, max)
 
-/** Days of stock at which the check makes a card of a product (the low stock kind's line). */
-const LOW_STOCK_DAYS = 7
-/**
- * A lead's line under it, and how close it is to that line when its fact says so in numbers: a product's days of stock.
- * The other leads' facts carry no one number to measure, so they get their line only.
- */
-export function leadLine(c: Pick<PickCard, 'id' | 'fact' | 'question' | 'thresholdNote'>): { line: string; gauge: { share: number; text: string } | null } {
-  const days = c.id === 'lead:sell-out-soon' ? Number(/\b(\d+) days of stock\b/.exec(c.fact)?.[1] ?? 0) : 0
-  if (days > LOW_STOCK_DAYS) return { line: `I flag it at ${LOW_STOCK_DAYS} days.`, gauge: { share: LOW_STOCK_DAYS / days, text: `${days} days, at ${LOW_STOCK_DAYS}` } }
-  return { line: c.thresholdNote ? `${c.thresholdNote}.` : c.question, gauge: null }
-}
+/** A lead's line under it: how it stands against what would make it a card. */
+export const leadLine = (c: Pick<PickCard, 'question' | 'thresholdNote'>): string => (c.thresholdNote ? `${c.thresholdNote}.` : c.question)
+
+/** A receipt row, and whether the team's rules left out all the check found of its kind: the server says `notRead` of it, but it was read. */
+export type ReceiptRow = TodayReceiptRow & { leftOut: boolean }
+export const receiptRows = (receipt: readonly TodayReceiptRow[], leftOut: readonly { kind: string }[]): ReceiptRow[] =>
+  receipt.map(r => ({ ...r, leftOut: r.state === 'notRead' && leftOut.some(l => l.kind === r.key) }))
 
 /** One tool's part of the clear day's receipt. */
-export interface ReceiptGroup { tool: string; rows: TodayReceiptRow[]; read: number; summary: string }
+export interface ReceiptGroup { tool: string; rows: ReceiptRow[]; read: number; summary: string }
 /** The receipt by tool, in the order the check's kinds list them. A tool none of whose checks were read is left to the skipped row. */
-export function receiptGroups(receipt: readonly TodayReceiptRow[]): ReceiptGroup[] {
-  const by = new Map<string, TodayReceiptRow[]>()
+export function receiptGroups(receipt: readonly ReceiptRow[]): ReceiptGroup[] {
+  const by = new Map<string, ReceiptRow[]>()
   for (const r of receipt) {
     const tool = PROBLEM_KINDS[r.key].tools[0]!
     by.set(tool, [...(by.get(tool) ?? []), r])
   }
   return [...by].flatMap(([tool, rows]) => {
-    const count = (state: TodayReceiptRow['state']) => rows.filter(r => r.state === state).length
+    const count = (state: TodayReceiptRow['state']) => rows.filter(r => r.state === state && !r.leftOut).length
     const [clear, found, missed] = [count('clear'), count('found'), count('notRead')]
-    if (clear + found === 0) return []
-    const parts = [clear > 0 ? `${clear} ${clear === 1 ? 'check' : 'checks'} passed` : '', found > 0 ? `${found} handled` : '', missed > 0 ? `${missed} not read` : '']
-    return [{ tool, rows, read: clear + found, summary: parts.filter(Boolean).join(', ') }]
+    const out = rows.filter(r => r.leftOut).length
+    if (clear + found + out === 0) return []
+    const parts = [clear > 0 ? `${clear} ${clear === 1 ? 'check' : 'checks'} passed` : '', found > 0 ? `${found} handled` : '', out > 0 ? `${out} left out by your rules` : '', missed > 0 ? `${missed} not read` : '']
+    return [{ tool, rows, read: clear + found + out, summary: parts.filter(Boolean).join(', ') }]
   })
 }
 
@@ -167,7 +164,7 @@ export interface SceneMeter {
 export type MeterInput =
   | { scene: 'checking'; read: number; sources: number }
   /** `checks` null: no run in the window Today shows, so nothing was checked; `next` says when the next one runs. */
-  | { scene: 'clear'; checks: number | null; next: string | null }
+  | { scene: 'clear'; checks: number | null; next: string | null; leftOut?: boolean }
   | { scene: 'first'; done: number; steps: number }
   /** `tools`: how many the stopped check was to read, when it recorded how far it got. */
   | { scene: 'failed'; lastFull: string | null; read?: number; tools?: number }
@@ -182,7 +179,7 @@ export function sceneMeter(i: MeterInput): SceneMeter | null {
     case 'checking': return meter({ big: `${i.read} of ${i.sources}`, small: 'tools read', share: frac(i.read, i.sources), tone: 'brand', inside: { kind: 'text', text: `${Math.round(frac(i.read, i.sources) * 100)}%` } })
     case 'clear': return i.checks === null
       ? meter({ big: i.next ?? 'Not checked', small: i.next ? 'next check' : 'no recent check', share: 0, tone: 'brand', inside: { kind: 'text', text: '' } })
-      : meter({ big: 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, nothing found`, share: 1, tone: 'success', inside: { kind: 'check' } })
+      : meter({ big: i.leftOut ? 'Checked' : 'All clear', small: `${i.checks} ${i.checks === 1 ? 'check' : 'checks'}, ${i.leftOut ? 'some left out' : 'nothing found'}`, share: 1, tone: 'success', inside: { kind: 'check' } })
     case 'first': return meter({ big: `${i.done} of ${i.steps}`, small: 'steps done', share: frac(i.done, i.steps), tone: 'brand', inside: { kind: 'text', text: `${i.done}/${i.steps}` } })
     // A third of the ring: the last full check is a day or more old, so the ring is neither empty nor near full.
     case 'failed': return i.tools ? meter({ big: `${i.read ?? 0} of ${i.tools}`, small: 'tools read', share: frac(i.read ?? 0, i.tools), tone: 'warning', inside: { kind: 'alert' } }) : meter({ big: i.lastFull ?? 'Not today', small: i.lastFull ? 'last full check' : 'the check stopped', share: 1 / 3, tone: 'warning', inside: { kind: 'alert' } })

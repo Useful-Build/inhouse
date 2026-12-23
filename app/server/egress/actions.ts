@@ -49,7 +49,10 @@ import { partForAgent, REFUSAL_TEXT } from '../outbox/words.ts'
 import { refusedStep } from '../outbox/group/request.ts'
 import type { OutboxActionRow, OutboxRequestCtx } from '../outbox/types.ts'
 import type { Asker, CeilingOperationKey, Origin, Proposed, RoutineRef, WriteOperationKey } from '../permissions/types.ts'
-import { isCeilingOperation } from '../../shared/packs/installed.ts'
+import { isCeilingOperation, OWN_OPERATION } from '../../shared/packs/installed.ts'
+import { PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
+import { ORDERS_ON } from '../stock/on-order.ts'
+import { orderArgs } from '../stock/order-args.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL } from '../do/brand-agent/invocations.ts'
 import type { ApprovalsWiring } from '../mcp/tools/approvals/index.ts'
@@ -181,14 +184,14 @@ const refused = (code: string, text: string) => ({ content: [{ type: 'text', tex
 
 /**
  * The compiled operations the brand has on in the ceiling. `mcp.tool.call` has no ceiling row and is never listed under
- * its own name (`connectedWrites`). With them, whether this is a fix's task (today/fixes.ts `isFixTask`), in the one read: the
+ * its own name (`connectedWrites`). With them, whether a purchase order can be made (the store's stock was read) and whether this is a fix's task (today/fixes.ts `isFixTask`), in the one read: the
  * list is read before every turn of a kept process.
  */
-async function enabledOperations(db: D1Database, chatId: string): Promise<{ enabled: CeilingOperationKey[]; fix: boolean }> {
-  const row = (await first<{ operations: string; fix: 0 | 1 }>(db, stmt(
+async function enabledOperations(db: D1Database, chatId: string): Promise<{ enabled: CeilingOperationKey[]; orders: boolean; fix: boolean }> {
+  const row = (await first<{ operations: string; orders: 0 | 1; fix: 0 | 1 }>(db, stmt(
     `SELECT (SELECT json_group_array(operation) FROM (SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation)) AS operations,
-       EXISTS (SELECT 1 FROM today_fixes WHERE chat_id = ?) AS fix`, chatId)))!
-  return { enabled: (JSON.parse(row.operations) as string[]).filter((k): k is CeilingOperationKey => isCeilingOperation(k)), fix: row.fix === 1 }
+       ${ORDERS_ON} AS orders, EXISTS (SELECT 1 FROM today_fixes WHERE chat_id = ?) AS fix`, chatId)))!
+  return { enabled: (JSON.parse(row.operations) as string[]).filter((k): k is CeilingOperationKey => isCeilingOperation(k)), orders: row.orders === 1, fix: row.fix === 1 }
 }
 
 /**
@@ -240,13 +243,13 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf, only?: st
  */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
-  const [{ enabled, fix }, writes, off] = await Promise.all([
+  const [{ enabled, orders, fix }, writes, off] = await Promise.all([
     enabledOperations(d.db, run.chatId), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff),
   ])
-  const compiled = enabled.filter(k => !off.has(OPERATIONS[k].connector)).map(k => {
+  const compiled = [...enabled.filter(k => !off.has(OPERATIONS[k].connector)), ...(orders ? [OWN_OPERATION] as const : [])].map(k => {
     const e = OPERATIONS[k]
     return {
-      name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
+      name: e.tool, description: e.description, inputSchema: z.toJSONSchema(k === OWN_OPERATION ? PurchaseOrderInputSchema : e.args, { io: 'input' }),
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
@@ -354,7 +357,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
   const params = message.params
   if (params !== undefined && !isObject(params)) return rpcError(id, INVALID_PARAMS, 'params must be an object')
   // Only a connected tool's write takes the larger body; anything else keeps the 64 KiB it always had.
-  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && operationForTool(params.name) === null
+  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && compiledFor(params.name) === null
   if (!connectedWrite && bytes.byteLength > ACTIONS_COMPILED_MAX_BODY_BYTES) return rpcError(id, INVALID_REQUEST, 'Body too large', 413)
 
   switch (message.method) {
@@ -377,7 +380,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       // The write in a span: the turn, the compiled operation (a connected tool's write is `mcp.tool.call`; never the
       // model's own text), and what came of it (the refusal code or the action's state, and its id).
       const answer = await withSpan('egress.action', {
-        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': name === FIX_STEPS_TOOL ? FIX_STEPS_TOOL : operationForTool(name) ?? 'mcp.tool.call',
+        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': name === FIX_STEPS_TOOL ? FIX_STEPS_TOOL : compiledFor(name) ?? 'mcp.tool.call',
       }, async span => {
         const a = await callAction(grant, name, args, d)
         const data: Record<string, unknown> = a.structuredContent ?? {}
@@ -481,10 +484,14 @@ async function callSteps(grant: RunGrant, args: Record<string, unknown>, d: Acti
   return r.outcome === 'refused' ? refused(r.reason, r.text) : answerCard(d, grant, admitted, who.origin, r.action, false)
 }
 
+/** The compiled operation a called tool name means, the one only its own tool asks for among them; null for a connected tool's write. */
+const compiledFor = (name: string) => (name === OPERATIONS[OWN_OPERATION].tool ? OWN_OPERATION : operationForTool(name))
+
 /** One write tool call (steps 1 to 6 above). */
 export async function callAction(grant: RunGrant, name: string, args: Record<string, unknown>, d: ActionsRouteDeps) {
   if (name === FIX_STEPS_TOOL) return callSteps(grant, args, d)
-  const operation = operationForTool(name)
+  const operation = compiledFor(name)
+  const ownOrder = operation === OWN_OPERATION
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) {
@@ -504,11 +511,14 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     captureSources.set(connected.described, connected.target.accountId)
     return connected.described
   }
-  const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await admit(d, grant, name, args, connected ? [{ target: connected.target, args }] : [])
   if ('refused' in admitted) return admitted.refused
+  // The agent names the products and how many; what each is, who it's from and what it costs are filled in here.
+  const order = ownOrder ? await orderArgs(d.db, args, d.now()) : null
+  if (order !== null && 'why' in order) return refused('invalid_args', order.why)
+  const proposed = connected ? connected.proposed : { operation: operation!, args: order === null ? args : order.args }
   const who = await askerFor(d.db, admitted)
-  const r = await portOf(d, grant, connected ? async () => [] : hubAccounts, connected ? [connected.target] : null).request(requestCtx(d, admitted, who), proposed, { mode: 'tool' })
+  const r = await portOf(d, grant, connected || ownOrder ? async () => [] : hubAccounts, connected ? [connected.target] : null).request(requestCtx(d, admitted, who), proposed, { mode: 'tool' })
   if (r.outcome === 'refused') return refused(r.reason, r.text)
   if (r.outcome === 'collected') {
     // The call joined a batch other calls share, so it has no action of its own to wait on. It's

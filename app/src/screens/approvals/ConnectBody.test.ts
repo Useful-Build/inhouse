@@ -138,6 +138,10 @@ describe('a catalog card', () => {
     expect(fake.answerQuestion).toHaveBeenCalledWith(Q, 'Connect')
     expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected. 12 tools, 7 reads on.')
     expect(readChatConnect()).toBeNull()
+    // Approvals then marks it settled: the connected line stands alone.
+    await act(async () => root.render(createElement(QuestionCard, { question: card(), settled: true })))
+    expect(host.querySelector('[data-connected]')).not.toBeNull()
+    expect(host.textContent).not.toContain("isn't waiting for this answer any more")
     await press('Open Klaviyo')
     expect(fake.openTool).toHaveBeenCalledWith('mcp:klaviyo')
     expect(buttons()).not.toContain('Connect')

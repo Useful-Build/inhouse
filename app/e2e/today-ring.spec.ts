@@ -11,6 +11,8 @@
 //  - the flip didn't show where the card came from, its rule and what the check saw, or focus was lost on the way;
 //  - Tomorrow, Not a problem or Done didn't set the card aside with its own words and an Undo that brings it back, one
 //    at a time, newest first;
+//  - Not a problem set a card aside without asking why, saved a rule nobody confirmed, or its Undo left the rule behind;
+//  - what a rule left out of the check had no line on Today, or its rule wasn't a press from it;
 //  - a handled card couldn't be found in Handled today with how it was handled, or brought back from there;
 //  - Ask Inhouse sent at once instead of attaching the card and its short question to the composer, the open composer
 //    overlapped the ring, or a send stayed on Today instead of opening the task it started;
@@ -19,6 +21,7 @@
 //  - reduced motion still turned, tilted or slid anything.
 // The strings are the sample data's (src/agent/sample-data/today-scenes.json), written out: a spec reads no app module.
 // The shots go to the run's artifacts for a side-by-side with the board.
+import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
@@ -33,8 +36,8 @@ const UNSHIPPED = 'Paid orders still not shipped'
 const NEGATIVE = 'A product has negative stock'
 const RETURNS = 'Returns open with no progress'
 const REFUNDS = 'Refunds doubled on one product'
-const RUNOUT = 'A best seller runs out in 4 days'
-/** The ring's order: now, today, this week. */
+const RUNOUT = 'Canvas Day Pack runs out Nov 20'
+/** The ring's order: now, then today. */
 const RING = [DISPUTE, UNSHIPPED, NEGATIVE, RETURNS, REFUNDS, RUNOUT]
 
 async function open(page: Page, fx: Fx, theme: 'dark' | 'light' = 'dark', scenario = 'Busy morning') {
@@ -70,7 +73,6 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
     await expect(bandDots(page)).toContainText('NOW')
     await expect(bandDots(page)).toContainText('TODAY')
-    await expect(bandDots(page)).toContainText('THIS WEEK')
     await expect(bandDots(page).getByRole('button')).toHaveCount(6)
     // The old small "Today" title is gone from the top bar.
     await expect(page.getByRole('banner').locator('[data-topbar-title]')).toHaveText('')
@@ -118,7 +120,7 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   expect(await refundsAt()).toContain('rotateY(120deg)')
   await page.keyboard.press('ArrowLeft')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
-  await expect(hint(page)).toHaveText('6 of 6. Drag to spin, or use the arrow keys.')
+  await expect(hint(page)).toHaveText('6 of 6. Nothing changes until you approve it.')
   expect(await refundsAt()).toContain('rotateY(240deg)')
 
   await page.getByRole('button', { name: 'Turn on' }).click()
@@ -210,6 +212,69 @@ test('The dock: Done, Tomorrow and Not a problem set the card aside with their o
   await page.evaluate(() => { location.hash = '#/activity' })
   await expect(page.getByRole('main')).toContainText(`Done: ${REFUNDS}`)
 })
+
+test('Not a problem asks why: a reason becomes a rule once its sentence is confirmed, and Undo takes both back', async ({ fx, page }) => {
+  await open(page, fx)
+  await turnTo(page, UNSHIPPED)
+  const card = frontCard(page)
+  const notAProblem = dock(page).getByRole('button', { name: 'Not a problem', exact: true })
+  await notAProblem.click()
+  await expect(notAProblem).toHaveAttribute('aria-pressed', 'true')
+  await expect(card.getByRole('heading', { name: "Why isn't this a problem?" })).toBeFocused()
+  await expect(card.locator('[data-reason]')).toHaveText(["They're preorders", 'The customer asked us to wait', 'They ship straight from the supplier'])
+  await shot(page, 'not-a-problem-why')
+  // Pressing it again turns the card back, and nothing was set aside.
+  await notAProblem.click()
+  await expect(notAProblem).toHaveAttribute('aria-pressed', 'false')
+  await expect(ringCards(page)).toHaveCount(6)
+
+  // A person's own words are kept only as the sentence they confirm.
+  await notAProblem.click()
+  await card.getByRole('textbox', { name: 'Your own words' }).fill('the customer is a friend')
+  await page.keyboard.press('Enter')
+  await expect(card.getByRole('heading', { name: 'Leave these out from now on?' })).toBeFocused()
+  await expect(card.locator('[data-rule-sentence]')).toHaveText('Ignore late orders like this: “the customer is a friend”.')
+  await shot(page, 'not-a-problem-rule')
+  await card.getByRole('button', { name: 'Back', exact: true }).click()
+
+  await card.getByRole('button', { name: 'The customer asked us to wait' }).click()
+  await expect(card.locator('[data-rule-sentence]')).toHaveText('Ignore orders a customer asked us to hold in late orders.')
+  await card.getByRole('button', { name: 'Save the rule' }).click()
+  await expect(ringCards(page)).toHaveCount(5)
+  await expect(hint(page)).toContainText('Rule saved.')
+  await hint(page).getByRole('button', { name: 'See the rules' }).click()
+  const rules = page.getByRole('dialog', { name: 'Rules for the check' })
+  const mine = rules.locator('[data-check-rule]').filter({ hasText: 'Ignore orders a customer asked us to hold in late orders' })
+  await expect(mine).toContainText('Sam')
+  await page.keyboard.press('Escape')
+  await expect(rules).toHaveCount(0)
+
+  await hint(page).getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(frontCard(page)).toHaveAttribute('aria-label', UNSHIPPED)
+  await page.evaluate(() => { location.hash = '#/routines' })
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  await page.locator('[data-check-rules]').click()
+  await expect(rules.locator('[data-check-rule]')).toHaveCount(3)
+  await expect(mine).toHaveCount(0)
+})
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`${theme}: what a rule left out has its line under the cards, a press from the rule, which can be removed and put back`, async ({ fx, page }) => {
+    await open(page, fx, theme, 'Normal')
+    await page.getByRole('main').getByRole('button', { name: 'Left out by your rule: 2 late orders' }).click()
+    const rules = page.getByRole('dialog', { name: 'Rules for the check' })
+    const row = rules.locator('[data-check-rule]').filter({ hasText: 'Ignore preorders in late orders' })
+    await expect(row).toContainText('Left out 2 late orders at the last check')
+    await shot(page, `check-rules-${theme}`)
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    expect(violations.map(x => `${x.id}: ${x.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
+    await row.getByRole('button', { name: 'Remove: Ignore preorders in late orders' }).click()
+    await expect(row).toHaveAttribute('data-check-rule', 'removed')
+    await expect(row).toContainText('stops using it.')
+    await row.getByRole('button', { name: 'Undo: Ignore preorders in late orders' }).click()
+    await expect(row).toHaveAttribute('data-check-rule', 'open')
+  })
+}
 
 test('Ask Inhouse attaches the card to the composer and the ring makes room; nothing is sent until the person sends it', async ({ fx, page }) => {
   await open(page, fx)

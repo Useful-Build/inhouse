@@ -1,5 +1,5 @@
 {
-  "note": "The demo's fixes from Today (mock-fixes.ts): what the agent does in the task a card's button starts. All invented. `rounds` are its turns in order: the second is what it drafts after a change is asked for, `again` what it says when that is sent back too, and `left` what it offers once a step stopped the rest (`stopAt`: the step whose last record doesn't go out). The cards' words are the operations' own, and `lines` the server's counted lines (server/outbox/demo-parity.test.ts holds both).",
+  "note": "The demo's fixes from Today (mock-fixes.ts): what the agent does in the task a card's button starts. All invented. `rounds` are its turns in order: the second is what it drafts after a change is asked for, `again` what it says when that is sent back too, `stopped` what it offers when the card says the stop was done before, and `left` what it offers once a step stopped the rest (`stopAt`: the step whose last record doesn't go out). The cards' words are the operations' own, and `lines` the server's counted lines (server/outbox/demo-parity.test.ts holds both).",
   "lines": {
     "one": "1 change done.",
     "all": "All {n} changes done.",
@@ -121,10 +121,47 @@
           }
         ]
       },
+      "stopped": {
+        "steps": ["mcp__apps__inventory_levels_get", "mcp__apps__orders_search"],
+        "text": "Both sizes already stop at zero, so I left that alone. Trail Rain Jacket is still 4 short and needs a count, and 4 open orders can't ship. This tags those 4 orders and holds the newest one. Nothing has changed yet.",
+        "changes": [
+          {
+            "title": "Tag 4 orders as “Backorder”",
+            "kind": "tags",
+            "count": 4,
+            "firstOrder": 4908,
+            "tag": "Backorder",
+            "customers": [["Iris Novak", "164.00"], ["Hugo Lind", "164.00"], ["Maya Lin", "328.00"], ["Owen Hale", "164.00"]],
+            "unitsLabel": "orders",
+            "guardrail": "bulk"
+          },
+          {
+            "operation": "shopify.order.hold",
+            "exact": true,
+            "title": "Hold order 4911",
+            "lines": ["What hasn’t shipped yet stays until the hold is released.", "The customer isn’t told.", "Reason: oversold stock"],
+            "order": {"number": 4911, "customer": "Owen Hale", "amount": "164.00"}
+          }
+        ]
+      },
       "again": "Here's what you sent back again. It's the same fix, so say no if you don't want it.",
       "done": "That's done. The jacket stops selling at zero, and all 4 orders are marked.",
       "partly": "I've done what you approved and left the rest alone. Start this again from Today if you change your mind.",
       "nothing": "Understood. Nothing has changed. Start this again from Today if you change your mind."
+    },
+    "runout": {
+      "kind": "low-stock",
+      "rounds": [
+        {
+          "steps": ["mcp__inhouse__supply_get"],
+          "text": "Canvas Day Pack has 4 days left and Fieldhouse Goods takes 4 to deliver, so I put 96 on one order. Trail Cap, Olive isn't on it: nobody has told me who makes it yet. Nothing has been sent.",
+          "changes": [{"supplier": "Fieldhouse Goods", "inDays": 4, "lines": [{"title": "Canvas Day Pack", "sku": "CDP-24", "quantity": 96, "each": 22.5}]}]
+        }
+      ],
+      "again": "Here's the order you sent back again. It's the same one, so say no if you don't want it.",
+      "done": "PO-1 is ready, and nothing was sent. Send this to Fieldhouse Goods with the file:\n\n```message\nHi,\n\nPlease find our order PO-1 attached: 96 Canvas Day Packs (CDP-24), $2,160.00 in total. We need them by Friday, November 20.\n\nCould you confirm the total and the ship date?\n\nThanks,\nNorthline Outdoor\n```\n\nI count these units as on their way until Nov 20. If you don't send the order, tell me and I'll stop counting them.",
+      "partly": "I've made the order you approved and left the rest alone. Start this again from Today if you change your mind.",
+      "nothing": "Understood. No order was made. Start this again from Today if you change your mind."
     }
   },
   "other": {

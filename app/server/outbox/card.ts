@@ -7,20 +7,22 @@
 import type { ActionCard, ActionDetail, ActionKind, ActionState } from '../../shared/contract/actions.ts'
 import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
-import { CONNECTED_TOOL_OPERATION } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
 import { callSays } from '../../shared/call-words.ts'
 import { operationEntry } from './operations/index.ts'
+import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
+import { likeOf } from './like.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import { groupCard } from './group/card.ts'
 import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -101,6 +103,10 @@ const toolSentText = (row: OutboxActionRow, label: string): string =>
 
 function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: string): string | undefined {
   if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label)
+  if (row.operation === OWN_OPERATION) {
+    if (row.state === 'sent') return (JSON.parse(row.result_json ?? '{}') as { ref?: string }).ref ?? ORDER_MADE_TEXT
+    return row.state === 'failed' ? ORDER_FAILED_TEXT : row.state === 'needs_check' ? ORDER_NEEDS_CHECK_TEXT : undefined
+  }
   if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
   if (row.state === 'failed') return failedText(row.result_json)
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.
@@ -181,7 +187,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const says = stored.spend !== undefined && stored.spend.makes !== 'other' ? null : saysOf(row, stored.label)
   // The price as it stood when the person approved, or when the card ended without that; until then, as it stands now.
   const spend = stored.spend === undefined || stored.spend.money ? null : cardSpend(stored.spend, row.approved_at_ms ?? row.final_at_ms ?? nowMs)
-  return ActionCardSchema.parse({
+  const card = ActionCardSchema.parse({
     id: row.id,
     rev: row.rev,
     kind,
@@ -249,9 +255,12 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(says !== null ? { says } : {}),
     ...(spend !== null ? { spend } : {}),
     ...(stored.spend?.money ? { movesMoney: true } : {}),
+    ...(row.operation === OWN_OPERATION ? { purchaseOrder: PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json)) } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })
+  const like = likeOf(card, row, entry)
+  return like === undefined ? card : { ...card, like }
 }
 
 /**

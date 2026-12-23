@@ -8,7 +8,7 @@ import { operationEntry } from '../outbox/operations/index.ts'
 import { withConsent } from '../outbox/operations/mcp-tool-call.ts'
 import type { McpCallArgs } from '../outbox/operations/mcp-tool-call.ts'
 import { invalidArgsText } from '../outbox/invalid-args-words.ts'
-import { POLICY_REV } from './policy.ts'
+import { OWN_ACCOUNT, POLICY_REV } from './policy.ts'
 import type { RefuseReason, RefuseVerdict, ResolveFn } from './types.ts'
 
 const refuse = (reason: RefuseReason, detail?: string): { refuse: RefuseVerdict } =>
@@ -29,7 +29,7 @@ export function payloadHashOf(p: { operation: string; accountId: string; account
 
 const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1
 
-export const resolve: ResolveFn = async (f, p, alwaysAsks = false) => {
+export const resolve: ResolveFn = async (f, p, asCard = false) => {
   // The key may come from outside (a cast tool name, a stored row): look it up, never index blindly.
   const entry = typeof p.operation === 'string' ? operationEntry(p.operation) : null
   if (!entry) return refuse('unknown_operation')
@@ -57,12 +57,15 @@ export const resolve: ResolveFn = async (f, p, alwaysAsks = false) => {
     toolReads = t?.reads === true
     // Before the scope, the card and the hash: what the person approves is the call that runs. Parsed again, so the
     // switch can't take the arguments past a cap the hub would refuse after the approval.
-    if (t !== undefined && (toolMode === 'ask' || alwaysAsks)) {
+    if (t !== undefined && (toolMode === 'ask' || asCard)) {
       const call = args as McpCallArgs
       const agreed = entry.args.safeParse({ ...call, arguments: withConsent(t.inputSchema, call.arguments) })
       if (!agreed.success) return refuse('invalid_args', invalidArgsText(agreed.error.issues))
       args = agreed.data
     }
+  } else if (entry.connector === 'inhouse') {
+    accountId = OWN_ACCOUNT.accountId
+    accountGen = OWN_ACCOUNT.accountGen
   } else {
     const account = f.accounts[entry.connector]
     if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')

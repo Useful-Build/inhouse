@@ -5,7 +5,7 @@
 import { daysBefore, fmtNearDay, fmtTime, type Display } from '../../lib/format'
 import type { Instant } from '../../agent/types'
 import type { Ctx } from '../../state/derive'
-import { checkStatus, lastFullCheck, morningCheck, nextText, STORE, whenText, type SceneName, type TodayHead } from '../../state/today'
+import { caughtUp, checkStatus, firstCheckText, lastFullCheck, STORE, whenText, type SceneName, type TodayHead } from '../../state/today'
 import { checkClock, checkDots, checkedLine, toolNotices } from '../../state/today-day'
 import type { HeaderStatus } from './TodayHeader'
 
@@ -28,13 +28,11 @@ export function sceneHead(ctx: Ctx, i: { scene: SceneName; head: TodayHead; now:
       return { headline: 'Checking your tools now.', status: line(`${p ? `The ${checkClock(ctx, p.startedAt, d)} check started. ` : ''}Usually done in about 3 minutes.`, 'brand', dots) }
     }
     // A clear day that only missed other tools is still clear: its card names them.
-    case 'clear': return { headline: "You're all caught up.", status: checked ? line(checked, 'success', dots) : null }
+    case 'clear': return { headline: caughtUp(ctx), status: checked ? line(checked, 'success', dots) : null }
     case 'handled': return { headline: 'Nothing else needs you today.', status: checked ? line(checked, 'brand', dots) : null }
     case 'first': {
-      const store = ctx.data.tools.details[STORE]?.name ?? 'Shopify'
-      const next = morningCheck(ctx)?.next
-      const when = next && next.ms > now ? nextText(next, now, d) : 'soon'
-      return { headline: head.headline, status: line(ctx.data.tools.connected.includes(STORE) ? `${store} is connected. The first check runs ${when}.` : 'Two steps, then your first check runs on its own.', 'brand') }
+      const { text, held } = firstCheckText(ctx, { now, d, admin: i.admin })
+      return { headline: head.headline, status: line(text, held ? 'warning' : 'brand') }
     }
     case 'failed': {
       const status = checkStatus(ctx)

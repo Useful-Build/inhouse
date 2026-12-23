@@ -8,12 +8,14 @@
 //  6. Slack is down for a moment, and the fix is claimed but never starts;
 //  7. it's claimed but its thread isn't up yet: a click in the app then runs it as its starter's own, or a crash loses it;
 //  8. by the time it can start it's over, its presser may not ask any more, or its channel isn't Inhouse's to write in;
-//  9. a button is for another problem than its line, or the summary says less with its buttons than without.
+//  9. a button is for another problem than its line, or the summary says less with its buttons than without;
+//  10. what stops the problem already went out, and the fix started here isn't told, so it offers the stop again.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KIND_KEYS } from '../../shared/contract/today-kinds.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import { fixText } from '../prompt/fix.ts'
 import { intlZone } from '../routines/slots.ts'
 import { account, ceiling, person } from '../permissions/test-support.ts'
 import { itemId } from '../today/ids.ts'
@@ -91,6 +93,19 @@ describe('the button', () => {
     expect(w.agent.fixes).toMatchObject([{ chatId: fix!.chat_id, by: { kind: 'person', memberId: ADA } }])
     expect(w.agent.sharedAtSubmit).toEqual([true])
     expect(await othersRead(db, fix!.chat_id)).toBe(true)
+  })
+
+  it("tells the fix when what stops the problem already went out, as the app's button does (failure 10)", async () => {
+    const id = await found('oversold')
+    const args = JSON.stringify({ variantId: 'gid://shopify/ProductVariant/7' }), now = Date.now()
+    await db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key,
+         args_json, payload_hash, records, units, card_json, detail_json, result_json, report, final_at_ms, expires_at_ms, kind, items_n, created_at_ms, updated_at_ms)
+       VALUES ('ac_slackfix_stop', 1, 'sent', 'exact', 'chat', 'tool', ?1, ?1, 'c_other', 'shopify:store', 1, 'shopify.product.stop_overselling', 1, ?2, 'k', ?3, 'h', 1, 1, '{}', ?4, '{"ref":"x"}', 'tool', ?5, 9e15, 'single', 0, ?5, ?5)`,
+    ).bind(ADA, JSON.stringify({ shop: 'store-a' }), args, JSON.stringify({ rows: [{ ref: 'Variant 7', product: 'Jacket, M', sku: 'SKU' }] }), now).run()
+    await press(id)
+    expect(w.agent.fixes[0]!.input.text).toBe(fixText('oversold', { stopped: true }))
+    await db.prepare("DELETE FROM outbox_actions WHERE id = 'ac_slackfix_stop'").run()
   })
 
   it('pressed twice, at once and later, starts one fix', async () => {

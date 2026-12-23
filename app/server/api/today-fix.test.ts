@@ -63,7 +63,7 @@ describe('route 179: start a fix', () => {
     const taskId = both[0].body.taskId!
     expect(await fixes()).toEqual([{ started_by: alice, chat_id: taskId }])
     const turns = await turnsOf(taskId)
-    expect(turns).toMatchObject([{ owner_id: alice, source: 'fix', text: fixText('late-orders') }])
+    expect(turns).toMatchObject([{ owner_id: alice, source: 'fix', text: fixText('late-orders', { stopped: false }) }])
     if (turns[0]!.start_json !== null) expect(JSON.parse(turns[0]!.start_json)).not.toHaveProperty('titleFrom')
   })
 
@@ -119,7 +119,7 @@ describe('route 179: start a fix', () => {
     const both = await Promise.all([click(alice, { nowMs: later }), click(alice, { nowMs: later + 1 })])
     for (const r of both) expect(r).toMatchObject({ status: 200, body: { taskId } })
     const turns = await turnsOf(taskId)
-    expect(turns.map(t => [t.source, t.text])).toEqual([['fix', fixText('late-orders')], ['fix', fixText('late-orders')]])
+    expect(turns.map(t => [t.source, t.text])).toEqual([['fix', fixText('late-orders', { stopped: false })], ['fix', fixText('late-orders', { stopped: false })]])
     expect(await fixes()).toEqual([{ started_by: alice, chat_id: taskId }])
   })
 

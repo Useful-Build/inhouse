@@ -1,0 +1,91 @@
+// The reorder plan from what is stored: the units each variant sold (`stock_sales_days`), its stock (`stock_levels`) and
+// what a person said about buying it (`product_supply`, whose word beats Shopify's). Nothing here calls the store, and a
+// day or a level nobody read makes the whole read null: never a plan from part of it.
+import type { Money } from '../../shared/contract/common.ts'
+import { SOLD_DAYS, plusDays } from '../../shared/reorder.ts'
+import { intlZone } from '../routines/slots.ts'
+import type { StockedItem, SupplyFact } from '../../shared/reorder.ts'
+import { onOrder, openOrders } from './on-order.ts'
+import type { OpenOrder } from './on-order.ts'
+
+/** The date a check's stock is counted from, for its reads and its end alike: the brand's day when it was claimed. */
+export const checkDay = (tz: string, claimedAtMs: number): string => intlZone(tz)(claimedAtMs).date
+
+interface SoldDay { local_date: string; units_json: string }
+/** The closed days of `today`'s window read in this zone. */
+export const soldDays = async (db: D1Database, tz: string, today: string): Promise<SoldDay[]> =>
+  (await db.prepare('SELECT local_date, units_json FROM stock_sales_days WHERE tz = ? AND local_date >= ? AND local_date < ?').bind(tz, plusDays(today, -SOLD_DAYS), today).all<SoldDay>()).results
+
+/** Units by variant over the days; a variant that sold none isn't in it. */
+export function soldUnits(days: readonly SoldDay[]): Map<string, number> {
+  const sold = new Map<string, number>()
+  for (const d of days) for (const [v, n] of Object.entries(JSON.parse(d.units_json) as Record<string, number>)) sold.set(v, (sold.get(v) ?? 0) + n)
+  return sold
+}
+
+/** What a person saved about a variant, by fact, with who and when. */
+export interface SavedFact { value: unknown; by: string; atMs: number }
+
+/** A variant that sold, with its stock and its supply facts, each from the person who gave it or else from Shopify. */
+export interface StockedVariant extends StockedItem {
+  /** Shopify counts its stock; one it doesn't count never runs out. */
+  tracked: boolean
+  saved: Partial<Record<SupplyFact, SavedFact>>
+}
+/** The brand's local date the reads count from, every variant sold in the 14 days before it that is still for sale, and our open purchase orders. */
+export interface StockRead { today: string; variants: StockedVariant[]; orders: OpenOrder[] }
+
+interface LevelRow { variant_id: string; gone: number; sku: string | null; title: string; tracked: number; available: number; incoming: number; vendor: string | null; unit_cost_minor: number | null; currency: string; read_at_ms: number }
+
+/**
+ * The stock as read for `today`, or null when a closed day of its window or the stock of a variant it sold wasn't read.
+ * `sinceMs`: stock read before it doesn't count (a check's own reads began when it was claimed).
+ */
+export async function stockRead(db: D1Database, tz: string, today: string, sinceMs: number): Promise<StockRead | null> {
+  const days = await soldDays(db, tz, today)
+  if (days.length < SOLD_DAYS) return null
+  const sold = soldUnits(days)
+  const ids = JSON.stringify([...sold.keys()])
+  const [levels, facts] = await db.batch([
+    db.prepare('SELECT * FROM stock_levels WHERE variant_id IN (SELECT value FROM json_each(?)) AND read_at_ms >= ?').bind(ids, sinceMs),
+    db.prepare('SELECT variant_id, fact, value_json, set_by, set_at_ms FROM product_supply WHERE variant_id IN (SELECT value FROM json_each(?))').bind(ids),
+  ]) as [D1Result<LevelRow>, D1Result<{ variant_id: string; fact: SupplyFact; value_json: string; set_by: string; set_at_ms: number }>]
+  if (levels.results.length < sold.size) return null
+  const saved = new Map<string, StockedVariant['saved']>()
+  for (const f of facts.results) saved.set(f.variant_id, { ...saved.get(f.variant_id), [f.fact]: { value: JSON.parse(f.value_json), by: f.set_by, atMs: f.set_at_ms } })
+  const orders = await openOrders(db, tz, today)
+  return {
+    today, orders,
+    variants: levels.results.filter(l => l.gone === 0).map(l => {
+      const own = saved.get(l.variant_id) ?? {}
+      const said = <T>(fact: SupplyFact, shopify: T | null): T | null => (own[fact]?.value as T | undefined) ?? shopify
+      const { ordered, overdue } = onOrder(orders, l.variant_id, today)
+      return {
+        variantId: l.variant_id, sku: l.sku, title: l.title, tracked: l.tracked === 1, readAtMs: l.read_at_ms, saved: own,
+        stock: { sold: sold.get(l.variant_id)!, available: l.available, incoming: l.incoming, ordered }, ...(overdue === null ? {} : { overdue }),
+        supply: {
+          supplier: said('supplier', l.vendor), deliveryDays: said('delivery_days', null), minOrder: said('min_order', null), packSize: said('pack_size', null),
+          unitCost: said<Money>('unit_cost', l.unit_cost_minor === null ? null : { minor: l.unit_cost_minor, currency: l.currency }),
+        },
+      }
+    }),
+  }
+}
+
+/**
+ * The newest full read, whichever check made it; null when there's none. A check stores its sales before it reads the
+ * stock, so until that's in (or when it's refused) this is the read before, as of its own day: the newest day of sales
+ * stored by the time of the newest stock. Its stock was read after those sales, so no plan mixes two reads.
+ */
+export async function newestStockRead(db: D1Database, tz: string): Promise<StockRead | null> {
+  // SQLite takes `read_at_ms` from the row MAX picked.
+  const { results } = await db.prepare(
+    `SELECT MAX(local_date) AS day, read_at_ms FROM stock_sales_days WHERE tz = ?1
+      UNION ALL SELECT MAX(local_date), read_at_ms FROM stock_sales_days WHERE tz = ?1 AND read_at_ms <= (SELECT MAX(read_at_ms) FROM stock_levels)`,
+  ).bind(tz).all<{ day: string | null; read_at_ms: number }>()
+  for (const { day, read_at_ms } of results) {
+    const read = day === null ? null : await stockRead(db, tz, plusDays(day, 1), read_at_ms)
+    if (read !== null) return read
+  }
+  return null
+}

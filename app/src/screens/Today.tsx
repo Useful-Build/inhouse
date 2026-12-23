@@ -7,7 +7,7 @@
 // remounts it or drops its focus. While it's open the middle makes room (it lifts and shrinks a little).
 //
 // The phone keeps its stacked layout (decision 0031, phone frozen): greeting, composer, then the findings as a list.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { agent, demo, type Instant, type Problem } from '../agent'
 import { Composer } from '../components/Composer'
@@ -17,12 +17,13 @@ import { FIRST_DAY_LISTS, flags, listState, todayListsRead } from '../state/deri
 import { useCtx, useUi } from '../state/store'
 import { useClearDoneSetup, useSetupHidden, setSetupHidden } from '../state/setup-hidden'
 import {
-  approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
+  approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextCheckName, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
 import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
 import { bringCardBack, leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
+import { logFailure } from '../state/store-helpers'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -44,11 +45,17 @@ import { BAND_LOOK } from './today/bands'
 import { CardsSide, TodayHeader, type BandDotsRow, type HeaderStatus } from './today/TodayHeader'
 import { CardDock, HandledDock, TodayRing } from './today/TodayRing'
 import type { DockAction } from './today/dock'
+import type { WhyAnswer } from './today/NotAProblem'
 import { TodaySwitch } from './today/TodaySwitch'
 import { tabId, VIEW_PANEL, type TodayView } from './today/view'
 import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
 import { runFix } from './today/fix'
+import { LastWeekLine } from './today/LastWeekLine'
+import { useLastWeek } from './today/last-week'
 import { sceneHead } from './today/scene-head'
+
+const LeftOut = lazy(() => import('./today/LeftOut').then(m => ({ default: m.LeftOut })))
+const WhySide = lazy(() => import('./today/NotAProblem').then(m => ({ default: m.WhySide })))
 
 export function Today() {
   const phone = useUi(s => s.phone)
@@ -71,7 +78,7 @@ function useTodayView() {
   const waiting = useWaiting(ctx)
   const cards = dayCards(ctx, now, d, back, asked)
   const findings = cards.live
-  const steps = setupSteps(ctx, { now, d, admin })
+  const steps = setupSteps(ctx, { admin })
   // Today stands on three lists: what the check found, the tools and the routines. One that failed shows its own error
   // (never a quiet day or day one), unless there are findings to show anyway.
   const failing = FIRST_DAY_LISTS.find(k => !['ready', 'loading'].includes(listState(ctx.data, k))) ?? null
@@ -87,7 +94,11 @@ function useTodayView() {
   const line = checkLine(ctx, now, d)
   const approvals = approvalsLine(waiting.count, waiting.forYou)
   const head = todayHead(ctx, { kind, cards: findings.length, now, d, setupHidden, partOfDay: partOfDay(now, d), waiting: waiting.count, waitingReady: waiting.ready })
-  return { ctx, d, now, me, admin, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head }
+  // What the team's rules left out of the shown check: on Today whatever else it shows.
+  const { leftOut = [] } = ctx.data.todayScene
+  const left = leftOut.length > 0 ? <Suspense fallback={null}><LeftOut all={leftOut} /></Suspense> : null
+  const week = useLastWeek(ready && kind !== 'setup', me, now, d)
+  return { ctx, d, now, me, week, admin, setupHidden, connects, waiting, cards, findings, steps, failing, kind, summary, line, approvals, head, left }
 }
 
 // ---------- on a computer ----------
@@ -160,6 +171,7 @@ function DeskToday() {
   const acts = useTodayVisit(s => s.acts)
   const back = useTodayVisit(s => s.back)
   const staying = useTodayVisit(s => s.stay)
+  const rules = useTodayVisit(s => s.rules)
   const todoRing = useRing(live.map(p => p.id))
   const handledRing = useRing(handled.map(h => h.item.id))
   const [picked, setView] = useState<TodayView>('todo')
@@ -168,6 +180,8 @@ function DeskToday() {
   const view: TodayView = handled.length === 0 ? 'todo' : picked
   // The card an Undo just brought back.
   const [flash, setFlash] = useState<string | null>(null)
+  // The card whose back asks why it isn't a problem, in place of how it was found.
+  const [why, setWhy] = useState<string | null>(null)
   // The composer is open: the middle makes room.
   const [composing, setComposing] = useState(false)
   // The card attached to the composer by its Ask Inhouse lives beside Today's draft, so leaving Today, coming back or
@@ -230,12 +244,20 @@ function DeskToday() {
     const { chatId } = useUi.getState()
     if (about && chatId !== null && chatId !== about.task && live.some(p => p.id === about.id)) setCardAside(about.id, 'asked', { asked: { chatId, by: v.me } })
   }
-  const act = (how: DockAction) => {
+  const asking = why !== null && why === todoRing.frontId && todoRing.flipped
+  const act = (how: DockAction, answer?: WhyAnswer) => {
     const p = live[todoRing.front]
-    if (!p || todoRing.remove() === null) return
+    if (!p) return
+    // Not a problem asks why first, and turns the card back when it's pressed again. A card no rule can be made from goes at once.
+    if (how === 'dismissed' && answer === undefined && p.leaveOut) {
+      setWhy(p.id)
+      if (asking || !todoRing.flipped) todoRing.flip()
+      return
+    }
+    if (todoRing.remove() === null) return
     pressed.current = true
     setFlash(null)
-    setCardAside(p.id, how)
+    setCardAside(p.id, how, answer)
     if (about?.id === p.id) {
       setAbout(null)
       if (useUi.getState().todayDraft === about.question) setComposerText('')
@@ -246,6 +268,11 @@ function DeskToday() {
     const [latest] = undos
     if (!latest) return
     pressed.current = true
+    const saved = rules[latest.item.id]
+    if (saved?.added) agent.checkRules.remove(saved.id).catch((e: unknown) => {
+      logFailure('could not take the rule back')(e)
+      useUi.getState().showToast("The card is back, but its rule couldn't be removed. You can remove it from the check's rules.", { icon: 'error', tier: 'error' })
+    })
     bringCardBack(latest, list)
     todoRing.bringBack(latest.item.id)
     setFlash(latest.item.id)
@@ -325,6 +352,7 @@ function DeskToday() {
   }
 
   const front = live[todoRing.front]
+  const whyAbout = front && why === front.id ? front.leaveOut : null
   const { open, can } = ctx.data.todayFixes
   // The front card's button starts the agent on a change: the line under it says who decides.
   const offers = front !== undefined && !Object.hasOwn(open, front.id) && can[front.id]?.mode === 'agent'
@@ -336,7 +364,7 @@ function DeskToday() {
   return (
     // The middle is the scroll container for a fitted ring below its floor; lists and scenes scroll inside their panel.
     <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
-      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} right={side} notices={notices} onFix={runFix} />
+      <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} week={v.week} right={side} notices={notices} onFix={runFix} />
       <div data-today-middle className={cn('relative flex min-h-0 flex-1 flex-col overflow-x-hidden pb-1', panelScrolls ? 'overflow-y-hidden' : 'overflow-y-auto')}>
         <div className={cn('my-auto w-full', panelScrolls && 'flex max-h-full min-h-0 flex-col')}>
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
@@ -347,11 +375,14 @@ function DeskToday() {
               {shown === 'handled' ? (
                 <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
                   dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
-                  hint={<span>{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>} />
+                  hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
               ) : shown === 'todo' ? (
                 <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                  dock={front && <CardDock p={front} asked={about?.id === front.id} onAct={act} onAsk={() => ask(front)} />}
-                  hint={undos[0] ? <UndoLine last={undos[0]} count={undos.length} onUndo={undo} /> : <span>{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>} />
+                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} onAnswer={a => act('dismissed', a)}
+                    onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
+                  onHow={() => { setWhy(null); todoRing.flip() }}
+                  dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
+                  hint={<>{undos[0] ? <UndoLine last={undos[0]} count={undos.length} follows={rules[undos[0].item.id] ? nextCheckName(times.next, now, d) : null} onUndo={undo} /> : <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
               ) : (
                 <div className={cn('origin-top today-lift', composing && 'scale-96')}>
                   {shown === 'list'
@@ -360,6 +391,8 @@ function DeskToday() {
                 </div>
               )}
             </div>
+            {/* The ring says it on its own line; a list or a scene has none. */}
+            {panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
           </div>
         </div>
       </div>
@@ -371,11 +404,15 @@ function DeskToday() {
   )
 }
 
-/** The last card handled on this visit, with Undo; with more than one, how many Undo can walk back through and its key. */
-function UndoLine({ last, count, onUndo }: { last: HandledCard; count: number; onUndo: () => void }) {
+/**
+ * The last card handled on this visit, with Undo; with more than one, how many Undo can walk back through and its key.
+ * `follows`: a rule was saved with it, and the check that follows it first ("The 11:30 AM check").
+ */
+function UndoLine({ last, count, follows, onUndo }: { last: HandledCard; count: number; follows: string | null; onUndo: () => void }) {
   return (
     <>
-      <span key={last.item.id} className="ellipsis min-w-0 animate-step-in motion-reduce:animate-none">{`${STATE_WORD[last.state]}: ${last.item.title.replace(/\.$/, '')}.`}</span>
+      <span key={last.item.id} className="ellipsis min-w-0 animate-step-in motion-reduce:animate-none">{follows === null ? `${STATE_WORD[last.state]}: ${last.item.title.replace(/\.$/, '')}.` : `Rule saved. ${follows} follows it.`}</span>
+      {follows !== null && <button type="button" aria-haspopup="dialog" onClick={() => useUi.getState().openPop('rules')} className="flex-none p-1 font-semibold text-foreground-2 transition-colors hover:text-foreground">See the rules</button>}
       <button type="button" data-ring-undo onClick={onUndo} className="flex-none p-1 font-semibold text-foreground-2 transition-colors hover:text-foreground">Undo</button>
       {count > 1 && <span data-undo-count className="flex-none">{`· ${count} to undo, or press ${mac ? '⌘Z' : 'Ctrl+Z'}`}</span>}
     </>
@@ -424,6 +461,7 @@ function PhoneToday() {
           {v.head.sub && <p data-today-sub className="m-0 mt-4 text-sm text-muted-foreground">{v.head.sub}</p>}
           {kind === 'setup' && v.setupHidden && <FinishSetup left={stepsLeft(v.steps)} onShow={() => toggleSetup(false)} />}
           <StatusRow kind={kind} approvals={v.approvals} line={v.line} ready={v.waiting.ready} />
+          {v.week && <div className="mt-3 flex justify-center"><LastWeekLine week={v.week} /></div>}
         </div>
       </div>
       <div data-today-part className={cn(box, 'order-4 pb-14')}>
@@ -434,6 +472,7 @@ function PhoneToday() {
         </> : (
           <NoCardsContent kind={kind} failing={v.failing} steps={v.steps} connects={v.connects} setupHidden={v.setupHidden} onHide={() => toggleSetup(true)} summary={v.summary} now={v.now} d={v.d} />
         )}
+        {v.left && <div className={cn(COLUMN, 'mt-5 flex justify-center text-sm')}>{v.left}</div>}
       </div>
       <div data-today-part className="order-3 mt-6 flex-none px-(--app-pad-x)">
         <div className={COLUMN}><Composer variant="today" showToolsLabel={false} /></div>

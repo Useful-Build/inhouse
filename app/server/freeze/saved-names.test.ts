@@ -41,6 +41,7 @@ describe('saved names (N76), product Worker side', () => {
       'shopify.order.hold': ['shopify.order.hold', 'shopify_order_hold'],
       'shopify.order.release_hold': ['shopify.order.release_hold', 'shopify_order_release_hold'],
       'mcp.tool.call': ['mcp.tool.call', 'mcp.tool.call'], // never called by this name: each connected write is listed under its own
+      'purchase_order.create': ['purchase_order.create', 'purchase_order_create'],
     })
   })
 

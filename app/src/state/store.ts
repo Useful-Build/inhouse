@@ -601,19 +601,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (demoControls?.dataOverrideActive) location.reload()
     },
 
-    approveMany: ids => {
-      set({ editing: null })
-      // One failed approval doesn't lose the toast of the ones that went through (its notice already showed). They go
-      // out at once (no hold or Undo since 2026-12-11).
-      void Promise.allSettled(ids.map(id => agent.approve(id))).then(results => {
-        const ok = results.filter(r => {
-          if (r.status === 'fulfilled') return true
-          logFailure('could not approve a draft')(r.reason)
-          return false
-        }).length
-        if (ok) showToast(`Approved ${ok} ${ok === 1 ? 'draft' : 'drafts'}`)
-      })
-    },
     setAside: (id, reason) => {
       agent.setAside(id, reason).catch(logFailure('could not set the problem aside'))
       const text = { snoozed: 'Snoozed until tomorrow', dismissed: "Dismissed. It won't come back today.", declined: 'Not sent. The draft is out of Approvals.', done: "Done. It won't come back." }[reason]

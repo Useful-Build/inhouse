@@ -4,6 +4,7 @@
 // schemas, so each is defined once. What stays here: the client interface, its inputs, the error class and constants.
 import type { Stage, StageIndex, Scenario, AgentErrorCode, Instant } from '../../shared/contract/common'
 import type { RoutineRun } from '../../shared/contract/routine'
+import type { ResultsAnswer } from '../../shared/contract/results'
 import type { RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
 import type { Trace } from '../../shared/contract/trace'
 import type { ModelMode } from '../../shared/contract/model'
@@ -28,6 +29,7 @@ import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, Action
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { ToolList } from '../../shared/contract/tools'
+import type { AddCheckRule, AddedCheckRule, CheckRule } from '../../shared/contract/check-rules'
 import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
@@ -100,6 +102,19 @@ export type {
 
 /** How route 168 is read: see `tools`. */
 export type ConnectionToolsView = { stored?: true; brief?: true }
+
+/**
+ * The team's rules for the store check, which a Member and an Admin list, add and remove alike. Each takes effect at the
+ * next check. No notices: the screen says a refusal.
+ */
+export interface CheckRulesClient {
+  /** Route 191: the open rules, newest first. */
+  list(): Promise<CheckRule[]>
+  /** Route 192: one more, or the same one already open. Rejects with RULES_FULL (error-codes.ts) at the most a check can follow. */
+  add(rule: AddCheckRule): Promise<AddedCheckRule>
+  /** Route 193. One already removed is no refusal. */
+  remove(id: string): Promise<void>
+}
 
 /**
  * Connecting a tool by address, for the Admins' Tools screens (routes 160 to 169). Plain calls: a
@@ -274,6 +289,11 @@ export interface AgentClient {
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
   /**
+   * The page can't reach Inhouse and has said so for a moment (http/reach.ts); `subscribe` tells of a change. When it can
+   * again, `live` reads what was missed. In the demo only its own switch turns it on.
+   */
+  offline(): boolean
+  /**
    * Live updates: keeps the chat socket open while someone is signed in, whether or not a run is followed. A `changed`
    * notice reads its lists again (one read at a time per list); `run.started` goes to `on.runStarted`; after a reconnect
    * every list is read again and `on.caughtUp` runs. Returns the stop. The demo has no socket: nothing happens.
@@ -368,8 +388,8 @@ export interface AgentClient {
    */
   filePreviewUrl(id: string): string | null
 
-  /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
-  setAside(id: string, reason: SetAsideReason | null, asked?: boolean): Promise<void>
+  /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. `why`: what the person said of a dismissal. */
+  setAside(id: string, reason: SetAsideReason | null, asked?: boolean, why?: string): Promise<void>
   /**
    * Starts the fix for a Today card's problem on a model (its picker id), or finds this person's own already running;
    * resolves to its task. No notice: the card says a refusal. `conflict`: a teammate was first, and their fix is on the
@@ -378,6 +398,8 @@ export interface AgentClient {
   startFix(cardId: string, model: string): Promise<{ taskId: string }>
   /** Run a routine now, outside its schedule. `id` is the routine's own `id`. */
   runRoutine(id: string): Promise<RoutineRun>
+  /** Results for one month (`2026-12`) or one week (`week-<its Monday>`): what was found, approved, done and held. */
+  results(period: string): Promise<ResultsAnswer>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */
   routineRunHistory(id: string): Promise<RoutineRunHistory>
   /**
@@ -541,6 +563,8 @@ export interface AgentClient {
   cancelJob(jobId: string): Promise<Job>
 
   // ---------- Connecting a tool by address ----------
+  /** The team's rules for the store check (routes 191 to 193). */
+  readonly checkRules: CheckRulesClient
   /** The Admins' connect-by-address calls (routes 160 to 169). */
   readonly connections: ConnectionsClient
 

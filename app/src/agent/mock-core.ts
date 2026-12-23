@@ -102,6 +102,7 @@ export class MockAgentCore {
   protected sendDelayMs = 0
   readonly k = { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, meName: () => this.meName(), changeSkill: (name: string) => this.changeSkill(name) }
   protected linkState: LinkState = 'live'
+  protected offlineNow = false
   protected linkListeners = new Set<(l: LinkState) => void>()
   /** Run id to what it replayed and made, saved (bounded) so a saved chat's run ids keep their steps after a reload. */
   protected runInfo = loadRunInfo()
@@ -415,6 +416,7 @@ export class MockAgentCore {
   }
 
   reset() {
+    this.offlineNow = false
     Object.values(this.sendTimers).forEach(clearTimeout)
     this.sendTimers = {}
     this.mockRuns.forEach(r => r.turns.forEach(t => t.hard.abort()))

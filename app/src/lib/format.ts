@@ -82,6 +82,12 @@ export const daysBefore = (at: At, now: At, d: Display): number => {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000)
 }
 
+/** Calendar days from `now` to a local date (YYYY-MM-DD): 0 today, 1 tomorrow, -1 yesterday. */
+export const daysUntil = (date: string, now: At, d: Display): number => {
+  const b = calendarOf(now, d)
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.UTC(b.year, b.month - 1, b.day)) / 86_400_000)
+}
+
 /** The short month and weekday names in a locale ("Nov", "Mon"). */
 const names = (locale: string) => {
   const months = Array.from({ length: 12 }, (_, m) => dtf(locale, { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, m, 15)))
@@ -232,6 +238,11 @@ export const fmtMoney = (m: Money, d: Display, o: MoneyOptions = {}): string => 
   const frac = o.cents === 'always' || !whole ? digits : 0
   return nf(d.locale, { style: 'currency', currency: m.currency, minimumFractionDigits: frac, maximumFractionDigits: frac, useGrouping: o.grouping ?? true }).format(majorOf(m))
 }
+/** How a card to reorder shows a local date (YYYY-MM-DD, no zone moves it) and an amount: shared/reorder.ts words the rest. */
+export const cardWords = (d: Display) => ({
+  day: (date: string): string => fmtDay(`${date}T00:00Z`, { ...d, timeZone: 'UTC' }),
+  money: (m: Money): string => fmtMoney(m, d),
+})
 /** An amount on the Usage page, from a figure in the major unit (the page's sums and averages are in dollars): cents always show ("$182.43"). */
 export const fmtUsageMoney = (major: number, currency: string, d: Display): string => fmtMoney(moneyOf(major, currency), d, { cents: 'always' })
 /** Usage's spending cap line: "$182.43 of $500". */

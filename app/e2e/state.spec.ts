@@ -2,6 +2,7 @@
 import { expect, fxFor, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { everything } from './page-text.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today', fakeClock = false) {
   // The send and the toasts run on app timers: a test that waits for them installs the clock first (time keeps flowing) and adds app time with runFor.
@@ -12,16 +13,16 @@ async function start(page: Page, fx: Fx, scenario = 'Normal', hash = '#/today', 
 
 const badge = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })
 /**
- * The demo's agent cards wait on Sam too, beside the drafts: two batches and a teammate's refund, two ask
- * cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool nobody has reviewed
- * (Stage 1 M4-U2b), and a tag card that asks again because its permission was removed. A teammate's own ask isn't Sam's
- * to answer. The last one asks to generate an image, with its price.
+ * The demo's agent requests wait on Sam too, beside the drafts: two questions, two batches, a teammate's refund, four ask
+ * cards (three of them alike), a tag card asking again after its permission was removed, one that needs a check, a write on
+ * a tool nobody has reviewed and an image that costs credits. A teammate's own ask isn't Sam's to answer.
  */
-const ASKS = 11
-// Drafts are on Approvals since the Today redesign (build 1): each names the finding it fixes on its About row.
-const card = (page: Page, title: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: title }) })
-/** Approvals' Approved today list: an approval that went says what it did and "sent". */
-const approved = (page: Page) => page.locator('section[aria-labelledby=approved-today]')
+const ASKS = 13
+// Drafts wait on Approvals: each names the finding it fixes in the list.
+const waits = (page: Page, title: string) => draftRows(page).filter({ hasText: title })
+/** What went out, as Activity lists it. */
+const posted = (page: Page) => page.locator('button[data-activity-row]').filter({ hasText: 'Posted to #ops-alerts for Dana' })
+const go = (page: Page, hash: string) => page.evaluate(h => { location.hash = h }, hash)
 // The payout's post to #ops-alerts in Slack: a draft that goes out at once, with no Undo (#726: the Kestrel
 // reorder, which these checks used before, is a finding now, as no tool sends a purchase order).
 const POST = 'Amazon paid out $1,240 less than expected'
@@ -29,7 +30,7 @@ const sentToast = (page: Page) => page.getByRole('status').filter({ hasText: 'Po
 
 /** Approve the payout's post from its card. It goes out at once: returns the sent toast. */
 async function approvePost(page: Page) {
-  await card(page, POST).getByRole('button', { name: 'Approve and post', exact: true }).click()
+  await (await openDraft(page, POST)).getByRole('button', { name: 'Approve and post', exact: true }).click()
   const sent = sentToast(page)
   await expect(sent).toBeVisible()
   return sent
@@ -40,16 +41,14 @@ test('Act: an approved post goes out at once with no Undo, and a reload keeps it
   const sent = await approvePost(page)
   await expect(sent.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
-  await expect(card(page, POST)).toHaveCount(0)
-  await expect(approved(page)).not.toContainText('going out')
-  await expect(approved(page)).toContainText('Posted to #ops-alerts for Dana')
-  await expect(approved(page)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
-  await expect(approved(page).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(waits(page, POST)).toHaveCount(0)
 
   await page.reload()
-  await expect(approved(page)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
-  await expect(card(page, POST)).toHaveCount(0)
+  await expect(draftRows(page)).toHaveCount(2)
+  await expect(waits(page, POST)).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
+  await go(page, '#/activity')
+  await expect(posted(page)).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('state-reload-sent.png') })
 })
 
@@ -77,12 +76,14 @@ test('Act: Reset demo after an approval puts the draft back, waiting, with nothi
   // Reset demo lands on Today: the draft waits on Approvals again.
   await page.getByRole('button', { name: 'Close demo switches' }).click()
   await page.evaluate(() => { location.hash = '#/approvals' })
-  await expect(card(page, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
+  await expect(waits(page, POST)).toBeVisible()
 
   await page.clock.runFor(11_000)
   await expect(badge(page)).toContainText(String(3 + ASKS))
-  // Nothing approved after the reset, so no post is listed (the section may be gone altogether).
-  await expect(approved(page).filter({ hasText: 'Posted to #ops-alerts for Dana' })).toHaveCount(0)
+  // Nothing approved after the reset, so no post is listed.
+  await go(page, '#/activity')
+  await expect(page.locator('button[data-activity-row]').first()).toBeVisible()
+  await expect(posted(page)).toHaveCount(0)
 })
 
 test('Act: two tabs, an approval in one shows as sent in the other', async ({ fx, page, context }) => {
@@ -90,12 +91,12 @@ test('Act: two tabs, an approval in one shows as sent in the other', async ({ fx
   await start(page, fx, 'Normal', '#/approvals', true)
   const other = await context.newPage()
   await other.goto('/?demo#/approvals')
-  await expect(card(other, POST).getByRole('button', { name: 'Approve and post', exact: true })).toBeVisible()
+  await expect(waits(other, POST)).toBeVisible()
 
   await approvePost(page)
-  await expect(approved(other)).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
-  await expect(approved(other)).not.toContainText('going out')
-  await expect(card(other, POST)).toHaveCount(0)
+  await expect(waits(other, POST)).toHaveCount(0)
+  await go(other, '#/activity')
+  await expect(posted(other)).toBeVisible()
   await other.screenshot({ path: test.info().outputPath('state-two-tabs-sent.png') })
 })
 

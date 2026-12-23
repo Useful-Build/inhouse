@@ -7,7 +7,9 @@
 //    card not read yet lets the pointer move the caption;
 //  - Check each change has no caption;
 //  - answers that change under the pointer (a read takes the hovered one away) leave the caption blank;
+//  - with its key shown, an answer's name isn't its words (a speech command says what it reads), or has the letter in it;
 //  - the answer going out isn't the one marked, or a click on a held answer reaches its handler.
+import axe from 'axe-core'
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -42,6 +44,17 @@ const caption = () => host.querySelector('[data-card-caption]')?.textContent
 const answer = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[data-card-answer]')].find(b => b.textContent === label)!
 const hover = (label: string) => act(() => { answer(label).dispatchEvent(new PointerEvent('pointerover', { bubbles: true })) })
 const leave = (label: string) => act(() => { answer(label).dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })) })
+
+test('with the keys shown, each answer is still named by its words alone, and says its key', async () => {
+  show(card(), { hints: true })
+  expect([...host.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['A', 'C', 'N'])
+  const { violations } = await axe.run(host, { runOnly: ['label-content-name-mismatch', 'button-name'] })
+  expect(violations.map(v => v.id)).toEqual([])
+  axe.setup(host)
+  const names = [...host.querySelectorAll('button')].map(b => [axe.commons.text.accessibleText(b), b.getAttribute('aria-keyshortcuts')])
+  axe.teardown()
+  expect(names).toEqual([['Allow once', 'A'], ['Always allow', null], ['Change something', 'C'], ['No', 'N']])
+})
 
 describe('the caption', () => {
   test('says what Always allow covers by default, then what the answer you are on does, by pointer or keyboard', () => {

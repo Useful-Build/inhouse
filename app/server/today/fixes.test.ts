@@ -60,6 +60,14 @@ const question = (chatId: string, expires = 9e15) => db.prepare(`INSERT INTO que
 const LATER = NOW + STARTING_MS
 const open = () => db.prepare('SELECT COUNT(*) AS n FROM today_fixes WHERE closed_at_ms IS NULL').first<number>('n')
 
+it('keeps the records its card named, whatever a later check of the day makes of the card', async () => {
+  const records = (names: string[]) => db.prepare("UPDATE today_items SET item_json = json_set(item_json, '$.sources', json(?))").bind(JSON.stringify(names.map(n => ({ n, text: '' })))).run()
+  await records(['#1001', '#1002'])
+  await start(ANA)
+  await records(['#1003'])
+  expect(await db.prepare('SELECT records_json FROM today_fixes').first('records_json')).toBe('["#1001","#1002"]')
+})
+
 describe('the state (failures 1, 2 and 4)', () => {
   it('reads each fact alone: what waits for a person first, then work, else stopped', () => {
     const f = { gone: 0, waits_for: null, moving: 0, started_at_ms: 0, answered_at_ms: null, again: 0 }

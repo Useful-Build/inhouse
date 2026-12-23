@@ -2,21 +2,25 @@
 // (`TodayScene`): findings, the picks the server would build, receipt rows and check progress, checked as they load
 // (bad sample data stops the app).
 // Plain values only, so the demo's first load takes no zod.
+import rulesRaw from '@sample/check-rules.json'
 import type { LeadKind, Picks } from '../../shared/contract/picks'
 import type { MorningCheckLead, TodayProgress, TodayReceiptRow, TodayScene, TodaySkippedTool } from '../../shared/contract/today'
-import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds'
+import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from '../../shared/contract/today-kinds'
+import { KIND_REASONS, type LeftOutCount } from '../../shared/contract/today-reasons'
 import { dayPicks } from '../../shared/day-picks'
 import { LEADS, STARTER_TOOLS, TOOL_NAMES, leadValueOf, type CustomTool, type StarterTool } from '../../shared/picks'
 import type { AgentData, Problem, ToolsData } from './types'
 import { bandOf, SKIP } from '../../shared/today-cards'
+import { problemFacts, reorderCard, reorderOf, type Supply } from '../../shared/reorder'
 import { headlineNumber, headlineOf } from '../../shared/today-headline'
-import { moneyOf } from '../lib/format'
+import { cardWords, moneyOf } from '../lib/format'
 import { CHECK_RUN, sampleAt } from './data'
+import { demoDateOf } from './demo-clock'
 
-/** A finding as scenarios.json writes it: its problem kind and the number the check counted (null: the kind leads with money), the card's words, its tool, its amount in dollars (null: none) and its rows. `also`: the other tools it was found across. */
+/** A finding as scenarios.json writes it: its problem kind and the number the check counted (null: the kind leads with money), the card's words, its tool, its amount in dollars (null: none) and its rows. `skus`: the products a stock kind's card is about. `also`: the other tools it was found across. */
 type RawFinding = {
   id: string; kind: string; number: number | null; sev: string; area: string; tool: string; amount: number | null; due: string; title: string; sub: string; next: string; question: string
-  facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string; also?: readonly { tool: string; read: string }[]
+  facts: readonly (readonly string[])[]; read: string; rule: string; found: readonly (readonly string[])[]; foundAt: string; skus?: readonly string[]; also?: readonly { tool: string; read: string }[]
 }
 const pair = (what: string, r: readonly string[]): [string, string] => {
   if (r.length !== 2) throw new Error(`Sample data: ${what} has a row that isn't a label and a value.`)
@@ -39,10 +43,11 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
     if (!kind) throw new Error(`Sample data: ${w} is of the kind "${f.kind}", which the check doesn't have.`)
     const headline = headlineOf(kind, f.number)
     if (!headline || headlineNumber(kind, f.number) !== f.number) throw new Error(`Sample data: ${w} has a number its kind can't show.`)
+    if ((KIND_REASONS[kind].bySku === true) !== (f.skus !== undefined)) throw new Error(`Sample data: ${w} needs SKUs for a stock kind, and only for one.`)
     const reads = [{ tool: f.tool, read: f.read }, ...(f.also ?? [])]
     return {
       id: f.id, sev: f.sev, area: f.area, title: f.title, sub: f.sub, logos: reads.map(r => r.tool),
-      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', headline, band: bandOf(f), rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
+      cost: moneyOf(f.amount ?? 0, 'USD'), costNote: '', headline, band: bandOf(f), leaveOut: { kind, skus: [...(f.skus ?? [])] }, rule: f.rule, due: f.due, next: f.next, question: f.question, doneText: 'Nothing done yet',
       found: f.found.map(r => pair(w, r)), facts: f.facts.map(r => { const [label, value] = pair(w, r); return { label, value, note: '' } }),
       sources: reads.map(({ tool, read }, i) => {
         const [source, text] = read.split(': ')
@@ -54,6 +59,30 @@ export function findingsOf(what: string, raw: readonly RawFinding[]): Problem[] 
       draft: { title: f.next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(w, f.foundAt),
     }
   })
+}
+
+/** What to reorder as today-scenes.json writes it: each product's sales, stock and supply facts, its unit cost in dollars. */
+type RawReorder = { id: string; foundAt: string; readAt: string; items: readonly (Omit<Supply, 'unitCost'> & { sku: string; title: string; sold: number; available: number; incoming: number; unitCost: number | null })[] }
+
+/** The demo stores words as the server does: US patterns, whatever the device. */
+const WORDS = cardWords({ timeZone: 'UTC', locale: 'en-US' })
+
+/** The low stock card, its sum and words made by the server's own code (server/stock/card.ts) from the sample facts. */
+export function reorderCardOf(what: string, raw: RawReorder): Problem {
+  const readAt = sampleAt(what, raw.readAt)
+  const plan = reorderOf(demoDateOf(readAt), raw.items.map(({ sku, title, sold, available, incoming, unitCost, ...supply }) => ({
+    variantId: sku, sku, title, stock: { sold, available, incoming, ordered: 0 }, supply: { ...supply, unitCost: unitCost === null ? null : moneyOf(unitCost, 'USD') }, readAtMs: readAt.ms,
+  })))
+  if (plan === null) throw new Error(`Sample data: ${what} has nothing to reorder.`)
+  const { reorder } = plan
+  const { found, sources, title, sub, next, number } = reorderCard(reorder, WORDS)
+  const { area, ask, rule } = PROBLEM_KINDS['low-stock']
+  const sev = SEVERITIES[plan.late ? 1 : 0]
+  return {
+    id: raw.id, sev, area, title, sub, logos: ['shopify'], cost: moneyOf(0, 'USD'), costNote: '', headline: headlineOf('low-stock', number), band: bandOf({ sev, area, reorder }), leaveOut: { kind: 'low-stock', skus: raw.items.map(i => i.sku) }, rule, question: ask, due: null, next, doneText: 'Nothing done yet',
+    found: found.map(r => pair(what, r)), facts: problemFacts(reorder, WORDS), reorder, sources: sources.map(s => ({ ...s, logo: 'shopify', name: TOOL_NAMES.shopify })),
+    runChatId: CHECK_RUN, trace: 'morning', draft: { title: next, lines: [], cta: 'Approve' }, draftedAt: sampleAt(what, raw.foundAt),
+  }
 }
 
 /** A scenario's sample run as today-scenes.json writes it: the check's leads, strongest first. */
@@ -102,6 +131,16 @@ export function picksOf(what: string, raw: RawPicks, data: Pick<AgentData, 'tool
   const picks = dayPicks({ leads, skipAreas, readable: readableOf(data.tools), custom: customToolsOf(data.tools), fromRun: 'sample' })
   if (picks === null) throw new Error(`Sample data: ${what} reads no tool with questions.`)
   return picks
+}
+
+/** What a scenario's check left out for the demo's own rules (check-rules.json). */
+export function leftOutOf(what: string, raw: readonly { rule: string; kind: string; count: number; sev: string }[]): LeftOutCount[] {
+  return raw.map(l => {
+    const rule = rulesRaw.rules.find(r => r.id === l.rule && r.kind === l.kind)
+    const [kind, sev] = [KIND_KEYS.find(k => k === l.kind), SEVERITIES.find(s => s === l.sev)]
+    if (!rule || !kind || !sev || !(l.count >= 1)) throw new Error(`Sample data: ${what} left something out for "${l.rule}", which isn't one of its rules for "${l.kind}".`)
+    return { rule: l.rule, kind, count: l.count, sev }
+  })
 }
 
 /** The clear day's receipt: every one of the store's problem kinds and any of the other tools', in the kinds' order, with its label and where it stands. */

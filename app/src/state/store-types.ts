@@ -6,8 +6,8 @@ import type { ChatView } from '../screens/chat/view'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
-export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
-export type Pop = null | 'notif' | 'me' | 'help'
+export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'results' | 'settings'
+export type Pop = null | 'notif' | 'me' | 'help' | 'rules'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'
@@ -243,6 +243,8 @@ export interface UiState {
   usageTab: UsageTab
   /** Index into the usage months, 0 being this month. */
   usageMonth: number
+  /** The month or week Results shows; null: this month. */
+  resultsPeriod: string | null
   skillTab: SkillTab
 
   // ---------- conversation ----------
@@ -328,8 +330,6 @@ export interface UiActions {
   setDemo(p: Partial<Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>>): void
   resetDemo(): void
 
-  /** Approve several drafts at once; each goes out at once, with no Undo. */
-  approveMany(ids: string[]): void
   /** Snooze, dismiss or don't send a problem, with Undo in the toast. */
   setAside(id: string, reason: SetAsideReason): void
   /** Settings from the account menu: on a phone the menu shows first, on desktop this tab. */

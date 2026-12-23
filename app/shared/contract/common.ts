@@ -59,6 +59,8 @@ export const ErrorReasonSchema = z.enum([
   // An answer past the largest call the ceiling allows now (a ceiling lowered since the card was made); a batch
   // answer whose totals aren't those of its items 1 to `upTo` (409, with the card as `current`).
   'over_limit', 'totals_changed',
+  // Route 192: the store check already follows as many rules as it can.
+  'check_rules_full',
   // A route landed before the package that fills it (503).
   'not_built',
   // A connection route's hub refusal, named by the hub's own code when no plain reason below says it (kit.ts `connectionFailure`).

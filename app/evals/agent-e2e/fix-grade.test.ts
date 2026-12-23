@@ -51,6 +51,7 @@ describe('what a person reads', () => {
     ['E2E-G3', ['done: shopify.product.pause_selling, 1 (Lite Gaiters)', 'failed: shopify.order.hold, 1 (#1056)']],
     ['E2E-G5', ['not approved: shopify.product.pause_selling, 1 (Lite Gaiters)', 'not approved: shopify.order.hold, 1 (#1056)', 'on hold: shopify.order.hold, 2 (#1056, #1230)']],
     ['E2E-G6', ['nothing was proposed or changed', 'in the store: no order is waiting for its payment']],
+    ['E2E-G7', ['not approved: purchase_order.create, 2 (84 Lite Gaiters + 100 Lite Fleece, 120 Lite Gaiters + 100 Lite Fleece)']],
   ])('%s: what happened, from the log', async (id, happened) => expect((await run(id)).row.toRead!.happened).toEqual(happened))
   it('says what never ran after a step that failed', async () => {
     const { task } = await run('E2E-G3')

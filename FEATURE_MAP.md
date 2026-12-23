@@ -62,7 +62,8 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   `ToolDef.audience: 'server'`): sums by brand-local day, never listed to a run or code mode, and the waiting count
   holds open orders only (an archived unfulfilled order isn't waiting)
   (`hub/packs/ecommerce-shopify/figures-tools.test.ts`, `shopify.workers.test.ts`); the Today figures task (PR 3) is
-  their only caller. Shopify reads a `processed_at` or `updated_at` search bound to the minute, so the tools send whole
+  their only caller. Two more, `stock_sales_page` and `stock_levels_page` (units by variant and day, stock by variant), are
+  only the `stock-reads` task's (`hub/packs/ecommerce-shopify/stock-tools.test.ts`). Shopify reads a `processed_at` or `updated_at` search bound to the minute, so the tools send whole
   minutes and keep the exact window themselves, and code mode's `shop.graphql` widens a script's bound the same way
   (`>=` down, `<` up; the script filters exact instants: `hub/packs/ecommerce-shopify/time-bounds.test.ts`,
   `hub/packs/ecommerce-shopify/scope/widen-bounds.test.ts`).

@@ -171,8 +171,9 @@ export function claimStmts(f: { kind: ProblemKey; itemId: string; replaces: Open
   return [
     ...(stopped === undefined ? [] : [stmt(`UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ? WHERE ${stopped.sql}`, at.nowMs, 'replaced' satisfies FixOutcome, ...stopped.params)]),
     stmt(
-      'INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
-      id, f.kind, f.itemId, chatId, at.actorId, at.nowMs),
+      `INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, records_json)
+       VALUES (?, ?, ?, ?, ?, ?, (SELECT json_group_array(json_extract(r.value, '$.n')) FROM today_items i, json_each(i.item_json, '$.sources') r WHERE i.id = ?)) ON CONFLICT DO NOTHING`,
+      id, f.kind, f.itemId, chatId, at.actorId, at.nowMs, f.itemId),
     stmt(
       `INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, opened_at_ms, req_id)
        SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM today_fixes WHERE id = ?)`,
@@ -191,7 +192,7 @@ export const startStands = (f: Pick<FixStart, 'id' | 'atMs'>, startedBy: string)
   ({ sql: 'SELECT 1 FROM today_fixes WHERE id = ? AND started_at_ms = ? AND started_by = ? AND closed_at_ms IS NULL', params: [f.id, f.atMs, startedBy] })
 
 /** The first message of a fix, wherever it was started from. */
-export const fixTurn = (f: { kind: ProblemKey; turnKey: string }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind), model, priority: 'next', attachments: [] })
+export const fixTurn = (f: { kind: ProblemKey; turnKey: string; stopped: boolean }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind, f), model, priority: 'next', attachments: [] })
 
 /** A set-aside closes the open fix of the item's kind, only where that set-aside was written (its stamp). */
 export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stmt => stmt(

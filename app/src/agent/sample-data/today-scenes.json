@@ -3,6 +3,7 @@
   "scenes": {
     "Normal": {
       "note": "This morning's check; its picks are what the server builds (shared/day-picks.ts) for the tools the store reads, leaving out leads of the areas with a card on Today.",
+      "leftOut": [{ "rule": "cr_demoPreorders000000000", "kind": "late-orders", "count": 2, "sev": "#b97a14" }],
       "picks": {
         "leads": [
           {
@@ -57,7 +58,7 @@
         ],
         "low-stock": [
           "clear",
-          "None under 7 days"
+          "None due yet"
         ],
         "out-of-stock": [
           "clear",
@@ -135,7 +136,9 @@
       "skipped": {
         "tool": "klaviyo",
         "reason": "login_expired",
-        "at": "0d 07:33"
+        "at": "0d 07:33",
+        "connectedAt": "-20d 09:00",
+        "lostAt": "0d 02:10"
       },
       "runs": [
         {
@@ -347,7 +350,7 @@
         },
         {
           "id": "negative",
-          "kind": "oversold",
+          "kind": "oversold", "skus": ["TRJ-M", "TRJ-L"],
           "number": 4,
           "sev": "#b23c22",
           "area": "Stock",
@@ -386,51 +389,6 @@
             [
               "Last stock count",
               "Oct 2"
-            ]
-          ],
-          "foundAt": "-1d 18:01"
-        },
-        {
-          "id": "runout",
-          "kind": "low-stock",
-          "number": 4,
-          "sev": "#b97a14",
-          "area": "Stock",
-          "tool": "shopify",
-          "amount": 1140,
-          "due": "Started 3 days ago",
-          "title": "A best seller runs out in 4 days",
-          "sub": "Canvas Day Pack has 12 left and sells about 3 a day.",
-          "next": "Reorder today; the supplier takes 10 days.",
-          "question": "How many Canvas Day Packs should I reorder to cover the 10-day wait?",
-          "facts": [
-            [
-              "In stock",
-              "12"
-            ],
-            [
-              "Sells",
-              "~3 a day"
-            ],
-            [
-              "Lead time",
-              "10 days"
-            ]
-          ],
-          "read": "Inventory and orders: read 61 products and 14 days of orders",
-          "rule": "fewer than 7 days of stock at the last 14 days' pace.",
-          "found": [
-            [
-              "In stock",
-              "12"
-            ],
-            [
-              "Sold in the last 14 days",
-              "41"
-            ],
-            [
-              "Days left at that pace",
-              "4"
             ]
           ],
           "foundAt": "-1d 18:01"
@@ -542,13 +500,23 @@
           ]
         }
       ],
+      "reorder": {
+        "id": "runout",
+        "foundAt": "-1d 18:01",
+        "readAt": "0d 07:31",
+        "items": [
+          { "sku": "CDP-24", "title": "Canvas Day Pack", "sold": 42, "available": 12, "incoming": 0, "supplier": "Fieldhouse Goods", "deliveryDays": 4, "minOrder": 60, "packSize": 12, "unitCost": 22.5 },
+          { "sku": "TCP-OLV", "title": "Trail Cap, Olive", "sold": 28, "available": 10, "incoming": 0, "supplier": null, "deliveryDays": null, "minOrder": null, "packSize": null, "unitCost": null }
+        ]
+      },
       "fixes": {
         "can": {
           "dispute": { "mode": "guide", "label": "Prepare the evidence" },
           "unshipped": { "mode": "needs_setup", "label": "Update the customers", "step": { "key": "tools", "tool": "gorgias", "by": "you" } },
           "negative": { "mode": "agent", "label": "Stop overselling" },
           "openreturns": { "mode": "guide", "label": "Work through the returns" },
-          "refunds": { "mode": "agent", "label": "Find the cause" }
+          "refunds": { "mode": "agent", "label": "Find the cause" },
+          "runout": { "mode": "agent", "label": "Plan the reorder" }
         },
         "open": {
           "openreturns": { "state": "working", "by": "dana", "startedAt": "0d 07:48" },
@@ -684,12 +652,19 @@
       ]
     },
     "Partly checked": {
-      "note": "This morning's check couldn't read Stripe: the busy morning's other cards, and the notice naming the tool.",
+      "note": "This morning's check couldn't read Stripe: the busy morning's other cards, one of them with its overselling already stopped, and the notice naming the tool.",
       "card": {
         "sev": "#b97a14",
         "title": "The 7:30 AM check couldn't read everything: Stripe",
         "sub": "Some of what it found may be missing.",
         "next": "Ask an admin to check the Stripe connection"
+      },
+      "can": {
+        "negative": {
+          "mode": "agent",
+          "label": "Handle what’s left",
+          "text": "Overselling was already stopped on TRJ-M and TRJ-L. What’s left is to count the stock, and hold or tag the orders."
+        }
       },
       "skippedTool": "stripe",
       "skipped": {
@@ -858,7 +833,9 @@
       "skipped": {
         "tool": "klaviyo",
         "reason": "login_expired",
-        "at": "0d 07:31"
+        "at": "0d 07:31",
+        "connectedAt": "-20d 09:00",
+        "lostAt": "0d 02:10"
       },
       "runs": [
         {
@@ -927,7 +904,7 @@
       "note": "Today's cards couldn't be read."
     },
     "First check due": {
-      "note": "The store is connected and its first check hasn't run: day one's second step, and New Task's starter questions.",
+      "note": "The store is connected and its first check is about to start: day one's second step, and New Task's starter questions.",
       "tools": [
         "shopify",
         "klaviyo"

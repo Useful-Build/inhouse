@@ -1,4 +1,5 @@
-// The eight rules of B2's problem-kind list, applied to a dataset in plain code: what a perfect morning check would find.
+// The eight rules of B2's problem-kind list, applied to a dataset in plain code: what a perfect morning check would find
+// (low stock is the server's own rule, worked out beside the model: server/stock/card.ts).
 // It is the test's independent oracle for the datasets (each case's literal expected items must equal it), and the way to
 // check the time-shifted fixture by hand. Not the grader and never sent to a model. No npm imports.
 import type { Dataset } from '../shopify/dataset.ts'
@@ -15,6 +16,8 @@ export interface Found {
 }
 
 const t = (iso: string) => Date.parse(iso)
+/** The local date of an instant where the graded brands are (the default zone). */
+const localDate = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms)
 
 export function expectedFindings(d: Dataset, now: number): Found[] {
   const out: Found[] = []
@@ -48,17 +51,20 @@ export function expectedFindings(d: Dataset, now: number): Found[] {
 
   const sold = new Map<string, number>()
   for (const o of live) if (age(o.processedAt) <= 14) for (const l of o.lineItems.nodes) if (l.sku !== null) sold.set(l.sku, (sold.get(l.sku) ?? 0) + l.currentQuantity)
-  const variants = d.products.flatMap(p => p.variants.nodes.map(v => ({
-    sku: v.sku ?? '', product: p.id,
-    available: v.inventoryItem.inventoryLevels.nodes.reduce((n, l) => n + (l.quantities.find(q => q.name === 'available')?.quantity ?? 0), 0),
-  })))
+  const quantity = (v: Dataset['products'][number]['variants']['nodes'][number], name: string) => v.inventoryItem.inventoryLevels.nodes.reduce((n, l) => n + (l.quantities.find(q => q.name === name)?.quantity ?? 0), 0)
+  const variants = d.products.flatMap(p => p.variants.nodes.map(v => ({ sku: v.sku ?? '', product: p.id, available: quantity(v, 'available'), incoming: quantity(v, 'incoming') })))
   type Variant = (typeof variants)[number]
   const stock = (key: string, sev: Sev, pick: (v: Variant) => boolean, headline: (hit: Variant[]) => number) => {
     const hit = variants.filter(pick)
     if (hit.length > 0) out.push({ key, sev, sources: hit.map(v => v.sku).sort(), headline: headline(hit) })
   }
-  stock('low-stock', 'amber', v => (sold.get(v.sku) ?? 0) > 0 && v.available > 0 && v.available <= 7 * ((sold.get(v.sku) ?? 0) / 14),
-    hit => Math.max(1, Math.floor(Math.min(...hit.map(v => (v.available * 14) / sold.get(v.sku)!)))))
+  // Low stock counts the 14 closed days before today and what's on its way. No graded shop has a delivery time saved, so
+  // 7 days of stock is the line and the card is never red.
+  const days = new Set(Array.from({ length: 14 }, (_, i) => new Date(t(`${localDate(now)}T12:00:00Z`) - (i + 1) * DAY).toISOString().slice(0, 10)))
+  const closed = new Map<string, number>()
+  for (const o of live) if (days.has(localDate(t(o.processedAt)))) for (const l of o.lineItems.nodes) if (l.sku !== null) closed.set(l.sku, (closed.get(l.sku) ?? 0) + l.currentQuantity)
+  const daysLeft = (v: Variant) => ((v.available + v.incoming) * 14) / closed.get(v.sku)!
+  stock('low-stock', 'amber', v => closed.has(v.sku) && v.available > 0 && daysLeft(v) <= 7, hit => Math.floor(Math.min(...hit.map(daysLeft))))
   stock('out-of-stock', 'red', v => (sold.get(v.sku) ?? 0) > 0 && v.available === 0, hit => new Set(hit.map(v => v.product)).size)
   stock('oversold', 'red', v => v.available < 0, hit => -sum(hit.map(v => v.available)))
   return out

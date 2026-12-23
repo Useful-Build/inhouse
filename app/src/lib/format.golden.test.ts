@@ -117,7 +117,7 @@ function scenarioSections(scenario: Scenario): Record<string, string> {
     put(`tools.${key}.since`, sinceLine(data.tools.details[key], d))
     put(`tools.${key}.listLine`, v.listLine)
     put(`tools.${key}.connectedRow`, v.connectedRow)
-    put(`tools.${key}.lastRead`, v.lastRead)
+    put(`tools.${key}.lastRead`, v.lastRead ?? 'No row')
   }
   for (const c of data.tools.channels) put(`channels.${c.key}.since`, F.fmtDay(c.since, d))
 
@@ -200,7 +200,7 @@ async function capture(): Promise<Record<string, string>> {
   const lost = lostTool(disc.ctx)!
   put('scenarios.toolDisconnected.at', F.fmtTime(lost.since, d))
   put(`scenarios.toolDisconnected.${lost.key}.statusText`, toolView(disc.ctx, lost.key).statusText)
-  put(`scenarios.toolDisconnected.${lost.key}.lastRead`, toolView(disc.ctx, lost.key).lastRead)
+  put(`scenarios.toolDisconnected.${lost.key}.lastRead`, toolView(disc.ctx, lost.key).lastRead ?? 'No row')
 
   // ---------- traces: cost, how long the run and each step took
   const traceLines = (prefix: string, t: Trace) => {

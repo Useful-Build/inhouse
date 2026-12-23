@@ -6,7 +6,7 @@ import { useUi } from '../state/store'
 import { mac } from './nav'
 
 /** Whether the event is this letter: by the key, else by its place on the keyboard when the key isn't a Latin letter (a non-Latin layout). */
-const isKey = (e: KeyboardEvent, letter: string) => {
+export const isKey = (e: KeyboardEvent, letter: string) => {
   const k = e.key.toLowerCase()
   return k === letter || (!/^[a-z]$/.test(k) && e.code === `Key${letter.toUpperCase()}`)
 }

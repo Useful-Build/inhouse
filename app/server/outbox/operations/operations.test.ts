@@ -6,8 +6,7 @@ import { TEXT_MAX } from '../../../shared/notify/bound.ts'
 import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import { resolve } from '../../permissions/resolve.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
-import { CONNECTED_TOOL_OPERATION, WRITE_OPERATIONS, isCeilingOperation, operationData } from '../../../shared/packs/installed.ts'
-import type { CeilingOperationKey } from '../../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, OWN_OPERATION, WRITE_OPERATIONS, isCeilingOperation, operationData } from '../../../shared/packs/installed.ts'
 import { OPERATIONS, grantDefaults, operationForTool } from './index.ts'
 import { TagAddArgsSchema, type TagAddArgs } from '../../packs/ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import type { OperationEntry } from './types.ts'
@@ -252,6 +251,8 @@ describe('the table', () => {
     // Stage 1 M4-W2 (N46): no call names the connections' operation itself (each tool is listed under its own name).
     expect(operationForTool('mcp.tool.call')).toBeNull()
     expect(operationForTool(OPERATIONS['mcp.tool.call'].tool)).toBeNull()
+    // Nor Inhouse's own: only the actions route takes it, and fills in the order first.
+    expect(operationForTool(OPERATIONS[OWN_OPERATION].tool)).toBeNull()
     // M3-S2 adds the first operations with an effect flag (reduce: destructive; refund: money and the customer, admins
     // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
     // resends by itself.
@@ -260,6 +261,11 @@ describe('the table', () => {
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
+      // It commits the brand to a purchase, so it's an exact approval a member may ask for and no grant covers.
+      if (e.key === 'purchase_order.create') {
+        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: true, customer: false, destructive: false, access: false } })
+        continue
+      }
       // Every shopper sees a product leave or come back, and a held order's customer waits, so each one is an exact approval that no grant covers.
       if (shopperSees.includes(e.key)) {
         expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
@@ -346,9 +352,9 @@ describe('the table keeps the class rules (M3-A)', () => {
   it('says which limits apply as the entry does (its data\'s limits, shared/packs)', () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual(Object.keys(OPERATIONS).sort())
     for (const e of entries) {
-      // One-door slice 4: the connected-tool write has no data and no ceiling row, so no limit applies to it.
+      // The connected-tool write and Inhouse's own have no data and no ceiling row, so no limit applies to them.
       if (!isCeilingOperation(e.key)) {
-        expect(e.key).toBe(CONNECTED_TOOL_OPERATION)
+        expect([CONNECTED_TOOL_OPERATION, OWN_OPERATION]).toContain(e.key)
         expect(e.defaults.ceiling, e.key).toBeUndefined()
         continue
       }
@@ -443,7 +449,7 @@ describe('an order\'s hold and its release', () => {
     // Said without "Reaches customers", and still an exact approval of its own every time.
     for (const e of [hold, release]) expect([e.customerNotTold, e.defaults.grant, e.effects.customer]).toEqual([true, null, true])
     // The activity log words the request from the operation's data, so the two say the same.
-    for (const e of Object.values(OPERATIONS)) if (e.connector !== 'mcp') expect([e.key, operationData(e.key as CeilingOperationKey).customerNotTold]).toEqual([e.key, e.customerNotTold])
+    for (const e of Object.values(OPERATIONS)) if (isCeilingOperation(e.key)) expect([e.key, operationData(e.key).customerNotTold]).toEqual([e.key, e.customerNotTold])
     for (const e of [hold, release]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces, e.always]).toEqual([true, null, true, false, undefined])
     expect(hold.args.safeParse({ orderId, reason: 'late' }).success).toBe(false)
     expect(hold.args.safeParse({ orderId }).success).toBe(false)

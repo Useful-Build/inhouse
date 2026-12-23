@@ -11,6 +11,7 @@ import { openStores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { submitSettings } from '../routines/brand.ts'
 import { safeError } from '../safe-error.ts'
+import { stopWasSent } from '../today/can.ts'
 import { fixTurn, startStands, turnKeyOf } from '../today/fixes.ts'
 import type { FixStart } from '../today/fixes.ts'
 import type { WebhookContext } from '../webhooks/serve.ts'
@@ -32,7 +33,7 @@ const PressSchema = z.object({
 const AtSchema = z.strictObject({ channelId: id, userId: id, ts: id })
 /** A claimed fix whose first message is still to go out, as the inbox keeps it. */
 export const FixSchema = z.strictObject({
-  fix: z.strictObject({ id, kind: z.enum(KIND_KEYS), chatId: ChatIdSchema, atMs: z.number().int(), ownerId: MemberIdSchema }), at: AtSchema,
+  fix: z.strictObject({ id, kind: z.enum(KIND_KEYS), chatId: ChatIdSchema, atMs: z.number().int(), itemId: TodayItemIdSchema, ownerId: MemberIdSchema }), at: AtSchema,
 })
 type Kept = z.infer<typeof FixSchema>
 const keyOf = (f: Pick<FixStart, 'id' | 'atMs'>) => `fix:${turnKeyOf(f)}`
@@ -83,7 +84,7 @@ async function claimFix(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, 
   if (can?.mode === 'needs_setup') return no(words.setupFirstText(can.step.text, on.origin))
   const by = { actorId: person.memberId, requestId: c.requestId, nowMs: c.nowMs }
   const claim = await today.startFix(p.itemId, by, f => d.store.withFix(
-    keyOf(f), { fix: { ...f, ownerId: person.memberId }, at: p.at } satisfies Kept, p.at.channelId, by, f.chatId, startStands(f, person.memberId)))
+    keyOf(f), { fix: { ...f, itemId: p.itemId, ownerId: person.memberId }, at: p.at } satisfies Kept, p.at.channelId, by, f.chatId, startStands(f, person.memberId)))
   if ('refused' in claim) return no(words.notOnTodayText(on.origin))
   if ('taken' in claim) return no(words.takenText(await nameOf(d.db, claim.taken.by)))
   const key = `fix:${claim.fix.turnKey}`
@@ -113,7 +114,8 @@ export async function takeFix(d: InboxDeps, { fix, at }: Kept): Promise<void> {
   if ('refused' in settings) return dropFix(d, { fix, at }, words.modelOffText())
   // Set aside while Slack was answering.
   if (!await stands(d, fix)) return dropFix(d, { fix, at }, null)
-  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn({ kind: fix.kind, turnKey }, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
+  const stopped = await stopWasSent(d.db, fix, d.now())
+  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn({ kind: fix.kind, turnKey, stopped }, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
   if (!('refused' in sent)) return d.store.postIsFor(key, sent.turnId)
   const { reason } = sent.refused
   if (reason === 'draining') throw new TryAgain(reason)

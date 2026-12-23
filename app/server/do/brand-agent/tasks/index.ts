@@ -17,6 +17,7 @@ import { poolRetry } from '../../runner/pool-retry.ts'
 import { chatFileSweep } from '../../../files-io/orphan-sweep.ts'
 import { routineTick } from '../../../routines/tick.ts'
 import { routineEnd } from '../../../routines/end.ts'
+import { stockReads } from '../../../stock/task.ts'
 import { todayFigures } from '../../../today/figures-task.ts'
 import { todaySummary } from '../../../today/summary.ts'
 import { fixSettle } from '../../../today/fix-close.ts'
@@ -67,6 +68,8 @@ export function buildTaskHandlers(evalBuild: boolean): Readonly<Record<string, T
     'routine-end': routineEnd,
     // Today build 2, PR 3: the store's figures, scheduled by the store check's end.
     'today-figures': todayFigures,
+    // The units each variant sold and its stock, read beside the store check's turn, scheduled when the turn is submitted.
+    'stock-reads': stockReads,
     // The morning summary in Slack (`today-summary:<date>`), scheduled by the day's first store check's end.
     'today-summary': todaySummary,
     // A turn's end in a task that fixes a Today problem: the fix closes once nothing is left to change.

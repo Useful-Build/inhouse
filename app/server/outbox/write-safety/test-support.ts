@@ -120,6 +120,7 @@ import { ceiling as forgeCeiling, channel } from '../../permissions/test-support
 import { isCeilingOperation } from '../../../shared/packs/installed.ts'
 import { notifyChannelStore } from '../../notify-slack/channels.ts'
 import type { CeilingOperationKey, WriteOperationKey } from '../../permissions/types.ts'
+import type { HubOperationKey } from '../../../shared/packs/installed.ts'
 import { PERMIT_RESULT_MARGIN_MS, sendAction } from '../dispatch.ts'
 import { outboxFacts } from '../facts.ts'
 import { syncGate } from '../gate.ts'
@@ -838,7 +839,7 @@ async function setup(o: World): Promise<void> {
 /** `dispatchTimeoutMs`: the dispatcher's own limit on a hub call (DISPATCH_TIMEOUT_MS unless set). */
 interface World { ceiling: boolean; perDayMax?: number; m3?: boolean; dispatchTimeoutMs?: number }
 
-const OPERATION: Record<Op, WriteOperationKey> = {
+const OPERATION: Record<Op, HubOperationKey> = {
   shop: 'shopify.order.tag_add', slack: 'slack.channel.post', untag: 'shopify.order.tag_remove', draft: 'shopify.draft_order.create',
   restock: 'shopify.inventory.restock', reduce: 'shopify.inventory.reduce', refund: 'shopify.refund.create', mcp: 'mcp.tool.call',
 }
@@ -958,6 +959,8 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
       return 'a Shopify write for a post'
     case 'mcp.tool.call':
       return "a Shopify write for a connected tool's"
+    case 'purchase_order.create':
+      return 'a purchase order, which never leaves Inhouse'
   }
 }
 

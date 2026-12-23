@@ -36,6 +36,8 @@ const THE_20 = [
   'library_search', 'library_get', 'library_delete',
   // A job a connected tool started comes back to the chat.
   'check_back',
+  // What to reorder, and what a person said about buying it.
+  'supply_get', 'supply_save', 'purchase_order_close',
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
@@ -56,7 +58,9 @@ const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget',
   // The question tool and the connect card (their own tests: tools/questions/).
   'question_ask', 'connect_propose',
   // The check-back (its own tests: tools/check-back/).
-  'check_back']
+  'check_back',
+  // The supply tools (their own tests: tools/supply/).
+  'supply_get', 'supply_save', 'purchase_order_close']
 
 const post = (body: string, headers: Record<string, string> = {}, scope = SCOPE) =>
   handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers } }), scope, { db, now: () => NOW })
@@ -134,7 +138,7 @@ describe('tools/list (failure 2)', () => {
       expect(t.description.length, t.name).toBeGreaterThan(30)
       if (!ALWAYS_LOADED.includes(t.name)) expect(t._meta, t.name).toBeUndefined()
     }
-    expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search'])
+    expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search', 'supply_get'])
     expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete', 'library_delete'])
     // The built tools take what agent-tools says their parameters hold.
     const props = (name: string) => Object.keys((tools.find(t => t.name === name)!.inputSchema as unknown as { properties: Record<string, unknown> }).properties).sort()

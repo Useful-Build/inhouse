@@ -23,7 +23,7 @@ export interface LineInput {
 
 /** The row the change touched, found by `where` (with `params`) and the write's `stamp` on its `req_id`. */
 export interface Guard {
-  table: 'members' | 'settings' | 'memories' | 'today_aside' | 'privacy_requests'
+  table: 'members' | 'settings' | 'memories' | 'today_aside' | 'check_rules' | 'privacy_requests'
     | 'connector_accounts'
     | 'notify_channels'
     // Inhouse in Slack (0923_slack_teammate.sql).

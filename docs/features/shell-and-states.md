@@ -15,6 +15,20 @@ Product build: startup and initial loading screen
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
+The offline line
+  Path:     any screen of the app
+  Selector: the top bar's `[data-offline-line]` (`role="status"`, always mounted)
+  Expected: when the page can't reach Inhouse for 5 seconds (a request got no answer, the browser lost the network or
+            the live socket dropped), the top bar says "You're offline. This page shows what it last read." The bar's
+            height is fixed, so nothing moves and nothing is covered. A normal reconnect and one lost request never show
+            it. While requests go unanswered the page asks again (2 s, doubling to 10 s). Once back, the line goes and
+            every list, the open task and its cards are read again, once per return, with no reload. In the demo, which has
+            no socket, the Demo switches' "Offline" shows it at once; Reset demo clears it.
+  Covered:  src/agent/http/reach.property.test.ts (any order of drops and returns), e2e/real/fix-steps-ui.spec.ts
+            (offline during a fix and back, the same page)
+  Gaps:     the first reads of a page that starts offline keep their own error screen and Retry; the demo switch isn't
+            in a spec; the phone's layout isn't checked (phone work is frozen)
+
 Product build: shell first on a reload
   Path:     any URL, reloaded (or opened again) in a browser where the app last showed for a signed-in member
   Selector: the sidebar (`#sidebar`) with six skeleton rows under Recent tasks (`[data-chat-skeleton]`), the top bar's
@@ -622,7 +636,7 @@ The product without stages (Stage 1 M2-I)
             "All caught up") while only the agent's actions or questions wait; Pause pauses and resumes; nothing is
             locked; Today counts the morning check's cards (placeholder drafts, nothing to approve) as needing a look
             ("1 thing needs you today.", "Needs you", "1 to look at"), never as approved; a tool's page says Read only,
-            with Draft for your approval and "Read, plus drafts you approve" only while a write operation on that tool
+            with Draft for your approval and Access "Reads it, and makes the changes you allow, each after your approval where one is needed" only while a write operation on that tool
             is enabled (`acts` on route C's detail, from `permission_ceiling`; never in a deployable build, N2), and
             never Do by itself; an answer's More menu has no "Send to <channel>" (a demo stub); Activity hides no line
             for its stage; a routine run skipped for its stage before M2-F reads "It wasn't available yet"; the audit

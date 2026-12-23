@@ -1,11 +1,10 @@
 // Stage 1 M2 (frozen by W0-A; M2-A builds on it, N9 and N10): what `resolve` and `decideCore` take and give. Types only.
 // The model supplies an operation (by its tool name) and arguments; the server derives everything else. `decideCore` is
 // pure and property-tested; `claimGuardSql` states the same rules for the outbox's claim.
-import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { Guardrail } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
-import type { CeilingOperationKey } from '../../shared/packs/installed.ts'
+import type { CeilingOperationKey, WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { AccountConnector, Effects } from '../outbox/operations/types.ts'
 
 export type { CeilingOperationKey, Guardrail, WriteOperationKey }
@@ -167,7 +166,7 @@ export interface ResolveFacts {
 
 /**
  * One operation's row in `permission_ceiling`. A missing row means the operation doesn't exist for the brand (every
- * operation but the connected tools' write, which has no row).
+ * operation but the connected tools' write and Inhouse's own, which have no row).
  * Stage 1 M3 (N23, 0760): `unitsMax` is the largest single call (one item) whatever approves it; `bulkThreshold` the
  * most records one call touches before it's an exact approval (1 to 5); `batchMax` the most items in one batch (1 to
  * 500); `rev` the row's revision for the screen's `ifRev`.
@@ -224,7 +223,7 @@ export interface DecideFacts {
 }
 
 /**
- * Async: `payloadHash` uses WebCrypto's digest. `alwaysAsks`: the outbox makes a
- * card of this call whatever its grant or switch says (a fix's task).
+ * Async: `payloadHash` uses WebCrypto's digest. `asCard`: the call as the card the outbox makes of it, though its tool is
+ * switched On (a fix's task, a script's proposal, a member who may not use it, the volume cap).
  */
-export type ResolveFn = (f: ResolveFacts, p: Proposed, alwaysAsks?: boolean) => Promise<Resolved | { refuse: RefuseVerdict }>
+export type ResolveFn = (f: ResolveFacts, p: Proposed, asCard?: boolean) => Promise<Resolved | { refuse: RefuseVerdict }>

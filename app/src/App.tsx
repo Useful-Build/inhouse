@@ -82,9 +82,11 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   fanChunk.load, setsChunk.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
+const resultsChunk = chunk(() => import('./screens/Results'))
 const settingsChunk = chunk(() => import('./screens/Settings'))
 const Library = lazyRoute(libraryChunk, m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)
+const Results = lazyRoute(resultsChunk, m => m.Results)
 const Settings = lazyRoute(settingsChunk, m => m.Settings)
 // The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
 setPageChunks({
@@ -97,6 +99,7 @@ const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m =
 const ProblemPanel = lazyRoute(problemChunk, m => m.ProblemPanel)
 // Help loads when first opened too: Today doesn't need it (first-load budget, check-bundle).
 const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => m.HelpWindow)
+const CheckRules = lazyRoute(chunk(() => import('./overlays/CheckRules')), m => m.CheckRules)
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
 // paint doesn't need it (check-bundle). Its shortcuts stay in the shell (shell/shortcuts.ts), so ⌘K works before it loads.
 const CommandPalette = lazyRoute(paletteChunk, m => m.CommandPalette)
@@ -130,7 +133,7 @@ class OverlayBoundary extends Component<{ children: ReactNode; name: string; wha
 }
 const closeTrace = () => useUi.getState().patch({ traceId: null })
 const closeProblem = () => useUi.getState().closeProblem()
-const closeHelp = () => useUi.getState().patch({ pop: null })
+const closePop = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
 function ConnectFallback() {
@@ -156,7 +159,7 @@ function ToolsWithConnect() {
 
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, settings: Settings,
+  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, results: Results, settings: Settings,
 }
 
 // A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
@@ -211,7 +214,7 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', results: 'Results', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'
@@ -464,6 +467,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
   const helpOpen = useUi(s => s.pop) === 'help'
+  const rulesOpen = useUi(s => s.pop) === 'rules'
   const demoOpen = useUi(s => s.demoOpen)
   const problemOpened = useOpenedOnce(problemOpen)
   const paletteOpen = useUi(s => s.palette)
@@ -557,9 +561,9 @@ function Shell({ frame = false }: { frame?: boolean }) {
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
           {/* Under Today's floating top bar a banner starts below it, so its button never meets the bar's controls. */}
           <div className={cn('flex-none', !phone && page === 'today' && 'not-empty:pt-14.5')}><Banner /></div>
-          {/* Chats, and on desktop Settings, the Library and Today, fill what is left under the banner and scroll inside (their
+          {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
-          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
+          <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
             {/* Keyed by page; the sub-key (tool, chat, settings tab) resets it too, so moving away clears an error screen.
                 It sits outside Suspense, so a lazy screen that fails to load shows this screen's error, not the app's.
                 The frame shows no page: the page's own loading shape where it has one (frame-page.tsx). */}
@@ -575,7 +579,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
       } />
       {!frame && problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
       {!frame && traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
-      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closePop}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
+      {!frame && rulesOpen && <OverlayBoundary name="check-rules" what="the rules" open close={closePop}><Suspense fallback={null}><CheckRules /></Suspense></OverlayBoundary>}
       {!frame && paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />
       {demoOpen && <Suspense fallback={null}><DevSwitcher /></Suspense>}

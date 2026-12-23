@@ -37,7 +37,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 25 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools and `check_back`); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 28 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back` and the three supply tools); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -48,6 +48,7 @@ export const INHOUSE_TOOL_NAMES = [
   'skill_save',
   'library_search', 'library_get', 'library_delete',
   'check_back',
+  'supply_get', 'supply_save', 'purchase_order_close',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 
@@ -67,6 +68,8 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
   skill_save: 'refused',
   library_search: 'team', library_get: 'team', library_delete: 'team',
   check_back: 'team',
+  // The plan, the supply facts and the team's rules are the team's, the same for every member.
+  supply_get: 'team', supply_save: 'team', purchase_order_close: 'team',
 }
 
 /** What a handler gets besides its arguments: the Worker's bindings it reads through (each area opens its own store). */

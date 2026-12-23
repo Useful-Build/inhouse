@@ -1,7 +1,7 @@
 // One hub call and what its answer means (N11), shared by a single action's send (dispatch.ts) and a batch item's
 // (batch/send.ts). Only the dispatcher's modules import this; the binding itself is read in dispatch.ts alone.
 import { z } from 'zod'
-import type { WriteGateway, WriteRequest } from '../../hub/index/contract.ts'
+import type { WriteRequest } from '../../hub/index/contract.ts'
 import { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
 import type { NeedsCheckWhySchema } from '../../shared/contract/audit.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
@@ -162,6 +162,8 @@ export function expectFor(connector: OperationConnector, accountGen: number, sco
       if (approvedBy === null) throw new Error(`outbox: an MCP action sent with no approval (${id})`)
       return { connectedAtMs: accountGen, generation: accountGen, defHash: scope.defHash, policyRev, authority: approvedBy === SWITCH_APPROVER ? 'switch' : 'approval' }
     }
+    case 'inhouse':
+      throw new Error(`outbox: Inhouse's own action never goes to the hub (${id})`)
     default:
       throw new Error(`outbox: an action for an unknown connector (${connector satisfies never})`)
   }
@@ -176,10 +178,10 @@ export function expectFor(connector: OperationConnector, accountGen: number, sco
  * call open, and the object then never went idle. An answer that isn't data (a function or a stub in it) is logged loud
  * and read as no result: `ResultSchema` then refuses it, a check for a person (`bad_result`).
  */
-export function startCall(hub: WriteGateway, req: WriteRequest, timeoutMs: number, log: Record<string, unknown>): {
+export function startCall(run: () => Promise<unknown>, timeoutMs: number, log: Record<string, unknown>): {
   answer: Promise<HubAnswer>; settled: Promise<HubAnswer>
 } {
-  const call = (async () => hub.runAction(req))()
+  const call = (async () => run())()
   const settled: Promise<HubAnswer> = call.then(value => {
     try {
       return { value: plainAnswer(value) as unknown }

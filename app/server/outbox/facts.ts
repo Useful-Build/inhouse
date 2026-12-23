@@ -7,7 +7,7 @@ import { OTHERS_READ } from '../slack/shared.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
-import { NUDGE_WINDOW_MS } from '../permissions/policy.ts'
+import { NUDGE_WINDOW_MS, OWN_ACCOUNT } from '../permissions/policy.ts'
 import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
@@ -59,7 +59,7 @@ export async function operationSwitchedOff(
   operation: WriteOperationKey, hubAccounts: () => Promise<readonly HubAccountFacts[]>, off: readonly string[] | undefined,
 ): Promise<string | null> {
   const connector = OPERATIONS[operation].connector
-  if (connector === 'mcp') return null
+  if (connector === 'mcp' || connector === 'inhouse') return null
   return (await connectorsSwitchedOff(hubAccounts, off)).has(connector) ? switchedOffText(connector) : null
 }
 
@@ -220,6 +220,7 @@ export async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r:
 
 /** The account a resolved call writes to, as its card names it; null when the operation has none now. A connection's has no store to read facts from. */
 export function accountOf(entry: OperationEntry, r: Resolved, rf: ResolveFacts): { label: string; shop: string | null } | null {
+  if (entry.connector === 'inhouse') return { label: OWN_ACCOUNT.label, shop: null }
   if (entry.connector !== 'mcp') return rf.accounts[entry.connector]
   const c = rf.connections.find(x => x.accountId === r.accountId)
   return c ? { label: c.label, shop: null } : null

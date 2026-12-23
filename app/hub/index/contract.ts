@@ -2,7 +2,7 @@
 // the product Worker can `import type` this file without the hub's dependencies. schemas.ts mirrors every type here
 // with zod, and schemas.test.ts asserts the two agree. Its one import is the write operations' list,
 // pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
-import type { WriteOperationKey } from '../../shared/packs/installed.ts'
+import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
 
 /** C1's time format. */
@@ -98,8 +98,10 @@ export type AccountStatus = {
  * `currency`: for the Shopify account only, the write store's currency (ISO 4217, upper case), as
  * Shopify's `shop.currencyCode` names it, when the hub has read it. The product copies it like the handle; a refund in any
  * other currency is refused at `resolve`, and absent, every refund is.
+ * `writeScopes`: for the Shopify account only, the permissions the store has given the write app, as Shopify's newest
+ * grant lists them. Absent when none is known: that says nothing about what is missing.
  */
-export type AccountSummary = { accountId: string; connector: string; configured: boolean; status: AccountStatus; shop?: string; currency?: string }
+export type AccountSummary = { accountId: string; connector: string; configured: boolean; status: AccountStatus; shop?: string; currency?: string; writeScopes?: string[] }
 
 /**
  * A read call's options. `testShopHost` is the test and eval builds' shop override (the morning-check set): the Shopify
@@ -677,8 +679,8 @@ export type SlackBotCall<K extends SlackBotDo = SlackBotDo> = { [D in K]: { do: 
  * `import type` from this file, so the list can't live here. The server's operation table is typed
  * `Record<WriteOperationKey, OperationEntry>`.
  */
-export { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
-export type { WriteOperationKey } from '../../shared/packs/installed.ts'
+export { HUB_OPERATIONS as WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+export type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 
 /**
  * One send from the outbox dispatcher (`app/server/outbox/dispatch.ts`, the only holder of `HUB_WRITE`). `actionId` and

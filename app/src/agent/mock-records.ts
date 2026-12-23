@@ -3,14 +3,16 @@ import { notifications } from './data'
 import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError, isNoData } from './types'
-import type { AnswerCovers, ConnectionDetail, ConnectionsClient } from './types'
+import type { AnswerCovers, CheckRulesClient, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
-import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
+import { NOT_FOUND, REASON, RULES_FULL } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
 import type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
+import type { ResultsAnswer } from '../../shared/contract/results'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { ChatPageCards, StoredMessage } from '../../shared/contract/chats'
 import type { MockActions } from './mock-actions'
+import type { MockCheckRules } from './mock-check-rules'
 import type { MockConnections } from './mock-connections'
 import type { MockJobs } from './mock-jobs'
 import type { Permission } from '../../shared/contract/permissions'
@@ -116,8 +118,20 @@ export class MockAgentRecords extends MockAgentCore {
       drop: (id, made) => { if (this.resets === resets) this.dropTool(id, made) },
     }))
   }
-  /** Reset demo: the connections made here are gone with their rows (the core drops those). */
-  override reset() { super.reset(); this.demoConnectionsLoad = null }
+  /** The store check's rules (mock-check-rules.ts), loaded with the first call. */
+  private demoRulesLoad: Promise<MockCheckRules> | null = null
+  private demoRules(): Promise<MockCheckRules> {
+    return this.demoRulesLoad ??= import('./mock-check-rules').then(m => new m.MockCheckRules({
+      meId: ME_ID, now: () => this.stamp().at, checked: () => dataFor(this.demo.scenario).routines.some(r => r.id === MORNING_CHECK && r.last !== undefined),
+    }))
+  }
+  readonly checkRules: CheckRulesClient = {
+    list: async () => (await this.demoRules()).list(),
+    add: async rule => (await this.demoRules()).add(rule) ?? this.rejected('invalid', 'The check follows as many rules as it can.', false, { reason: RULES_FULL }),
+    remove: async id => (await this.demoRules()).remove(id),
+  }
+  /** Reset demo: the connections made here are gone with their rows (the core drops those), and so are the rules. */
+  override reset() { super.reset(); this.demoConnectionsLoad = null; this.demoRulesLoad = null }
   forgetMemory(key: string, forgotten: boolean) {
     // A team line is the brand's (row 45: an admin); a person's own is theirs to forget (row 44).
     if (this.read().memory.team.some(g => g.lines.some(l => l.key === key))) { const refused = this.refuseMember<void>(); if (refused) return refused }
@@ -457,7 +471,7 @@ export class MockAgentRecords extends MockAgentCore {
   fileDownloadUrl = (id: string): string | null => demoFile(id)?.path ?? null
   filePreviewUrl = (id: string): string | null => demoFile(id)?.path ?? null
 
-  setAside(id: string, reason: SetAsideReason | null, asked = false) {
+  setAside(id: string, reason: SetAsideReason | null, asked = false, _why?: string) {
     problemOf(id)
     const setAside = { ...this.state.setAside }
     if (reason) setAside[id] = { reason, ...(reason === 'done' ? { asked } : {}), ...this.stamp(), loggedAt: instantOf(Date.now()) }; else delete setAside[id]
@@ -478,7 +492,8 @@ export class MockAgentRecords extends MockAgentCore {
     if (!card) return this.rejected(NOT_FOUND, "That isn't there any more.", false)
     if (this.state.paused !== null) return this.rejected('forbidden', 'The agent is paused.', false, { reason: REASON.paused })
     if (theirs !== null && theirs.by !== ME_ID && theirs.state !== 'stopped') return this.rejected('conflict', 'Someone changed this first.', false, { current: { ...theirs } })
-    return { taskId: await (await this.demoFixes()).start(card, model) }
+    const can = Object.hasOwn(todayFixes.can, cardId) ? todayFixes.can[cardId]! : null
+    return { taskId: await (await this.demoFixes()).start(card, model, can?.mode === 'agent' && can.text !== undefined) }
   }
   /** A run ended: the fix it worked on may stand somewhere else now. */
   runEnded() { void this.fixesInstance?.moved() }
@@ -505,6 +520,10 @@ export class MockAgentRecords extends MockAgentCore {
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the
    * routine's sample runs where this scenario has them (not on day one) and the stage runs it.
    */
+  async results(period: string): Promise<ResultsAnswer> {
+    const { sampleResults } = await import('./sample-results')
+    return sampleResults(period, isNoData(this.demo.scenario))
+  }
   async routineRunHistory(id: string): Promise<RoutineRunHistory> {
     if (id === MORNING_CHECK) await scenesReady
     const r = dataFor(this.demo.scenario).routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)

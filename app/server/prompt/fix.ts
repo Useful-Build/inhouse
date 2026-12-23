@@ -4,17 +4,41 @@
 // Orchestrator text: a change needs eval results.
 import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
+import { ORDER_LINES_MAX } from '../outbox/operations/purchase-order-create.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 
 /** A hold keeps an order where it is: the customer still waits, so it's no one's idea of fixed. */
 const ON_HOLD = "An order you put on hold is on hold and not shipped: never call it fixed or done."
 
-export function fixText(kind: ProblemKey): string {
+/** The card said the stop went out, so the task never offers it a second time. */
+const STOP_SENT = "Inhouse's own record says the stop for everything this card lists already went out. Check in the store that it still holds. If it does, never propose it again: propose only what is left, such as a stock count and a hold or a tag on the orders already taken. "
+
+/** The kinds a new delivery fixes: their plan is worked out in code, and what goes out is a purchase order per supplier. */
+const REORDERS: ReadonlySet<ProblemKey> = new Set<ProblemKey>(['low-stock', 'out-of-stock'])
+
+const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are. '
+  + 'It comes in pages: while an answer has a `next_skip`, read on with it, and only then ask for anything, order or stop. '
+  + 'If facts are missing for any product in it, due or not, ask for all of them in one `question_ask` and offer to make a spreadsheet to fill in, with those products and what is known already in it. Keep the answers with `supply_save`, then read the plan again: a delivery time can bring an order forward. '
+  + "If no product's time to order has come, say so plainly and stop there: change nothing.\n\n"
+  + 'Otherwise say in a sentence or two what has to be ordered and by when. '
+  + 'If the person does not know a fact, leave that product out and say which fact is missing: never guess one. '
+  + 'Then make one purchase order for each supplier with `purchase_order_create`, holding every product of theirs whose time to order has come, but none with a `team_rule` unless the person asks for it: the team leaves those out. '
+  + `An order holds up to ${ORDER_LINES_MAX} products, so a longer one becomes two. `
+  + 'An order is money, so each is a card of its own that a person answers alone: never put one in `propose_fix`. '
+  + 'An order contacts nobody. Once one is made, write the message to that supplier for the person to copy and send with the file, and never say you sent it or wrote to the supplier. '
+  + 'If they ask for a change, bring back that order as a new card with exactly that changed and the rest as it was. '
+  + "When every order has its answer, report which were made, which weren't and which products still wait for a fact. The stock is not fixed until a delivery arrives, so never call it fixed or done."
+
+/** `stopped`: Inhouse's record says what stops this problem was already done for all the card lists. */
+export function fixText(kind: ProblemKey, { stopped }: { stopped: boolean }): string {
   const { name, rule, tools } = PROBLEM_KINDS[kind]
-  return `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
+  const opening = `${JOB_NOTE_PREFIX} The person pressed the button on a Today card to have you fix a problem: ${name}. The rule that makes it a problem: ${rule}\n\n`
+  if (REORDERS.has(kind)) return opening + REORDER_WORK
+  return opening
     + `First read ${tools.map(t => CHECK_TOOL_NAMES[t]).join(', ')} now and find every record that matches the rule, page by page, not only the ones the card or an earlier check named. `
     + "If nothing matches any more, say so plainly and stop there: change nothing.\n\n"
     + 'Otherwise say in a sentence or two what you found and what you would do, then draft the whole fix with your write tools: what stops the problem, and what it already touched, such as orders still to ship. '
+    + (stopped ? STOP_SENT : '')
     + 'So the person answers once, two or more changes go together in one propose_fix call; a single change goes through its own tool. '
     + "In this task every change waits for a person's OK on a card, even with a tool that runs by itself elsewhere: nothing has gone out until the tool's answer says it did. "
     + 'If they ask for a change, bring back the whole fix as a new card with exactly that changed and the rest as it was. '

@@ -11,7 +11,7 @@ import { JOB_NOTE_PREFIX } from './job.ts'
 
 describe('the system prompt v1', () => {
   it('carries the softer memory rule, not the reflex', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(26)
+    expect(SYSTEM_PROMPT_VERSION).toBe(27)
     // v24: a missing fact is looked up where it would be, not in every place in turn.
     expect(SYSTEM_PROMPT_V1).toContain('look it up before you ask, in the place that would hold it: an app for its records, memory for a saved fact, preference or decision')
     expect(SYSTEM_PROMPT_V1).toContain("If it isn't there, try the next likely place. Read what the task needs, and stop reading once you have it.")
@@ -21,6 +21,9 @@ describe('the system prompt v1', () => {
     expect(SYSTEM_PROMPT_V1).toContain('call `library_delete` on its own: it shows them the list and deletes only on their Delete')
     // v20: an ask to switch a tool for the built-in store check goes through the routine tools.
     expect(SYSTEM_PROMPT_V1).toContain('find the check with `routine_list` and switch the tool with `routine_update`.')
+    // v27: the reorder plan is read, never worked out again, and a buying fact goes where the plan reads it.
+    expect(SYSTEM_PROMPT_V1).toContain('Read it with `supply_get` (find it with tool search) and use its dates, quantities and costs as they are.')
+    expect(SYSTEM_PROMPT_V1).toContain('keep it with `supply_save`, not in memory. When facts are missing, ask for all of them in one `question_ask`')
     // v17: memory before work that could depend on it, not before every answer; a wrong fact corrected, not doubled.
     expect(SYSTEM_PROMPT_V1).toContain("Search it with `memory_search` before work that could depend on the brand's suppliers, policies, people or past decisions.")
     expect(SYSTEM_PROMPT_V1).toContain('correct it with `memory_update` instead of saving a second one')

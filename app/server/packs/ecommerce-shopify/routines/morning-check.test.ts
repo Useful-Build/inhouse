@@ -8,33 +8,35 @@
 // leads with money isn't told what its cost adds up.
 import { describe, expect, it } from 'vitest'
 import { headlineOf } from '../../../../shared/today-headline.ts'
-import { MORNING_CHECK_PROMPT_V8, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V9, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
-import { CHECK_TOOLS, CHECK_TOOL_NAMES } from '../../../../shared/contract/today-kinds.ts'
+import { CHECK_TOOLS, CHECK_TOOL_NAMES, MEASURES } from '../../../../shared/contract/today-kinds.ts'
 import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V8
+const PROMPT = MORNING_CHECK_PROMPT_V9
+/** Every kind but low stock, which the server works out itself (server/stock/card.ts). */
+const ASKED_KEYS = KIND_KEYS.filter(k => k !== 'low-stock')
 const AMBER = 'Amber'
 const RED = 'Red'
 const KINDS: [key: string, area: string, severity: string][] = [
   ['late-orders', 'Orders', AMBER], ['unpaid-orders', 'Money', AMBER], ['open-returns', 'Orders', AMBER], ['returns-not-restocked', 'Stock', AMBER],
-  ['refund-spike', 'Money', RED], ['low-stock', 'Stock', AMBER], ['out-of-stock', 'Stock', RED], ['oversold', 'Stock', RED],
+  ['refund-spike', 'Money', RED], ['out-of-stock', 'Stock', RED], ['oversold', 'Stock', RED],
 ]
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(8)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(9)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
   })
-  it('names each of the eight kinds with its key and area', () => {
+  it('names each kind of the store with its key and area', () => {
     for (const [key, area] of KINDS) expect(PROMPT).toContain(`- ${key} (${area}):`)
     const bullets = PROMPT.match(/^- [a-z-]+ \([A-Z][a-z]+\):/gm)!
-    expect(bullets.slice(0, 8)).toEqual(KINDS.map(([key, area]) => `- ${key} (${area}):`))
+    expect(bullets.slice(0, KINDS.length)).toEqual(KINDS.map(([key, area]) => `- ${key} (${area}):`))
   })
   it('pins each kind\'s severity, and late-orders\' red rule', () => {
     for (const [key, , severity] of KINDS) {
@@ -47,7 +49,7 @@ describe('the morning check prompt v2', () => {
   it('states the thresholds the oracle grades', () => {
     for (const t of ['more than 3 days ago', 'more than 7 days old', 'for more than 2 days', 'no progress for more than 3 days',
       'not restocked within 2 days', 'at least 3 refunds in the last 24 hours AND at least twice the daily average of the 14 days before',
-      'at or under 7 days of its average daily sales', 'exactly 0 available', 'negative available stock']) expect(PROMPT).toContain(t)
+      'exactly 0 available', 'negative available stock']) expect(PROMPT).toContain(t)
     expect(PROMPT).toContain('amber #b97a14, red #b23c22')
   })
   it('keeps the coverage rule and the no-items rule', () => {
@@ -110,8 +112,8 @@ describe('the morning check prompt v3', () => {
 
   it("names every kind once, in the kinds table's order, with its area and its first severity", () => {
     const keys = PROMPT.match(/^- ([a-z-]+) \([A-Z][a-z]+\):/gm)!.map(b => b.slice(2, b.indexOf(' (')))
-    expect(keys).toEqual([...KIND_KEYS])
-    for (const key of KIND_KEYS) {
+    expect(keys).toEqual(ASKED_KEYS)
+    for (const key of ASKED_KEYS) {
       const def = PROBLEM_KINDS[key]
       const line = bulletOf(key)
       expect(line, key).toContain(`- ${key} (${def.area}):`)
@@ -182,6 +184,13 @@ describe('the morning check prompt v3', () => {
   })
 })
 
+describe('the morning check prompt v9', () => {
+  it('leaves low stock to the server, by name nowhere and in words once', () => {
+    expect(PROMPT).not.toMatch(/(?<![a-z-])low-stock(?![a-z-])/)
+    expect(PROMPT).toContain("Stock that is running low isn't one either: Inhouse works that card out itself from the store's sales, stock and delivery times, so never report it.")
+  })
+})
+
 describe('the morning check prompt v4', () => {
   it('holds as many items as the server stores, told once in the prompt and once in the wire schema, both from the constant', () => {
     expect(PROMPT).toContain(`Return at most ${ITEMS_MAX} items in all, the red ones first, then the amber ones: when more kinds hold, drop amber ones, never a red one`)
@@ -225,7 +234,7 @@ describe('the morning check prompt v7', () => {
     const counted = paragraph('`number` is the figure the card shows largest')
     const priced = paragraph('For the other kinds the card shows `cost` largest')
     const named = (text: string, key: string) => new RegExp(`(?<![a-z-])${key}(?![a-z-])`).test(text)
-    for (const k of KIND_KEYS) {
+    for (const k of ASKED_KEYS) {
       const money = PROBLEM_KINDS[k].headline.of === 'money'
       expect([named(counted, k), named(priced, k)], k).toEqual([!money, money])
     }
@@ -234,8 +243,10 @@ describe('the morning check prompt v7', () => {
     expect(PROMPT).toContain('Take stock from `available` in products_search, not SKU by SKU, and read a product on by `productId` while `moreVariants` is true')
   })
   it('gives a deliverability drop the measure that caught it, each like a number its card can show', () => {
-    const [bounces, complaints, opens] = /the worst bounces as a percent of recipients, like ([\d.]+); when none is over 2, the worst spam complaints the same way, like ([\d.]+), or null at 2 or more; when none is over 0\.1 either, the percent change in the open rate against the last 30 days' rate, like (-\d+);/.exec(PROMPT)!.slice(1).map(Number)
-    expect([bounces, complaints, opens].map(n => headlineOf('deliverability-drop', n)?.words)).toEqual(['bounced', 'marked as spam', 'open rate'])
+    const [bounces, complaints, opens] = /the worst bounces as a percent of recipients, like ([\d.]+); when none is over 2, the worst spam complaints the same way, like ([\d.]+); when none is over 0\.1 either, the percent change in the open rate against the last 30 days' rate, like (-\d+);/.exec(PROMPT)!.slice(1).map(Number)
+    const said = /`measure` says what that number is, for deliverability-drop only: (\w+), (\w+) or (\w+)\./.exec(PROMPT)!.slice(1)
+    expect(said).toEqual([...MEASURES])
+    expect([bounces, complaints, opens].map((n, i) => headlineOf('deliverability-drop', n, said[i])?.words)).toEqual(['bounced', 'marked as spam', 'open rate'])
   })
   it("counts a flow break by the store's orders its rule reads, and a stopped flow by its days", () => {
     expect(PROMPT).toContain("klaviyo-flow-break, the store's not cancelled orders placed in the last 24 hours;")
@@ -250,7 +261,7 @@ describe('the morning check prompt v7', () => {
   })
   it('the wire always asks each item for `number`, which may be null', () => {
     const wire = morningCheckWireSchema() as { properties: { items: { items: { required: string[]; properties: { number: unknown } } } } }
-    expect(wire.properties.items.items.required).toContain('number')
+    expect(wire.properties.items.items.required).toEqual(expect.arrayContaining(['number', 'measure']))
     expect(wire.properties.items.items.properties.number).toMatchObject({ anyOf: [{ type: 'number' }, { type: 'null' }] })
   })
 })

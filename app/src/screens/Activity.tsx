@@ -70,6 +70,7 @@ export function Activity() {
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchBox value={query} onChange={setQuery} placeholder="Search activity" label="Search activity" className="grow basis-55" />
         <Select label="Filter activity" value={SHOW[filter]} options={SHOWS.map(k => SHOW[k])} onChange={v => { patch({ actFilter: SHOWS.find(k => SHOW[k] === v)! }); setOpen(null) }} minWidth={140} />
+        <Button variant="outline" onClick={() => useUi.getState().go('results')}>Results</Button>
       </div>
       <ListGate {...gateOf(ctx.data, 'activity')} what="Activity">
         {days.length === 0 && actions.rows !== null && (needle

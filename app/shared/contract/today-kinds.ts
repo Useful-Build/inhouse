@@ -43,7 +43,12 @@ export const READ_UNITS = [
   'triplewhale:metrics',
   'slack:messages',
 ] as const
-export type UnitKey = (typeof READ_UNITS)[number]
+/**
+ * The store's sales and stock by variant, read by the server's own task beside the check (server/stock/task.ts), never by
+ * its turn: no gap the model may name, and no part of the tools a turn reads.
+ */
+export const STOCK_UNIT = 'shopify:stock'
+export type UnitKey = (typeof READ_UNITS)[number] | typeof STOCK_UNIT
 /** A read unit as its parts. */
 export interface ReadUnit { tool: CheckTool; area: string }
 export const unitParts = (u: UnitKey): ReadUnit => {
@@ -61,18 +66,20 @@ export type GapArea = (typeof GAP_AREAS)[number]
 export const GAPS = [...GAP_AREAS, ...READ_UNITS] as const
 export type Gap = (typeof GAPS)[number]
 /** A gap as it is stored and worded: a Shopify area bare, any other tool's unit as `<tool>:<area>`. */
-export type StoredGap = GapArea | Exclude<UnitKey, `shopify:${string}`>
+export type StoredGap = GapArea | 'stock' | Exclude<UnitKey, `shopify:${string}`>
 
 /** The read unit a gap names (`orders` is `shopify:orders`), or null when it names none. */
 export function unitOf(gap: string): UnitKey | null {
+  if (gap === 'stock' || gap === STOCK_UNIT) return STOCK_UNIT
   if ((GAP_AREAS as readonly string[]).includes(gap)) return `shopify:${gap}` as UnitKey
   return (READ_UNITS as readonly string[]).includes(gap) ? gap as UnitKey : null
 }
 /** A unit as a stored gap: Shopify's by its bare area. */
-export const gapOf = (u: UnitKey): StoredGap => (u.startsWith('shopify:') ? u.slice('shopify:'.length) as GapArea : u as StoredGap)
+export const gapOf = (u: UnitKey): StoredGap => (u.startsWith('shopify:') ? u.slice('shopify:'.length) as StoredGap : u as StoredGap)
 /** A stored gap in a person's words: Shopify's bare area as it always read ("refunds"), another tool's "Stripe disputes". */
 export function gapWords(g: string): string {
   const u = unitOf(g)
+  if (u === STOCK_UNIT) return 'stock levels'
   if (u === null || (GAP_AREAS as readonly string[]).includes(g)) return g
   const { tool, area } = unitParts(u)
   return `${CHECK_TOOL_NAMES[tool]} ${area}`
@@ -104,14 +111,18 @@ export type DueStyle = 'waiting' | 'started'
 /** What a card's action opens: a task in the chat, or the tool's page to reconnect it. */
 export type ActionKind = 'chat' | 'reconnect'
 
+/** Which part of a kind's rule caught it, for a kind whose rule measures more than one thing. */
+export const MEASURES = ['bounces', 'complaints', 'opens'] as const
+export type Measure = (typeof MEASURES)[number]
+
 /**
  * What a kind's card leads with, in fixed words after the number: the card's money (its `cost`), or the number the check
  * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown;
  * `decimals` is how finely a percent can be known from what its tool answers. `or`: the other measures a kind's rule can
- * catch, each with a range of its own, so the number alone says which words go beside it.
- * Complaints of 2% or more would read as bounces, so the check is told to give no number for them: its title still says it.
+ * catch, each with its `measure`, which the check names beside the number (an item from before it did is read by the
+ * first range its number fits).
  */
-export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2 }
+export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2; measure?: Measure }
 export type KindHeadline =
   | { of: 'money'; words: string }
   | { of: 'count'; words: readonly [one: string, many: string]; min: number; max?: number }
@@ -190,11 +201,11 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
     actionKind: 'chat', thresholdNote: '3 or more, twice the usual',
   },
   'low-stock': {
-    area: 'Stock', sevs: [AMBER], tools: ['shopify'], reads: ['shopify:orders', 'shopify:products', 'shopify:inventory'], due: 'started', label: 'Stock running low', name: 'Low stock',
-    headline: { of: 'count', words: ['day of stock left', 'days of stock left'], min: 1, max: 7 },
-    ask: 'How many should I reorder to cover the wait for new stock?',
-    rule: 'a variant that sold in the last 14 days with 7 days of stock or less at that pace.',
-    actionKind: 'chat', thresholdNote: '7 days of stock or less',
+    area: 'Stock', sevs: [AMBER, RED], tools: ['shopify'], reads: [STOCK_UNIT], due: 'started', label: 'Stock running low', name: 'Low stock',
+    headline: { of: 'count', words: ['day of stock left', 'days of stock left'], min: 0 },
+    ask: 'How many of these should I order, from whom and by when?',
+    rule: "at the last 14 days' pace, stock and what's on its way run out before a new delivery could land. With no delivery time saved, 7 days of stock or less.",
+    actionKind: 'chat', thresholdNote: 'Runs out before a delivery could land',
   },
   'out-of-stock': {
     area: 'Stock', sevs: [RED], tools: ['shopify'], reads: ['shopify:orders', 'shopify:products', 'shopify:inventory'], due: 'started', label: 'Sold out', name: 'Out of stock',
@@ -248,8 +259,8 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   'deliverability-drop': {
     area: 'Marketing', sevs: [AMBER], tools: ['klaviyo'], reads: ['klaviyo:campaigns'], due: 'started', label: 'Email delivery worse', name: 'Email delivery',
     headline: {
-      of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1,
-      or: [{ words: 'marked as spam', min: 0.1, max: 1.99, decimals: 2 }, { words: 'open rate', min: -100, max: -50, decimals: 0 }],
+      of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1, measure: 'bounces',
+      or: [{ words: 'marked as spam', min: 0.1, max: 100, decimals: 2, measure: 'complaints' }, { words: 'open rate', min: -100, max: -50, decimals: 0, measure: 'opens' }],
     },
     ask: 'What is hurting email delivery, and what should I fix first?',
     rule: 'in the last 7 days, bounces over 2% of sends, spam complaints over 0.1%, or opens at half the 30-day average or less.',

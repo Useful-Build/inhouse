@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { frontCard, ringCards } from './support/today-ring.js'
 import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
+import { draftRows } from './support/approvals.js'
 
 async function start(fx: Fx, hash = '#/today') {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -360,16 +361,16 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   await start(fx)
   // The waiting count: Today's line to Approvals, the nav badge, the bell and Approvals.
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
-  await expect(page.locator('[data-approvals-line]')).toContainText('14 waiting for you')
-  // The badge adds the demo's agent cards waiting on Sam: two batches and a teammate's refund, two ask cards and one
+  await expect(page.locator('[data-approvals-line]')).toContainText('16 waiting for you')
+  // The badge adds the demo's agent cards waiting on Sam: two batches and a teammate's refund, four ask cards and one
   // that needs a check, the two questions that wait, a write on a tool nobody has reviewed, an image to generate and a tag card that asks again
   // because its permission was removed.
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('14')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('16')
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText('3 drafts are waiting for your approval.')
   await page.keyboard.press('Escape')
   await page.goto('/?demo#/approvals')
-  await expect(page.locator('main [data-about]')).toHaveCount(3)
+  await expect(draftRows(page)).toHaveCount(3)
 
   // PO-1187: $5,100 on its Today card and in its PDF in the Library.
   await page.goto('/?demo#/today')

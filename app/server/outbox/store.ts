@@ -26,9 +26,10 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { existsNow, refusal } from './exists.ts'
-import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
+import { existsNow, matchesOrderRecord, refusal } from './exists.ts'
+import { collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
+import { onCeiling } from './operations/types.ts'
 import {
   ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse, type Exists,
@@ -157,13 +158,17 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     return v
   }
 
+  /** One call's payloads: as it runs on its switch, and as a card carries it. Equal unless an On tool takes a `confirm`. */
+  interface CallHashes { ran: string; card: string }
+  const sameCall = (prior: OutboxActionRow, h: CallHashes) => prior.payload_hash === h.ran || prior.payload_hash === h.card
+
   /** After an insert that didn't apply: the same invocation's row, or the waiting card for the same payload. */
-  async function existingFor(ctx: OutboxRequestCtx, r: Resolved): Promise<OutboxRequestResult | null> {
+  async function existingFor(ctx: OutboxRequestCtx, h: CallHashes): Promise<OutboxRequestResult | null> {
     if (ctx.invocation) {
       const prior = await byInvocation(ctx.chatId, ctx.invocation.toolUseId)
-      if (prior) return prior.payload_hash === r.payloadHash ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
+      if (prior) return sameCall(prior, h) ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
     }
-    const dup = await waitingDup(ctx.chatId, r.payloadHash)
+    const dup = await waitingDup(ctx.chatId, h.card)
     return dup ? { outcome: 'waiting', action: dup, existing: true } : null
   }
 
@@ -237,6 +242,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     const mine = stamped(actionId, stamp)
     const approving = input.choice !== 'deny'
     const mcp = entry.connector === 'mcp'
+    const ceiled = onCeiling(entry)
     const sendAt = nowMs + timing().holdMs
     // Stage 2 S-40: a member's Approve on a connected tool's write passes only while the mark "members can approve" still
     // covers the card (members-approve.ts: its tool, at the revision the card was made under), read in the update itself:
@@ -254,7 +260,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
            updated_at_ms = ?, stamp = ?
          WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
            AND ${mayDo('?', entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}
-           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${mcp ? '' : ` AND ${WITHIN_UNITS_MAX}`}`,
+           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${ceiled ? ` AND ${WITHIN_UNITS_MAX}` : ''}`,
         actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
       )
       : stmt(
@@ -330,7 +336,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     if (after.expires_at_ms <= nowMs) return refusal('conflict')
     if (await chatDeleted(after.chat_id)) return refusal('conflict')
     if (approving && !(await gateOpen())) return refusal('conflict', 'paused')
-    if (approving && !mcp && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
+    if (approving && ceiled && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
       return refusal('conflict', 'over_limit')
     }
     return refusal('forbidden')
@@ -374,13 +380,18 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
       let nowMs = d.now()
       const rf = await facts.resolveFacts(nowMs)
-      const r = await resolve(rf, proposed, fix)
-      if ('refuse' in r) return refusedRequest(r.refuse.reason, r.refuse.detail)
+      const resolved = await resolve(rf, proposed, fix)
+      if ('refuse' in resolved) return refusedRequest(resolved.refuse.reason, resolved.refuse.detail)
+      let r = resolved
+      // An On tool's call as a card would carry it (its `confirm` set). Whether it makes one is known only once it's
+      // decided, or once its insert on the switch finds no room; a replay or a waiting card may hold either form.
+      const asCard = r.toolMode === 'write' && !fix ? await resolve(rf, proposed, true) : r
+      const hashes: CallHashes = { ran: r.payloadHash, card: 'refuse' in asCard ? r.payloadHash : asCard.payloadHash }
       // A replay of the same invocation is answered from its row (or, Stage 1 M3-B, its item, wherever it sits now),
       // whatever the rules say now.
       if (ctx.invocation) {
         const prior = await byInvocation(ctx.chatId, ctx.invocation.toolUseId)
-        if (prior) return prior.payload_hash === r.payloadHash ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
+        if (prior) return sameCall(prior, hashes) ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
         const item = await replayItem(db, ctx, r.payloadHash)
         if (item === 'conflict') return refusedRequest('invocation_conflict')
         if (item) return item
@@ -389,20 +400,23 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
       let v = await decide(facts, ctx, r, decideMode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
-      const dup = await waitingDup(ctx.chatId, r.payloadHash)
+      const dup = await waitingDup(ctx.chatId, hashes.card)
       if (dup) return { outcome: 'waiting', action: dup, existing: true }
+      if (!(v.verdict === 'run' && 'authority' in v)) {
+        if ('refuse' in asCard) return refusedRequest(asCard.refuse.reason, asCard.refuse.detail)
+        r = asCard
+      }
       const entry = operationEntry(r.operation)
       // A fix's step that may have gone out is never offered again, on a card of its own either.
       if (fix && entry && await holds(unclearIn(ctx.chatId, await payloadsOf(entry, r)))) return refusedRequest('unclear')
       const account = entry && accountOf(entry, r, rf)
       if (!entry || !account) throw new Error('outbox: a resolved action names no operation or account')
-      const words = entry.card(r.args, rf)
       // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
       const always = entry.always?.(r.args, rf)
       const spend = await spendOfCall(r, rf, ctx.invocation?.turnId, nowMs, facts.takeQuote)
       // Asked only because the tool is on Needs approval (a spend asks whatever its level): the one card "Always allow this tool" is true on.
       const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null
-      const card = (nudge: boolean): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(r.toolReads === true ? { reads: true } : {}), ...(spend ? { spend } : {}) })
+      const card = (nudge: boolean, words = entry.card(r.args, rf)): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(r.toolReads === true ? { reads: true } : {}), ...(spend ? { spend } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
       // A call that goes on to join the chat's collecting batch for its kind (a script's proposal, an exact card past the
@@ -438,7 +452,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       }
       /** After a batch insert that didn't apply: the same invocation's row, the card for the same payload, or why not. */
       const batchLost = async (): Promise<OutboxRequestResult | null> => {
-        const existing = await existingFor(ctx, r)
+        const existing = await existingFor(ctx, hashes)
         if (existing) return existing
         if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
         if (await overBatchMax(db, r.operation, r.records)) return refusedRequest('batch_full')
@@ -461,7 +475,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           const room = switchCapRoom({ accountId: r.accountId, turnId, nowMs })
           await runBatch(db, [
             insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: null, onSwitch: true, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [
-              { sql: GATE_OPEN, params: [] }, may, room,
+              { sql: GATE_OPEN, params: [] }, may, room, noWaitingDup(ctx.chatId, hashes.card, nowMs),
             ]),
             hook(actionLine(
               { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict: 'run', origin: ctx.origin, records: r.records, units: r.units, authority: 'switch' } },
@@ -477,7 +491,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
             }
             return { outcome: 'existing', action: made }
           }
-          const existing = await existingFor(ctx, r)
+          const existing = await existingFor(ctx, hashes)
           if (existing) return existing
           if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
           // Paused: nothing runs on the switch, and it never becomes a card to approve after the Resume.
@@ -492,6 +506,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           // No turn to count the cap against (never the agent's own call): a card.
           v = { verdict: 'exact', guardrail: 'count', approver: 'asker' }
         }
+        if ('refuse' in asCard) return refusedRequest(asCard.refuse.reason, asCard.refuse.detail)
+        r = asCard
       } else if (v.verdict === 'run' && splits) {
         const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db) })
         if (made) {
@@ -532,7 +548,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           }
           return made.state === 'waiting' ? { outcome: 'waiting', action: made, existing: false } : { outcome: 'existing', action: made }
         }
-        const existing = await existingFor(ctx, r)
+        const existing = await existingFor(ctx, hashes)
         if (existing) return existing
         if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
         // The reservation lost (the day's units spent, the grant revoked meanwhile) or the gate closed: decide again. A
@@ -579,7 +595,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       ])
       const made = await row(id)
       if (made) return { outcome: 'waiting', action: made, existing: false }
-      const existing = await existingFor(ctx, r)
+      const existing = await existingFor(ctx, hashes)
       if (existing) return existing
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
       if (!(await holds(roomForOne))) {
@@ -675,7 +691,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (input.item !== undefined) return refusal('invalid')
       // Part of it was done, and we know which: "it didn't go out" would be false, so it can only be acknowledged.
       const part = partText(before.result_json) !== null
-      if (part && input.outcome === 'failed') return refusal('invalid')
+      if ((part && input.outcome === 'failed') || !(await matchesOrderRecord(db, before, input.outcome))) return refusal('invalid')
       const stamp = writeStamp(d.requestId)
       const mine = stamped(actionId, stamp)
       // The use was reserved at the approved revision (the claim moved `rev` on).

@@ -71,6 +71,16 @@ describe('the words', () => {
       expect(p.text).toMatch(/\n1 fix from an earlier day is still open\.$/)
     }
   })
+
+  it("what the team's rules left out is the last line, and an urgent one never reads as a quiet day", () => {
+    const late = { rule: 'r1', kind: 'late-orders' as const, count: 2, sev: '#b97a14' as const }
+    const dispute = { rule: 'r2', kind: 'dispute-deadline' as const, count: 1, sev: '#b23c22' as const }
+    expect(summaryPost(['A'], read(['refunds']), 1, [late]).text).toBe('• A\nNot checked: refunds.\n1 fix from an earlier day is still open.\nLeft out by your rule: 2 late orders.')
+    expect(summaryPost([], read(), 0, [late])).toEqual({ title: 'Nothing needs the team today.', text: 'Left out by your rule: 2 late orders.' })
+    expect(summaryPost([], read(), 0, [late, dispute])).toEqual({ title: 'Your rules left out something urgent today', text: 'Left out by your rules: 1 urgent dispute and 2 late orders.' })
+    expect(summaryPost([], read(['refunds']), 0, [late]).text).toBe('It found nothing outside your rules in what it read. Not checked: refunds.\nLeft out by your rule: 2 late orders.')
+    expect(summaryPost([], { state: 'failed' }, 0, [dispute]).text).not.toContain('Left out')
+  })
 })
 
 describe('the task', () => {

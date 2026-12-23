@@ -83,11 +83,20 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'routine_alerts', orderBy: ['code'], mode: 'snapshot' },
   { name: 'today_items', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', pageRows: 500, after: ['routine_slots'] },
   { name: 'today_aside', orderBy: ['item_id'], mode: 'snapshot', after: ['members'] },
+  // 0942: at most 40 open rows and the removed ones, updated once when removed.
+  { name: 'check_rules', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
   // 0920: a row per fix started from Today, updated when it's started again or closes. After the items: an open fix's card is one.
   { name: 'today_fixes', orderBy: ['id'], mode: 'snapshot', after: ['members', 'today_items'] },
   // Today build 2, PR 3 (0901): at most a row per day each, upserted by the figures task.
   { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot' },
   { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot' },
+  // 0941: at most a row per fact, day and variant, upserted.
+  { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'snapshot', after: ['members'] },
+  { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot' },
+  { name: 'stock_levels', orderBy: ['variant_id'], mode: 'snapshot' },
+  // 0944: an order is updated when it closes, and its lines' stock when an earlier order of the same product comes in.
+  { name: 'purchase_orders', orderBy: ['number'], mode: 'snapshot', after: ['members'] },
+  { name: 'purchase_order_lines', orderBy: ['order_number', 'variant_id'], mode: 'snapshot', after: ['purchase_orders'] },
   // 0912: a row per valid run of the check (up to four a day), never updated.
   { name: 'today_picks', orderBy: ['slot_key'], mode: 'insert_only', createdColumn: 'created_at_ms' },
   // `activity_no_update` refuses every UPDATE (0230).

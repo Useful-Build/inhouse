@@ -10,6 +10,7 @@
 //  9. steps run past one that failed, or one that never ran reads as done;
 //  10. a teammate's stopped fix comes back once the one that took it over has finished, so the card is to do again;
 //  11. a problem the agent only answered about reads as stopped, or keeps its button away after the store check ran again.
+import { LEFT_LABEL } from '../../shared/contract/today-actions'
 import { describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema } from '../../shared/contract/actions'
 import { coversOf } from '../screens/chat/ask-card'
@@ -90,6 +91,24 @@ describe('the demo fixes a problem from Today', () => {
     expect(a.read().chat.chats.find(c => c.id === taskId)?.title).toBe('Fix: Trail Shell Jacket (M, Olive) is oversold by 5')
   }))
 
+  it('the low stock card orders what it says it needs: a yes makes the order, its file and the message (failure 6)', () => told(async a => {
+    a.setDemo({ scenario: 'Busy morning' })
+    const first = a.read().problems.find(p => p.id === 'runout')!.reorder!.lines[0]!
+    const { taskId } = await a.startFix('runout', 'sonnet')
+    await advance(TURN)
+    const [order] = await waiting(a, taskId)
+    ActionCardSchema.parse(order)
+    // Exactly the card's own sum, never a second one.
+    expect(order!.purchaseOrder).toEqual({ supplier: first.supplier, currency: 'USD', expectedOn: '2026-11-20', lines: [{ title: first.title, sku: first.sku, quantity: first.quantity, unitCost: first.unitCost!.minor }] })
+    expect(order!.can).toMatchObject({ approve: true, alwaysAllow: false })
+    await approve(a, order!)
+    await advance(TURN)
+    expect(await a.action(order!.id)).toMatchObject({ state: 'sent', result: 'PO-1 is ready. Nothing was sent to Fieldhouse Goods.' })
+    expect((await texts(a, taskId)).at(-1)).toMatch(/nothing was sent[\s\S]*```message\n[\s\S]*PO-1[\s\S]*\$2,160\.00[\s\S]*```/)
+    expect((await a.getChat(taskId)).files).toMatchObject([{ name: 'PO-1 Fieldhouse Goods.xlsx' }])
+    expect(fixes(a).closed[0]).toMatchObject({ cardId: 'runout', kind: 'low-stock', result: { verdict: 'done' } })
+  }))
+
   it('a step that stops the fix leaves the rest unrun, says so, and what is left comes back as a new card (failure 9)', () => told(async a => {
     a.setDemo({ scenario: 'Busy morning' })
     // A teammate's own try stopped before this one.
@@ -114,6 +133,15 @@ describe('the demo fixes a problem from Today', () => {
     // It replaced the teammate's stopped one, so the card is handled: that one never comes back to put it in To do.
     expect(fixes(a).open).not.toHaveProperty('negative')
     expect(fixes(a).closed.map(f => f.cardId)).toContain('negative')
+  }))
+
+  it('a card whose stop was done before offers only what is left', () => told(async a => {
+    a.setDemo({ scenario: 'Partly checked' })
+    expect(fixes(a).can.negative).toMatchObject({ mode: 'agent', label: LEFT_LABEL, text: expect.stringContaining('already stopped') })
+    const { taskId } = await a.startFix('negative', 'sonnet')
+    await advance(TURN)
+    const [first] = await waiting(a, taskId)
+    expect(first!.steps!.items.map(x => cardTitle(stepCard(first!, x)))).toEqual(['Tag 4 orders as “Backorder”', expect.stringMatching(/^Hold order /)])
   }))
 
   it('a No to what is left keeps what was done and says the rest was declined; an answer that names other steps is refused', () => told(async a => {

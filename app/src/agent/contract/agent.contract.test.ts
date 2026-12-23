@@ -1120,7 +1120,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
           ['exact', 'failed', 'person', null], ['exact', 'sent', 'person', null],
           // A write on a tool nobody has reviewed, an admins card in the ticket chat.
           ['exact', 'waiting', 'admins', null],
-          ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
+          ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
           // An order on hold, a paused product and a variant that no longer oversells.
           ['exact', 'sent', 'person', null], ['exact', 'sent', 'person', null], ['ask', 'sent', 'person', null],
         ])

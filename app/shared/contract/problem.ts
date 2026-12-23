@@ -1,6 +1,7 @@
 // A problem the agent found, and the fix it drafted.
 import { z } from 'zod'
 import { InstantSchema, MoneySchema, PairSchema, ProseSchema } from './common.ts'
+import { ReorderSchema } from './reorder.ts'
 
 /**
  * How soon a Today card needs a person: now, today or this week. Derived in code from the card's kind and severity
@@ -87,6 +88,12 @@ export const ProblemSchema = z.object({
   question: z.string().optional(),
   /** A fixed next step for the card's back (`PROBLEM_KINDS[k].fix`), never model text. */
   fix: z.string().optional(),
+  /**
+   * What a rule made from this card leaves records out of: its kind (today-kinds.ts), and the SKUs it lists for a kind
+   * that goes by product. Missing: no rule can be made from it (a status card, a kind of a newer build, a product card
+   * that names no SKU), so Not a problem sets it aside with no question.
+   */
+  leaveOut: z.object({ kind: z.string(), skus: z.array(z.string()) }).optional(),
   /** What the card's action opens: a task in the chat, or the tool's page to reconnect it. Missing: a task. */
   actionKind: z.enum(['chat', 'reconnect']).optional(),
   /** The chat of the routine run that found it, for a viewer who may open that run. */
@@ -113,6 +120,8 @@ export const ProblemSchema = z.object({
   sources: z.array(ProblemSourceSchema),
   /** Up to three facts for the panel's facts strip. Missing: the panel shows the "What your Inhouse agent found" card. */
   facts: z.array(ProblemFactSchema).min(1).max(3).optional(),
+  /** What to reorder, for Today's low stock card: the dates, the quantity, the cost and the sum behind them. */
+  reorder: ReorderSchema.optional(),
   draft: DraftSchema,
   /** When the agent made this problem's draft (Activity, Approvals): what Approvals sorts by. */
   draftedAt: InstantSchema,

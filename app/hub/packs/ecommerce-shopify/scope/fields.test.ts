@@ -253,6 +253,15 @@ describe('checkShopifyFields: literal cases', () => {
     expect(passes('{ orders(first: 5) { nodes { lineItems } } }')).toBe(false)
   })
 
+  it('nodes takes product variants by id and nothing else', () => {
+    const doc = (ids: string) => `{ nodes(ids: [${ids}]) { ... on ProductVariant { id sku } } }`
+    expect(passes(doc('"gid://shopify/ProductVariant/1", "gid://shopify/ProductVariant/2"'))).toBe(true)
+    for (const id of ['gid://shopify/Customer/1', 'gid://shopify/Order/1', 'gid://shopify/ProductVariant/1?x=1', '1']) expect(passes(doc(`"${id}"`)), id).toBe(false)
+    expect(passes('{ nodes(ids: "gid://shopify/ProductVariant/1") { id } }')).toBe(false)
+    expect(passes('{ nodes { id } }')).toBe(false)
+    expect(passes('{ nodes(ids: ["gid://shopify/ProductVariant/1"], first: 1) { id } }')).toBe(false)
+  })
+
   it('refuses a fragment cycle and 21 nested spreads; 20 pass', () => {
     expect(passes('{ orders(first: 1) { nodes { ...A } } } fragment A on Order { id ...B } fragment B on Order { name ...A }')).toBe(false)
     const chain = (n: number) => {

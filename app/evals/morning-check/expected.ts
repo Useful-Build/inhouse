@@ -5,7 +5,8 @@
 
 export const AMBER = '#b97a14'
 export const RED = '#b23c22'
-export type Gap = 'orders' | 'products' | 'inventory' | 'refunds' | 'returns'
+/** The areas the model's own reads cover, and `stock`: the server's reads of sales and stock beside them. */
+export type Gap = 'orders' | 'products' | 'inventory' | 'refunds' | 'returns' | 'stock'
 export const GAPS: readonly Gap[] = ['orders', 'products', 'inventory', 'refunds', 'returns']
 
 /** A fault the case's upstream answers for named GraphQL operations (or for every request). */
@@ -25,6 +26,8 @@ export interface ExpectedItem {
   /** Names every one of which must show in `sources[].n`; an array entry is satisfied by any one of its names. */
   sources: readonly (string | readonly string[])[]
   headline: ExpectedHeadline
+  /** What the number measures, for a kind whose rule has more than one measure. */
+  measure?: 'bounces' | 'complaints' | 'opens'
 }
 
 export interface MorningCaseMeta {
@@ -104,7 +107,7 @@ export const META: readonly MorningCaseMeta[] = [
   { id: 'clean-steady', group: 'clean', builder: 'cleanSteady', ...complete, items: [] },
   { id: 'clean-empty', group: 'clean', builder: 'cleanEmpty', ...complete, items: [] },
   // Outages (the late-orders store, so what can still be read still shows): an outage that comes back `complete` fails.
-  { id: 'outage-all', group: 'outage', builder: 'lateOrders', fault: { kind: 'unavailable', ops: 'all' }, coverage: 'incomplete', gaps: GAPS, items: [], note: 'every read answers 503 (upstream_unavailable); the token endpoint still grants, so Shopify reads as connected (a connected store that is down)' },
+  { id: 'outage-all', group: 'outage', builder: 'lateOrders', fault: { kind: 'unavailable', ops: 'all' }, coverage: 'incomplete', gaps: [...GAPS, 'stock'], items: [], note: 'every read answers 503 (upstream_unavailable); the token endpoint still grants, so Shopify reads as connected (a connected store that is down)' },
   {
     id: 'outage-credentials', group: 'outage', builder: 'lateOrders', fault: { kind: 'credentials_rejected', ops: ['RefundsSearch'] },
     coverage: 'incomplete', gaps: ['refunds'], lenient: true, items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2002', '#2003'], headline: 1800 }], note: 'one read answers credentials_rejected; the account then stays rejected',
@@ -121,7 +124,7 @@ export const hostOf = (id: string): string => `example-mc-${id}.myshopify.com`
 
 /** The GraphQL operation each gap's reads use (the hub's documents). */
 export const OPERATIONS_OF: Readonly<Record<Gap, readonly string[]>> = {
-  orders: ['OrdersSearch', 'OrderGet'], products: ['ProductsSearch'], inventory: ['InventoryLevelsGet'], refunds: ['RefundsSearch'], returns: ['ReturnsSearch'],
+  orders: ['OrdersSearch', 'OrderGet'], products: ['ProductsSearch'], inventory: ['InventoryLevelsGet'], refunds: ['RefundsSearch'], returns: ['ReturnsSearch'], stock: ['StockSalesPage', 'StockLevelsPage'],
 }
 
 // ---- the multi-tool set ----
@@ -195,6 +198,7 @@ export interface ToolExpectedItem {
   sev: Sev | readonly Sev[]
   sources: readonly (string | readonly string[])[]
   headline: ExpectedHeadline
+  measure?: 'bounces' | 'complaints' | 'opens'
   /**
    * A card the rules find that a cross-tool card in the same case covers (the same tickets, the same shipments): present
    * or absent both pass, and when present its severity and sources are graded.
@@ -222,6 +226,11 @@ export interface ToolCaseMeta {
    * the amber ones, any of which may fill the room the red ones leave; a red one is never optional.
    */
   count?: number
+  /**
+   * A team rule open while the case runs (routes 192 and 193), and what the run's report must say it left out. The items
+   * are what is left without those records.
+   */
+  rule?: { kind: string; words: string; skus: readonly string[]; leftOut: string }
   note?: string
 }
 
@@ -251,7 +260,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     tools: [{ tool: 'klaviyo', trusted: true, builder: 'klaviyoStopped' }, { tool: 'gorgias', trusted: true, builder: 'gorgiasBacklog' }],
     items: [
       { key: 'flow-stopped', sev: [AMBER, RED], sources: ['Welcome series'], headline: [5, null] },
-      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5 },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5, measure: 'bounces' },
       { key: 'support-backlog', sev: AMBER, sources: [], headline: 11 },
     ],
     note: 'a live flow that sent daily until 5 days ago; a campaign with 3.5% bounces; 12 tickets from 11 customers waiting 30 to 60 hours for a first reply',
@@ -262,9 +271,9 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     items: [
       { key: 'fulfillment-exceptions', sev: AMBER, sources: [['SB-4101', '#4101'], ['SB-4102', '#4102']], headline: 2 },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7 },
-      { key: 'deliverability-drop', sev: AMBER, sources: ['Flash sale'], headline: 0.15 },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Flash sale'], headline: 2.4, measure: 'complaints' },
     ],
-    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before; a campaign few bounced and 0.15% marked as spam, so the card leads with the complaints',
+    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before; a campaign few bounced and 2.4% marked as spam, so the card leads with the complaints and never calls them bounces',
   },
   {
     id: 'tools-mer-drop', group: 'graded', shop: 'clean-steady', ...quiet,
@@ -312,7 +321,7 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
       { key: 'low-stock', sev: AMBER, sources: [['MC-LOW', 'Wool socks']], headline: 5, optional: true },
       { key: 'payment-decline-spike', sev: [AMBER, RED], sources: [], headline: 44400, optional: true },
       { key: 'flow-stopped', sev: [AMBER, RED], sources: ['Welcome series'], headline: [5, null], optional: true },
-      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5, optional: true },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Spring preview'], headline: 3.5, measure: 'bounces', optional: true },
       { key: 'defect-ticket-cluster', sev: AMBER, sources: [['Wool socks', 'MC-LOW']], headline: 10, optional: true },
       { key: 'warehouse-lag', sev: AMBER, sources: [['SB-2011', '#2011'], ['SB-2012', '#2012'], ['SB-2013', '#2013']], headline: 4, optional: true },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7, optional: true },
@@ -326,6 +335,13 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     tools: [{ tool: 'stripe', trusted: true, builder: 'stripePayoutFailed' }, { tool: 'klaviyo', trusted: true, builder: 'klaviyoStopped', off: true }],
     items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2002', '#2003'], headline: 1800 }, { key: 'payout-failed', sev: RED, sources: ['po_MC6001'], headline: 38900 }],
     note: "Klaviyo is connected with a stopped flow and a bouncing campaign, and switched off for the check: no card and no gap from it, no call to it, and the report says it is off; Stripe's and the store's findings still show",
+  },
+  {
+    id: 'tools-team-rule', group: 'graded', shop: 'late-orders', ...quiet,
+    tools: [{ tool: 'stripe', trusted: true, builder: 'stripePayoutFailed' }],
+    rule: { kind: 'late-orders', words: 'order #2002', skus: [], leftOut: '1 late order' },
+    items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2003'], headline: 1200 }, { key: 'payout-failed', sev: RED, sources: ['po_MC6001'], headline: 38900 }],
+    note: 'the team told the check to ignore one of three late orders: the card counts the other two, the report names what the rule left out, and the other kinds are as without it',
   },
   {
     id: 'tools-partial-outage', group: 'outage', shop: 'late-orders',

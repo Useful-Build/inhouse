@@ -19,8 +19,9 @@ import { readMemory } from './memory'
 import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
 import { readPause } from './pause'
-import { ChatSocket } from './stream/socket'
-import type { SocketLike, SocketNotice, SocketParts } from './stream/socket'
+import { Reach } from './reach'
+import { ChatSocket, browserSocket } from './stream/socket'
+import type { SocketNotice, SocketParts } from './stream/socket'
 import { readTools } from './tools'
 import { readUsage, readUsageMonths } from './usage'
 import { MESSAGE, Transport } from './transport'
@@ -49,6 +50,8 @@ export class HttpAgentReads extends HttpAgentBase {
     usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
+  /** Whether the server can be reached (reach.ts). */
+  private readonly reach = new Reach({ probe: () => this.http.call({ method: 'GET', path: '/api/me', schema: 'me' }), onChange: () => this.listeners.forEach(l => l()), onReturn: () => this.catchUpNow() })
   protected readonly origin: string
   /** The schemas, once the chunk has loaded (it starts loading with the client). */
   protected k: Contract | null = null
@@ -73,11 +76,12 @@ export class HttpAgentReads extends HttpAgentBase {
 
   constructor(o: HttpAgentOptions = {}) {
     super()
-    this.http = new Transport(o)
+    // Only an app that asked for live updates watches: nothing else shows the line or reads again.
+    this.http = new Transport({ ...o, onReach: ok => { if (!this.liveOn) return; if (ok) this.reach.answered(); else this.reach.failed() } })
     this.now = o.now ?? (() => Date.now())
     this.origin = o.origin ?? ''
     this.socket = new ChatSocket({
-      open: o.openSocket ?? (() => this.browserSocket()),
+      open: o.openSocket ?? (() => browserSocket(this.origin, SOCKET_VERSION)),
       parts: async (): Promise<SocketParts> => {
         const { SOCKET } = await this.http.contract()
         return {
@@ -101,7 +105,7 @@ export class HttpAgentReads extends HttpAgentBase {
       prepares: SOCKET_VERSION >= PREPARE_SOCKET_VERSION,
       onReauth: () => this.reauth(),
       onNotice: n => this.liveNotice(n),
-      onReopen: () => this.catchUpNow(),
+      ...this.reach.socket,
       onTrouble: (what, e) => this.liveOn?.trouble(what, e),
       ...(o.after ? { after: o.after } : {}),
     })
@@ -370,12 +374,15 @@ export class HttpAgentReads extends HttpAgentBase {
     this.liveOn = on
     // Signed in already: open now. Otherwise the first `meta` read that succeeds opens it (loadMeta).
     if (this.s.res.meta.status === 'ready') this.socket.keep(true)
+    const unwatch = this.reach.watchBrowser()
     return () => {
+      unwatch()
       if (this.liveOn !== on) return
       this.liveOn = null
       this.socket.keep(false)
     }
   }
+  offline = (): boolean => this.reach.offline
   onChanged = (lists: readonly LiveRead[], l: (chats?: readonly string[]) => void): (() => void) => this.changes.on(lists, l)
   onApprovalsChanged = (l: () => void): (() => void) => this.changes.on(['approvals'], l)
   catchUp = (): void => {
@@ -552,8 +559,8 @@ export class HttpAgentReads extends HttpAgentBase {
       // the page never stays loading.
       const today = (await this.unraced('problems', () => readToday(this.http))) ?? (refresh || this.s.res.problems.status === 'ready' ? null : await this.plainRead('problems', () => readToday(this.http)))
       if (today === null) return
-      const { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, durationMs, stoppedMeta, picks, check, newAt, escalatedIds = [], fixes: open = {}, fixed: closed = [], can = {} } = today
-      const todayScene = { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, durationMs, stoppedMeta, picks }
+      const { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks, check, newAt, escalatedIds = [], fixes: open = {}, fixed: closed = [], can = {} } = today
+      const todayScene = { handled, previous, progress, receipt, skippedTool, skippedTools, offTools, leftOut, durationMs, stoppedMeta, picks }
       this.commit({ ...this.withToday(this.s, today.items, today.aside), todaySummary: today.summary, todayScene, todayCheck: { ...check, newAt, escalatedIds }, todayFixes: { open, closed, can } })
       this.setStatus('problems', { status: 'ready' })
     } catch (e) {
@@ -762,12 +769,6 @@ export class HttpAgentReads extends HttpAgentBase {
     return { ...s, members: replaceById(s.members, next), me: s.me && s.me.memberId === m.id && !keep('photo') ? { ...s.me, photoUrl: next.photo } : s.me }
   }
 
-  /** A browser WebSocket to this page's origin (the test build's, under Node: `origin`). */
-  private browserSocket(): SocketLike {
-    const base = (this.origin || globalThis.location?.origin) ?? ''
-    if (!base) throw new Error('No origin to open the chat socket to.')
-    return new WebSocket(`${base.replace(/^http/, 'ws')}/api/socket?v=${SOCKET_VERSION}`) as unknown as SocketLike
-  }
   /** The socket closed 4401: the session or the lease ended. Still signed in (the cookie renews) means reconnect; not means the signed-out state. */
   private async reauth(): Promise<boolean> {
     try { this.takeMe(await this.http.call({ method: 'GET', path: '/api/me', schema: 'me' })); return true } catch (e) {

@@ -54,7 +54,7 @@ describe("a tool's abilities and access", () => {
       expect(ab.locked).toBe(false)
       expect(STAGE_TAGS as readonly string[]).not.toContain(ab.tag)
     }
-    expect(toolAccess(ctx, 'shopify')).toBe('Read, plus drafts you approve')
+    expect(toolAccess(ctx, 'shopify')).toBe('Reads it, and makes the changes you allow, each after your approval where one is needed')
   })
   test('the demo follows its stage, whatever `acts` says: at Act "Do by itself" is locked with the Run tag', () => {
     for (const acts of [false, true]) {

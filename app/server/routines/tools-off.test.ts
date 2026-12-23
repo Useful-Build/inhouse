@@ -23,7 +23,7 @@ import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { END_KIND, submitOf } from './render.ts'
 import type { StoredSubmit } from './render.ts'
 import { runNow } from './store.ts'
-import { MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
+import { MIN, addPerson, at, callTool, db, fresh, harness, insertRoutine, listAccounts, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
 import type { Harness } from './test-kit.ts'
 import { RETRY_MS, TICK_ID, TICK_KIND, connectionsOfTools, routineTick } from './tick.ts'
 import { toolsOffOf } from './tools-off.ts'
@@ -47,11 +47,12 @@ class FakeConnect {
     this.asked++
     return this.answer() as never
   }
+  listAccounts = listAccounts
 }
 
 const tick = (h: Harness, connect: FakeConnect, now: number) => {
   const task: DueTask = { id: TICK_ID, kind: TICK_KIND, gen: 1, dueAtMs: now, payload: null, attempts: 0 }
-  return routineTick(task, { ...h.ctx(now), env: { DB: db, HUB_CONNECT: connect } as unknown as Env })
+  return routineTick(task, { ...h.ctx(now), env: { DB: db, HUB: { callTool }, HUB_CONNECT: connect } as unknown as Env })
 }
 const storeCheck = () => insertRoutine(routine({ id: CHECK, origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: SIX - MIN }))
 const stored = (json: string) => JSON.parse(json) as StoredSubmit

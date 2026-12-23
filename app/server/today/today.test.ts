@@ -41,7 +41,7 @@ const MEMBER = 'm_today_member'
 const ADMIN = 'm_today_admin'
 
 /** The tests' short names for the problem kinds (the key is the kind): `a` and `b` are two kinds read from different areas. */
-const KIND: Record<string, ProblemKey> = { a: 'late-orders', b: 'oversold', c: 'refund-spike', d: 'low-stock' }
+const KIND: Record<string, ProblemKey> = { a: 'late-orders', b: 'oversold', c: 'refund-spike', d: 'out-of-stock' }
 const keyOf = (name: string): string => KIND[name] ?? name
 const item = (name: string, over: Record<string, unknown> = {}) => {
   const key = keyOf(name)
@@ -512,7 +512,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'can', 'check', 'durationMs', 'escalatedIds', 'fixed', 'fixes', 'handled', 'items', 'newAt', 'offTools', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'stoppedMeta', 'summary'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'can', 'check', 'durationMs', 'escalatedIds', 'fixed', 'fixes', 'handled', 'items', 'leftOut', 'newAt', 'offTools', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'stoppedMeta', 'summary'])
     }
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })

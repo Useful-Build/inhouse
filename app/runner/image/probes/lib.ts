@@ -312,6 +312,7 @@ export const INHOUSE_ON_DEMAND = [
   'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',
   'history_read', 'member_find', 'skill_save',
   'library_search', 'library_get', 'library_delete',
+  'supply_get', 'supply_save', 'purchase_order_close',
 ] as const
 
 /**

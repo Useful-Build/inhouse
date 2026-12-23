@@ -15,6 +15,7 @@ export function toolsAccounts(store: ConnectorAccountStore, permissions: Pick<Pe
     },
     recordPause: (at, accountId, line) => store.recordPause(accountId, line, at),
     lastPauses: () => store.lastPauses(),
+    lastStoreRead: () => store.lastStoreRead(),
     recordDisconnect: (at, accountId, connector, line) => store.recordDisconnect(accountId, connector, line, at),
   }
 }

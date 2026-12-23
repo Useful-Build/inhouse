@@ -46,7 +46,14 @@ const mcpCall: OperationEntry<{ text: string }> & { key: 'mcp.tool.call' } = {
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true }, memberMay: false, reversible: false,
   idempotent: false, coalesces: false, defaults: { grant: null }, card: a => ({ title: 'Use', lines: [a.text] }),
 }
-const m4 = { 'mcp.tool.call': mcpCall }
+// One that stays in Inhouse, a made-up entry of its own class (money, exact only, no ceiling).
+const own: OperationEntry<{ text: string }> & { key: 'purchase_order.create' } = {
+  key: 'purchase_order.create', tool: 'purchase_order_create', description: 'Made up.', promptWords: 'made up', args: z.strictObject({ text: z.string() }), connector: 'inhouse',
+  scope: () => ({}), records: () => 1, units: () => 1, unitsLabel: 'units', itemLine: a => a.text, amount: () => ({ minor: 1, currency: 'USD' }),
+  effects: { money: true, customer: false, destructive: false, access: false, unreviewed: false }, memberMay: true, reversible: true,
+  idempotent: false, coalesces: false, defaults: { grant: null }, card: a => ({ title: 'Order', lines: [a.text] }),
+}
+const m4 = { 'mcp.tool.call': mcpCall, 'purchase_order.create': own }
 
 describe('OperationTable', () => {
   it('takes each entry under its own key only', () => {
@@ -55,7 +62,7 @@ describe('OperationTable', () => {
     const swapped: OperationTable = { 'shopify.order.tag_add': post, 'slack.channel.post': tag, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2, ...m4 }
     // @ts-expect-error: a missing operation
     const missing: OperationTable = { 'shopify.order.tag_add': tag, 'slack.channel.post': post, 'shopify.order.tag_remove': untag, 'shopify.draft_order.create': draft, ...m3s2 }
-    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'mcp.tool.call'])
+    expect(Object.keys(table)).toEqual(['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'mcp.tool.call', 'purchase_order.create'])
     expect([swapped, missing]).toHaveLength(2)
   })
 })

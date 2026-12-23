@@ -6,6 +6,7 @@
 import { instantOf } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { AgentError, CHAT_TITLE_MAX } from '../types'
+import type { ResultsAnswer } from '../../../shared/contract/results'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
@@ -16,6 +17,7 @@ import { postNoticesRead } from './bell'
 import { postLibraryWrite, reconcileSides } from './library'
 import { postFix, putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
+import { readResults } from './results'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
 import { setPause } from './pause'
 import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
@@ -478,17 +480,17 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
-  setAside = this.needs((k, id: string, reason: SetAsideReason | null, asked: boolean = false): Promise<void> => {
+  setAside = this.needs((k, id: string, reason: SetAsideReason | null, asked: boolean = false, why?: string): Promise<void> => {
     if (reason === 'declined') return this.refuse()
     // A card on Today, or one of today's handled cards (read after a reload: All handled's rows) whose reason changes.
     const handledItem = (s: Slices) => s.todayScene.handled.find(h => h.item.id === id)?.item
     if (reason !== null && !this.s.problems.some(p => p.id === id) && !handledItem(this.s)) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const me = this.s.me?.memberId ?? ''
-    const hide = (s: Slices, why: TodayAsideReason): Slices => {
+    const hide = (s: Slices, how: TodayAsideReason): Slices => {
       const index = s.problems.findIndex(p => p.id === id)
       const at = instantOf(this.now())
       const have = s.aside[id]
-      const aside = { ...s.aside, [id]: { reason: why, ...(why === 'done' ? { asked } : {}), at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
+      const aside = { ...s.aside, [id]: { reason: how, ...(how === 'done' ? { asked } : {}), at, by: me, loggedAt: at, rev: have?.rev ?? 0 } }
       // Already handled: only its record changes (the handled list carries it).
       if (index < 0) return handledItem(s) ? this.withToday(s, s.problems, aside) : s
       const next = this.withToday(s, s.problems.filter(p => p.id !== id), aside)
@@ -513,7 +515,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       lane: `today:${id}`,
       apply: s => (reason === null ? show(s) : hide(s, reason)),
       // The rev as it is when the write leaves (an earlier write on this card may have moved it).
-      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked),
+      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked, why),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
       undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene, todayFixes: before.todayFixes }),
@@ -551,6 +553,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   }
 
   /** Route 86: a routine's own recent runs. A read: it changes nothing on screen, so a failure is the caller's to show. */
+  /** Route 190. */
+  results = (period: string): Promise<ResultsAnswer> => guard(readResults(this.http, period))
   routineRunHistory = (id: string): Promise<RoutineRunHistory> => guard(readRoutineRuns(this.http, id))
   /** Route 175: one run's chat, read-only. A read, like route 86. */
   routineRunChat = (id: string, chatId: string, cursor?: string): Promise<RoutineRunChat> => guard(readRoutineRunChat(this.http, id, chatId, cursor))

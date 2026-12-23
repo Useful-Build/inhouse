@@ -25,7 +25,7 @@ import { DockButton, DockDivider, PutOff, type DockAction } from './dock'
 /** The pointer's tilt on the front card: ±3.5° round Y and ±2.5° round X, with the sheen where the pointer is. */
 interface Tilt { x: number; y: number; sheenX: number; sheenY: number }
 
-export function TodayRing({ ring, cards, handled = null, composing, flash, traces, dock, hint }: {
+export function TodayRing({ ring, cards, handled = null, composing, flash, traces, why = null, onHow = ring.flip, dock, hint }: {
   ring: Ring
   /** The cards, in the ring's order (`ring.ids`). */
   cards: Problem[]
@@ -37,6 +37,10 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
   flash: string | null
   /** This person may read the check's steps. */
   traces: boolean
+  /** The front card's back while it asks why it isn't a problem; null for how it was found. */
+  why?: ReactNode
+  /** The front card's How I found this was pressed. */
+  onHow?: () => void
   /** The front card's actions, between the two arrows. */
   dock: ReactNode
   /** The line under the dock. */
@@ -100,8 +104,8 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
                   className={cn('absolute inset-0 transform-3d', isFront && hot ? 'orbit-tilt' : 'orbit-move')}
                   style={{ transform: `rotateY(${angle}deg) translateZ(${RADIUS}px)${lean}${turned}` }}>
                   <CardFront p={p} handled={handled?.[i] ?? null} flash={flash === p.id} isFront={isFront} side={!isFront && Math.abs(d) <= 2} veil={veilOf(d * STEP + ring.drag, handled && !isFront ? HANDLED_VEIL : 0)} flipped={ring.flipped}
-                    sheen={isFront && hot ? tilt : null} onFlip={ring.flip} onFocus={() => ring.goTo(p.id)} />
-                  {isFront && <CardBack p={p} traces={traces} flipped={ring.flipped} onFlip={ring.flip} />}
+                    sheen={isFront && hot ? tilt : null} onFlip={onHow} onFocus={() => ring.goTo(p.id)} />
+                  {isFront && (why === null ? <CardBack p={p} traces={traces} flipped={ring.flipped} onFlip={ring.flip} /> : <BackFace flipped={ring.flipped} data-ring-why>{why}</BackFace>)}
                 </article>
               )
             })}
@@ -128,27 +132,29 @@ export function TodayRing({ ring, cards, handled = null, composing, flash, trace
 const loadFix = () => import('./FixCard')
 const FixNote = lazy(() => loadFix().then(m => ({ default: m.FixNote })))
 const FinishedFacts = lazy(() => loadFix().then(m => ({ default: m.FinishedFacts })))
+// The sum on the back of a card to reorder.
+const ReorderSum = lazy(() => import('./ReorderSum').then(m => ({ default: m.ReorderSum })))
 const FixDock = lazy(() => loadFix().then(m => ({ default: m.FixDock })))
 
 /** Whether the server said anything about this card's fix: one open, or what its button can do. */
 const hasFix = (fixes: AgentData['todayFixes'], id: string): boolean => Object.hasOwn(fixes.open, id) || Object.hasOwn(fixes.can, id)
 
 /** The front card's dock: with a button or a fix, that one's; else the plain one. */
-export function CardDock({ p, ...dock }: { p: Problem; asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+export function CardDock({ p, ...dock }: { p: Problem; asked: boolean; why: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   return hasFix(useCtx().data.todayFixes, p.id) ? <Suspense fallback={<span className="h-10.5 w-100" />}><FixDock p={p} {...dock} /></Suspense> : <TodoDock {...dock} />
 }
 
-/** The dock for a card to do: Tomorrow, Not a problem, Done, and Ask Inhouse (`asked`: it's in the composer now). */
-function TodoDock({ asked, onAct, onAsk }: { asked: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
+/** The dock for a card to do: Tomorrow, Not a problem, Done, and Ask Inhouse (`asked`: it's in the composer now), which steps out while the card asks why (`why`). */
+function TodoDock({ asked, why, onAct, onAsk }: { asked: boolean; why: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   return (
     <>
-      <PutOff onAct={onAct} />
-      <DockDivider />
+      <PutOff why={why} onAct={onAct} />
+      {!why && <><DockDivider />
       <button type="button" data-ring-ask onClick={onAsk}
         className={cn('flex h-10.5 items-center gap-1.75 rounded-full px-4.5 font-semibold transition hover:opacity-86',
           asked ? 'bg-brand-tint text-brand-text' : 'bg-primary text-primary-foreground')}>
         {asked ? 'In the composer' : 'Ask Inhouse'}
-      </button>
+      </button></>}
     </>
   )
 }
@@ -197,13 +203,13 @@ function wholeLines(el: HTMLParagraphElement | null) {
 }
 
 /** A fact's value on up to three lines, two on a card with no room for the third; one still cut off says itself in full on hover. */
-function FactValue({ value }: { value: string }) {
+function FactValue({ value, warn }: { value: string; warn: boolean }) {
   const el = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   return (
     <Tooltip open={open} onOpenChange={next => setOpen(next && el.current !== null && el.current.scrollHeight > el.current.clientHeight)}>
       <TooltipTrigger asChild>
-        <div ref={el} data-fact-value className="mt-0.75 line-clamp-3 text-base font-medium tracking-stat wrap-break-word tabular-nums">{value}</div>
+        <div ref={el} data-fact-value className={cn('mt-0.75 line-clamp-3 text-base font-medium tracking-stat wrap-break-word tabular-nums', warn && 'text-warning-text')}>{value}</div>
       </TooltipTrigger>
       <TooltipContent>{value}</TooltipContent>
     </Tooltip>
@@ -254,7 +260,7 @@ function CardFront({ p, handled, flash, isFront, side, veil, flipped, sheen, onF
             // The two rows are the strip's own: the label row is as tall as the longest label, and the values line up.
             <div key={f.label} className={cn('row-span-2 grid min-w-0 grid-rows-subgrid gap-0 py-2.5 pr-2.5', j > 0 && 'pl-3', j < 2 && 'border-r border-border')}>
               <div data-fact-label className="line-clamp-2 text-xs leading-tight text-muted-foreground">{f.label}</div>
-              <FactValue value={f.value} />
+              <FactValue value={f.value} warn={p.reorder !== undefined && f.tone === 'bad'} />
             </div>
           ))}
         </div>
@@ -310,6 +316,16 @@ function BackScroll({ children }: { children: ReactNode }) {
   )
 }
 
+/** The far side of the front card, out of reach while the card faces the person. */
+function BackFace({ flipped, children, ...data }: { flipped: boolean; children: ReactNode; 'data-ring-back'?: boolean; 'data-ring-why'?: boolean }) {
+  return (
+    <CardFace {...data} inert={!flipped || undefined} aria-hidden={!flipped || undefined}
+      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5 pr-5.5 pb-4.5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
+      {children}
+    </CardFace>
+  )
+}
+
 /** The front card's back: every source it read, the rule that found it, what the check saw, when, and the check's report. */
 function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean; flipped: boolean; onFlip: () => void }) {
   const d = display()
@@ -320,44 +336,47 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
   const cited = citedFound(p.found, p.sources)
   const act = 'inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm transition-colors hover:bg-fill'
   return (
-    <CardFace data-ring-back inert={!flipped || undefined} aria-hidden={!flipped || undefined}
-      className="absolute inset-0 flex rotate-y-180 flex-col overflow-hidden rounded-slab pt-5 pr-5.5 pb-4.5 pl-6 backface-hidden group-focus-visible/stage:shadow-ring-front">
+    <BackFace flipped={flipped} data-ring-back>
       <div className="flex items-center gap-2">
         <span className="flex-1 text-caps font-semibold tracking-label-wide text-muted-foreground">HOW I FOUND THIS</span>
         <button type="button" data-ring-flip onClick={onFlip} className="-mr-2 h-7.5 rounded-full px-2.5 text-note font-medium text-foreground-3 transition-colors hover:bg-fill">Back to the card</button>
       </div>
       {/* Many sources or rows scroll here, so the footer always shows. */}
       <BackScroll>
-        {p.sources.map((s, i) => {
-          const label = s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`
-          const ref = sourceRef(s, i, label, cited)
-          return (
-            <div key={`${s.n} ${s.name}`} data-source-row className="flex items-center gap-2.5 border-b border-border py-1.75">
-              {/* A source that can't say which tool it came from wears all of the card's. */}
-              {s.logo ? <LogoTile k={s.logo} size="source" /> : <ToolLogos tools={p.logos} />}
-              <div className="min-w-0 flex-1">
-                <div className="text-base font-semibold">{ref ? `${label} · ${ref}` : label}</div>
-                {s.text && <div className="text-note text-muted-foreground">{readLine(s.text)}</div>}
-              </div>
-            </div>
-          )
-        })}
-        {p.rule && (
-          <div className="mt-2.5 rounded-xl border border-border px-3 py-2.25 text-sm leading-body text-foreground-2">
-            <span className="text-muted-foreground">The rule:</span> {p.rule}
-          </div>
-        )}
-        {'rows' in found
-          ? found.rows.length > 0 && (
-            <dl className="m-0 mt-1.5">
-              {found.rows.map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">
-                  <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
+        {p.reorder ? <Suspense fallback={null}><ReorderSum reorder={p.reorder} /></Suspense> : (
+          <>
+            {p.sources.map((s, i) => {
+              const label = s.name.includes(' · ') ? s.name : `${s.name} · ${p.area}`
+              const ref = sourceRef(s, i, label, cited)
+              return (
+                <div key={`${s.n} ${s.name}`} data-source-row className="flex items-center gap-2.5 border-b border-border py-1.75">
+                  {/* A source that can't say which tool it came from wears all of the card's. */}
+                  {s.logo ? <LogoTile k={s.logo} size="source" /> : <ToolLogos tools={p.logos} />}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-base font-semibold">{ref ? `${label} · ${ref}` : label}</div>
+                    {s.text && <div className="text-note text-muted-foreground">{readLine(s.text)}</div>}
+                  </div>
                 </div>
-              ))}
-            </dl>
-          )
-          : found.text !== '' && <p className="m-0 mt-1.5 text-sm leading-body text-foreground-2">{found.text}</p>}
+              )
+            })}
+            {p.rule && (
+              <div className="mt-2.5 rounded-xl border border-border px-3 py-2.25 text-sm leading-body text-foreground-2">
+                <span className="text-muted-foreground">The rule:</span> {p.rule}
+              </div>
+            )}
+            {'rows' in found
+              ? found.rows.length > 0 && (
+                <dl className="m-0 mt-1.5">
+                  {found.rows.map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-3 border-b border-border px-0.5 py-2 text-sm">
+                      <dt className="text-foreground-3">{k}</dt><dd className="m-0 font-medium tracking-stat tabular-nums">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )
+              : found.text !== '' && <p className="m-0 mt-1.5 text-sm leading-body text-foreground-2">{found.text}</p>}
+          </>
+        )}
       </BackScroll>
       <p data-found-line className="m-0 mt-2.5 text-note leading-body text-muted-foreground">
         {firstFound(p.draftedAt, checkClock(ctx, p.draftedAt, d), d)}{fresh?.kind === 'up' && ` Moved to Now at the ${fresh.time} check.`} Read only, nothing was changed.
@@ -368,7 +387,7 @@ function CardBack({ p, traces, flipped, onFlip }: { p: Problem; traces: boolean;
           {traces && trace && <button type="button" onClick={() => useUi.getState().openTrace(trace)} className={cn(act, 'font-medium text-foreground-3')}>Steps</button>}
         </div>
       )}
-    </CardFace>
+    </BackFace>
   )
 }
 

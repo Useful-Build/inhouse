@@ -3,7 +3,8 @@
 //  1. the hub is asked for the write tools as anyone but the run's own person (routines/acting.ts): the routine principal,
 //     an id the request names, or a person for a routine whose instruction someone else wrote;
 //  2. an approved write goes out as its approver, or as no one, so the hub can't check a personal connection's owner;
-//  3. a write tool that only previews without its `confirm` goes out without it, so an approved card changes nothing;
+//  3. a write tool that only previews without its `confirm` goes out without it, so an approved card changes nothing (a
+//     tool on Ask each time, or one switched On whose call gets a card anyway);
 //  4. a write waits on a connection that isn't its own (one that hangs), or asks the hub again for a list its turn keeps.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -12,11 +13,14 @@ import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openOutbox } from '../outbox/store.ts'
+import { SWITCH_CAP } from '../outbox/switch.ts'
 import { ADMIN, ASKER, HUB_FACTS, copiedConnection, fresh, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { withConsent } from '../outbox/operations/mcp-tool-call.ts'
 import { callAction, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { HubTurnCache } from './hub.ts'
+import { requestProposals } from './script-proposals.ts'
+import type { ScriptRouteDeps } from './script-proposals.ts'
 import { taintStore } from './taint.ts'
 
 const db = env.DB
@@ -100,8 +104,8 @@ describe('the write goes out as its asker', () => {
 })
 
 describe('the approval card is the vendor\'s "the person agreed"', () => {
-  const approveAndSend = async (w: ReturnType<typeof setup>) => {
-    const id = ((await w.call()).structuredContent as Record<string, unknown>).approval_id as string
+  const approveAndSend = async (w: ReturnType<typeof setup>) => approveCard(((await w.call()).structuredContent as Record<string, unknown>).approval_id as string)
+  const approveCard = async (id: string) => {
     const row = (await rowOf(db, id))!
     const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
     await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: row.rev })
@@ -144,6 +148,51 @@ describe('the approval card is the vendor\'s "the person agreed"', () => {
     } finally {
       await db.prepare("DELETE FROM today_fixes WHERE id = 'fx_consent'").run()
     }
+  })
+
+  describe('a tool switched On that gets a card anyway carries `confirm`, on the card and in what goes out', () => {
+    const schema = { type: 'object', properties: { name: { type: 'string' }, confirm: { type: 'boolean' } } }
+    const on: ConnectionWriteTools = { ...NOTES, trusted: true, writeTools: [{ ...NOTES.writeTools[0]!, mode: 'write', inputSchema: schema }] }
+    const ARGS_ON = { name: 'Spring', confirm: false }
+    const carriesIt = async (id: string) => {
+      const { card, sent } = await approveCard(id)
+      expect(card.lines).toContain('confirm: true')
+      expect(sent.map(r => (r.args as { arguments: unknown }).arguments)).toEqual([{ name: 'Spring', confirm: true }])
+    }
+    const idOf = (r: { structuredContent?: Record<string, unknown> }) => r.structuredContent?.approval_id as string
+
+    it("a script's proposal", async () => {
+      const w = setup(ADMIN, on)
+      const toolUseId = fresh('toolu')
+      const admitted: Admitted = { toolUseId, turnId: `t_${toolUseId}`, runId: 'r_t4', chatId: CHAT, ownerId: ADMIN, jobId: null, replay: false }
+      const propose = () => requestProposals({}, admitted, [{ tool: 'notes_notes_write', args: ARGS_ON }], w.deps as unknown as ScriptRouteDeps)
+      const [made] = await propose()
+      expect(made).toMatchObject({ status: 'waiting' })
+      // The set run again after a crash finds the card it made.
+      expect(await propose()).toMatchObject([{ status: 'waiting', approval_id: made!.approval_id }])
+      await carriesIt(made!.approval_id!)
+    })
+
+    it('a member without "Members can use changes"', async () => {
+      const id = idOf(await setup(ASKER, on, ARGS_ON).call())
+      expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', approver_kind: 'admins' })
+      await carriesIt(id)
+    })
+
+    it('a call past the volume cap; the same call again finds that card', async () => {
+      const w = setup(ADMIN, on, ARGS_ON)
+      for (let i = 0; i < SWITCH_CAP.perTurn; i++) await w.call()
+      const ran = await db.prepare("SELECT args_json FROM outbox_actions WHERE verdict = 'run'").all<{ args_json: string }>()
+      expect(ran.results.map(r => JSON.parse(r.args_json).arguments)).toEqual(Array.from({ length: SWITCH_CAP.perTurn }, () => ARGS_ON))
+      const admitted = await w.rpc.admitAction('', '', '')
+      w.rpc.admitActionAnswer = () => admitted as Admitted
+      const id = idOf(await w.call())
+      expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', guardrail: 'count' })
+      expect(idOf(await w.call())).toBe(id)
+      // In a turn with room, the call waits on that card too: it never runs beside it.
+      expect(idOf(await setup(ADMIN, on, ARGS_ON).call())).toBe(id)
+      await carriesIt(id)
+    })
   })
 
   it('only a top-level boolean `confirm` or `confirmed` is the switch; anything else is the vendor\'s own field', () => {

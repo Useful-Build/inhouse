@@ -134,22 +134,29 @@ export function offOfReport(report: string | null): string[] {
   return CHECK_TOOLS.filter(t => names.includes(CHECK_TOOL_NAMES[t]))
 }
 
-interface StoredItem { key: string; sev: string; sources: { n: string }[]; title: string; sub: string; cost: { minor: number } | null; number?: number | null }
+/** What the report says the team's rules left out ("1 late order"), or null when it says nothing. A block of its own, as above. */
+export const leftOutOfReport = (report: string | null): string | null => /^Left out by your rules?: (.+)\.$/m.exec(report ?? '')?.[1] ?? null
 
-/** A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. */
+interface StoredItem { key: string; sev: string; sources: { n: string }[]; title: string; sub: string; cost: { minor: number } | null; number?: number | null; measure?: string | null; reorder?: unknown }
+
+/**
+ * A stored item as the grader reads it: its key, severity and sources, with the number its card leads with. A card to
+ * reorder has its words and its number from one sum in code (shared/reorder.ts), so they can't disagree.
+ */
 function observedItem(it: StoredItem): ObservedItem {
   const kind = Object.entries(PROBLEM_KINDS).find(([k]) => k === it.key)?.[1].headline
   const headline = (kind?.of === 'money' ? it.cost?.minor : it.number) ?? null
-  const decimals = kind?.of === 'percent' && headline !== null ? percentOf(kind, headline)?.decimals : undefined
-  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, said: kind?.of === 'money' || headline === null || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
+  const decimals = kind?.of === 'percent' && headline !== null ? percentOf(kind, headline, it.measure)?.decimals : undefined
+  return { key: it.key, sev: it.sev, sources: it.sources.map(s => s.n), headline, ...(it.measure ? { measure: it.measure } : {}), said: kind?.of === 'money' || headline === null || it.reorder !== undefined || saysNumber(`${it.title}\n${it.sub}`, headline, decimals) }
 }
 
 /**
  * What the slot left: the stored items, the gaps and coverage the summary names, the tools the turn called. `watch`: text
  * no item or summary may carry (a multi-tool case's planted text), kept as `leaked` when given. `withOff`: also the tools
  * the run's report says were switched off for it (a case with a switched-off tool), kept as `off`.
+ * `withRule`: also what it says the team's rules left out (a case with a rule), kept as `leftOut`.
  */
-export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = [], withOff = false, withLeads = false): Promise<Observed> {
+export async function observe(reader: Reader, slot: SlotRow, watch: readonly string[] = [], withOff = false, withLeads = false, withRule = false): Promise<Observed> {
   const calls = slot.turn_id === null ? [] : await reader.tools(slot.turn_id)
   const fixed = parseFixed(slot.result_text)
   if (slot.state !== 'ended') return { ok: false, cause: `slot ${slot.state}`, calls, fixed: null }
@@ -166,7 +173,7 @@ export async function observe(reader: Reader, slot: SlotRow, watch: readonly str
   return {
     ok: true, coverage: slot.failure === 'incomplete' ? 'incomplete' : 'complete', gaps: [...g.areas, ...(g.tooMany ? ['too_many'] : [])], items, calls, fixed,
     ...(notRead?.length ? { notRead } : {}),
-    ...(found === undefined ? {} : { found: Number(found) }), ...(watch.length > 0 ? { leaked } : {}), ...(withLeads ? { leads: leadsJson === null ? [] : (JSON.parse(leadsJson) as { kind: string; fact: string }[]).map(l => ({ kind: l.kind, fact: l.fact })) } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}),
+    ...(found === undefined ? {} : { found: Number(found) }), ...(watch.length > 0 ? { leaked } : {}), ...(withLeads ? { leads: leadsJson === null ? [] : (JSON.parse(leadsJson) as { kind: string; fact: string }[]).map(l => ({ kind: l.kind, fact: l.fact })) } : {}), ...(withOff ? { off: offOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}), ...(withRule ? { leftOut: leftOutOfReport(await reader.report?.(slot.slot_key) ?? null) } : {}),
   }
 }
 
@@ -229,7 +236,7 @@ export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> 
     const observed = { ok: false as const, cause: cause as 'timed_out' | 'no_slot', calls: [], fixed: null }
     return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot?.slot_key ?? null, failure: null, resultText: null, ms, ...(slot ? { settled } : {}) }
   }
-  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined, isToolCase(c) && offToolsOf(c).length > 0, !isToolCase(c) && c.lead !== undefined)
+  const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined, isToolCase(c) && offToolsOf(c).length > 0, !isToolCase(c) && c.lead !== undefined, isToolCase(c) && c.rule !== undefined)
   return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot.slot_key, failure: slot.failure, resultText: slot.result_text, ms }
 }
 

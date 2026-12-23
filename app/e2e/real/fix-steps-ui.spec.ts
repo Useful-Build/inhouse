@@ -18,6 +18,7 @@ import { writeSql } from '../api/db.ts'
 import { hook, hubCall, setCeiling } from '../api/fakes-kit.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const TAG_ADD = 'shopify.order.tag_add'
@@ -114,6 +115,7 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
     await watchSocket(context)
     await signInAs(context, 'dana')
     await open(page, 'dana', '#/approvals')
+    await openRequest(page, cardOf(page, id))
     await expect(cardOf(page, id).locator('[data-card-kicker]')).toHaveText('Waiting for an admin')
     await expect(cardOf(page, id).locator('[data-card-actions] button')).toHaveText(['Withdraw'])
     await page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
@@ -123,6 +125,7 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
     await inBrowser(browser, async c => c.setExtraHTTPHeaders({ 'Cf-Access-Jwt-Assertion': await mint(second) }), async late => {
       await late.goto(`${appOrigin()}/#/approvals`)
       const yes = (p: Page) => cardOf(p, id).getByRole('button', { name: 'Approve all 3 steps' })
+      await openRequest(late, cardOf(late, id))
       await expect(yes(late)).toBeEnabled()
       // The second Admin's page hears nothing more of the card until their own answer is in.
       let hear!: () => void
@@ -135,6 +138,7 @@ test("two Admins on one card: the first yes runs it, the asker's page follows by
 
       await inBrowser(browser, c => signInAs(c, 'admin'), async first => {
         await open(first, 'admin', '#/approvals')
+        await openRequest(first, cardOf(first, id))
         const taken = answered(first)
         await yes(first).click()
         expect((await taken).status()).toBe(200)
@@ -165,6 +169,7 @@ test('the page goes offline and the tool is disconnected mid-fix: the page claim
   await fault(request, 'timeout')
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/approvals')
+  await openRequest(page, cardOf(page, id))
   await cardOf(page, id).getByRole('button', { name: 'Approve all 3 steps' }).click()
   await expect(words(page, id)).toHaveText([/Going out now$/, /Waiting its turn$/, /Waiting its turn$/])
 
@@ -178,6 +183,7 @@ test('the page goes offline and the tool is disconnected mid-fix: the page claim
   await context.setOffline(false)
   await page.reload()
   const card = cardOf(page, id)
+  await openRequest(page, card)
   await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 1')
   await expect(words(page, id)).toHaveText([/Needs a check$/, /Didn't run$/, /Didn't run$/])
   await expect(card).toContainText('0 of 3 steps are done. 1 needs a check. 2 didn’t run.')
@@ -191,4 +197,34 @@ test('the page goes offline and the tool is disconnected mid-fix: the page claim
   await expect(card).toContainText('1 of 3 steps is done. 2 didn’t run.')
   expect(await stored()).toMatchObject({ state: 'failed', steps: { counts: { done: 1, failed: 0, unclear: 0, notRun: 2 } } })
   expect(await received(request)).toEqual({ orders: ['9001'], notes: 0 })
+})
+
+test('a page that was offline mid-fix says so, and once back its card catches up with no reload', async ({ page, context, request }) => {
+  test.setTimeout(150_000)
+  const id = await propose(request, admin)
+  await fault(request, 'timeout')
+  await watchSocket(context)
+  await signInAs(context, 'admin')
+  await open(page, 'admin', '#/approvals')
+  await page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
+  await page.evaluate(() => { (window as unknown as { sameLoad?: true }).sameLoad = true })
+  const line = page.locator('[data-offline-line]')
+  await expect(line).toHaveText('')
+  await cardOf(page, id).getByRole('button', { name: 'Approve all 3 steps' }).click()
+  await expect(words(page, id)).toHaveText([/Going out now$/, /Waiting its turn$/, /Waiting its turn$/])
+
+  await context.setOffline(true)
+  // Past the grace before the page says so.
+  await expect(line).toHaveText("You're offline. This page shows what it last read.", { timeout: 15_000 })
+  expect(await disconnect(request)).toBe(200)
+  const stored = async () => ((await call(request, admin, 'GET', `/api/actions/${id}`)).json as { state: string }).state
+  await expect.poll(stored, { timeout: 45_000 }).toBe('needs_check')
+  await expect(words(page, id)).toHaveText([/Going out now$/, /Waiting its turn$/, /Waiting its turn$/])
+
+  await context.setOffline(false)
+  await expect(line).toHaveText('', { timeout: 45_000 })
+  await expect(cardOf(page, id).locator('[data-card-kicker]')).toHaveText('Stopped at step 1', { timeout: 45_000 })
+  await expect(words(page, id)).toHaveText([/Needs a check$/, /Didn't run$/, /Didn't run$/])
+  expect(await page.evaluate(() => (window as unknown as { sameLoad?: true }).sameLoad), 'the page was never loaded again').toBe(true)
+  await fault(request, 'succeed')
 })

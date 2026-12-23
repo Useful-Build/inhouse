@@ -21,6 +21,7 @@ import { POLICY_REV } from '../permissions/policy.ts'
 import { APPROVAL_AGE_FROM, EARLIER_STEPS_DONE } from './group/sql.ts'
 import { lapseStepsStmts } from './group/stop.ts'
 import { operationEntry } from './operations/index.ts'
+import { onCeiling } from './operations/types.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import type { LapseReason } from './sql.ts'
 import { isSwitchRow, lapseTo, SWITCH_APPROVER } from './switch.ts'
@@ -78,7 +79,8 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   if (!entry || row.policy_rev !== POLICY_REV) return { kind: 'withdraw', reason: 'policy_changed' }
   // A connection's write: its account, its tool's mode and its pause are the hub's to check at the send, never D1's.
   const mcp = entry.connector === 'mcp'
-  if (!mcp && !(await exists(db,
+  const ceiled = onCeiling(entry)
+  if (ceiled && !(await exists(db,
     'SELECT 1 FROM connector_accounts WHERE account_id = ? AND connected_at_ms = ? AND (disconnected_at_ms IS NULL OR disconnected_at_ms < connected_at_ms)',
     row.account_id, row.account_gen))) return { kind: 'withdraw', reason: 'account_changed' }
   // M2-D: the Shopify store the account writes to changed (the same connection date): the scope can never pass again.
@@ -100,11 +102,11 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   const asker = people.find(p => p.id === row.asked_by)
   if (!asker || asker.kind !== 'person' || asker.status !== 'active') return { kind: 'withdraw', reason: 'asker_removed' }
   // After every withdraw-class reason (Fable, #484): a row that can never pass again is withdrawn, not sent back to wait
-  // until it expires behind a lowered or disabled ceiling. A connection's write has no ceiling row (null here).
-  const ceiling = mcp ? null : await first<{ units_max: number; bulk_threshold: number }>(db, stmt(
+  // until it expires behind a lowered or disabled ceiling. A connection's write and Inhouse's own have no ceiling row (null here).
+  const ceiling = !ceiled ? null : await first<{ units_max: number; bulk_threshold: number }>(db, stmt(
     'SELECT units_max, bulk_threshold FROM permission_ceiling WHERE operation = ? AND enabled = 1', row.operation,
   ))
-  if (!mcp && !ceiling) return { kind: 'lapse', reason: 'over_ceiling' }
+  if (ceiled && !ceiling) return { kind: 'lapse', reason: 'over_ceiling' }
   // Stage 1 M3-L (N23): the largest single call was lowered below this one's since it was approved.
   if (ceiling && row.units > ceiling.units_max) return { kind: 'lapse', reason: 'over_limit' }
   // Stage 1 M3-X (N25): an admins card's asker is a member whose role can't approve it; only its approver is checked.

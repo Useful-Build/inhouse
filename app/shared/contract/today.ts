@@ -5,11 +5,14 @@ import { z } from 'zod'
 import { SetAsideReasonSchema } from './state.ts'
 import { InstantSchema, MoneySchema } from './common.ts'
 import { ProblemSchema } from './problem.ts'
+import { ReorderSchema, StoredReorderSchema } from './reorder.ts'
 import { LEAD_KINDS, PicksSchema } from './picks.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
 import { ModelIdSchema } from './runs.ts'
-import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, SEVERITIES } from './today-kinds.ts'
+import { LeftOutSchema, RuleWordsSchema } from './check-rules.ts'
+import { CHECK_RULES_MAX } from './today-reasons.ts'
+import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, MEASURES, SEVERITIES } from './today-kinds.ts'
 
 export { AREAS, CHECK_TOOLS, GAP_AREAS, GAPS, ITEMS_MAX, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, SEVERITIES, TOO_MANY } from './today-kinds.ts'
 export type { CheckTool, DueStyle, ProblemKey, StoredGap, UnitKey } from './today-kinds.ts'
@@ -19,7 +22,7 @@ const STORED_KEY = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+){0,5}$/).max(48)
 
 /** The most `found` rows and sources one item holds, on the wire and stored. */
 const FOUND_MAX = 6
-const SOURCES_MAX = 10
+export const SOURCES_MAX = 10
 const SourceShape = z.strictObject({ n: z.string().min(1).max(40), text: z.string().max(160) })
 
 export const MorningCheckItemSchema = z.strictObject({
@@ -33,6 +36,8 @@ export const MorningCheckItemSchema = z.strictObject({
    * can't give it. Absent from an item written before the wire asked for it.
    */
   number: z.number().nullable().optional(),
+  /** What `number` measures, for a kind whose rule has more than one measure; null for every other. Absent like `number`. */
+  measure: z.enum(MEASURES).nullable().optional(),
   cost: MoneySchema.nullable(),
   costNote: z.string().max(100),
   next: z.string().min(1).max(140),
@@ -67,6 +72,19 @@ export type MorningCheckLead = z.infer<typeof MorningCheckLeadSchema>
 const MoreSchema = z.array(z.enum(KIND_KEYS)).max(KIND_KEYS.length)
   .describe(`the key of every kind that also holds but has no item because ${ITEMS_MAX} items came first; empty when every kind that holds is an item`)
 
+/**
+ * What the team's rules left out (check-rules.ts), one entry a rule. `rule` is its number in the turn's text, and `kind`
+ * says which kind it was used on, so a rule used on another kind than its own is seen and refused.
+ */
+const IgnoredSchema = z.array(z.strictObject({
+  rule: z.number().int().min(1).describe("the rule's number, as the team's rules in this message list it"),
+  kind: z.enum(KIND_KEYS),
+  count: z.number().int().min(1).describe('how many records the rule left out, at least 1'),
+  sev: z.enum(SEVERITIES).describe('the severity the item of only those records would have had'),
+})).max(CHECK_RULES_MAX)
+  .describe("one entry for each of the team's rules that left a record out; empty when none did or the message lists no rules")
+export type MorningCheckIgnored = z.infer<typeof IgnoredSchema>[number]
+
 export const MorningCheckResultSchema = z.strictObject({
   coverage: z.enum(['complete', 'incomplete']),
   /** What the run couldn't read in full: a Shopify area by its bare name (as before other tools), or a `<tool>:<area>` unit. */
@@ -75,6 +93,8 @@ export const MorningCheckResultSchema = z.strictObject({
   leads: z.array(MorningCheckLeadSchema).max(LEADS_MAX),
   /** Absent from a result written before the wire asked for it: none. */
   more: MoreSchema.optional(),
+  /** Absent from a result written before the wire asked for it: none. */
+  ignored: IgnoredSchema.optional(),
 })
 export type MorningCheckResult = z.infer<typeof MorningCheckResultSchema>
 
@@ -83,6 +103,8 @@ export const TodayItemSchema = MorningCheckItemSchema.omit({ since: true }).exte
   key: STORED_KEY, id: z.string(), since: InstantSchema.nullable(), foundAt: InstantSchema, routineRun: z.string(),
   /** Set by the store when a later run of the same day found the card red after an earlier one found it amber. */
   escalated: z.literal(true).optional(),
+  /** The low stock card's sum (server/stock/card.ts); absent from every other kind, and from a card the model once made. */
+  reorder: ReorderSchema.optional(),
 })
 export type TodayItem = z.infer<typeof TodayItemSchema>
 
@@ -97,7 +119,9 @@ export const StoredTodayItemSchema = z.object({
   key: z.string().min(1),
   area: z.string().min(1),
   sev: z.string().min(1),
+  measure: z.string().nullable().optional(),
   sources: z.array(z.object(TodayItemSchema.shape.sources.element.shape)),
+  reorder: StoredReorderSchema,
 })
 export type StoredTodayItem = z.infer<typeof StoredTodayItemSchema>
 
@@ -105,6 +129,8 @@ export type StoredTodayItem = z.infer<typeof StoredTodayItemSchema>
 export const TodayAsideSchema = z.strictObject({
   reason: SetAsideReasonSchema.nullable(),
   asked: z.boolean().optional(),
+  /** Why it isn't a problem, in the person's own or the picked reason's words; only on a dismissal that gave one. */
+  why: z.string().optional(),
   at: InstantSchema,
   by: z.string(),
   loggedAt: InstantSchema,
@@ -176,8 +202,9 @@ export type TodayProgress = z.infer<typeof TodayProgressSchema>
 
 /**
  * One row of the clear day's receipt: a problem kind the check covers and where it stands. `clear`: read and nothing
- * found; `found`: it has a card; `notRead`: the run couldn't read what it needs. `note` is a short figure when there is
- * one ("3, none over 3 days").
+ * found; `found`: it has a card; `notRead`: the run couldn't read what it needs, or the team's rules left out all it
+ * found (the scene's `leftOut` names the kind then; never `clear`, in a tab from before rules too). `note` is a short
+ * figure when there is one ("3, none over 3 days").
  */
 export const TodayReceiptRowSchema = z.strictObject({
   key: z.enum(KIND_KEYS),
@@ -229,6 +256,8 @@ export const TodaySceneSchema = z.strictObject({
    * skipped tool. A running or stopped check carries its own (`progress`, `stoppedMeta`).
    */
   offTools: OffToolsSchema.optional(),
+  /** What the team's rules left out of the shown run, never without a word on Today; absent from an older server. */
+  leftOut: z.array(LeftOutSchema).optional(),
   /** How long the shown run took, from its claim to its end; null with no shown run. */
   durationMs: z.number().int().nonnegative().nullable().optional(),
   /**
@@ -300,7 +329,8 @@ export type TodayFixed = z.infer<typeof TodayFixedSchema>
  * everything and walks them through it. `label` is the kind's fixed action, `text` server words ("Ask Sam to reconnect Shopify.").
  */
 export const TodayCanSchema = z.discriminatedUnion('mode', [
-  z.strictObject({ mode: z.literal('agent'), label: z.string() }),
+  // `text`: said instead of the card's next step, when part of that is done already or can't be done yet.
+  z.strictObject({ mode: z.literal('agent'), label: z.string(), text: z.string().optional() }),
   z.strictObject({
     mode: z.literal('needs_setup'), label: z.string(),
     step: z.strictObject({
@@ -353,8 +383,9 @@ export type TodayAsideReason = (typeof TODAY_ASIDE_REASONS)[number]
 export const SetAsideBodySchema = z.strictObject({
   reason: z.enum(TODAY_ASIDE_REASONS).nullable(),
   asked: z.literal(true).optional(),
+  why: RuleWordsSchema.optional(),
   ifRev: z.number().int().min(0),
-}).refine(body => !body.asked || body.reason === 'done')
+}).refine(body => !body.asked || body.reason === 'done').refine(body => body.why === undefined || body.reason === 'dismissed')
 
 /** The wire limits that go into a field's description, because the model can't be held to them (p4-w3.md section 2). */
 type Json = Record<string, unknown>
@@ -412,15 +443,16 @@ export const WIRE_SOURCE_TEXT_MAX = 100
 
 const MorningCheckWireItemSchema = MorningCheckItemSchema.extend({
   number: z.number().nullable(),
+  measure: z.enum(MEASURES).nullable(),
   found: z.array(z.array(z.string().max(WIRE_CELL_MAX)).length(2)).max(FOUND_MAX),
   sources: z.array(SourceShape.extend({ text: z.string().max(WIRE_SOURCE_TEXT_MAX) })).max(SOURCES_MAX),
 })
 
 /**
  * The result as the prompt is told it: every tool's kinds, areas, gaps and leads and the item cap, as the server parses
- * them, with the wire's text limits, and `more` and each item's `number` always asked for. A result that fits it always parses as a `MorningCheckResult`.
+ * them, with the wire's text limits, and `more`, `ignored` and each item's `number` and `measure` always asked for. A result that fits it always parses as a `MorningCheckResult`.
  */
-export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX), more: MoreSchema })
+export const MorningCheckWireResultSchema = MorningCheckResultSchema.extend({ items: z.array(MorningCheckWireItemSchema).max(ITEMS_MAX), more: MoreSchema, ignored: IgnoredSchema })
 
 /** The wire schema of the morning check's result (`outputFormat.schema`). */
 export const morningCheckWireSchema = (): Json => reduceSchema(z.toJSONSchema(MorningCheckWireResultSchema, { target: 'draft-7', io: 'input' }) as Json)

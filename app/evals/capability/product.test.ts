@@ -37,6 +37,8 @@ function fakeSql(db: Db): RunSql & { log: string[] } {
     if (sql.startsWith('INSERT INTO routine_slots') || sql.startsWith('DELETE FROM routine_slots') || sql.startsWith('DELETE FROM today_fixes')) return []
     if ((m = sql.match(/^INSERT INTO today_items .* VALUES \('[^']+', '([^']+)'/))) { db.fixCard = m[1]!; return [] }
     if (sql.startsWith('DELETE FROM today_items')) { db.fixCard = null; return [] }
+    // The planted card's stock is asked for by its kind; no case here plants low stock.
+    if (sql.startsWith('SELECT 1 AS n FROM today_items')) return []
     if (sql.includes('FROM today_fixes')) return [{ n: db.fixCard ? 1 : 0 }]
     if (sql.startsWith('SELECT turn_id FROM usage_turns')) return (db.routineTurns ?? []).map((turn_id) => ({ turn_id }))
     if (sql.startsWith('SELECT turn_id FROM routine_slots')) return (db.slotTurns ?? []).map((turn_id) => ({ turn_id }))
