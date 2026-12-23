@@ -69,8 +69,20 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
   }
 }
 
-/** The newest full read, whichever check made it; null before the first. */
+/**
+ * The newest full read, whichever check made it; null when there's none. A check stores its sales before it reads the
+ * stock, so until that's in (or when it's refused) this is the read before, as of its own day: the newest day of sales
+ * stored by the time of the newest stock. Its stock was read after those sales, so no plan mixes two reads.
+ */
 export async function newestStockRead(db: D1Database, tz: string): Promise<StockRead | null> {
-  const day = await db.prepare('SELECT MAX(local_date) AS day FROM stock_sales_days WHERE tz = ?').bind(tz).first<{ day: string | null }>()
-  return day?.day == null ? null : stockRead(db, tz, plusDays(day.day, 1), 0)
+  // SQLite takes `read_at_ms` from the row MAX picked.
+  const { results } = await db.prepare(
+    `SELECT MAX(local_date) AS day, read_at_ms FROM stock_sales_days WHERE tz = ?1
+      UNION ALL SELECT MAX(local_date), read_at_ms FROM stock_sales_days WHERE tz = ?1 AND read_at_ms <= (SELECT MAX(read_at_ms) FROM stock_levels)`,
+  ).bind(tz).all<{ day: string | null; read_at_ms: number }>()
+  for (const { day, read_at_ms } of results) {
+    const read = day === null ? null : await stockRead(db, tz, plusDays(day, 1), read_at_ms)
+    if (read !== null) return read
+  }
+  return null
 }

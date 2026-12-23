@@ -12,7 +12,7 @@ import type { StockRead } from './plan.ts'
 import { WORDS } from './words.ts'
 
 export const LOW_STOCK = 'low-stock'
-const [AMBER, RED] = SEVERITIES
+export const [AMBER, RED] = SEVERITIES
 
 type LowStock = Omit<TodayItem, 'id' | 'foundAt' | 'routineRun' | 'escalated'>
 

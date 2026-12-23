@@ -3,9 +3,10 @@
 // named (every variant that sold since the reads began), so a typo or another shop's SKU never becomes a row.
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import type { Money } from '../../shared/contract/common.ts'
+import type { StoredTodayItem } from '../../shared/contract/today.ts'
 import type { SupplyFact } from '../../shared/reorder.ts'
 import { recordActivity } from '../activity/store.ts'
-import { LOW_STOCK, heldToStockRules, lowStockCard } from './card.ts'
+import { LOW_STOCK, RED, heldToStockRules, lowStockCard } from './card.ts'
 import { rulesOf } from '../today/rules.ts'
 import { brandZone } from '../today/result.ts'
 import { newestStockRead } from './plan.ts'
@@ -61,7 +62,7 @@ function resolve(input: SupplyInput, known: readonly Known[]): { of: { v: Known;
   return missing.length === 0 ? { of } : { why: `Inhouse hasn't read these products: ${missing.join(', ')}. It knows a product once it has sold and a store check has read it. Leave them out, or check the SKU.` }
 }
 
-export async function saveSupply(db: D1Database, input: SupplyInput, by: { memberId: string; requestId: string; nowMs: number }): Promise<{ saved: number } | { why: string }> {
+export async function saveSupply(db: D1Database, input: SupplyInput, by: { memberId: string; requestId: string; toolUseId?: string; nowMs: number }): Promise<{ saved: number } | { why: string }> {
   const r = resolve(input, await knownVariants(db))
   if ('why' in r) return r
   const rows: { v: string; f: SupplyFact; j: string }[] = []
@@ -83,7 +84,8 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
         SELECT json_extract(value, '$.v'), json_extract(value, '$.f'), json_extract(value, '$.j'), ?, ? FROM json_each(?) WHERE true
         ON CONFLICT (variant_id, fact) DO UPDATE SET value_json = excluded.value_json, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms WHERE excluded.value_json <> product_supply.value_json`,
     ).bind(by.memberId, by.nowMs, JSON.stringify(rows)),
-    recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.requestId }),
+    // By the call: one turn's saves share its request id, and each has its line.
+    recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
   await refreshCard(db)
   return { saved: r.of.length }
@@ -91,8 +93,8 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
 
 /**
  * Today's low stock card, worked out again with what was just saved, so it doesn't go on saying a fact isn't known until
- * the next check. Only its words and sum change: when it was found, by which check and whether it moved up stay. One that
- * no longer needs an order stays until that check, which also closes its fix.
+ * the next check. Only its words and sum change: when it was found and by which check stay, and while it's still urgent so
+ * does that it moved up. One that no longer needs an order stays until that check, which also closes its fix.
  */
 async function refreshCard(db: D1Database): Promise<void> {
   const read = await newestStockRead(db, await brandZone(db))
@@ -104,6 +106,8 @@ async function refreshCard(db: D1Database): Promise<void> {
   // Under the rules of the check that made it: one added since changes the next check.
   const card = row === null ? null : lowStockCard(heldToStockRules(read, rulesOf(row.submit_json)).read)
   if (row === null || card === null) return
+  const { escalated, ...kept } = JSON.parse(row.item_json) as StoredTodayItem
+  const item = { ...kept, ...(escalated && card.sev === RED ? { escalated } : {}), ...card }
   // A check that rewrote the card meanwhile read the same facts, so its words stand.
-  await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify({ ...JSON.parse(row.item_json) as object, ...card }), row.id, row.item_json).run()
+  await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify(item), row.id, row.item_json).run()
 }
