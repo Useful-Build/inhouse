@@ -39,7 +39,7 @@ const PARAMS: Record<string, readonly string[]> = {
   'conversations.info': ['channel'],
   'conversations.list': ['types', 'exclude_archived', 'limit', 'cursor'],
   'conversations.join': ['channel'],
-  'conversations.replies': ['channel', 'ts', 'latest', 'limit'],
+  'conversations.replies': ['channel', 'ts', 'latest', 'limit', 'cursor'],
   'users.info': ['user'],
   'chat.postMessage': ['channel', 'thread_ts', 'text', 'blocks', 'unfurl_links', 'unfurl_media', 'link_names', 'parse'],
   'chat.postEphemeral': ['channel', 'user', 'thread_ts', 'text', 'blocks', 'link_names', 'parse'],
@@ -122,7 +122,13 @@ export class FakeSlackBot {
         c!.is_member = true
         return yes({ channel: c })
       case 'conversations.replies':
-        return yes({ messages: this.messages.filter(m => m.channel === c!.id && (m.thread_ts ?? m.ts) === p.ts && Number(m.ts) < Number(p.latest)).slice(-Number(p.limit)) })
+      {
+        // As Slack does: the earliest first, a page at a time.
+        const all = this.messages.filter(m => m.channel === c!.id && (m.thread_ts ?? m.ts) === p.ts && Number(m.ts) < Number(p.latest))
+        const start = Number((p.cursor ?? 'page_0').replace('page_', ''))
+        const end = start + Number(p.limit)
+        return yes({ messages: all.slice(start, end), response_metadata: { next_cursor: end < all.length ? `page_${end}` : '' } })
+      }
       case 'users.info': {
         const u = this.users.get(p.user!)
         return u ? yes({ user: u }) : no('user_not_found')

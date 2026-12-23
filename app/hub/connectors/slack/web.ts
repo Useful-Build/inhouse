@@ -34,7 +34,7 @@ export type WebMethod =
   | 'auth.test' | 'conversations.join' | 'conversations.replies' | 'users.info' | 'chat.postEphemeral' | 'chat.update' | 'chat.delete' | 'views.open'
   | 'files.info' | 'files.getUploadURLExternal' | 'files.completeUploadExternal' | 'openid.connect.token'
 /** The methods whose answers hold a list or a whole message: they need room past the usual 64 KiB. */
-const BIG_ANSWERS: ReadonlySet<WebMethod> = new Set(['conversations.list', 'conversations.replies', 'chat.update', 'views.open'])
+const BIG_ANSWERS: ReadonlySet<WebMethod> = new Set(['conversations.list', 'conversations.replies', 'chat.postMessage', 'chat.update', 'views.open'])
 
 export type WebOutcome =
   | { kind: 'ok'; body: Record<string, unknown> }
@@ -43,6 +43,9 @@ export type WebOutcome =
 
 /** Slack's token errors: the connection needs a reconnect, never a retry. */
 const AUTH_ERRORS = new Set(['not_authed', 'invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'missing_scope'])
+
+/** Slack's own trouble, which passes; part of the call may have gone through, so it's no plain refusal. */
+const PASSING_ERRORS = new Set(['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'])
 
 /**
  * One form-encoded POST to `slack.com/api/<method>` with exactly `params`; `authorization` is the whole header value (null
@@ -75,6 +78,7 @@ export async function callWeb(upstream: Upstream, authorization: string | null, 
   if (error === 'not_in_channel') return { kind: 'error', code: 'connect_refused', detail: 'not_member' }
   if (error === 'is_archived') return { kind: 'error', code: 'connect_refused', detail: 'archived' }
   if (error === 'channel_not_found') return { kind: 'error', code: 'connect_refused', detail: 'not_found' }
+  if (PASSING_ERRORS.has(error)) return { kind: 'error', code: 'upstream_unavailable' }
   return { kind: 'error', code: 'upstream_rejected' }
 }
 

@@ -31,8 +31,8 @@ export const AskSchema = z.object({
 })
 export type Ask = z.infer<typeof AskSchema>
 
-/** `tagged` false: a message in a channel that doesn't name Inhouse, an ask only in a thread it already works in. */
-export function askOf(body: unknown, bot: { teamId: string; userId: string }): { ask: Ask; tagged: boolean } | null {
+/** `mention`: the `app_mention` event. `tagged` false: a message in a channel that doesn't name Inhouse, an ask only in a thread it already works in. */
+export function askOf(body: unknown, bot: { teamId: string; userId: string }): { ask: Ask; mention: boolean; tagged: boolean } | null {
   const parsed = EventSchema.safeParse(body)
   if (!parsed.success) return null
   const { team_id, is_ext_shared_channel, event: e } = parsed.data
@@ -47,5 +47,5 @@ export function askOf(body: unknown, bot: { teamId: string; userId: string }): {
     kind: 'ask', channelId: e.channel, dm, shared: is_ext_shared_channel === true, userId: e.user, ts: e.ts, threadTs: e.thread_ts ?? e.ts,
     text: e.text.replaceAll(mention, ' ').replace(/ {2,}/g, ' ').trim(), fileIds: (e.files ?? []).map(f => f.id),
   }
-  return { ask, tagged: dm || e.type === 'app_mention' || e.text.includes(mention) }
+  return { ask, mention: e.type === 'app_mention', tagged: dm || e.type === 'app_mention' || e.text.includes(mention) }
 }
