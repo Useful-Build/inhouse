@@ -33,8 +33,8 @@ const UNSHIPPED = 'Paid orders still not shipped'
 const NEGATIVE = 'A product has negative stock'
 const RETURNS = 'Returns open with no progress'
 const REFUNDS = 'Refunds doubled on one product'
-const RUNOUT = 'A best seller runs out in 4 days'
-/** The ring's order: now, today, this week. */
+const RUNOUT = 'Canvas Day Pack runs out Nov 20'
+/** The ring's order: now, then today. */
 const RING = [DISPUTE, UNSHIPPED, NEGATIVE, RETURNS, REFUNDS, RUNOUT]
 
 async function open(page: Page, fx: Fx, theme: 'dark' | 'light' = 'dark', scenario = 'Busy morning') {
@@ -70,7 +70,6 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.getByRole('img', { name: '0 of 6 handled today' })).toContainText('0/6')
     await expect(bandDots(page)).toContainText('NOW')
     await expect(bandDots(page)).toContainText('TODAY')
-    await expect(bandDots(page)).toContainText('THIS WEEK')
     await expect(bandDots(page).getByRole('button')).toHaveCount(6)
     // The old small "Today" title is gone from the top bar.
     await expect(page.getByRole('banner').locator('[data-topbar-title]')).toHaveText('')
@@ -118,7 +117,7 @@ test('Turning: the arrow keys, the arrows, a band dot, a side card and a drag; a
   expect(await refundsAt()).toContain('rotateY(120deg)')
   await page.keyboard.press('ArrowLeft')
   await expect(frontCard(page)).toHaveAttribute('aria-label', RUNOUT)
-  await expect(hint(page)).toHaveText('6 of 6. Drag to spin, or use the arrow keys.')
+  await expect(hint(page)).toHaveText('6 of 6. Nothing changes until you approve it.')
   expect(await refundsAt()).toContain('rotateY(240deg)')
 
   await page.getByRole('button', { name: 'Turn on' }).click()

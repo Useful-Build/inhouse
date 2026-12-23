@@ -43,8 +43,8 @@ const MEMBER = 'm_rules_member'
 const ADMIN = 'm_rules_admin'
 const NOW = at('2026-06-01T15:00:00Z')
 const RED = '#b23c22'
-/** Shopify's own kinds: what a run with the store alone connected can find. */
-const STORE_KINDS = KIND_KEYS.filter(k => PROBLEM_KINDS[k].tools.length === 1 && PROBLEM_KINDS[k].tools[0] === 'shopify')
+/** What the turn can find with the store alone connected. Low stock is the server's own, held in server/stock/check.test.ts. */
+const STORE_KINDS = KIND_KEYS.filter(k => k !== 'low-stock' && PROBLEM_KINDS[k].tools.length === 1 && PROBLEM_KINDS[k].tools[0] === 'shopify')
 
 const rule = (n: number, kind: ProblemKey, words = 'preorders', skus: string[] = []): PinnedRule => ({ id: `cr_${String(n).padStart(22, 'A')}`, kind, words, skus })
 const item = (key: ProblemKey, over: Record<string, unknown> = {}) => ({
@@ -110,14 +110,14 @@ describe('what a check left out for a rule', () => {
   })
 
   it('a card a product rule covers whole leaves with its line even when the turn hands it back; one more SKU keeps it (failure 5)', async () => {
-    const mugs = rule(1, 'low-stock', 'seasonal products', ['MUG-01', 'MUG-02'])
-    const low = (skus: string[]) => ({ ...result([]), items: [item('low-stock', { found: [['SKUs', String(skus.length)]], sources: skus.map(n => ({ n, text: 'x' })) })] })
+    const mugs = rule(1, 'oversold', 'seasonal products', ['MUG-01', 'MUG-02'])
+    const low = (skus: string[]) => ({ ...result([]), items: [item('oversold', { found: [['SKUs', String(skus.length)]], sources: skus.map(n => ({ n, text: 'x' })) })] })
     await check([mugs], low(['MUG-01', 'MUG-02']))
     const gone = await today()
-    expect([gone.items, gone.leftOut]).toEqual([[], [{ rule: mugs.id, kind: 'low-stock', count: 2, sev: PROBLEM_KINDS['low-stock'].sevs[0] }]])
+    expect([gone.items, gone.leftOut]).toEqual([[], [{ rule: mugs.id, kind: 'oversold', count: 2, sev: PROBLEM_KINDS['oversold'].sevs[0] }]])
     await check([mugs], low(['MUG-01', 'CAP-09']), '2026-06-01T12:00:00Z')
     const kept = await today()
-    expect([kept.items.map(p => p.title), kept.leftOut]).toEqual([['Title of low-stock'], []])
+    expect([kept.items.map(p => p.title), kept.leftOut]).toEqual([['Title of oversold'], []])
   })
 
   it('a red card that covers more than it lists stays, though a rule names all it lists (failure 5)', async () => {

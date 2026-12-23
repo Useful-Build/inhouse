@@ -22,6 +22,8 @@ const THE_20 = [
   'library_search', 'library_get', 'library_delete',
   // A job a connected tool started comes back to the chat.
   'check_back',
+  // What to reorder, and what a person said about buying it.
+  'supply_get', 'supply_save',
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
@@ -46,12 +48,12 @@ describe('the inhouse tool registry', () => {
       memory_save: ['memory'], memory_update: ['memory'], memory_forget: ['memory'],
       approval_withdraw: ['approvals', 'problems', 'activity'],
       routine_create: ['routines'], routine_update: ['routines', 'meta'], routine_delete: ['routines'], routine_run_now: ['routines'],
-      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'],
+      notification_send: ['notifications'], skill_save: ['skills'], library_delete: ['library', 'activity'], supply_save: ['activity', 'problems'],
     })
     for (const t of INHOUSE_TOOLS.filter(x => x.annotations.readOnlyHint)) expect(t.changes, t.name).toEqual([])
   })
   it('marks the reads and the destructive ones', () => {
-    const reads = ['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search']
+    const reads = ['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search', 'supply_get']
     const destructive = ['memory_forget', 'approval_withdraw', 'routine_delete', 'library_delete']
     expect(INHOUSE_TOOLS.filter(t => t.annotations.readOnlyHint).map(t => t.name)).toEqual(reads)
     expect(INHOUSE_TOOLS.filter(t => t.annotations.destructiveHint).map(t => t.name)).toEqual(destructive)

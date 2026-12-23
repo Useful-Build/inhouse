@@ -36,7 +36,7 @@ describe("Shopify's eight (failure 1)", () => {
     const areas = Object.fromEntries(PROBLEM_KEYS.map(k => [k, PROBLEM_KINDS[k].reads.map(u => gapOf(u))]))
     expect(areas).toEqual({
       'late-orders': ['orders'], 'unpaid-orders': ['orders'], 'open-returns': ['returns', 'orders'], 'returns-not-restocked': ['returns', 'inventory'],
-      'refund-spike': ['refunds'], 'low-stock': ['orders', 'products', 'inventory'], 'out-of-stock': ['orders', 'products', 'inventory'], oversold: ['products', 'inventory'],
+      'refund-spike': ['refunds'], 'low-stock': ['stock'], 'out-of-stock': ['orders', 'products', 'inventory'], oversold: ['products', 'inventory'],
     })
   })
 })
@@ -80,6 +80,8 @@ describe('gaps and units (failure 4)', () => {
     }
     expect(gapWords('stripe:disputes')).toBe('Stripe disputes')
     expect(gapWords('triplewhale:metrics')).toBe('Triple Whale metrics')
+    // The server's own reads: stored and worded as a gap, never one the model may name.
+    expect([unitOf('stock'), gapOf('shopify:stock'), gapWords('stock'), (GAPS as readonly string[]).includes('stock')]).toEqual(['shopify:stock', 'stock', 'stock levels', false])
     expect(unitOf('payments')).toBeNull()
     expect(gapWords('too_many')).toBe('too_many')
   })

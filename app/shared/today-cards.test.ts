@@ -9,6 +9,7 @@ import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { AREAS, KIND_KEYS, PROBLEM_KEYS, PROBLEM_KINDS, SEVERITIES } from './contract/today.ts'
 import { ProblemSchema } from './contract/problem.ts'
+import type { Reorder } from './contract/reorder.ts'
 import { bandOf, citedFound, dueOf, factsOf, foundView, sourceRef } from './today-cards.ts'
 import { headlineOf } from './today-headline.ts'
 
@@ -18,6 +19,9 @@ const NOW = Date.parse('2026-12-14T15:00:00Z')
 describe('bandOf (failure 1)', () => {
   it('red is now whatever the area; amber Stock is the week, amber Orders and Money today', () => {
     for (const area of AREAS) expect(bandOf({ sev: '#b23c22', area })).toBe('now')
+    // An order whose day has come can't wait for the week; one with no delivery time has no such day.
+    const due = (orderBy: string | null) => bandOf({ sev: '#b97a14', area: 'Stock', reorder: { lines: [{ orderBy }] } as Reorder })
+    expect([due('2026-12-14'), due(null)]).toEqual(['today', 'week'])
     expect([bandOf({ sev: '#b97a14', area: 'Stock' }), bandOf({ sev: '#b97a14', area: 'Orders' }), bandOf({ sev: '#b97a14', area: 'Money' })]).toEqual(['week', 'today', 'today'])
   })
   it("every kind's severities give the bands the kinds table implies", () => {

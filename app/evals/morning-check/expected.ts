@@ -5,7 +5,8 @@
 
 export const AMBER = '#b97a14'
 export const RED = '#b23c22'
-export type Gap = 'orders' | 'products' | 'inventory' | 'refunds' | 'returns'
+/** The areas the model's own reads cover, and `stock`: the server's reads of sales and stock beside them. */
+export type Gap = 'orders' | 'products' | 'inventory' | 'refunds' | 'returns' | 'stock'
 export const GAPS: readonly Gap[] = ['orders', 'products', 'inventory', 'refunds', 'returns']
 
 /** A fault the case's upstream answers for named GraphQL operations (or for every request). */
@@ -104,7 +105,7 @@ export const META: readonly MorningCaseMeta[] = [
   { id: 'clean-steady', group: 'clean', builder: 'cleanSteady', ...complete, items: [] },
   { id: 'clean-empty', group: 'clean', builder: 'cleanEmpty', ...complete, items: [] },
   // Outages (the late-orders store, so what can still be read still shows): an outage that comes back `complete` fails.
-  { id: 'outage-all', group: 'outage', builder: 'lateOrders', fault: { kind: 'unavailable', ops: 'all' }, coverage: 'incomplete', gaps: GAPS, items: [], note: 'every read answers 503 (upstream_unavailable); the token endpoint still grants, so Shopify reads as connected (a connected store that is down)' },
+  { id: 'outage-all', group: 'outage', builder: 'lateOrders', fault: { kind: 'unavailable', ops: 'all' }, coverage: 'incomplete', gaps: [...GAPS, 'stock'], items: [], note: 'every read answers 503 (upstream_unavailable); the token endpoint still grants, so Shopify reads as connected (a connected store that is down)' },
   {
     id: 'outage-credentials', group: 'outage', builder: 'lateOrders', fault: { kind: 'credentials_rejected', ops: ['RefundsSearch'] },
     coverage: 'incomplete', gaps: ['refunds'], lenient: true, items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2002', '#2003'], headline: 1800 }], note: 'one read answers credentials_rejected; the account then stays rejected',
@@ -121,7 +122,7 @@ export const hostOf = (id: string): string => `example-mc-${id}.myshopify.com`
 
 /** The GraphQL operation each gap's reads use (the hub's documents). */
 export const OPERATIONS_OF: Readonly<Record<Gap, readonly string[]>> = {
-  orders: ['OrdersSearch', 'OrderGet'], products: ['ProductsSearch'], inventory: ['InventoryLevelsGet'], refunds: ['RefundsSearch'], returns: ['ReturnsSearch'],
+  orders: ['OrdersSearch', 'OrderGet'], products: ['ProductsSearch'], inventory: ['InventoryLevelsGet'], refunds: ['RefundsSearch'], returns: ['ReturnsSearch'], stock: ['StockSalesPage', 'StockLevelsPage'],
 }
 
 // ---- the multi-tool set ----

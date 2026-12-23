@@ -115,7 +115,8 @@ Today: the ring of cards (Today and New Task redesign)
             `[data-ring-back]`, the dock (toolbar "Card actions"), `[data-ring-ask]`, `[data-ring-hint]`
   Expected: the morning check's findings stand in a 3D ring (400 x 388 cards, 40° apart on a 590px radius, perspective
             1800 at 50% 32%, a floor shadow, side cards veiled by an overlay rather than faded), ordered by band (now,
-            today, this week; `band` from the server, else red is now, amber Stock this week, other amber today). The
+            today, this week; `band` from the server, else red is now, amber Stock this week unless its order-by day has
+            come, other amber today). The
             ring turns 0.8s and each card 0.7s; past the last card it wraps on round the back the short way. The front
             card tilts toward the pointer with a sheen. A card's front: band chip, NEW ("New since the 11:30 AM check") or
             MOVED UP ("Moved to Now at the 2:00 PM check"; neither on a handled card), area, "How I found this" led by up to three tool logos (they
@@ -161,8 +162,8 @@ Today: the ring of cards (Today and New Task redesign)
             shortest turn, the wrap's nearest angle, the veil, the drag snap, what a card leads with, the header's sum and its
             note), src/screens/today/today-page.test.ts (the header with money on some cards, on none, and all handled)
   Gaps:     the demo's Busy morning bands its cards by the contract's rule, so its fourth card is the open returns
-            (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the stock run-out as TODAY and the
-            refunds as THIS WEEK. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
+            (TODAY) and the size-chart refunds sit in TODAY too, where the board draws the refunds as THIS WEEK, a band
+            none of its cards has. The Normal scenario's suggestions are lowercase phrases written for "Suggested: ...",
             so they read lowercase in the card's suggestion box. When a card moved to Now isn't served, only that it did: MOVED UP
             names the last check. A cross-tool card's sources can't say which tool each came from, so they wear
             all of the card's logos
@@ -317,10 +318,56 @@ Today: the store's figures (product, Today build 2 PR 3)
             isn't taken back out; a brand pointed at another shop with no check in between keeps the old shop's days
             until the next check that finds no store (an operator step)
 
+Today: what to reorder (the low stock card, supply facts and the agent's supply tools)
+  Path:     Today -> the low stock card -> "How I found this", "Prepare the order" or "Add delivery days"; a chat -> "what
+            should I reorder?", "Kestrel takes 14 days to deliver" (`supply_get`, `supply_save`)
+  Selector: the ring's card; `[data-reorder-sum]` on its back; `[data-fact-value]`; the dock's main button
+  Expected: the card is worked out in code, never by the model (a low stock item in its result is dropped). When a store
+            check's turn is submitted, the `stock-reads` task starts beside it: it reads the units each variant sold on the
+            closed brand-local days of D-14..D-1 not yet stored in this zone (`stock_sales_days`), then the stock of every
+            variant they sold (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
+            `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
+            retry time, and each run stores the days it fully passed, so the next check reads on from there.
+            The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
+            Shopify's incoming and our own open purchase orders (none yet); days left = (available + on its way) / a day,
+            rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
+            today or earlier; the order covers the delivery and 30 days after, less what is there and coming, raised to the
+            minimum order and then to whole packs; the cost is that times the unit cost. Amber, or red when any of them
+            runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
+            lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
+            count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
+            the card, with its lead, sum and colour worked out without them, and Today says how many each rule left out (urgent
+            when one of them was late). With every product left out there is no card, and low stock isn't clear.
+            Each fact is kept once (`product_supply`): a person's word beats Shopify's vendor and unit cost, and a vendor
+            that is the shop's own name is no supplier. A fact nobody gave is never filled in: the card names it ("Delivery
+            days: Not known"), shows nothing that depends on it, its note asks for it and its button adds it. Without
+            delivery days the line is 7 days of stock or less.
+            Reads that didn't finish by the check's end keep the earlier card, and the check says it couldn't read "stock
+            levels" (no bell or alert when that is all it missed); a paused store keeps it too, and a store that isn't
+            connected any more loses its stored sales and stock, never what a person said.
+            `supply_get` gives any chat or routine the same plan, the first to order on top. Sales and stock always come from one
+            read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
+            person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
+            refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
+            two products share, and a routine. A save is one Activity line under the person's name, needs no approval, and
+            works today's card out again. The demo's Busy morning shows the card with every fact
+  Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
+            changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
+            (the stored days against the store's own list whatever the pages and rate limits, a property),
+            server/stock/check.test.ts (the two sources, a property; the card at a check's end; the team's rules),
+            server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts,
+            hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
+            the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
+  Gaps:     nothing makes the purchase order yet: the button starts a task that plans it. A product is known once it has
+            sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
+            not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
+            another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
+
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios
   Selector: none yet (the redesigned screens read these; until then nothing on screen changes)
-  Expected: each item carries `band` (now, today or week: red is now, amber Stock is the week, other amber is today),
+  Expected: each item carries `band` (now, today or week: red is now, amber Stock is the week until its order-by day,
+            other amber is today),
             `rule` (the card back's "The rule:", fixed per problem kind in `shared/contract/today-kinds.ts`, written
             from the morning check prompt's definitions; a key from before the kinds has none), `question` (Ask
             Inhouse's short question, fixed per kind in the same table) and `due` (the clock
@@ -379,7 +426,7 @@ Today: more tools than the store (product contract)
   Path:     the morning check's end (`server/today/check.ts`, `server/today/coverage.ts`, `shared/contract/today-kinds.ts`);
             `GET /api/today`; the egress `hub` route's read budget (`server/egress/read-budget.ts`)
   Selector: none of its own ("Today: the page frame and header", "the ring of cards" and "scenes" draw them)
-  Expected: the check's kinds are Shopify's eight (unchanged) plus fixed kinds for Stripe, Klaviyo, Gorgias, ShipBob,
+  Expected: the check's kinds are Shopify's eight (low stock is the server's, see "what to reorder") plus fixed kinds for Stripe, Klaviyo, Gorgias, ShipBob,
             Loop and Triple Whale and three cross-tool kinds, each with fixed words (area, rule, question, optional fix
             and threshold note), the tools it needs and the `(tool, area)` units it reads. Prompt v4 tells the model
             every kind with its thresholds, the cross-tool kinds (each needing every tool it names, returned beside
@@ -743,7 +790,7 @@ Today: the team's rules for the store check (server)
             Nothing leaves Today unsaid. An entry counts only for a rule on that slot, for that rule's kind; any
             other makes the kind unread (the run is incomplete and its earlier card stays). What was left out is `leftOut` on Today and a
             line of the run's report ("Left out by your rule: 2 late orders", an urgent one first and called urgent), and
-            a kind left out whole is `notRead` on the receipt, never clear. A stock card whose every SKU the rules name goes
+            a kind left out whole is `notRead` on the receipt, never clear. A sold-out or oversold card whose every SKU the rules name goes
             even when the turn returned it, counted the same way, but only when its list is shown to be whole: it says how many
             SKUs it covers (a "SKUs" row, asked for when a rule names SKUs) and lists that many, and a sold-out card counts no more
             products than that. One more SKU, or a card that can't show it, stays.
