@@ -19,6 +19,7 @@ import type { ConnectionTool, ConnectionToolsAnswer } from '../../../agent/types
 import { useUi } from '../../../state/store'
 import { notStoredText } from '../connect/words'
 import { Button, Icon } from '../../../ui'
+import { triggerTogglesMenu } from '../../../ui/dialogs'
 import { Confirm, SearchBox } from '../../../ui/fields'
 import { Marked, ToolDescription } from '../ToolDescription'
 import { GROUP_TITLE, LEVELS, SHOWN, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, bulkChanges, confirmTools, folds, groupLevel, levelLook, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels } from './levels'
@@ -53,16 +54,17 @@ export function LevelMenu({ value, label, disabled, onPick, scope, className, sp
   /** While a search is on, a group's menu: what the trigger says it sets ("For 5 matches") and the line atop the menu. */
   scope?: { label: string; note: string }
 }) {
+  const id = useId()
   const never = builtIn?.noAllow ?? (spending === 'all' ? SPENDS_NOTE : null)
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger disabled={disabled} aria-label={`${label}: ${levelLook(value).label}`} data-level={value}
+      <DropdownMenuTrigger disabled={disabled} aria-label={`${label}: ${levelLook(value).label}`} data-level={value} data-level-menu={id}
         className={cn('flex h-8 max-w-full flex-none cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-foreground hover:bg-accent disabled:cursor-default disabled:text-foreground-3 aria-expanded:bg-accent', className)}>
         {scope !== undefined && <span data-search-scope className="mr-0.5 flex-none border-r border-fill-hover pr-1.5 text-muted-foreground">{scope.label}</span>}
         <LevelText level={value} />
         <Icon name="expand_more" size={17} className="flex-none text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} aria-label={label} className="w-72 max-w-screen-gutter">
+      <DropdownMenuContent align="end" collisionPadding={16} aria-label={label} onInteractOutside={triggerTogglesMenu(`[data-level-menu="${id}"]`)} className="w-72 max-w-screen-gutter">
         {scope !== undefined && <DropdownMenuLabel data-search-note className="text-sm font-normal text-pretty text-muted-foreground">{scope.note}</DropdownMenuLabel>}
         {/* Mixed checks none of them. The item's own dot is hidden: the level's icon leads and the check follows (Composer's model menu). */}
         <DropdownMenuRadioGroup value={value} onValueChange={v => { const l = LEVELS.find(x => x.level === v); if (l && v !== value) onPick(l.level) }}>

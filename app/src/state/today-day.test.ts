@@ -16,6 +16,7 @@
 //     filter spreads to what a person's own task reads (the day's picks and the new task's ideas).
 import { beforeAll, describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
+import { LEADS } from '../../shared/picks'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
 import { NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../shared/today-cards'
@@ -242,13 +243,13 @@ describe('the scenes across tools', () => {
     const groups = receiptGroups([row('late-orders', 'clear'), row('low-stock', 'clear'), row('dispute-deadline', 'found'), row('payout-failed', 'notRead'), row('flow-stopped', 'notRead')])
     expect(groups.map(g => [g.tool, g.read, g.summary])).toEqual([['shopify', 2, '2 checks passed'], ['stripe', 1, '1 handled, 1 not read']])
   })
-  test("the sales line says the same change as the figure, and a lead's gauge comes only from its own number", () => {
+  test("the sales line says the same change as the figure, and a lead says its own line, never a fixed number of days", () => {
     expect(salesChange(18420, 16390)).toMatchObject({ text: 'Up 12% on last week', note: 'Sales are up 12% on last week, worked out from your Shopify orders.' })
     expect(salesChange(90, 100)?.text).toBe('Down 10% on last week')
     expect(salesChange(1000, 1001)?.text).toBe('Level with last week')
     expect(salesChange(5, 0)).toBeNull()
-    expect(leadLine({ id: 'lead:sell-out-soon', fact: 'Canvas Day Pack has 9 days of stock left.', question: 'q' })).toEqual({ line: 'I flag it at 7 days.', gauge: { share: 7 / 9, text: '9 days, at 7' } })
-    expect(leadLine({ id: 'lead:orders-waiting', fact: '3 orders waiting.', question: 'q', thresholdNote: 'Not yet 3 days' })).toEqual({ line: 'Not yet 3 days.', gauge: null })
+    expect(leadLine({ question: 'q', thresholdNote: LEADS['sell-out-soon'].thresholdNote })).toBe('Out within 14 days.')
+    expect(leadLine({ question: 'q' })).toBe('q')
   })
 })
 

@@ -622,8 +622,8 @@ Today: scenes with no finding cards (Today and New Task redesign)
             check runs; the store's figures from the last full check (Sales, To ship, Refunds; one it
             couldn't read is left out), each with its tool's logo and starting at the top of its tile, over a line that says the Sales figure's own change ("Sales
             are up 12% on last week, worked out from your Shopify orders."), and "Worth a look" (the day's leads, never a
-            starter question or a topic, and not the sales change while Sales shows it), each with its line ("I flag it at 7
-            days.") and a small gauge when its fact has the number to measure, each putting its question in the composer, never sending it;
+            starter question or a topic, and not the sales change while Sales shows it), each with its line ("Out within
+            14 days."), each putting its question in the composer, never sending it;
             a lead's fact and question read plainly as New Task's (the sales change rounds its percent and says rise or drop). All handled: "Today: To do and Handled
             today"; never an Approvals draft or a status card. Day one: "GET
             READY" with `setupSteps` (Connect Shopify for whoever may connect tools, Invite people for an admin) and Hide
