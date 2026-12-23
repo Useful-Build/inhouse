@@ -479,7 +479,8 @@ export class MockAgentRecords extends MockAgentCore {
     if (!card) return this.rejected(NOT_FOUND, "That isn't there any more.", false)
     if (this.state.paused !== null) return this.rejected('forbidden', 'The agent is paused.', false, { reason: REASON.paused })
     if (theirs !== null && theirs.by !== ME_ID && theirs.state !== 'stopped') return this.rejected('conflict', 'Someone changed this first.', false, { current: { ...theirs } })
-    return { taskId: await (await this.demoFixes()).start(card, model) }
+    const can = Object.hasOwn(todayFixes.can, cardId) ? todayFixes.can[cardId]! : null
+    return { taskId: await (await this.demoFixes()).start(card, model, can?.mode === 'agent' && can.text !== undefined) }
   }
   /** A run ended: the fix it worked on may stand somewhere else now. */
   runEnded() { void this.fixesInstance?.moved() }

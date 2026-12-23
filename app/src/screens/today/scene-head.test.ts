@@ -78,6 +78,7 @@ describe("each scene's header", () => {
   test('an incomplete check names an expired tool by role, with the reconnect wording', () => {
     const skipped = { tool: 'stripe', name: 'Stripe', reason: 'login_expired' as const, areaNote: 'Needs someone to sign in again', at: SIX_AM }
     const ctx = ctxOf({
+      tools: { ...EMPTY.tools, connected: ['shopify', 'stripe'], readDone: 1, details: { shopify: tool('Shopify'), stripe: tool('Stripe') }, connection: { stripe: { status: 'disconnected', since: SIX_AM } } },
       problems: [status('incomplete', "The 6:00 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud")],
       todayScene: { ...NO_TODAY_SCENE, skippedTools: [skipped] },
     })

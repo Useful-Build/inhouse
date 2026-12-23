@@ -205,7 +205,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
 
     results: resultsStore({ db }),
     checkRules: checkRuleStore({ db, hook }),
-    today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'] } } : {}), ...(env.BRAND_AGENT ? { tasks: brandAgent({ BRAND_AGENT: env.BRAND_AGENT }) } : {}) }),
+    today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'], accounts: env.HUB_CONNECT as NonNullable<TodayHub['accounts']> } } : {}), ...(env.BRAND_AGENT ? { tasks: brandAgent({ BRAND_AGENT: env.BRAND_AGENT }) } : {}) }),
 
     routines: routineStore({ db }),
 

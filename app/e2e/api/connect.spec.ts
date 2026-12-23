@@ -250,11 +250,13 @@ const strictView = (v: unknown): boolean => {
 
 /** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */
 function strictRow(row: unknown): string | null {
-  if (onlyKeys(row, SUMMARY_KEYS) || sameKeys(row, [...SUMMARY_KEYS, 'shop']) || sameKeys(row, [...SUMMARY_KEYS, 'shop', 'currency'])) {
-    // The Shopify row may also carry its write store's handle (`shop`); M3-S2: with it, the store's currency (`currency`,
-    // only beside a handle). No other row may carry either.
-    const r = row as { connector?: unknown; status?: unknown }
+  const withShop = [...SUMMARY_KEYS, 'shop']
+  if (onlyKeys(row, SUMMARY_KEYS) || [[], ['currency'], ['writeScopes'], ['currency', 'writeScopes']].some(extra => sameKeys(row, [...withShop, ...extra]))) {
+    // The Shopify row may also carry its write store's handle (`shop`), and only beside it the store's currency
+    // (`currency`) and the permissions it gave (`writeScopes`, a list of their names). No other row may carry any.
+    const r = row as { connector?: unknown; status?: unknown; writeScopes?: unknown }
     if (!sameKeys(row, SUMMARY_KEYS) && r.connector !== 'shopify') return 'an account summary with fields beyond the contract'
+    if (r.writeScopes !== undefined && !(Array.isArray(r.writeScopes) && r.writeScopes.every(s => typeof s === 'string' && /^(read|write)_[a-z_]+$/.test(s)))) return 'an account summary whose permissions are not a list of their names'
     return onlyKeys(r.status, STATUS_KEYS) ? null : 'an account status with fields beyond the contract'
   }
   if (sameKeys(row, ['accountId', 'unreadable'])) return null

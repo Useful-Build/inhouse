@@ -1,7 +1,7 @@
 // Pure selectors: stage + agent state + agent data -> what the screens show. The demo's scenario switch isn't an input:
 // what a scenario changes on screen is in the agent's data.
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
-import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
+import { daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
 import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff } from '../../shared/contract/settings-table'
@@ -294,13 +294,6 @@ export const toolCounts = (ctx: Ctx) => {
   }
 }
 
-/** The last morning check before the one at `at`: the weekday before it (the check runs on weekdays). */
-const lastCheckBefore = (at: Instant, d: Display): number => {
-  let ms = at.ms
-  do ms -= 86_400_000; while ([0, 6].includes(calendarOf(ms, d).weekday))
-  return ms
-}
-
 export interface ToolAbility { key: 'read' | 'draft' | 'run'; icon: string; title: string; text: string; need: StageIndex; locked: boolean; tag: string }
 export interface ToolView {
   key: string
@@ -312,8 +305,8 @@ export interface ToolView {
   listLine: string
   /** The tool page's "Connected" row: when and by whom, or "Not yet" while it is being connected. */
   connectedRow: string
-  /** "Last read" on the tool page: today's check, the check before a failed login, or "Not yet". */
-  lastRead: string
+  /** "Last read" on the tool page: when the agent last read it, or null (no row) when that isn't known. */
+  lastRead: string | null
   /** Read, Draft and Do by itself: a stage tag when the stage hasn't reached it, else On, Paused, Off or Not yet. */
   abilities: ToolAbility[]
   /** Suggested questions: only while the agent can read the tool. */
@@ -328,7 +321,7 @@ export const sinceLine = (d: ToolDetail, d0: Display): string => {
 
 /**
  * The Access row: it follows the tool's state, so a paused or disconnected tool never claims access. The demo's follows its
- * stage; the product (no stages) says read only unless a write operation on the tool is enabled (`acts`).
+ * stage; the product (no stages) says it reads, and changes only what an Admin allowed on the tool (`acts`).
  */
 export function toolAccess(ctx: Ctx, key: string): string {
   const state = toolState(ctx, key)
@@ -337,8 +330,8 @@ export function toolAccess(ctx: Ctx, key: string): string {
   if (state === 'paused') return 'None. A person paused it.'
   if (state === 'connecting') return 'None yet. Being connected.'
   if (state === 'off') return "None. It isn't connected."
-  const level = ctx.noStages ? (toolDetail(ctx.data, key).acts ? 1 : 0) : ctx.S
-  return ['Read only', 'Read, plus drafts you approve', 'Read, drafts and agreed jobs within limits'][level]!
+  if (ctx.noStages) return toolDetail(ctx.data, key).acts ? 'Reads it, and makes the changes you allow, each after your approval where one is needed' : 'Read only'
+  return ['Read only', 'Read, plus drafts you approve', 'Read, drafts and agreed jobs within limits'][ctx.S]!
 }
 
 export function toolView(ctx: Ctx, key: string): ToolView {
@@ -352,6 +345,7 @@ export function toolView(ctx: Ctx, key: string): ToolView {
   const lastRead = ctx.data.tools.lastRead[key] ?? ctx.data.tools.lastRead.default
   const hasLastRead = lastRead.ms > 0
   const readAt = hasLastRead ? fmtTime(lastRead, d0) : ''
+  const readDay = hasLastRead ? fmtDayWord(lastRead, nowOf(), d0) : ''
   const tagOf = { connected: 'On', paused: 'Paused', disconnected: 'Off', connecting: 'Not yet', off: 'Off' }[state]
   const setup = Object.hasOwn(ctx.data.tools.setup, key) ? SETUP_DUE[ctx.data.tools.setup[key].due] : null
   const ability = (k: ToolAbility['key'], icon: string, title: string, text: string, need: StageIndex): ToolAbility =>
@@ -363,10 +357,10 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     key, name: d.name, state,
     statusText: failedFirst !== null ? `Disconnected · login expired at ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired at ${lostAt}`, off: 'Not connected' }[state],
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
-    listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: hasLastRead ? `Read ${readAt}` : 'Connected', paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
+    listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: !hasLastRead ? 'Connected' : readDay === 'today' ? `Read ${readAt}` : `Read ${readDay}, ${readAt}`, paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
     connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : sinceLine(d, d0),
     // The real day of the read: "Today" only when it was today.
-    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? 'Not yet' : state === 'disconnected' ? `${fmtWeekday(lastCheckBefore(lastRead, d0), d0)}, ${readAt}` : `${cap1(fmtDayWord(lastRead, nowOf(), d0))}, ${readAt}`,
+    lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? null : `${cap1(readDay)}, ${readAt}`,
     abilities: [
       ability('read', 'visibility', 'Read', d.read, 0),
       ability('draft', 'edit_note', 'Draft for your approval', d.draft, 1),

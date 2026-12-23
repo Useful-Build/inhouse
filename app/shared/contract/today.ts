@@ -322,7 +322,8 @@ export type TodayFixed = z.infer<typeof TodayFixedSchema>
  * everything and walks them through it. `label` is the kind's fixed action, `text` server words ("Ask Sam to reconnect Shopify.").
  */
 export const TodayCanSchema = z.discriminatedUnion('mode', [
-  z.strictObject({ mode: z.literal('agent'), label: z.string() }),
+  // `text`: said instead of the card's next step, when part of that is done already or can't be done yet.
+  z.strictObject({ mode: z.literal('agent'), label: z.string(), text: z.string().optional() }),
   z.strictObject({
     mode: z.literal('needs_setup'), label: z.string(),
     step: z.strictObject({

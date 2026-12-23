@@ -27,7 +27,7 @@ Today: the page frame and header (Today and New Task redesign)
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
             skipped at 2:00 PM." with "Reconnect Klaviyo" (opens the tool), or "Stripe wasn't read at 2:00 PM, so payment
-            checks were skipped." with "Check again" when it only failed to answer; for a member "Klaviyo wasn't read at
+            checks were skipped." with "Check again" when Tools shows it working now, whatever stopped the check then; for a member "Klaviyo wasn't read at
             2:00 PM. Ask Sara to reconnect Klaviyo." with no button. Several tools with one reason share a row ("Open
             Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
@@ -694,12 +694,21 @@ Today: a problem being fixed (product contract)
             (`shared/contract/today-actions.ts`). A tool's change that is switched off is said as what it lets the agent do, then
             the switch by the title the tool's page shows ("Let your Inhouse agent write to customers in Gorgias (turn on
             “Create ticket” in Tools).", `shared/turn-on-tool.ts`, the demo's too). It is worked out from stored facts (`server/today/can.ts`), never by
-            calling a tool or the store. With no Gorgias connected, messages to customers are the person's to send and the
+            calling a tool or the store; for a change to the store it asks the hub which permissions the store gave (the
+            hub asks Shopify again at most every 5 minutes while one is missing), so a missing one is named before anyone
+            presses. An `agent` card may carry `text`, said instead of its next step: "Overselling was already stopped on
+            TRJ-M. What’s left is to count the stock, and hold or tag the orders." with the button "Handle what’s left",
+            once every record the card lists was stopped (or paused, for a bad batch) by a change sent from Inhouse in the
+            last 30 days and not undone since (`server/today/stopped.ts`); and "Orders can’t be put on hold yet." with who
+            adds the permission, when holding is allowed and the store gave neither permission for it. The demo's Partly
+            checked scenario shows the first. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
             server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
             server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
-            server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected),
+            server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
+            done, undone, unclear, in another store or on another variant; the store's permissions),
+            hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
             E2E-G1 to G6: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a
@@ -708,7 +717,11 @@ Today: a problem being fixed (product contract)
   Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s
             while a fix works); starting a fix writes no Activity line;
             once an answered fix is replaced, a change proposed later in its task shows in Approvals only;
-            a Shopify permission the store never gave is known only after a change was refused for it, in full or in part, and for a day;
+            with an older hub, or before the write app's first grant, a Shopify permission the store never gave is known only
+            after a change was refused for it, in full or in part, and for a day;
+            a card names its records by SKU or title, so a done stop is matched on that exact name: a record with neither, or
+            a list of 10, reads as before, two variants with one SKU can't be told apart when only one was ever changed from
+            Inhouse, and overselling switched on again in Shopify itself isn't seen (the agent reads the store when it starts);
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
             never changes after a write, so they don't grade what the agent says its last read showed;
