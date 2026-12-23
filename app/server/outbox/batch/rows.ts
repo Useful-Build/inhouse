@@ -120,6 +120,19 @@ export function itemRowOf(entry: OperationEntry, argsJson: string, line: string)
   return entry.itemRow(entry.args.parse(JSON.parse(argsJson)))
 }
 
+/**
+ * The records a call changes: the store ids its card's facts are read for, else the record its row names (a stock change's
+ * item). A draft order has no record yet, so its products stand in. A call that names none is a bug in its entry.
+ */
+export function recordsOf(entry: OperationEntry, args: unknown): string[] {
+  const { orderIds, variantIds } = entry.facts?.(args) ?? { orderIds: [], variantIds: [] }
+  const ids = [...orderIds, ...variantIds]
+  if (ids.length > 0) return ids
+  const ref = entry.itemRow?.(args).ref
+  if (!ref) throw new Error(`outbox: a call of ${entry.key} names no record`)
+  return [ref]
+}
+
 /** Each batch's first lines and rows, by its id (one read for a page of cards). Positions in order, whatever their state. */
 export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxActionRow, 'id' | 'operation'>[]): Promise<Map<string, BatchSummary>> {
   const out = new Map<string, BatchSummary>()

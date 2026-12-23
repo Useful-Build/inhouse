@@ -37,6 +37,8 @@ import type { NoticeReader } from '../notices/read.ts'
 import { libraryStore } from '../files/store.ts'
 import type { LibraryStore } from '../files/store.ts'
 
+import { resultsStore } from '../results/store.ts'
+import type { ResultsStore } from '../results/store.ts'
 import { todayStore } from '../today/store.ts'
 import type { TodayHub, TodayStore } from '../today/store.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -109,6 +111,7 @@ export interface Stores extends AuthStores {
 
   /** Today's read and the set-aside write. */
   today: TodayStore
+  results: ResultsStore
 
   /** Routes 33 and 52 to 56, and the routines signal's read. */
   routines: RoutineStore
@@ -196,6 +199,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     activity: activityReader({ db }),
     notices: noticeReader({ db }),
 
+    results: resultsStore({ db }),
     today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'], accounts: env.HUB_CONNECT as NonNullable<TodayHub['accounts']> } } : {}), ...(env.BRAND_AGENT ? { tasks: brandAgent({ BRAND_AGENT: env.BRAND_AGENT }) } : {}) }),
 
     routines: routineStore({ db }),
