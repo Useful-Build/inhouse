@@ -208,7 +208,8 @@ test('a page that was offline mid-fix says so, and once back its card catches up
   await expect(words(page, id)).toHaveText([/Going out now$/, /Waiting its turn$/, /Waiting its turn$/])
 
   await context.setOffline(true)
-  await expect(line).toHaveText("You're offline. This page shows what it last read.")
+  // Past the grace before the page says so.
+  await expect(line).toHaveText("You're offline. This page shows what it last read.", { timeout: 15_000 })
   expect(await disconnect(request)).toBe(200)
   const stored = async () => ((await call(request, admin, 'GET', `/api/actions/${id}`)).json as { state: string }).state
   await expect.poll(stored, { timeout: 45_000 }).toBe('needs_check')
