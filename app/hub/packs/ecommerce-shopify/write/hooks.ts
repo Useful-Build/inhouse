@@ -19,6 +19,12 @@ export const SHOPIFY_WRITE_HANDLERS: { readonly [K in ShopifyWriteKey]: PackWrit
   'shopify.inventory.restock': viaWriteSignIn('shopify.inventory.restock'),
   'shopify.inventory.reduce': viaWriteSignIn('shopify.inventory.reduce'),
   'shopify.refund.create': viaWriteSignIn('shopify.refund.create'),
+  'shopify.product.stop_overselling': viaWriteSignIn('shopify.product.stop_overselling'),
+  'shopify.product.allow_overselling': viaWriteSignIn('shopify.product.allow_overselling'),
+  'shopify.product.pause_selling': viaWriteSignIn('shopify.product.pause_selling'),
+  'shopify.product.resume_selling': viaWriteSignIn('shopify.product.resume_selling'),
+  'shopify.order.hold': viaWriteSignIn('shopify.order.hold'),
+  'shopify.order.release_hold': viaWriteSignIn('shopify.order.release_hold'),
 }
 
 export const shopifyWriteSide: PackWriteSide = {

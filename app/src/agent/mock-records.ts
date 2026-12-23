@@ -3,7 +3,7 @@ import { notifications } from './data'
 import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError, isNoData } from './types'
-import type { BatchCovers, ConnectionDetail, ConnectionsClient } from './types'
+import type { AnswerCovers, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
@@ -159,7 +159,9 @@ export class MockAgentRecords extends MockAgentCore {
   actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
   // A card settled anywhere (its chat or Approvals): the bell's notices that said it waited follow at once, as the server's turn read.
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)).then(this.asksChanged) }
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard> {
+    return this.acted(a => a.answer(id, ifRev, choice, covers, changeNote)).then(c => { this.fixesInstance?.answered(id); return this.asksChanged(c) })
+  }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)).then(this.asksChanged) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)).then(this.asksChanged) }
   /** A question or a card stopped waiting (or a question started): the bell reads what waits again. */
@@ -459,8 +461,27 @@ export class MockAgentRecords extends MockAgentCore {
     problemOf(id)
     const setAside = { ...this.state.setAside }
     if (reason) setAside[id] = { reason, ...(reason === 'done' ? { asked } : {}), ...this.stamp(), loggedAt: instantOf(Date.now()) }; else delete setAside[id]
-    return this.write({ setAside })
+    const fixing = Object.hasOwn(this.read().todayFixes.open, id)
+    const saved = this.write({ setAside })
+    // Setting a card aside ends its fix, as the server does; one that couldn't be saved ends nothing.
+    if (reason && this.state.setAside === setAside) {
+      if (fixing) { this.fixesOver = [...this.fixesOver.filter(x => x !== id), id]; this.listeners.forEach(l => l()) }
+      this.fixesInstance?.aside(id)
+    }
+    return saved
   }
+  /** Route 179: the card's fix, started or already running, in this person's own task. */
+  async startFix(cardId: string, model: string): Promise<{ taskId: string }> {
+    const { problems, todayFixes } = this.read()
+    const card = problems.find(p => p.id === cardId)
+    const theirs = Object.hasOwn(todayFixes.open, cardId) ? todayFixes.open[cardId]! : null
+    if (!card) return this.rejected(NOT_FOUND, "That isn't there any more.", false)
+    if (this.state.paused !== null) return this.rejected('forbidden', 'The agent is paused.', false, { reason: REASON.paused })
+    if (theirs !== null && theirs.by !== ME_ID && theirs.state !== 'stopped') return this.rejected('conflict', 'Someone changed this first.', false, { current: { ...theirs } })
+    return { taskId: await (await this.demoFixes()).start(card, model) }
+  }
+  /** A run ended: the fix it worked on may stand somewhere else now. */
+  runEnded() { void this.fixesInstance?.moved() }
 
   runRoutine(id: string): Promise<RoutineRun> {
     if (!DATA.routines.some(r => r.id === id) && !this.state.routinesExtra.some(r => r.id === id)) throw new Error(`Unknown routine id: ${id}`)
@@ -473,7 +494,12 @@ export class MockAgentRecords extends MockAgentCore {
     // The routine that posts to a channel asks its write as a card with "Always allow for this routine".
     const known = DATA.routines.find(r => r.id === id)
     if (!known) return done
-    return done.then(r => this.demoActions().then(a => { a.routineAsk({ id, name: known.name }); this.persistActions(); return r }))
+    return done.then(r => this.demoActions().then(a => {
+      if (id === MORNING_CHECK) this.fixesInstance?.checked()
+      a.routineAsk({ id, name: known.name })
+      this.persistActions()
+      return r
+    }))
   }
   /**
    * Route 86's answer from the sample data: this session's Run nows (each finished: the demo has no run to follow), then the

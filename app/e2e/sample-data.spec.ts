@@ -231,7 +231,7 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
   }
   type Turn = { user?: string; agent?: { type: string }[]; trace?: string; model?: string }
   type LazyMsg = { role: string; part?: { type: string }; trace?: string; model?: string }
-  const seed = json('chat-script.json').seedThread.turns as Turn[]
+  const seed = json('seed-thread.json').turns as Turn[]
   const jobsChats = json('jobs.json').chats as Record<string, { messages: LazyMsg[] }>
   // The chats the agent keeps beside the job chats: the order-tags chat's history (actions.json), before any late follow-up.
   const keptChats = json('actions.json').chats as Record<string, { messages: LazyMsg[] }>
@@ -407,7 +407,7 @@ test('A finding has no approver to ask; the audit CSV has plain spaces', async (
   // The oversell is a finding (the product has no approver note), so neither face of its card names an approver to ask.
   const card = frontCard(page)
   await expect(card).toHaveAttribute('aria-label', 'Trail Shell Jacket (M, Olive) is oversold by 5')
-  await expect(card).toContainText(/pause the Olive M variant on Shopify/i)
+  await expect(card).toContainText(/stop overselling the Olive M variant/i)
   await card.getByRole('button', { name: /^How I found this/ }).click()
   await expect(card.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
   await expect(card).not.toContainText(/Ask Leo|signs off/)

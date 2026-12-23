@@ -188,7 +188,8 @@ export const WriteResultSchema = z.discriminatedUnion('ok', [
 // `ConnectGateway.cardFacts` (contract.ts CardFactsRequest, CardFacts). The ids are the
 // write operations' own id shapes; the answer's strings are capped (CARD_FACTS_CAPS, written out here).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
-const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[1-9][0-9]{0,19}$/
+/** A variant, or a product as a whole. */
+const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
@@ -419,6 +420,7 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
   tools: z.array(z.strictObject({
     name: ServerToolNameSchema,
     hubName: z.string().regex(HUB_TOOL_NAME),
+    title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
     defHash: z.string().regex(DEF_HASH),
     mode: ConnectionToolModeSchema,
     hidden: ConnectionToolHiddenSchema.nullable(),

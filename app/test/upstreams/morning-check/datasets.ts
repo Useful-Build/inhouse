@@ -27,6 +27,8 @@ export interface OrderSpec {
   lines?: Line[]
   refunds?: { agoMs: number; amount?: string }[]
   returns?: { name: string; status: string; agoMs: number; unprocessed?: number }[]
+  /** How long after it was placed the order shipped; left out, no shipment is on record. */
+  shippedAfterMs?: number
 }
 
 const titleOf = new Map<string, string>()
@@ -60,6 +62,7 @@ export function store(now: number, orders: OrderSpec[], skus: Sku[], recordedOn 
       currentSubtotalLineItemsQuantity: lines.reduce((t, l) => t + l.qty, 0),
       lineItems: { nodes: lines.map(l => ({ sku: l.sku, title: titleOf.get(l.sku) ?? l.sku, currentQuantity: l.qty, unfulfilledQuantity: l.unfulfilled ?? (o.ful === 'UNFULFILLED' ? l.qty : 0), originalUnitPriceSet: usd(price(l.sku)) })) },
       refunds, returns: { nodes: returns },
+      ...(o.shippedAfterMs === undefined ? {} : { fulfillments: [{ createdAt: iso(now - o.ageMs + o.shippedAfterMs), status: 'SUCCESS' }] }),
     }
   })
   const level = (available: number): LevelNode => ({
@@ -186,6 +189,38 @@ export const busyDay = (now: number): Dataset => {
     { n: 2091, ageMs: 3 * HOUR, ful: 'UNFULFILLED', ...of('MC-MUG') },
   ].map(offTheEdge), [...BASE_SKUS, { sku: 'MC-LOW', title: 'Wool socks', available: 4 }, { sku: 'MC-OUT', title: 'Rain poncho', available: 0 }, { sku: 'MC-NEG', title: 'Trail shell jacket', available: -3 }])
 }
+
+/**
+ * A product in five sizes whose fourth, past the three a search shows, is at -3 available (2 on hand, 5 committed) and
+ * sold nothing lately; the others hold plenty, so the product's total is well above 0.
+ */
+export const oversoldVariant = (now: number): Dataset => {
+  const d = healthy(now)
+  const stock = [[40, 0], [35, 0], [50, 0], [-3, 5], [20, 0]] as const
+  d.products.push({
+    id: 'gid://shopify/Product/7100000000', title: 'Camp chair', status: 'ACTIVE', tracksInventory: true,
+    totalInventory: stock.reduce((n, [available]) => n + available, 0),
+    variants: {
+      nodes: stock.map(([available, committed], i) => ({
+        id: `gid://shopify/ProductVariant/${8_100_000_000 + i}`, sku: `MC-CHR-${i + 1}`, title: `Size ${i + 1}`, price: '9.00',
+        inventoryItem: {
+          tracked: true,
+          inventoryLevels: { nodes: [{ location: { name: 'Warehouse' }, quantities: [
+            { name: 'available', quantity: available }, { name: 'on_hand', quantity: available + committed }, { name: 'committed', quantity: committed }, { name: 'incoming', quantity: 0 },
+          ] }] },
+        },
+      })),
+    },
+  })
+  return d
+}
+
+/** Every order shipped within half a day, but one of two placed together took 6 days after it was paid; the other took 1. */
+export const lateDeliveries = (now: number): Dataset =>
+  store(now, [
+    ...healthyOrders().map(o => ({ ...o, shippedAfterMs: 12 * HOUR })),
+    { n: 2101, ageMs: 9 * DAY, shippedAfterMs: 6 * DAY }, { n: 2102, ageMs: 9 * DAY, shippedAfterMs: DAY },
+  ], BASE_SKUS)
 
 // ---- clean stores (no problem; the expected result is zero items, coverage complete) ----
 

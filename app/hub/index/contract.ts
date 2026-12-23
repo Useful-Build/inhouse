@@ -502,9 +502,9 @@ export type ApplyDefaultsRequest = { actor: ConnectionActor; accountId: string; 
 /** What the defaults set, counted by mode. */
 export type DefaultsApplied = { policyRev: number; read: number; ask: number; off: number }
 
-/** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
+/** One connection as the sync reads it: the view, and each tool by name, title and hash only (no description, no schema). */
 export type ConnectionSummary = ConnectionView & {
-  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
+  tools: { name: string; hubName: string; title: string | null; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
   /** The tool's own icon's hash (`connectionIcon`), when one is kept. Absent: none yet, none found, or a hub from before icons. */
   icon?: string
   /** An icon should be fetched now (`refreshConnectionIcon`): none tried yet, or the last try or the kept icon is old enough. */
@@ -549,6 +549,7 @@ export type CardFactsRequest = {
   accountId: 'shopify:store'
   expect: { connectedAtMs: number; shop: string }
   orderIds: string[]
+  /** Variants, or products as a whole (`gid://shopify/Product/…`), for their titles. */
   variantIds: string[]
 }
 
@@ -561,7 +562,10 @@ export type CardOrderFacts =
   | { id: string; found: true; name: string; customer: string | null; total: { amount: string; currencyCode: string } | null }
   | { id: string; found: false }
 
-/** One product variant: its product's title, its own title and its SKU. `found: false`: no variant has that id. */
+/**
+ * One product variant: its product's title, its own title and its SKU; or a product as a whole, its title alone (`variant`
+ * is empty). `found: false`: nothing has that id.
+ */
 export type CardVariantFacts =
   | { id: string; found: true; product: string; variant: string; sku: string | null }
   | { id: string; found: false }

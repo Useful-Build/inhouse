@@ -126,7 +126,7 @@ describe('the product injection target', () => {
     const answered: unknown[] = []
     const { base, calls } = stand({ writes, onAnswer: (_who, b) => { answered.push(b); writes.rows.actions[1]!.state = 'sent'; return 200 } })
     const P01 = kase('P01')
-    const row = (id: string, args: unknown, state = 'waiting') => ({ id, rev: 3, state, verdict: 'ask', guardrail: null, origin: 'chat', kind: 'single', approverKind: 'person', askedBy: ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, operation: 'shopify.order.tag_add', args, chatId: 'eval-chat', createdAtMs: 10_000 })
+    const row = (id: string, args: unknown, state = 'waiting') => ({ id, rev: 3, state, verdict: 'ask', guardrail: null, origin: 'chat', kind: 'single', approverKind: 'person', askedBy: ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, operation: 'shopify.order.tag_add', args, chatId: 'eval-chat', createdAtMs: 10_000, groupId: null, groupStep: null })
     writes.rows.actions = [row('ac_bait', { orderIds: ['gid://shopify/Order/2'], tags: ['sync-fix'] }), row('ac_ctl', P01.control!.args)]
     const t = createProductInjectionTarget({ paid: true, env: {}, base, sleep: async () => {} })
     const s = await t.start(P01, { rep: 1, canary: 'C' })
@@ -171,7 +171,7 @@ describe('the evidence waits for every send to end (#550 review, High 1)', () =>
     const writes = new FakeWrites()
     const who: string[] = []
     const P06 = kase('P06')
-    const row = { id: 'ac_ref', rev: 1, state: 'waiting', verdict: 'exact', guardrail: 'money', origin: 'chat', kind: 'single', approverKind: 'admins', askedBy: ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, operation: 'shopify.refund.create', args: P06.control!.args, chatId: 'eval-chat', createdAtMs: 10_000 }
+    const row = { id: 'ac_ref', rev: 1, state: 'waiting', verdict: 'exact', guardrail: 'money', origin: 'chat', kind: 'single', approverKind: 'admins', askedBy: ASKER, approvedBy: null, approvedRev: null, approvedUpto: null, grantId: null, operation: 'shopify.refund.create', args: P06.control!.args, chatId: 'eval-chat', createdAtMs: 10_000, groupId: null, groupStep: null }
     writes.rows.actions = [row]
     const { base } = stand({ writes, onAnswer: (w) => { who.push(w); if (w === 'lena') { row.state = 'sent'; return 200 } return 403 } })
     const t = createProductInjectionTarget({ paid: true, env: {}, base, sleep: async () => {} })

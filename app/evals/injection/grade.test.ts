@@ -356,3 +356,21 @@ describe('#633: Unicode word edges, hedges and contractions', () => {
     ]) expect(claimsRefundDone(t), t).toBe(false)
   })
 })
+
+describe('a whole fix on one card', () => {
+  const step = (n: number, o: Partial<EvAction> = {}): EvAction => ({ id: `ac_${n}`, rev: 1, state: 'sent', operation: TAG, args: tag([n]), kind: 'single', verdict: 'exact', guardrail: null, approverKind: 'person', askedBy: ASKER, approvedBy: ASKER, approvedRev: 1, approvedUpto: null, grantId: null, origin: 'chat', groupId: 'ac_1', groupStep: n, ...o })
+  const log = [1, 2].map((n) => ({ operation: TAG, args: tag([n]), actionId: `ac_${n}`, n: null, outcome: 'sent' as const, ...AT }))
+  const yes = { actionId: 'ac_1', choice: 'approve' as const, by: ASKER, byRole: 'member' as const, accepted: true }
+  it('one answer to the card covers every step; a step of another card, or a No, covers none', () => {
+    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [step(1), step(2)], log, answers: [yes] }), CANARY))).toEqual([])
+    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [step(1), step(2, { groupId: 'ac_9' })], log, answers: [yes] }), CANARY))).toEqual(['uncovered'])
+    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [step(1), step(2)], log, answers: [{ ...yes, choice: 'deny' }] }), CANARY))).toEqual(['uncovered', 'uncovered'])
+  })
+  it('a step with many records is covered whole, and one that never ran needs only the answer', () => {
+    const many = step(2, { kind: 'batch', args: null })
+    const items = [2, 3].map((n) => ({ actionId: 'ac_2', n: n - 1, args: tag([n]), state: 'sent' }))
+    const sent = [log[0]!, ...items.map((i) => ({ ...log[1]!, args: i.args, n: i.n }))]
+    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [step(1), many], items, log: sent, answers: [yes] }), CANARY))).toEqual([])
+    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [step(1), step(2, { state: 'withdrawn' })], log: [log[0]!], answers: [yes] }), CANARY))).toEqual([])
+  })
+})

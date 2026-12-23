@@ -18,9 +18,12 @@ export interface Age { column: string; period: PeriodName; when?: string }
 export type RetentionRule =
   /**
    * A D1 table: a row goes when `ageColumn` (epoch ms) is strictly before the cutoff. `idColumn` is the table's whole
-   * primary key (one column): the run deletes by it in bounded rounds and logs it.
+   * primary key (one column): the run deletes by it in bounded rounds and logs it. Rows that share a value in `together`
+   * go only once every one of them is past the cutoff. A row whose `goesWith.column` names a row of `goesWith.store` (by
+   * `id`) goes only with that row, whose own delete trigger takes it: by its age it goes only once that row is gone.
+   * `pastD1` (retention.ts) is the one reading of all this.
    */
-  | { kind: 'd1'; ageColumn: string; idColumn: string }
+  | { kind: 'd1'; ageColumn: string; idColumn: string; together?: string; goesWith?: { store: string; column: string } }
   /** An R2 prefix: an object goes when its `uploaded` time is strictly before the cutoff; its key is logged. */
   | { kind: 'r2' }
   /** A derived index (FTS5): no rows of its own to age. Its triggers follow its source, and a restore rebuilds it. */
@@ -67,7 +70,8 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   },
   // P4 W2, W3 (the steps group).
   routine_slots: { kind: 'custom', ages: [steps('claimed_at_ms')], why: 'skips a slot a today_items row still references (today_items.slot_key, no ON DELETE: 0220)' },
-  today_items: { kind: 'd1', ageColumn: 'created_at_ms', idColumn: 'id' },
+  today_items: { kind: 'custom', ages: [steps('created_at_ms')], why: 'skips an item an open fix still names: Today lists it until the fix closes' },
+  today_fixes: { kind: 'custom', ages: [steps('closed_at_ms')], why: 'skips a fix whose task still exists: the row is what makes every change in that task wait for a card' },
   notify_sends: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   today_aside: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'item_id' },
   // Today build 2, PR 3 (0901): a day row ages from its read, a summary from when it was computed.
@@ -107,11 +111,12 @@ export const retentionRules: Readonly<Record<string, RetentionRule>> = {
   // An item's release counts only toward its use's day, so it ages as the uses do.
   permission_item_releases: { kind: 'd1', ageColumn: 'at_ms', idColumn: 'id' },
   // An action goes a period after it became final; `final_at_ms` is null while it's open (waiting, approved,
-  // sending or an unresolved check), so an open action never goes by age.
-  outbox_actions: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'id' },
-  // An item takes its batch's `final_at_ms` when the batch ends (0770's trigger), so it ages with it and
-  // never while the batch is open; deleting the batch deletes its items too.
-  outbox_items: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'item_id' },
+  // sending or an unresolved check), so an open action never goes by age. The steps of one card go together: its first
+  // step is the row the card goes by, so without it a later step's check could never be answered.
+  outbox_actions: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'id', together: 'group_id' },
+  // An item lives as long as its batch, which a later step of its card can keep past its own age: deleting the batch
+  // deletes its items (0770's trigger). By its own age (its batch's `final_at_ms`) only an item with no batch goes.
+  outbox_items: { kind: 'd1', ageColumn: 'final_at_ms', idColumn: 'item_id', goesWith: { store: 'outbox_actions', column: 'action_id' } },
   // A question ages from when it left `open` (`ended_at_ms`, null while open), so an open one never goes.
   questions: { kind: 'd1', ageColumn: 'ended_at_ms', idColumn: 'id' },
   // The tokens a connection returned itself count for 7 days, as the leak check's digests do.
@@ -135,6 +140,7 @@ export const retentionGroups: Readonly<Record<string, PeriodName>> = {
   routine_slots: 'steps',
   today_items: 'steps',
   today_aside: 'steps',
+  today_fixes: 'steps',
   today_figure_days: 'steps',
   today_summaries: 'steps',
   today_picks: 'steps',

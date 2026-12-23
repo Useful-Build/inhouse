@@ -13,7 +13,7 @@ import { parseQuery } from '../../../../test/upstreams/shopify/query'
 
 const KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
-  products: ['status', 'sku'],
+  products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
 }
 const value = fc.string({ maxLength: 16 })
@@ -78,6 +78,8 @@ describe('parseSearchQuery: refusals', () => {
       ['products', "updated_at:>='2026-11-01T00:00:00Z'"],
       ['productVariants', '"tent"'],
       ['productVariants', 'status:"active"'],
+      ['orders', 'id:"1"'],
+      ['productVariants', 'id:"1"'],
       ['orders', ''],
     ]
     for (const [root, q] of refused) expect(parseSearchQuery(root, q), `${root} ${q}`).toBeNull()

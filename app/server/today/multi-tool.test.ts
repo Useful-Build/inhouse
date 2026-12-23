@@ -515,6 +515,8 @@ describe('a run past the cap (failure 8)', () => {
     expect(await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'routine_failed'").first<number>('n')).toBe(0)
     // The later run's 15 cards, every red one among them, and the earlier card of the cut kind: no status card.
     expect((await read()).items.map(p => p.title).sort()).toEqual([...rest.slice(0, ITEMS_MAX), amber].map(k => `Title of ${k}`).sort())
+    // The kind past the cap was found by the later run too, though its card is the earlier one's.
+    expect(await db.prepare('SELECT DISTINCT found_claimed_at_ms AS at FROM today_items').all().then(r => r.results)).toEqual([{ at: at('2026-06-01T14:00:00Z') }])
     const report = await reportText(later.key)
     expect(report).toContain(`found ${kinds.length} things. Today shows the ${ITEMS_MAX} most urgent.`)
     expect(report).toContain(['Also found, without a card from this check:', ...[amber, ...rest.slice(ITEMS_MAX)].map(k => `- ${PROBLEM_KINDS[k].label}`)].join('\n'))

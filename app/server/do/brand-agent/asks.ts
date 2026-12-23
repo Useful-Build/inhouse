@@ -27,9 +27,15 @@ import { isCeilingOperation } from '../../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
+import { laterItemsWait } from '../../outbox/batch/answer.ts'
+import { stepsTitle } from '../../outbox/group/card.ts'
+import { cardRow, stepsOfOne } from '../../outbox/group/read.ts'
+import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
+import { failedForAgent, partForAgent } from '../../outbox/words.ts'
+import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import type { AgentCore } from './core.ts'
@@ -116,8 +122,8 @@ export interface ReportStore {
 export function d1Reports(db: D1Database): ReportStore {
   return {
     async read(actionId) {
-      const r = await first<Pick<OutboxActionRow, 'id' | 'state' | 'report' | 'turn_id' | 'chat_id' | 'asked_by' | 'job_id'>>(db, stmt(
-        'SELECT id, state, report, turn_id, chat_id, asked_by, job_id FROM outbox_actions WHERE id = ?', actionId))
+      // A whole fix is reported once, by its card, when its last step ends.
+      const r = await cardRow(db, actionId)
       return r && { id: r.id, state: r.state, report: r.report, turnId: r.turn_id, chatId: r.chat_id, askedBy: r.asked_by, jobId: r.job_id }
     },
     async set(actionId, to, from) {
@@ -217,11 +223,15 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
  * The resume turn's text: the card's title and the outcome in server words, never connector output. `toolError`: a
  * connected tool's call that went out and answered with an error of its own. `answerId`: the approval whose
  * `approval_get` carries that tool's own answer, framed as its data, for the turn to read (null when there is none).
- * `failCode`: a failed send's closed code (never the tool's text). `readable`: the resume runs as the person who asked,
- * the only one `approval_get` reads the action for; a routine's run (`m_system`) never is.
+ * `failCode`: a failed send's closed code (never the tool's text). `failReason`: what we stored beyond it, as the waiting
+ * turn reads it (outbox/words.ts `failedForAgent`). `part`: what was done when only part of it was (`partForAgent`). `readable`: the resume runs as the person who asked, the only one `approval_get` reads the action for; a routine's run (`m_system`) never is. `changeNote`: on a declined
+ * action, the change its approver asked for (their words, credited to them, never to the chat's owner).
+ * `laterWait`: that card's later items still wait on a card of their own (outbox/batch/answer.ts `laterItemsWait`).
  */
 export interface ActionTexts {
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean }): string
+  /** A whole fix's one resume turn, once any step of it ran: every step's outcome. `cardId`: null when the resume can't read the card (`readable`). */
+  steps(p: { title: string; steps: readonly StepRow[]; cardId: string | null }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; laterWait: boolean }): string
 }
 
 /**
@@ -231,13 +241,14 @@ export interface ActionTexts {
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
  * when it runs as them, and otherwise says it can't be read.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; readable: boolean } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null } {
   const readable = owner === row.asked_by
-  const failCode = row.state === 'failed' ? row.error_code : null
-  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, failCode, readable }
+  const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
+  const part = row.state === 'sent' ? partForAgent(row.result_json) : null
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
-  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, failCode, readable }
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note }
 }
 
 export interface AsksDeps {
@@ -420,8 +431,13 @@ export class Asks {
   async deliver(actionId: string): Promise<TaskResult> {
     const { sql, db } = this.p
     const now = this.p.now()
-    const row = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
+    const row = await cardRow(db, actionId)
     if (!row) return { done: true }
+    if (row.id !== actionId) {
+      // A step of a whole fix: its card is what changed.
+      this.changed(row.id)
+      return { done: true }
+    }
     const seen = sql.exec<{ rev: number }>('SELECT rev FROM ask_seen WHERE action_id = ?', actionId).toArray()[0]
     if (!seen || seen.rev < row.rev) {
       this.p.core.chatEvent(row.chat_id, { type: 'action.updated', actionId: row.id, rev: row.rev, state: row.state })
@@ -466,8 +482,6 @@ export class Asks {
    * all: tried again later.
    */
   private async submitResume(row: ReportRow, full: OutboxActionRow): Promise<'submitted' | 'retry' | 'gone'> {
-    const texts = this.p.deps.texts
-    if (!texts) throw new Error('asks: a resume claimed with no action texts')
     const asking = row.turnId === null ? null : this.p.core.turn(row.turnId)
     const owner = asking?.owner_id
       ?? this.p.sql.exec<{ owner_id: string }>('SELECT owner_id FROM chat_state WHERE chat_id = ?', row.chatId).toArray()[0]?.owner_id
@@ -484,7 +498,7 @@ export class Asks {
     const next = this.resumeTry(row)
     if ('done' in next) return next.done
     const n = next.n
-    const card = JSON.parse(full.card_json) as StoredCard
+    const text = await this.resumeText(full, owner)
     const turn: SubmitTurn = {
       chatId: row.chatId, by: { kind: owner === SYSTEM_MEMBER_ID ? 'service' : 'person', memberId: owner },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
@@ -494,7 +508,7 @@ export class Asks {
       ...(asking?.request_id ? { requestId: asking.request_id } : {}),
       // The connections the person switched off for the asking message stay off for its resume.
       input: {
-        clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, ...resumeFacts(full, owner) }), priority: 'next',
+        clientTurnKey: resumeKey(row.id, n), text, priority: 'next',
         model: settings.pickerId, attachments: [], ...connectionsOffFrom(asking?.connections_off_json ?? null),
       },
     }
@@ -514,6 +528,23 @@ export class Asks {
     if (code === 'not_found' || code === 'forbidden') return 'gone'
     console.error({ event: 'action_resume_refused', actionId: row.id, code, reason: reason ?? null })
     return 'gone'
+  }
+
+  /** The resume turn's words: the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
+  private async resumeText(row: OutboxActionRow, owner: string): Promise<string> {
+    const { db, deps: { texts } } = this.p
+    if (!texts) throw new Error('asks: a resume claimed with no action texts')
+    const facts = resumeFacts(row, owner)
+    const card = JSON.parse(row.card_json) as StoredCard
+    const now = this.p.now()
+    if (row.group_id === null) return texts.result({ title: card.title, lines: card.lines, state: row.state, ...facts, laterWait: await laterItemsWait(db, row, now) }) + await fixResumeNote(db, row, now)
+    const steps = await stepsOfOne(db, row.group_id)
+    const cards = steps.map(s => JSON.parse(s.card_json) as StoredCard)
+    const title = stepsTitle(steps.length, cards.map(c => c.label))
+    const words = row.state === 'sent' || row.state === 'failed' ? texts.steps({ title, steps, cardId: facts.readable ? row.id : null })
+      : texts.result({ title, lines: cards.map(c => c.title), state: row.state, ...facts, laterWait: false })
+    // A step that went out may have changed a record, whatever its card came to.
+    return words + await fixResumeNote(db, { chat_id: row.chat_id, state: steps.some(s => s.state === 'sent') ? 'sent' : row.state }, now)
   }
 
   /**
@@ -568,9 +599,11 @@ export class Asks {
     }
     // Final actions nobody has reported yet (`later`, or NULL): each pass gives them their deliver task again, so a row
     // left while the texts port was null, or whose task was lost, is reported once the port is wired. Each
-    // delivery moves the row on (`resume` or `none`), or waits on its live turn, so the set drains.
+    // delivery moves the row on (`resume` or `none`), or waits on its live turn, so the set drains. A whole fix whose
+    // first step ended is none of these while another of its steps is open: it has nothing to report yet.
     const unreported = await all<{ id: string }>(db, stmt(
       `SELECT id FROM outbox_actions WHERE state IN (${FINAL_STATES.map(() => '?').join(', ')}) AND (report IS NULL OR report = 'later')
+         AND NOT EXISTS (SELECT 1 FROM outbox_actions gs WHERE gs.group_id = outbox_actions.id AND gs.final_at_ms IS NULL)
        ORDER BY updated_at_ms, id LIMIT ?`, ...FINAL_STATES, ASKS_SWEEP_PAGE))
     for (const r of unreported) this.changed(r.id)
     pruneInvocations(sql, now)

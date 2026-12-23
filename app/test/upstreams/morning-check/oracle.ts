@@ -1,7 +1,7 @@
 // The eight rules of B2's problem-kind list, applied to a dataset in plain code: what a perfect morning check would find.
 // It is the test's independent oracle for the datasets (each case's literal expected items must equal it), and the way to
 // check the time-shifted fixture by hand. Not the grader and never sent to a model. No npm imports.
-import type { Dataset } from '../shopify/dataset'
+import type { Dataset } from '../shopify/dataset.ts'
 
 const DAY = 86_400_000
 export type Sev = 'amber' | 'red'

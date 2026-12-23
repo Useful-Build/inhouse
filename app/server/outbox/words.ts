@@ -1,10 +1,15 @@
 // The outbox's words (N11, N14, N18): what the agent reads when a request is refused, and what a card says about a
 // lapse or an outcome. Server words only: never connector output, never the model's text.
+import type { OrderPart } from '../../shared/order-part.ts'
+import { SETTING_REFUSALS } from '../../shared/setting-refusal.ts'
+import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
 import type { OutboxRefuseReason } from './types.ts'
 // #487: what a partly-sent call stores beside its `needs_check` (`result_json`), read by shared/partial-send.ts.
 import type { PartialGroups } from '../../shared/partial-send.ts'
 import type { ActionDetail } from '../../shared/contract/actions.ts'
+import { FAILED_TEXT, SENT_TEXT } from '../../shared/contract/action-states.ts'
+export { FAILED_TEXT, SENT_TEXT }
 // The field-level words for failed arguments live apart (no imports), so `permissions/resolve.ts` can use them without pulling this file's store types.
 export { invalidArgsText } from './invalid-args-words.ts'
 
@@ -26,6 +31,13 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   too_many_waiting: 'Five of these are already waiting for an answer in this task, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
   paused: 'Your Inhouse agent is paused, so this change didn’t run and nothing was sent. It can be tried again once the agent is resumed.',
+  unclear: 'It isn’t clear whether this change already went out, so it can’t be asked for again until a person says so. Nothing was asked or sent.',
+  not_a_fix: 'Steps on one card are only for a fix started from a Today card, so nothing was asked or sent. Make each change with its own tool.',
+  steps_count: 'One card holds 2 to 10 steps, so nothing was asked or sent. Make a single change with its own tool, put the same change to many records in one step and split a longer fix into two cards, one after the other.',
+  steps_alike: 'Two of these steps are the same change, so nothing was asked or sent. Leave one out.',
+  step_waiting: 'One of these changes already waits for an answer in this task, so nothing was asked or sent. Wait for that answer or take it back with approval_withdraw first.',
+  needs_earlier_step: 'It uses the result of an earlier step, which isn’t known when the person approves, so nothing was asked or sent. Ask for the earlier step first, then for the rest once you have its result.',
+  step_spends: 'It spends credits or money and its price can change while earlier steps run, so it needs a card of its own. Nothing was asked or sent: leave it out of the steps and make it with its own tool.',
 }
 
 /** Why an approval lapsed, as the card says it. */
@@ -45,6 +57,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   chat_deleted: 'The task it was asked in was deleted.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
   over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
+  step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
 }
 
 /**
@@ -78,7 +91,18 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   stale_approval: 'It wasn’t sent in time, so this change didn’t run. Ask the agent to try it again.',
   chat_deleted: 'The task it was asked in was deleted, so this change didn’t run.',
   over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
+  step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
 }
+
+/**
+ * Why a step of a whole fix didn't run once the fix had started: it was withdrawn, never sent back to wait on a card that
+ * would show part of the fix as if it were all of it. The agent can offer the steps left again as one new card.
+ */
+export const stepNotRunText = (reason: LapseReason): string =>
+  reason === 'approver_not_allowed' ? 'The person who approved it can no longer approve this, so it didn’t run.' : SWITCH_WITHDRAWN_TEXT[reason]
+
+/** The same, to the fix's approver, who said yes to all of it. */
+export const restNotRunText = (reason: LapseReason): string => `The rest of this fix didn’t go out. ${stepNotRunText(reason)}`
 
 /** A needs-check row's words on its card. */
 export const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check in the tool, then say whether it did.'
@@ -88,8 +112,10 @@ export const WAITING_FOR_ADMIN = 'an admin'
 
 
 /** Shopify's internal order number (digits) to the order's own name ("#1042"), from a card's or an item's detail rows. */
-export type OrderNames = ReadonlyMap<string, string>
+export type OrderNames = Pick<ReadonlyMap<string, string>, 'get'>
 export const NO_NAMES: OrderNames = new Map()
+/** Each order by the number the agent gave for it: the names are the store's, on the card alone. */
+export const BY_NUMBER: OrderNames = { get: n => n }
 
 export function orderNamesOf(detail: ActionDetail | null): OrderNames {
   const names = new Map<string, string>()
@@ -118,10 +144,50 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
 }
 
 /**
+ * What a call that went out in part came to once a person said whether the unclear ones did (`state`): "Order #1042 went
+ * out. Order #1044 didn’t." Null for any other row, and when none of it went out.
+ */
+export function partialSeenText(state: 'sent' | 'failed', resultJson: string | null, names: OrderNames): string | null {
+  const g = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
+  if (g === undefined) return null
+  const [went, not] = state === 'sent' ? [[...g.sent, ...g.unclear], g.refused] : [g.sent, [...g.refused, ...g.unclear]]
+  return went.length === 0 || not.length === 0 ? null : `${orderWords(went, names, false)} went out. ${orderWords(not, names, false)} didn’t.`
+}
+
+/**
+ * What a hold or a release did when it did only part of its order (hub-call.ts `partialJson`), and the permission that
+ * hides the rest when that's why; null for any other row. The row is `needs_check` until a person has seen it, then
+ * `sent`, and says this either way: the outcome is known, so nobody is asked whether it went out. "May": what the rest is
+ * now wasn't confirmed.
+ */
+export function partText(resultJson: string | null): string | null {
+  const p = resultJson ? (JSON.parse(resultJson) as { part?: OrderPart }).part : undefined
+  if (p === undefined) return null
+  const did = p.did === 'held' ? 'Only part of this order is on hold. The rest may still ship.' : 'Inhouse’s hold came off only part of this order. The rest may still be on hold.'
+  return p.missingScope === undefined ? did : `${did} ${missingScopeText(p.missingScope)}`
+}
+
+/** What was done of an action or an item that did only part of what was approved, once that is known: null while a person still has to say, and for any other. */
+export function partDoneText(state: string, resultJson: string | null, names: OrderNames): string | null {
+  if (state !== 'needs_check' && state !== 'sent' && state !== 'failed') return null
+  return partText(resultJson) ?? (state === 'needs_check' ? null : partialSeenText(state, resultJson, names))
+}
+
+/** The same as the agent reads it, with its next step: the waiting turn, the resume turn and the approval tools say it. */
+export function partForAgent(resultJson: string | null): string | null {
+  const part = partText(resultJson)
+  return part === null ? null : partToAgent(part)
+}
+export const partToAgent = (part: string): string =>
+  `${part} Tell the person exactly that, never that all of it was done or that nothing was changed. Don’t send it again unless they ask for the rest.`
+
+/**
  * A needs-check row's (or item's) words, with the groups a partly-sent call stored (#487) when there are any: "Part of
  * this went out. Orders A12, A13 went out. Order A14 was refused. Check in the tool, then say whether it went out."
  */
 export function needsCheckText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
+  const part = partText(resultJson)
+  if (part !== null) return part
   const partial = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
   if (!partial) return NEEDS_CHECK_TEXT
   return `${partial.sent.length > 0 ? 'Part of this went out. ' : ''}${partialText(partial, names)} Check in the tool, then say whether it went out.`
@@ -130,15 +196,17 @@ export function needsCheckText(resultJson: string | null, names: OrderNames = NO
 /** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
 const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 
-/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ...") and a stock change's location and item ids. */
+/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product setting's variant or product id and an order's hold ids. */
 const REF_REFUND_ID = /^refund \d+ on /
-const REF_STOCK_IDS = / at location \d+ \(item \d+\)$/
+const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$| \(holds? \d+(?:, \d+)*(?: and \d+ more)?\)$/
 
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
  * ("order #1042: VIP"), never by Shopify's internal numbers. The stored ref keeps them as the audit text.
  */
 export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES): string {
+  const part = partText(resultJson)
+  if (part !== null) return part
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
   if (typeof ref !== 'string' || ref === '') return SENT_TEXT
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
@@ -149,9 +217,62 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
   return `${SENT_TEXT} ${words}${tail}`
 }
 
-/** A failed row's words: the hub's code in plain words is the audit text's; the card keeps it short. */
-export const FAILED_TEXT = 'It didn’t go out.'
-export const SENT_TEXT = 'Sent.'
+/** The permission a failed Shopify write needs and the store hasn't given (hub-call.ts `failedJson`), or null. */
+function missingScopeIn(resultJson: string | null): string | null {
+  const scope = resultJson ? (JSON.parse(resultJson) as { missingScope?: unknown }).missingScope : undefined
+  return typeof scope === 'string' ? scope : null
+}
+
+/** The missing permission and the step an Admin takes. */
+const missingScopeText = (scope: string): string =>
+  `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
+
+/** Why a failed setting's or hold's write wasn't sent (hub-call.ts `failedJson`), or null. */
+function settingRefusalIn(resultJson: string | null): SettingRefusal | null {
+  const r = resultJson ? JSON.parse(resultJson) as Partial<Record<SettingRefusal, unknown>> : {}
+  return SETTING_REFUSALS.find(s => r[s] === true) ?? null
+}
+
+const NOTHING_LEFT = 'There’s nothing left to do for it.'
+/** Each refusal as the card says it (`why`) and what the agent does next. */
+const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> = {
+  already: { why: 'It was already set that way in Shopify.', agent: NOTHING_LEFT },
+  changed: { why: 'Its current setting in Shopify isn’t the one this change starts from.', agent: 'Read it again before you propose anything about it.' },
+  already_held: { why: 'The order was already on hold in Shopify.', agent: NOTHING_LEFT },
+  nothing_to_hold: { why: 'The order has nothing left to ship: it already shipped or was cancelled.', agent: 'Tell the person: a hold can’t stop it now.' },
+  cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
+  no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },
+}
+
+/**
+ * What stopped a failed row (or item), when it stored something a person can act on, and what the agent does about it. The
+ * one place for these words: the card says `why`; the waiting turn (egress/actions.ts) and the resume turn
+ * (do/brand-agent/asks.ts) say both. Null: only the closed code is known.
+ */
+function failedBecause(resultJson: string | null): { why: string; agent: string } | null {
+  const setting = settingRefusalIn(resultJson)
+  if (setting !== null) return REFUSED[setting]
+  const scope = missingScopeIn(resultJson)
+  return scope === null ? null : {
+    why: missingScopeText(scope),
+    agent: 'Tell the person that, and don’t try again until they say it’s done.',
+  }
+}
+
+/** A failed row's (or item's) words on its card. */
+export function failedText(resultJson: string | null): string {
+  const because = failedBecause(resultJson)
+  return because === null ? FAILED_TEXT : `${FAILED_TEXT} ${because.why}`
+}
+
+/** What a step the store needed nothing for says: "The order was already on hold in Shopify." It's done, so never that it failed to go out. */
+export const alreadyText = (resultJson: string | null): string | undefined => failedBecause(resultJson)?.why
+
+/** The same reason as the agent reads it, with its next step, or null when only the closed code is known. */
+export function failedForAgent(resultJson: string | null): string | null {
+  const because = failedBecause(resultJson)
+  return because === null ? null : `${because.why} ${because.agent}`
+}
 
 /**
  * Stage 1 M3-B (N22): the title a collecting card (or the rest of a batch moved to a new card) stores, for the words that

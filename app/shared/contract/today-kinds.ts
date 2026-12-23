@@ -107,12 +107,15 @@ export type ActionKind = 'chat' | 'reconnect'
 /**
  * What a kind's card leads with, in fixed words after the number: the card's money (its `cost`), or the number the check
  * counted. `min` and `max` are what the kind's own rule allows, so a number the rule can't give is never shown;
- * `decimals` is how finely a percent can be known from what its tool answers.
+ * `decimals` is how finely a percent can be known from what its tool answers. `or`: the other measures a kind's rule can
+ * catch, each with a range of its own, so the number alone says which words go beside it.
+ * Complaints of 2% or more would read as bounces, so the check is told to give no number for them: its title still says it.
  */
+export interface PercentHeadline { words: string; min: number; max: number; decimals: 0 | 1 | 2 }
 export type KindHeadline =
   | { of: 'money'; words: string }
   | { of: 'count'; words: readonly [one: string, many: string]; min: number; max?: number }
-  | { of: 'percent'; words: string; min: number; max: number; decimals: 0 | 1 }
+  | ({ of: 'percent'; or?: readonly PercentHeadline[] } & PercentHeadline)
 
 export interface KindDef {
   area: Area
@@ -129,6 +132,11 @@ export interface KindDef {
   /** A fixed next step for the card's back, when one fits every card of the kind. */
   fix?: string
   actionKind: ActionKind
+  /**
+   * True when the kind's rule reads what is so now, so a check that no longer finds it confirms the fix. Absent for a
+   * rule over a time window, a pace, a threshold or a deadline: it stops matching by itself.
+   */
+  clearMeansFixed?: true
   /** The line that makes a card, in a few words, for the clear day's receipt row ("Over 3 days"). */
   thresholdNote?: string
 }
@@ -151,28 +159,28 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
     headline: { of: 'money', words: 'at stake' },
     ask: 'Which of these orders should ship first, and what do I tell those customers?',
     rule: 'paid, not shipped, not cancelled and placed more than 3 days ago. Over 7 days makes it urgent.',
-    actionKind: 'chat', thresholdNote: 'Over 3 days',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'Over 3 days',
   },
   'unpaid-orders': {
     area: 'Money', sevs: [AMBER], tools: ['shopify'], reads: ['shopify:orders'], due: 'waiting', label: 'Orders not fully paid', name: 'Unpaid orders',
     headline: { of: 'money', words: 'at stake' },
     ask: 'Which of these orders should I follow up on first, and how?',
     rule: 'open orders whose payment has been pending, authorized but not captured or partly paid for more than 2 days.',
-    actionKind: 'chat', thresholdNote: 'Pending over 2 days',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'Pending over 2 days',
   },
   'open-returns': {
     area: 'Orders', sevs: [AMBER], tools: ['shopify'], reads: ['shopify:returns', 'shopify:orders'], due: 'waiting', label: 'Returns with no progress', name: 'Stuck returns',
     headline: { of: 'count', words: ['return waiting', 'returns waiting'], min: 1 },
     ask: 'Walk me through these open returns, oldest first.',
     rule: 'returns requested or open with no progress for more than 3 days.',
-    actionKind: 'chat', thresholdNote: 'No progress in 3 days',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'No progress in 3 days',
   },
   'returns-not-restocked': {
     area: 'Stock', sevs: [AMBER], tools: ['shopify'], reads: ['shopify:returns', 'shopify:inventory'], due: 'waiting', label: 'Returns not restocked', name: 'Returns not restocked',
     headline: { of: 'count', words: ['item to restock', 'items to restock'], min: 1 },
     ask: 'Which of these returned items should go back into stock first?',
     rule: 'returns received and closed whose items were not restocked within 2 days.',
-    actionKind: 'chat', thresholdNote: 'Not restocked in 2 days',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'Not restocked in 2 days',
   },
   'refund-spike': {
     area: 'Money', sevs: [RED], tools: ['shopify'], reads: ['shopify:refunds'], due: 'started', label: 'Refund spikes', name: 'Refund spikes',
@@ -200,7 +208,7 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
     headline: { of: 'count', words: ['unit short', 'units short'], min: 1 },
     ask: 'How did stock go below zero, and what should I do with the extra orders?',
     rule: 'any variant with stock below zero.',
-    actionKind: 'chat', thresholdNote: 'Below zero',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'Below zero',
   },
   'dispute-deadline': {
     area: 'Money', sevs: [AMBER, RED], tools: ['stripe'], reads: ['stripe:disputes'], due: 'waiting', label: 'Disputes near their deadline', name: 'Dispute deadlines',
@@ -239,7 +247,10 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
   },
   'deliverability-drop': {
     area: 'Marketing', sevs: [AMBER], tools: ['klaviyo'], reads: ['klaviyo:campaigns'], due: 'started', label: 'Email delivery worse', name: 'Email delivery',
-    headline: { of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1 },
+    headline: {
+      of: 'percent', words: 'bounced', min: 2, max: 100, decimals: 1,
+      or: [{ words: 'marked as spam', min: 0.1, max: 1.99, decimals: 2 }, { words: 'open rate', min: -100, max: -50, decimals: 0 }],
+    },
     ask: 'What is hurting email delivery, and what should I fix first?',
     rule: 'in the last 7 days, bounces over 2% of sends, spam complaints over 0.1%, or opens at half the 30-day average or less.',
     actionKind: 'chat', thresholdNote: 'Bounces over 2% or complaints over 0.1%',
@@ -263,14 +274,14 @@ export const PROBLEM_KINDS: Readonly<Record<ProblemKey, KindDef>> = {
     headline: { of: 'count', words: ['shipment stuck', 'shipments stuck'], min: 1 },
     ask: 'Which of these shipments need me, and what do I tell those customers?',
     rule: 'shipments on hold, out of stock at the warehouse, with an address problem or lost in transit. Over 3 days makes it urgent.',
-    actionKind: 'chat', thresholdNote: 'Any exception',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'Any exception',
   },
   'warehouse-lag': {
     area: 'Orders', sevs: [AMBER], tools: ['shipbob'], reads: ['shipbob:shipments'], due: 'waiting', label: 'Warehouse running behind', name: 'Warehouse lag',
     headline: { of: 'count', words: ['order not shipped', 'orders not shipped'], min: 1 },
     ask: 'Why is the warehouse behind, and which orders are late?',
     rule: "orders that reached the warehouse more than 2 days ago and haven't shipped.",
-    actionKind: 'chat', thresholdNote: 'Unshipped 2 days after arriving',
+    actionKind: 'chat', clearMeansFixed: true, thresholdNote: 'Unshipped 2 days after arriving',
   },
   'sku-return-spike': {
     area: 'Orders', sevs: [AMBER], tools: ['loopreturns'], reads: ['loopreturns:returns'], due: 'started', label: 'Returns up on one product', name: 'Return spikes',

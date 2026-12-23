@@ -39,7 +39,7 @@ const piece = fc.oneof(fc.constantFrom(...FRAGMENTS), fc.string({ maxLength: 6 }
 const mixed = fc.array(fc.tuple(piece, fc.constantFrom(' ', '\n', '')), { minLength: 1, maxLength: 14 }).map(a => a.map(([p, sep]) => p + sep).join(''))
 
 describe('test 1: the bounds, property', () => {
-  test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 500 })('the hub output carries no link, mention, raw < or control, within the caps', (title, text, format) => {
+  test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 500, examples: [['Fern mug', 'Fern mug', 'message']] })('the hub output carries no link, mention, raw < or control, within the caps', (title, text, format) => {
     const out = boundNotice({ title, text, format }, { escape: true })
     if (!out.ok) {
       expect(['too_long', 'empty']).toContain(out.reason)
@@ -58,7 +58,14 @@ describe('test 1: the bounds, property', () => {
     // With a composed link, the only < and > are the app link's.
     const composed = composeSlack(out.title, out.text, { origin: 'https://app.example.com', path: '/activity' })
     expect(composed.match(/</g)?.length).toBe(1)
-    expect(composed.endsWith('\n<https://app.example.com/activity|Open in Inhouse>')).toBe(true)
+    // A text that only repeats its title is one line, its link beside it.
+    expect(composed.endsWith(`${out.title === out.text ? ' ' : '\n'}<https://app.example.com/activity|Open in Inhouse>`)).toBe(true)
+  })
+
+  test('a text that only repeats its title is one plain line, and Today\'s link says so', () => {
+    const today = { origin: 'https://app.example.com', path: '/' }
+    expect(composeSlack('All clear.', 'All clear.', today)).toBe('All clear. <https://app.example.com/|Open Today>')
+    expect(composeSlack('2 things', '• A', today)).toBe('*2 things*\n• A\n<https://app.example.com/|Open Today>')
   })
 
   test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 300 })('the server side is the hub side minus the escape, and the hub re-run is idempotent', (title, text, format) => {

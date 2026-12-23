@@ -396,7 +396,7 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
   // One live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.
   connections: [{
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
-    writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64) }],
+    writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64), inputSchema: { type: 'object' } }],
   }],
   ...over,
 })
@@ -409,6 +409,12 @@ const validArgs = {
   'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'restock' },
   'shopify.inventory.reduce': { inventoryItemId: 'gid://shopify/InventoryItem/8', locationId: 'gid://shopify/Location/6', quantity: 1, reason: 'damaged' },
   'shopify.refund.create': { orderId: 'gid://shopify/Order/42', lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }], amount: { minor: 1, currency: 'USD' }, restock: false, notifyCustomer: false },
+  'shopify.product.stop_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
+  'shopify.product.allow_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
+  'shopify.product.pause_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
+  'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
+  'shopify.order.hold': { orderId: 'gid://shopify/Order/42', reason: 'oversold' },
+  'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
 } as const

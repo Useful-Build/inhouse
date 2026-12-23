@@ -33,7 +33,7 @@ import { noticeReader } from '../../notices/read.ts'
 const db = env.DB
 const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
 const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
-const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.` }
+const TEXTS: ActionTexts = { result: p => `An automatic note from Inhouse: ${p.title} is ${p.state}.`, steps: p => `An automatic note from Inhouse: ${p.title} ran.` }
 
 const asks = (h: Harness, deps: Partial<AsksDeps> = {}) =>
   new Asks({ sql: h.sql, scheduler: h.sched, db, core: h.core, deps: { texts: null, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS, ...deps }, now: () => h.clock.now })
@@ -393,7 +393,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   }))
 
   it('the resume points to approval_get exactly when it carries a tool answer, and only when the resume runs as the person who asked', () => {
-    const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER } as const
+    const base = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, change_note: null } as const
     for (const state of ['sent', 'failed', 'needs_check'] as const) {
       for (const operation of ['mcp.tool.call', 'shopify.order.tag_add'] as const) {
         for (const result_json of [null, '{"ref":"r"}', '{"ref":"r","result":"x"}', '{"ref":"r","result":"x","toolError":true}']) {
@@ -418,8 +418,8 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   })
 
   it("a routine's resume for a connected call approved after its run: sent or failed in our words, no answer id, and it doesn't go looking with approval_get", () => {
-    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call' } as const
-    const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system') })
+    const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call', change_note: null } as const
+    const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system'), laterWait: false })
     const sent = text({ ...row, state: 'sent', error_code: null, result_json: JSON.stringify({ ref: 'Notes desk', result: 'Note 7 saved in folder Secret plans.' }) })
     expect(sent).toContain(`"Add a note" went out (Notes desk). ${UNREADABLE_WORDS}`)
     expect(sent).not.toContain('approval_id')
@@ -606,7 +606,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
   it('a try queued, running or ended is never submitted again (no `key_reused` that would clobber the report)', () => inAgent(async h => {
     const { chat, id } = await ended(h)
     let calls = 0
-    const a = asks(h, { texts: { result: p => `${TEXTS.result(p)} ${++calls}` } })
+    const a = asks(h, { texts: { ...TEXTS, result: p => `${TEXTS.result(p)} ${++calls}` } })
     await a.deliver(id)
     // The action moves on (its text would change); a second delivery leaves the queued try alone.
     await db.prepare("UPDATE outbox_actions SET state = 'failed' WHERE id = ?").bind(id).run()

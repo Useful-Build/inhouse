@@ -185,6 +185,29 @@ describe('the parts (failures 1, 2, 4)', () => {
     expect((await db.prepare('SELECT COUNT(*) AS n FROM notice_reads WHERE member_id = ?').bind(w.q).first<{ n: number }>())!.n).toBe(1)
   })
 
+  it("deletes the actions P asked for, clears the change P asked for on Q's action and keeps Q's own", async () => {
+    const w = await world(1, false)
+    const card = async (askedBy: string, noteBy: string) => {
+      const id = `ac_${token()}`
+      await db.prepare(`INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, approver_kind, chat_id, account_id, account_gen, operation,
+          policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms, final_at_ms, change_note, change_note_by)
+        VALUES (?, 2, 'denied', 'exact', 'chat', 'tool', ?, 'role:admin', 'admins', 'c_x', 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1, '{}', ?, ?, ?, ?, 'my own words', ?)`)
+        .bind(id, askedBy, id, T, T, T, T, noteBy).run()
+      return id
+    }
+    const [asked, noted, other] = [await card(w.p, w.q), await card(w.q, w.p), await card(w.q, w.q)]
+    const d = deps({ brandAgent: w.agent })
+    const plan = await planOk(d, w.p)
+    expect(plan.counts.outbox_actions).toBe(2)
+    const r = await runPersonDeletion(d, plan)
+    expect('ok' in r && r.ok.removed.outbox_actions).toBe(2)
+    const row = (id: string) => db.prepare('SELECT state, change_note, change_note_by FROM outbox_actions WHERE id = ?').bind(id).first()
+    expect(await row(asked)).toBeNull()
+    expect(await row(noted)).toEqual({ state: 'denied', change_note: null, change_note_by: null })
+    expect(await row(other)).toEqual({ state: 'denied', change_note: 'my own words', change_note_by: w.q })
+    expect((await planOk(deps({ brandAgent: w.agent }), w.p)).counts.outbox_actions).toBe(0)
+  })
+
   it('deletes the questions asked of P, replaces P\'s own-words answer on one asked of every admin and keeps an option answer, and leaves Q\'s answers', async () => {
     const w = await world(0, false)
     const asked = await addQuestion(db, { askedOf: w.p, atMs: T })

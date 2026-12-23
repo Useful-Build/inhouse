@@ -17,6 +17,8 @@ import { AuditArgsSchema } from '../../../shared/contract/audit.ts'
 import { POLICY_REV } from '../../permissions/policy.ts'
 import { ceiling, insertGrant } from '../../permissions/test-support.ts'
 import { cardsOf } from '../card.ts'
+import { resumeFacts } from '../../do/brand-agent/asks.ts'
+import { ACTION_WORDS, wordsFor } from '../../egress/actions.ts'
 import { outboxStore } from '../store.ts'
 import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
@@ -230,11 +232,12 @@ describe('answers (failure 2)', () => {
 
   it('a No covers only what it saw: items 1 to `upTo` withdrawn with the batch, the rest on a new card', async () => {
     const b = await collecting(3)
-    const r = await outbox(db, clock).answer(ME, b.id, { choice: 'deny', ifRev: b.rev, upTo: 1, totals: await totals(b.id, 1) })
-    expect(r).toMatchObject({ action: { state: 'denied', items_n: 1 } })
+    const r = await outbox(db, clock).answer(ME, b.id, { choice: 'deny', ifRev: b.rev, upTo: 1, totals: await totals(b.id, 1), changeNote: 'Use wholesale' })
+    expect(r).toMatchObject({ action: { state: 'denied', items_n: 1, change_note: 'Use wholesale', change_note_by: ME.memberId } })
     expect((await itemsOf(db, b.id)).map(i => i.state)).toEqual(['withdrawn'])
     const rest = await db.prepare("SELECT * FROM outbox_actions WHERE kind = 'batch' AND id <> ?").bind(b.id).first<OutboxActionRow>()
-    expect(rest).toMatchObject({ state: 'waiting', items_n: 2 })
+    // The change asked for is about what the card showed, never the items it didn't.
+    expect(rest).toMatchObject({ state: 'waiting', items_n: 2, change_note: null, change_note_by: null })
     expect((await itemsOf(db, rest!.id)).map(i => i.state)).toEqual(['pending', 'pending'])
   })
 
@@ -491,6 +494,52 @@ describe('grant-backed batches and their units (failure 3)', () => {
       - (SELECT COALESCE(SUM(ir.units), 0) FROM permission_item_releases ir JOIN permission_uses u ON u.action_id = ir.action_id AND u.action_rev = ir.action_rev
          WHERE u.grant_id = ? AND u.released_at_ms IS NULL) AS n`).bind(g, g).first<{ n: number }>()
     expect(day?.n).toBe(1)
+  })
+
+  it('an item whose permission the store hasn’t given names it in the list', async () => {
+    const b = await approve(await collecting(2))
+    now += HOLD
+    await pass(db, b.id, { nowMs: now, hub: itemHub(db, req => (req.item!.n === 1 ? 'no_scope' : 'ok')).gateway })
+    const page = await outboxStore({ db }).items(ME, b.id, { after: 0 })
+    if (!('page' in page)) throw new Error('expected the items')
+    expect(page.page.items.map(i => i.result)).toEqual([expect.stringMatching(/^It didn’t go out\. .*write_products permission/), 'Sent. done-2'])
+  })
+
+  it('a batch where nothing went out says why on its card and to the agent when every item failed for one reason, and not when they differ', async () => {
+    const end = async (modes: ItemMode[]) => {
+      const b = await approve(await collecting(modes.length))
+      now += HOLD
+      await pass(db, b.id, { nowMs: now, hub: itemHub(db, req => modes[req.item!.n - 1]!).gateway })
+      const row = (await rowOf(db, b.id))!
+      expect(row.state).toBe('failed')
+      const [card] = await cardsOf(db, [row], ME, now)
+      return { card: card!.result, waiting: wordsFor(row, 'Asker', false), resumed: resumeFacts(row, ME.memberId).failReason }
+    }
+    const scope = await end(['no_scope', 'no_scope'])
+    for (const said of Object.values(scope)) expect(said).toContain('write_products permission')
+    const already = await end(['already', 'already'])
+    for (const said of Object.values(already)) expect(said).toContain('already set that way')
+    for (const modes of [['already', 'no'], ['already', 'no_scope']] as ItemMode[][]) {
+      expect(await end(modes)).toEqual({ card: 'It didn’t go out.', waiting: ACTION_WORDS.failed, resumed: null })
+    }
+  })
+
+  it.each([
+    ['withdrawn', `INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, deleted_at_ms) VALUES ('c_ob_chat', '${ASKER}', 't', 1, 1, 1) ON CONFLICT (id) DO UPDATE SET deleted_at_ms = 1`],
+    ['moved to a new card', "UPDATE permission_ceiling SET enabled = 0, lowered_rev = 2 WHERE operation = 'shopify.order.tag_add'"],
+  ])('a batch stopped after an item that was already set, the rest %s untried: it gives no reason for them all', async (_how, stop) => {
+    const b = await approve(await collecting(3))
+    now += HOLD
+    const hub = itemHub(db, () => 'already')
+    await pass(db, b.id, { nowMs: now, hub: { async runAction(req) {
+      const r = await hub.gateway.runAction(req)
+      await db.prepare(stop).run()
+      return r
+    } } })
+    expect(hub.calls).toHaveLength(1)
+    const row = (await rowOf(db, b.id))!
+    expect(row).toMatchObject({ state: 'failed', result_json: null })
+    expect((await itemsOf(db, b.id))[0]).toMatchObject({ state: 'failed', result_json: '{"already":true}' })
   })
 
   it('N32: a grant-backed batch of 4 orders revoked during its hold sends nothing, and its use goes back', async () => {

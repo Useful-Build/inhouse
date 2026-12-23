@@ -75,7 +75,7 @@ test('A demo stored by the build before the seam opens with its chat, draft and 
   await side(page).getByRole('button', { name: 'Today', exact: true }).click()
   await turnTo(page, problemTitle)
   const ridge = frontCard(page)
-  await expect(ridge).toContainText('reorder 600 from Kestrel Supply today')
+  await expect(ridge).toContainText('Reorder 600 from Kestrel Supply today')
   await expect(ringCards(page).filter({ hasText: 'going out' })).toHaveCount(0)
   await page.clock.runFor(12_000)
   await expect(ridge).not.toContainText('Approved by')

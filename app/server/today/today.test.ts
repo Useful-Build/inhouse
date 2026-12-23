@@ -512,7 +512,7 @@ describe('the routes (rows 57 and 58), every role', () => {
     for (const p of [person(MEMBER, 'member'), person(ADMIN, 'admin')]) {
       const r = await send(p, 'GET', '/api/today')
       expect(r.status).toBe(200)
-      expect(Object.keys(r.body).sort()).toEqual(['aside', 'check', 'durationMs', 'escalatedIds', 'handled', 'items', 'newAt', 'offTools', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'stoppedMeta', 'summary'])
+      expect(Object.keys(r.body).sort()).toEqual(['aside', 'can', 'check', 'durationMs', 'escalatedIds', 'fixed', 'fixes', 'handled', 'items', 'newAt', 'offTools', 'picks', 'previous', 'progress', 'receipt', 'skippedTool', 'skippedTools', 'stoppedMeta', 'summary'])
     }
     expect(await send(monitor(), 'GET', '/api/today')).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })

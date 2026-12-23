@@ -103,7 +103,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option (a card of
             several questions: one question at a time, "Question 2 of 3" and Back, every answer sent after the last)
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No
-            (Always allow first when the server nudges it), an exact one Approve and No; an approval goes out at once
+            (Always allow first when the server nudges it), an exact one Approve and No, each with Change something before its No
+            (the next entry); an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
             offers It went out and It didn't go out to its approver or an admin; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
@@ -194,6 +195,23 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
 
+Approvals: Change something on an approval card
+  Path:     a waiting card in its task, on Approvals, in its side panel or in a batch's full list -> Change something
+  Selector: `[data-card-answer="change"]`; `[data-change-form]` (a field named "What should change?", Send change, Cancel);
+            on the answered card `[data-card-change]`
+  Expected: offered wherever No is (`can.deny`), just before it. The form takes the answers' place with the keyboard in its
+            field: up to 1,000 characters ("N left" from the last 100), Send change off while it's empty, Cmd or Ctrl and
+            Enter sends, Escape or Cancel goes back to the button with the words kept (in the panels Escape closes the form
+            first). It sends a No with `changeNote`, for a batch with the items and totals shown, so nothing goes out. The
+            card then says Sent back, "You sent it back for a change. Nothing went out." and the note, with no strike through
+            its title; the note shows only to whom the server sends it (who answered and who asked). A refusal says why and
+            brings the form back with the words. The agent drafts a new version as a new card. The demo makes that new card at
+            once, saying the change it was drafted with, and keeps it over a reload
+  Covered:  src/screens/chat/AskCard.change.test.ts, src/screens/chat/ask-card.property.test.ts, src/agent/http/actions.test.ts,
+            src/agent/mock-actions.test.ts, src/agent/mock.fixes.test.ts, e2e/today-fix.spec.ts (the demo, axe in light and
+            dark), e2e/real/today-fix.spec.ts (the test build: the note is stored with the No and nothing goes out)
+  Gaps:     none known
+
 Approvals: batch cards (Stage 1 M3-U, N22 and N33)
   Path:     test build -> sign in as Dana -> Approvals (a 450-item batch seeded through the fakes hook: 5 waiting calls,
             then 450 that join the chat's collecting batch); the demo -> Approvals or the "VIP tags for big spenders"
@@ -218,7 +236,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             that arrive later wait for their own approval."; when one call holds several orders, so the items and the orders differ, every item count says
             "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
             "Approve all 150 changes"); after an answer `[data-left-over]`
-  Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
+  Expected: a batch is always exact (Approve all, Change something and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab
             shows (items joining keep its rev, so no `action.updated` names them) and its count follows; "See all" opens
@@ -255,6 +273,56 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             server/outbox/card-details.test.ts, src/screens/chat/ask-card.property.test.ts,
             server/outbox/operations/operations.test.ts (rows and titles), src/agent/contract/agent.contract.test.ts
             (both targets: pages in order, an answer must name what it covers, stale totals refused)
+
+Approvals: stop overselling and pause selling, each with an undo
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.product.<setting>"]` on the Shopify page
+  Expected: "Stop overselling Linen shirt, M" ("It still sells what’s in stock, then stops at zero.") sets one variant to
+            stop at zero stock, and "Allow overselling on Linen shirt, M" is its undo; both are ask cards, "Always allow"
+            may cover them, and past five waiting they join one card. "Pause selling Linen shirt" ("Hides every variant of
+            it on every sales channel.") makes the product a draft. "Resume selling Linen shirt" takes a draft to the status it
+            names and says which: "Puts it on sale to everyone on its sales channels, with every variant." (active) or
+            "Makes it unlisted: only people with its link can see and buy it."; both reach customers, so each is an exact card every time. The card names the
+            product and variant as the store does, or says "Product names couldn’t be read." and keeps the id. Right before it goes
+            out the setting is read again, and nothing is sent when it's already set that way ("It didn’t go out. It was already
+            set that way in Shopify.") or isn't what the change starts from ("Its current setting in Shopify isn’t the one
+            this change starts from."). A batch where every item failed for the same reason says it on its card, and the
+            agent reads the same reason whether it waited or hears later. A store without the write_products
+            permission is told so by name, and its other changes keep working. In the demo, two settled cards show a
+            stopped variant and a paused product
+  Covered:  hub/outbox-entry/shopify-product.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/operations/operations.test.ts, src/screens/chat/item-detail.test.ts,
+            server/outbox/demo-parity.test.ts
+  Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
+            seen; no E2E drives these four
+
+Approvals: hold an order and release our hold
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.order.hold"]` and
+            `[data-ability="shopify.order.release_hold"]` on the Shopify page
+  Expected: "Hold order #1311" ("What hasn’t shipped yet stays until the hold is released.", "The customer isn’t told.",
+            "Reason: oversold stock", "bad batch" or "fraud warning") keeps one order from shipping. "Release the hold on
+            order #1311" takes off only the hold Inhouse placed; a hold from a person or another app stays, and the result
+            says when one still stops the order. Each is an exact card every time, never under "Always allow". The agent is
+            told a hold is never for a late order. Shopify is asked to notify no one. The order's parts (Shopify splits an
+            order by who ships it) are read again right before it goes out, and nothing is sent when the order is already on
+            hold, has nothing left to ship, can't be held now or, for a release, has no hold of ours; the card says which.
+            When only part of it is held (a part was refused, is on its way out or is behind a permission the store hasn't
+            given, or gave only to read) the card is "Partly done": "Only part of this order is on hold. The rest may still
+            ship." (a release: "Inhouse’s hold came off only part of this order. The rest may still be on hold."), with the
+            permission's name when that's why. Its one answer is "Got it"; the server refuses "didn't go out" for it, it
+            stays "Partly done" once seen, and the agent reads the same words in its waiting turn, later and with
+            `approval_get`. A release that can't see or write to a part never says the hold is off or that there was none.
+            One of the two fulfillment permissions is enough for the parts it covers. The card has no "Reaches customers"
+            chip, Settings says "because it affects a customer" and the activity log's request line says "needs an exact
+            approval, it affects a customer". In the demo, a settled card shows an order held for a fraud warning
+  Covered:  hub/outbox-entry/shopify-order-hold.test.ts, hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
+            server/outbox/demo-parity.test.ts, server/outbox/part-done.test.ts,
+            server/mcp/tools/approvals/tools.test.ts, src/screens/chat/ask-card.test.ts,
+            src/screens/settings/ceiling-words.test.ts
+  Gaps:     an order with
+            more than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)
@@ -474,8 +542,9 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
   Expected: a write tool is confirmed `ask` (Ask each time: every call is the exact admins card above) or `write` (On),
             or `off`; a write tool whose schema has a top-level boolean `confirm` or `confirmed` (one that only previews
             without it) is proposed with it set to true, on the card and in the call that runs, so the card is the
-            vendor's "the person agreed" and one approval makes the change; a tool switched On (no card) sends the
-            agent's own value (server/egress/acting-writes.test.ts); a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
+            vendor's "the person agreed" and one approval makes the change, in a fix's task for a tool switched On too
+            (every change there gets a card); elsewhere a tool switched On (no card) sends the agent's own value
+            (server/egress/acting-writes.test.ts, fix-steps.test.ts); a review never turns a write On (a new or changed write confirms as Ask each time; route 169 keeps
             a tool left out as it is). The hub's record is v4 (modes read, write, ask, off, new; a v3 record reads as
             before, its write as Ask each time). On, an admin's call, or a member's when "Members can use changes" holds
             that tool, goes in approved with `approved_by` "switch" (no card), with no hold or Undo (#1570),
@@ -506,7 +575,10 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
             call it for that action or guess at the answer, and a routine never uses the data of a call approved after
             its run stopped waiting (by design: the outcome only). A failed send's resume says why in Activity's words
-            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A turn holds at most 3
+            for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A Shopify
+            change that needs a permission the store hasn't given Inhouse fails with nothing sent, and the card (or the
+            batch's item) and the waiting agent name the permission and say an Admin adds it to Inhouse's write app in
+            Shopify; every change whose permission the store did give keeps working. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -529,5 +601,67 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             proposal to an On tool an exact card)
   Gaps:     a system routine's refusal is proven in the outbox's tests, not end to end; a routine's resume words are
             proven at the unit level (resumeFacts and the resume text), not through a routine's run end to end
+
+Approvals and chat: every change in a fix asks first (product)
+  Path:     a task started from a Today card (route 179; Today: "a problem being fixed") -> any write the agent makes in it
+  Selector: the same cards as any other task's
+  Expected: nothing in a fix's task goes out by itself: a built-in write an "Always allow" covers, a write of several
+            records, a script's proposals and a connected tool switched On each raise a card and send nothing before the
+            answer, with no "Always allow" of any kind on it (it wouldn't stop the next one), and an older client's
+            "Always allow" is refused. It holds for the task's life,
+            after its fix closed too. Off, trust and role rules are unchanged: a write that's off is refused, and a
+            Member's connected write is still the admins' card. Any other task is unchanged
+  Covered:  server/outbox/fix-task.test.ts
+
+Approvals and chat: a whole fix on one card (product and demo)
+  Path:     a fix's task -> the agent asks for 2 to 10 changes at once (`propose_fix`) -> one card -> Approve or No
+  Selector: `[data-action-card] [data-fix-steps]`, `[data-step="n"][data-step-state]` with its button (`aria-expanded`),
+            `[data-step-title]`, `[data-step-line]`, `[data-step-word]`, `[data-step-why]`, `[data-step-details]`,
+            `[data-step-items]`; "Approve all N steps", "Change something", "No"
+  Expected: the card is the same in the task, in Approvals and in its settled panel ("Show details"): the tools' logos and "One
+            approval covers all N steps", the server's title, and each step in order as a button with its title and one line
+            on what it changes. A step opens inside the card, any number at once, to everything it changes: a batch step
+            reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
+            reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
+            Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",
+            "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at
+            step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done", "Needs
+            a check" or "Didn't run" with why. A step the store needed nothing for is
+            Done and says so unopened ("The order was already on hold in Shopify."). An unclear step is answered on the step
+            ("It went out", "It didn't go out"; an item each in a batch, which opens by itself, once its list is read; an item says its outcome once, then any reason); a partly done one takes only "Got it".
+            The steps are stored whole or not at all. One is refused, naming it, when its own tool would refuse it, when it
+            uses an earlier step's result, spends, already waits or may already have gone out; so is the whole of it when
+            five cards already wait in the task with a single change of a kind it holds (a whole fix counts as one card). The card holds each step (number, title, lines, a
+            one-line summary, state, result) and how many are done, failed, unclear and never ran. One answer covers all of
+            it: `POST /api/actions/:id/answer` with `steps`, the number shown, so a client that doesn't know steps can't
+            approve them, and a step changed or withdrawn since is a 409 with the card as it is. If an Admin has to approve
+            one step, the card is the Admins'; a rule changed while it waits moves all of it. "Always allow" is never on it.
+            "Change something" declines all of it and gives the agent the note once
+            After a yes the steps go out in order, each only once the one before it did what was approved. A setting that
+            was already right counts as done and the rest go on; so does an order that was already on hold, and its step says
+            "The order was already on hold in Shopify.", never that Inhouse placed the hold. A step that fails, is unclear or gets its tool's own error
+            ends the fix: the steps behind it never run, are said as that and can be asked for again on a new card; an
+            unclear one never is until a person says it didn't go. A step only partly done (part of an order held) ends it
+            too and is never counted as done: the card says "1 was only partly done", the agent hears it at once, and the
+            step takes only "Got it", after which it is `failed` with `partDone` and the same words. A step the tool refused
+            for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out.
+            In a batch step the item list marks each such item `partDone`, so the others can still be settled either way. An Admin or the approver settles an unclear step by the
+            step's own id, which starts nothing again
+            A pause, an operation switched off, an approver who may no longer approve or 10 minutes without a start sends
+            the whole card back to wait while no step has started; once one has, even a step of many records that hasn't sent
+            its first, the steps left are withdrawn. A deleted
+            task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The
+            10 minutes count from the end of the step before, so a long step doesn't end the ones behind it. The task hears
+            once, after the last step, with every step's outcome
+  Covered:  server/outbox/group/group.test.ts, run.test.ts (the sender gone with a step at the tool, then started again), done.test.ts
+            and group.property.test.ts (a crash at every point), server/egress/fix-steps.test.ts, server/egress/late-answer.test.ts, server/prompt/steps.test.ts, server/do/brand-agent/asks-fix.test.ts,
+            server/mcp/tools/approvals/tools.test.ts, ops/retention/retention.test.ts,
+            src/screens/chat/FixSteps.test.ts, src/screens/chat/fix-steps.property.test.ts, src/agent/mock.fixes.test.ts,
+            server/outbox/demo-parity.test.ts, e2e/today-fix.spec.ts (the demo: read, change, approve, a stop halfway; axe
+            and screenshots in light and dark), e2e/real/today-fix.spec.ts (the test build: approve, an unclear step settled, a step
+            the store refuses), e2e/real/fix-steps-ui.spec.ts (the test build: two Admins on one card, the asker's page following by
+            itself; the page offline and a tool disconnected mid-fix), src/screens/chat/ask-card.test.ts (an item's outcome said once)
+  Gaps:     the phone's layout isn't checked (phone work is frozen); a page that lost its connection mid-fix keeps the last state it
+            read and doesn't say it's offline; the sender stopping halfway is proven on the server only (the test build can't stop it)
 
 Toasts: see "Toasts" in shell-and-states.md (an approval's toast becomes its sent notice, with no Undo).

@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest'
 import actions from '@sample/actions.json'
 import activity from '@sample/activity.json'
 import chatScript from '@sample/chat-script.json'
+import seedThread from '@sample/seed-thread.json'
 import chats from '@sample/chats.json'
 import help from '@sample/help.json'
 import library from '@sample/library.json'
@@ -22,7 +23,7 @@ import skills from '@sample/skills.json'
 import tools from '@sample/tools.json'
 import traces from '@sample/traces.json'
 
-const FILES: Record<string, unknown> = { actions, activity, 'chat-script': chatScript, chats, help, library, memory, notifications, 'people-and-rules': people, problems, routines, 'skill-bodies': skillBodies, skills, tools }
+const FILES: Record<string, unknown> = { actions, activity, 'chat-script': chatScript, 'seed-thread': seedThread, chats, help, library, memory, notifications, 'people-and-rules': people, problems, routines, 'skill-bodies': skillBodies, skills, tools }
 const UNSHOWN = new Set(['note', 'fieldGuide', 'usedBy', 'match', 'trace'])
 
 /** Every string a screen can show, with where it is. */

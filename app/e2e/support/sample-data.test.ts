@@ -129,7 +129,7 @@ test('Data: the month so far has one daily figure a day up to today, and the fig
 
 test('Data: a file made in a chat names that chat by its title', () => {
   const titles = new Map((json('chats.json').chats as { id: string; title: string }[]).map(c => [c.id, c.title]))
-  titles.set('stuck', json('chat-script.json').seedThread.title)
+  titles.set('stuck', json('seed-thread.json').title)
   const files = json('library.json').files as { id: string; from: string; link?: { to: string; id?: string } }[]
   const fromChats = files.filter(f => f.link?.to === 'chat')
   expect(fromChats.length).toBeGreaterThan(3)
@@ -140,7 +140,7 @@ test("Data: every seeded answer names its own trace, and its steps and seconds a
   const traces = json('traces.json').traces as Record<string, { durationSeconds: number; steps: { kind: string; endSeconds: number }[] }>
   type Turn = { trace?: string; agent?: { type: string }[] }
   const chats = json('chats.json').chats as { id: string; at: string; turns: 'seedThread' | Turn[] }[]
-  const seed = json('chat-script.json').seedThread.turns as Turn[]
+  const seed = json('seed-thread.json').turns as Turn[]
   const jobsChats = json('jobs.json').chats as Record<string, { messages: { role: string; trace?: string; part?: { type: string } }[] }>
   const answers = chats.flatMap(c => {
     if (typeof c.turns === 'string' || c.turns.length > 0) {
@@ -227,7 +227,7 @@ test('Data: the bell is newest first, no denied text anywhere a person reads, no
   const since = new Map((Object.values(tools.details) as { name: string; since?: string }[]).flatMap(d => (d.since ? [[d.name, dayOf(d.since)] as const] : [])))
   const traces = json('traces.json').traces as Record<string, { steps: { kind: string; label: string }[] }>
   const late: string[] = []
-  // (The stuck chat's turns are the seed thread in chat-script.json, named here by a string, and it's dated today, after every tool was connected.)
+  // (The stuck chat's turns are seed-thread.json, named here by a string, and it's dated today, after every tool was connected.)
   for (const c of json('chats.json').chats as { id: string; at: string; turns: { trace?: string }[] | string }[]) {
     const day = dayOf(c.at)
     const turnTraces = Array.isArray(c.turns) && c.turns.length > 0

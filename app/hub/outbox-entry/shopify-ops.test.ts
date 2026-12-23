@@ -29,6 +29,7 @@ import { runWriteAction, type WriteGatewayDeps } from './gateway'
 const CONNECTED_AT_MS = START_MS
 const ORDER = (n: number) => `gid://shopify/Order/${n}`
 const VARIANT = (n: number) => `gid://shopify/ProductVariant/${n}`
+const PRODUCT = (n: number) => `gid://shopify/Product/${n}`
 
 const status = (overrides: Partial<AccountStatus> = {}): AccountStatus => ({
   accountId: SHOPIFY_WRITE_ACCOUNT,
@@ -60,10 +61,19 @@ const ARGS: Record<ShopifyKey, unknown> = {
     orderId: ORDER(9001), lines: [{ lineItemId: 'gid://shopify/LineItem/90011', quantity: 2 }], shippingMinor: 0,
     amount: { minor: 2490, currency: 'USD' }, restock: false, notifyCustomer: false,
   },
+  'shopify.product.stop_overselling': { variantId: VARIANT(7001) },
+  'shopify.product.allow_overselling': { variantId: VARIANT(7002) },
+  'shopify.product.pause_selling': { productId: PRODUCT(5001), status: 'ACTIVE' },
+  'shopify.product.resume_selling': { productId: PRODUCT(5003), status: 'ACTIVE' },
+  'shopify.order.hold': { orderId: ORDER(9001), reason: 'bad_batch' },
+  'shopify.order.release_hold': { orderId: ORDER(9005) },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
-/** A refund sends its lookup query first, so it makes two GraphQL requests (one write). */
-const REQUESTS: Partial<Record<ShopifyKey, number>> = { 'shopify.refund.create': 2 }
+/** A refund, a product setting and an order's hold send their lookup query first, so each makes two GraphQL requests (one write). */
+const REQUESTS: Partial<Record<ShopifyKey, number>> = {
+  'shopify.refund.create': 2, 'shopify.product.stop_overselling': 2, 'shopify.product.allow_overselling': 2, 'shopify.product.pause_selling': 2, 'shopify.product.resume_selling': 2,
+  'shopify.order.hold': 2, 'shopify.order.release_hold': 2,
+}
 
 const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: Partial<WriteRequest> = {}): WriteRequest => ({
   actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA',
@@ -110,7 +120,7 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
   /** Write requests that reached the GraphQL endpoint (the token grant isn't one). */
   const graphql = () => fake.requests.filter(q => q.path.endsWith('/graphql.json'))
   /** Everything an operation can change in the fake store. */
-  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()] })
+  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants], parts: fake.parts })
   return { fake, run, graphql, snapshot }
 }
 
@@ -132,7 +142,7 @@ describe.each(KEYS)('%s', key => {
     expect(w.graphql()).toHaveLength(REQUESTS[key] ?? 1)
     // The fake answered only because the document read exactly as the operation's.
     expect(w.fake.documentErrors).toEqual([])
-    expect(logs.join('\n')).not.toMatch(/shpat_|priority|ProductVariant|InventoryItem|LineItem|9001|9003/)
+    expect(logs.join('\n')).not.toMatch(/shpat_|priority|ProductVariant|InventoryItem|LineItem|shopify\/Product|9001|9003/)
   })
 
   it.each([

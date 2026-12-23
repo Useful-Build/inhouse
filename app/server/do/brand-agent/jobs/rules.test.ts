@@ -81,6 +81,7 @@ describe('promotable', () => {
   it('the turn that picks a person\'s task up after their answer or an action\'s result becomes a job like their own', () => {
     expect(promotable({ ...person, source: 'question' }, facts)).toBe(true)
     expect(promotable({ ...person, source: 'action' }, facts)).toBe(true)
+    expect(promotable({ ...person, source: 'fix' }, facts)).toBe(true)
     expect(promotable({ ...person, source: 'action', outcome: 'done', failure: null }, facts)).toBe(false)
   })
   it('the resume of a job that ended on its budget or its time (its asking turn was in it) never becomes a job; a person\'s own message still does', () => {

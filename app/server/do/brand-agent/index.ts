@@ -45,6 +45,7 @@ import { alarmPort, createScheduler, registrySeeds } from './scheduler.ts'
 import { poke, revive, taskContext } from './task-ops.ts'
 import type { SqlScheduler, TaskContext } from './scheduler.ts'
 import { taskHandlers } from './tasks/index.ts'
+import { fixTurnFinal } from '../../today/fix-close.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
@@ -74,6 +75,16 @@ export interface TestObservation {
   turn: { state: string; startedAtMs: number | null; cutCause: string | null; interruptAsked: number } | null
   turnWatch: { gen: number; dueAtMs: number; attempts: number; state: string; lastError: string | null } | null
   quarantined: number
+}
+
+/** The fields a route sends, picked by name: anything else on the object is dropped. */
+function sentTurn(turn: SubmitTurn): SubmitTurn {
+  const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
+  return {
+    chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
+    ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
+    ...(requestId === undefined ? {} : { requestId }),
+  }
 }
 
 export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
@@ -160,6 +171,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.addFinalHook(t => this.asks().onTurnFinal(t))
       // The person's Stop takes the turn's check-back with it; a check-back turn cancelled before it started is sent again.
       this.core.addFinalHook(t => this.checkBacks().onTurnFinal(t))
+      // A fix started from Today may close once its task's turn is over.
+      this.core.addFinalHook(t => fixTurnFinal(sql, sched, t, now()))
       // Their new message takes the chat's waiting check-back: its reply answers with the job in mind.
       this.core.addPersonMessageHook(chatId => this.checkBacks().onPersonMessage(chatId))
       this.core.ensureSeeds()
@@ -359,12 +372,15 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
-    return this.core.submitTurn({
-      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
-      ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
-      ...(requestId === undefined ? {} : { requestId }),
-    })
+    return this.core.submitTurn(sentTurn(turn))
+  }
+  async submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
+    return this.core.submitTurn(sentTurn(turn), { source: 'fix' })
+  }
+  async busyChats(chatIds: string[]): Promise<string[]> {
+    const live = new Set(this.core.chatRuns(chatIds).filter(r => r.live).map(r => r.chatId))
+    const checkBacks = this.checkBacks()
+    return chatIds.filter(id => live.has(id) || checkBacks.waits(id))
   }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {

@@ -63,7 +63,7 @@ describe('an approval in a chat opened again in the same thread', () => {
     fake.action.mockResolvedValueOnce(card())
     showA()
     await flush()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     // Chat B: A's card goes. Then denied in another tab, a while later; no notice reaches this one.
     act(() => root.render(null))
     const now = Date.now()
@@ -72,7 +72,7 @@ describe('an approval in a chat opened again in the same thread', () => {
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
     // Back to chat A: drawn as kept, read again behind it.
     showA()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     await act(async () => { host.querySelectorAll('button')[0].click() })
     expect(fake.answerAction).not.toHaveBeenCalled()
     expect(fake.action).toHaveBeenCalledTimes(2)
@@ -94,8 +94,8 @@ describe('an approval in a chat opened again in the same thread', () => {
     act(() => { cardFoldOf(part); root.render(createElement(TooltipProvider, null, createElement(AskPart, { actionId: AC2 }))) })
     await flush()
     expect(fake.action).toHaveBeenCalledTimes(1)
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    expect([...host.querySelectorAll('button')].map(b => b.disabled)).toEqual([false, false, false])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
+    expect([...host.querySelectorAll('button')].map(b => b.disabled)).toEqual([false, false, false, false])
   })
 
   test("a teammate's card in a run report says whose it is, never this person's own", async () => {

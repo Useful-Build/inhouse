@@ -14,6 +14,7 @@ const BEFORE: Record<TierName, (n: number | undefined) => number> = {
   'write-safety.rare': () => 150,
   'outbox': () => 300,
   'outbox.send-path': () => 300,
+  'outbox.group': () => 150,
   'jobs': () => 150,
   'batch': () => 200,
   'answer-links.render': n => Math.max(n || 0, 3000),

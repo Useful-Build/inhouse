@@ -15,6 +15,8 @@ export const STEP_LABELS: Readonly<Record<string, string>> = {
   TodoWrite: 'Planning the steps',
   ToolSearch: 'Picking the right tool',
   Skill: 'Following your skill',
+  // A whole fix's steps on one card (server/egress/fix-steps.ts): no one tool's, so it names none.
+  mcp__actions__propose_fix: 'Getting the whole fix ready for your OK',
 }
 
 /** The `inhouse` server's tools to a step's words. */

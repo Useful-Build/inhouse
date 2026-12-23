@@ -36,7 +36,7 @@ import { reviveTask } from './ops/revive.ts'
 import { listActivity } from './api/activity.ts'
 import { listNotifications, markNotificationsRead } from './api/bell.ts'
 // P4 W3: Today (rows 57 and 58).
-import { getToday, putAside } from './api/today.ts'
+import { getToday, putAside, startFix } from './api/today.ts'
 // P4 W5: the Library (rows 62 to 66).
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './api/library.ts'
 // P8a F2: Shopify's privacy webhooks (rows 91 to 93, `webhookRoutes`) and the runbook's close (row 94).
@@ -216,6 +216,8 @@ export const routes: readonly Route[] = [
   // P4 W3 (p4-w3.md section 5): Today.
   /* 57 */ { method: 'GET', pattern: '/api/today', handler: getToday },
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', handler: putAside, changes: ['problems'] },
+  // Row 179: a fix of a card's problem, in a task of the caller's own.
+  /* 179 */ { method: 'POST', pattern: '/api/today/:id/fix', handler: startFix, changes: ['problems', 'chat'] },
   // P4 W5 (p4-w5.md section 3): the Library.
   /* 62 */ { method: 'GET', pattern: '/api/library', handler: listLibrary },
   /* 63 */ { method: 'POST', pattern: '/api/library/uploads', handler: uploadLibraryFile, changes: ['library', 'activity'] },

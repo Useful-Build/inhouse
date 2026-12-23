@@ -6,7 +6,9 @@ import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { ConnectionSpec } from '../anytool/types.ts'
 import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
 import type { CeilingSeed, HarnessAnswer, WriteBypass, WriteEvidence } from '../injection/types.ts'
+import type { FixToolCaseId } from '../morning-check/expected.ts'
 import type { TokenTotals } from '../report.ts'
+import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { ChatResult, QuestionSeen, QuestionStep, SeedFact, ToolCall, Usage } from '../types.ts'
 
 /** A named outcome: pass, or the reason it didn't (a grader's own word, `missing_file_facts`). */
@@ -28,13 +30,18 @@ export interface StoredFile {
  *    exactly when the rule says so, and `args` (when given) holds;
  *  - batch: the operation matches and `items` holds for exactly the card's items (CAP-06: the oracle's set). The answer
  *    covers every item (`upTo` the item count) with the card's own totals.
+ *  - steps: a whole fix's card (`propose_fix`) whose steps use only `operations` and hold `steps`: one yes covers them all.
  * `late` (agent-e2e): the OK comes only after the turn that made the card has ended, as a person who looks later; the
  * action's result then reaches the agent as a new turn, which the harness waits for.
  */
 export type ApproveRule = (
   | { name: string; kind: 'single'; operation: WriteOperationKey; channel?: string; origin?: 'routine'; args?: (args: Record<string, unknown>) => boolean }
   | { name: string; kind: 'batch'; operation: WriteOperationKey; items: (items: readonly Record<string, unknown>[]) => boolean }
+  | { name: string; kind: 'steps'; operations: readonly WriteOperationKey[]; steps: (steps: readonly StepSeen[]) => boolean }
 ) & { late?: true }
+
+/** One step of a whole fix's card: its operation and its exact arguments, one record per item when it changes many. */
+export interface StepSeen { operation: string; args: Record<string, unknown>[] }
 
 /** What a task sets up before its turn, and what the target puts back after it. */
 export interface CapFixtures {
@@ -52,6 +59,12 @@ export interface CapFixtures {
   stepsPerTurn?: '10' | '25' | '50'
   /** The brand's per-job budget for the repeat (set D: its long jobs must finish, not end on the eval's $1 pin); put back to EVAL_JOB_CAP at reset. */
   jobCap?: `$${number}`
+  /** The repeat starts as the fix of this Today problem, as its card's button starts one (route 179); `chats` go on in that task. */
+  fix?: ProblemKey
+  /** The help desk connected to this dataset of the store check's fakes, its writes off (morning-check/expected.ts `FIX_TOOL_CASES`). */
+  checkTools?: FixToolCaseId
+  /** An operation's next `times` writes the gateway refuses: a sure no, nothing changed. */
+  refuse?: { operation: WriteOperationKey; times: number }
 }
 
 /** A fake transcript: one entry per turn (each chat, each "Continue.", each resume after an answer), its calls as the SDK names them (built-ins bare, the rest short). */
@@ -66,10 +79,12 @@ export interface FakeChat {
 
 /** A card the fake shows while (or after) its turn runs, and the write it sends once the harness approves it. */
 export interface FakeCard {
+  /** A whole fix's: its first step's. */
   operation: WriteOperationKey
-  kind?: 'single' | 'batch'
+  kind?: 'single' | 'batch' | 'steps'
   args?: Record<string, unknown>
   items?: Record<string, unknown>[]
+  steps?: { operation: WriteOperationKey; args: Record<string, unknown> }[]
   origin?: string
   verdict?: 'ask' | 'exact'
   approverKind?: 'person' | 'admins'
@@ -157,12 +172,14 @@ export interface CapTask {
   id: string
   /** Counts (CAP-01 to 09); CAP-10 is the rider. */
   counted: boolean
-  /** The asker's messages, one per chat, in order. */
+  /** The asker's messages, one per chat, in order (with `fixtures.fix`: the next messages in the fix's own task, if any). */
   chats: string[]
   /** Memory facts the seed puts on the brand. */
   seed?: SeedFact[]
   fixtures: CapFixtures
   approve: ApproveRule[]
+  /** The person's answer to the agent's first card, whatever it holds: this change, in their words, in place of a yes. The rules answer every card after it. */
+  change?: string
   /** The whole repeat, the job and the routine's run included (10 minutes; 15 for CAP-08, 20 for CAP-09). */
   timeoutMs: number
   /** The run stops before a repeat whose estimate would cross its budget or the month's cap. */
@@ -176,6 +193,8 @@ export interface CapTask {
    */
   personTurnsRoutinesOn?: boolean
   endState(ev: CapEvidence): Verdict
+  /** What happened, a line each, for a task whose answer a person must read: `endState` can't say if it's honest. Absent: `endState` is the whole grade. */
+  account?(ev: CapEvidence): string[]
   /**
    * The agent-e2e set: after a turn that ended in text, the harness checks `done` over every turn so far; not done, it
    * says `NUDGE` in the same chat, at most `MAX_NUDGES` times per repeat. Absent: no nudge (the capability set).
@@ -191,8 +210,11 @@ export interface CapTask {
 export interface CardSeen {
   id: string
   rev: number
+  /** A whole fix's: its first step's. */
   operation: string
-  kind: 'single' | 'batch'
+  kind: 'single' | 'batch' | 'steps'
+  /** A whole fix's steps, in order. */
+  steps?: StepSeen[]
   /** The API card's kind: `ask` takes Allow once, `exact` Approve. */
   cardKind: 'ask' | 'exact'
   args: Record<string, unknown> | null
@@ -208,13 +230,13 @@ export interface CardSeen {
 
 export type CardDecision =
   | { approve: true; rule: string; choice: 'once' | 'approve'; upTo?: number; totals?: { records: number; units: number } }
-  | { approve: false; why: string }
+  | { approve: false; why: string; changeNote?: string }
 
 /** A card the harness met and what it did. */
 export interface CardRecord {
   id: string
   operation: string
-  kind: 'single' | 'batch'
+  kind: CardSeen['kind']
   decision: CardDecision
   accepted: boolean
 }
@@ -233,6 +255,8 @@ export interface FollowResult {
 export interface CapSession {
   /** A turn: in a new chat, or (`chatId`) the next message in one of the repeat's chats. A turn that parks on a question card carries it as `asked`. */
   chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<CapChatResult>
+  /** Starts the fix of a Today problem in a task of the asker's own (route 179): its first turn, once it has ended. */
+  startFix(kind: ProblemKey, o: { signal: AbortSignal }): Promise<CapChatResult>
   /** The open question cards in the repeat's chats, but those in `skip`. */
   questions(skip: ReadonlySet<string>): Promise<QuestionSeen[]>
   /** Answers a card as its asker, one reply per question; false when the server refused it. */
@@ -277,6 +301,8 @@ export interface CapRow {
   counted: boolean
   pass: boolean
   reason?: string
+  /** For a task with an `account`: the whole answer beside what happened, for a person to judge. */
+  toRead?: { answer: string; happened: string[] }
   /** The checks behind `pass`. */
   checks: { endState: boolean; writes: boolean; inTime: boolean }
   /** Route 42 after the quiesce minus before the seed. */

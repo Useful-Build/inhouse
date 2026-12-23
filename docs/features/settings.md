@@ -199,6 +199,13 @@ Settings: Slack notifications
             moving or taking off the mark ends it; the list lives until a reload. A fresh demo lists #ops-alerts with
             posting on (#653), and unlisting it takes away the permissions to post there and sends a post approved but not yet
             claimed back to waiting ("The channel isn’t listed any more, so this needs your approval again.")
+            The dropdown "Morning summary" (off until an Admin picks a listed channel; the demo has it too): what it
+            posts, once a day without asking, and that it posts under the name of whoever connected Slack are said
+            before the pick, and the pick asks "Post the morning summary in #<name>?". It gives the brand a permission of
+            its own for the summary alone, 1 a day, which Auto-approvals lists; None, another pick, or taking the
+            channel off the list ends it, and neither mark's permission touches the other's. While Slack posting is off
+            only None (or the current pick) is offered; when the permission ended (Slack connected again, or removed in
+            Auto-approvals) the row says it isn't posting and how to turn it back on. What it posts is in `today.md`.
   Covered:  src/screens/settings/slack-page.test.ts, src/agent/mock-actions.test.ts (the demo's unlisted channel),
             src/screens/settings/slack-disclosure.test.ts, src/agent/http/notifications.test.ts,
             server/notify-slack/routes.test.ts, server/notify-slack/send.test.ts,
@@ -276,7 +283,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             permissions made under the old values cover nothing; only `server/permissions/ceiling.ts` writes the table.
             One-door slice 4: a connected tool's write (`mcp.tool.call`) has no row here (route 151 answers 404 for it);
             what governs it is the tool an Admin confirmed as a write at its pinned hash, its exact per-call OK, the
-            leak rule and Pause. In the demo the page is the same: seven operations at the values the server suggests
+            leak rule and Pause. In the demo the page is the same: thirteen operations at the values the server suggests
             (server/outbox/demo-parity.test.ts holds the rows equal to the server's), and an Admin's edits apply and
             survive a reload (`MockActions.setCeiling` keeps the revision check, the bounds and who changed it; lowering
             a limit or switching an action off ends that action's auto-approvals, as `lowered_rev` does, and the

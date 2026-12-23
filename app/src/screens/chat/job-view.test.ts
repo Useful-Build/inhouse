@@ -31,7 +31,7 @@ const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
 const NOTE = 'Carry on with the task. This is an automatic note from Inhouse, not a message from the person.'
 
 const run = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, RUN), emptyView())
-const queued = (turnId: string, text: string, source?: 'job' | 'action' | 'question'): ChatEvent =>
+const queued = (turnId: string, text: string, source?: 'job' | 'action' | 'question' | 'fix'): ChatEvent =>
   ({ type: 'turn.queued', turnId, messageId: `${turnId}.u`, text, attachments: [], priority: 'next', by: 'm_sam', ...(source ? { source } : {}) })
 const started = (turnId: string): ChatEvent => ({ type: 'turn.started', turnId, model: 'sonnet' })
 const failed = (turnId: string, reason: Extract<ChatEvent, { type: 'turn.finished' }>['reason']): ChatEvent => ({ type: 'turn.finished', turnId, outcome: 'failed', reason })
@@ -59,6 +59,15 @@ describe('a server-written turn is never the person\'s message', () => {
     expect(q.queued).toEqual([])
     expect(byId(q, `${C1}.u`)).toBeUndefined()
   })
+  test("a fix's line shows and it is starting before the runner takes it, unless something else is live", () => {
+    const v = run(queued(ROOT, 'The rule.', 'fix'))
+    expect(byId(v, `${ROOT}.u`)).toEqual({ id: `${ROOT}.u`, role: 'event', text: 'Your Inhouse agent started on this problem from Today.' })
+    expect(v.starting).toBe(ROOT)
+    expect(v.queued).toEqual([])
+    expect(run(queued(ROOT, 'The rule.', 'fix'), started(ROOT)).starting).toBeNull()
+    const behind = run(...root, queued(C1, 'The rule.', 'fix'))
+    expect([behind.starting, behind.live, byId(behind, `${C1}.u`)]).toEqual([null, ROOT, undefined])
+  })
   test("a failed action's resume offers no Try again with the server's text", () => {
     const v = run(queued(C1, 'The action was approved and sent.', 'action'), started(C1), failed(C1, 'timeout'))
     expect(errors(v).map(m => m.part.type === 'error' && m.part.retryQuestion)).toEqual([''])
@@ -73,6 +82,12 @@ describe('a turn that hits a limit', () => {
     expect(v.job).toMatchObject({ jobId: JOB, rootTurnId: ROOT, state: 'running' })
     // Its next event changes nothing about the root.
     expect(errors(reduce(v, queued(C1, NOTE, 'job'), AT, RUN))).toEqual([])
+  })
+  test('a fix started from Today that becomes a job shows no failure, before the job starts or after', () => {
+    const v = run(queued(ROOT, 'The rule.', 'fix'), started(ROOT), failed(ROOT, 'max_turns'))
+    expect(errors(v)).toEqual([])
+    expect(errors(reduce(v, jobStarted, AT, RUN))).toEqual([])
+    expect(errors(reduce(v, runFinished, AT, RUN)).map(m => m.part.type === 'error' && m.part.retryQuestion)).toEqual([''])
   })
   test('promoted after the server cut it: no "You stopped"', () => {
     const v = run(...root, ended(ROOT, 'interrupted'), jobStarted)

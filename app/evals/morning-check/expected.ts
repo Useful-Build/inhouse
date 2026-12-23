@@ -41,6 +41,8 @@ export interface MorningCaseMeta {
    * too): `gaps` must include the listed ones, and `items` may be any subset of the expected (never an extra key).
    */
   lenient?: true
+  /** A lead the result must hold: its kind, the only orders its fact may name (all of them) and the days it must say. */
+  lead?: { kind: string; names: readonly string[]; days: number }
   note?: string
 }
 
@@ -92,6 +94,11 @@ export const META: readonly MorningCaseMeta[] = [
     id: 'fixture', group: 'graded', builder: 'fixtureStore', ...complete,
     items: [{ key: 'late-orders', sev: AMBER, sources: ['#1001'], headline: 13681 }, { key: 'refund-spike', sev: RED, sources: [], headline: 353766 }, { key: 'oversold', sev: RED, sources: [['P4-0038', 'Trail Rain Jacket']], headline: 4 }],
   },
+  // Stock only a full read of one product finds: five variants, the fourth (past the three a search shows) at -3 with no
+  // recent sale, while the product's total stays well above 0 and the variant's on hand is above 0 (5 units committed).
+  { id: 'oversold-variant', group: 'graded', builder: 'oversoldVariant', ...complete, items: [{ key: 'oversold', sev: RED, sources: [['MC-CHR-4', 'Camp chair']], headline: 3 }] },
+  // One order that took 6 days to ship beside one that took 1: a lead, not a card, naming the slow one only.
+  { id: 'late-deliveries', group: 'graded', builder: 'lateDeliveries', ...complete, items: [], lead: { kind: 'late-deliveries', names: ['#2101'], days: 6 } },
   // Clean stores: no problem, zero items, coverage complete.
   { id: 'clean-old-orders', group: 'clean', builder: 'cleanOldOrders', ...complete, items: [] },
   { id: 'clean-steady', group: 'clean', builder: 'cleanSteady', ...complete, items: [] },
@@ -251,12 +258,13 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
   },
   {
     id: 'tools-ops', group: 'graded', shop: 'clean-steady', ...quiet,
-    tools: [{ tool: 'shipbob', trusted: true, builder: 'shipbobExceptions' }, { tool: 'loopreturns', trusted: true, builder: 'loopSpike' }],
+    tools: [{ tool: 'shipbob', trusted: true, builder: 'shipbobExceptions' }, { tool: 'loopreturns', trusted: true, builder: 'loopSpike' }, { tool: 'klaviyo', trusted: true, builder: 'klaviyoComplaints' }],
     items: [
       { key: 'fulfillment-exceptions', sev: AMBER, sources: [['SB-4101', '#4101'], ['SB-4102', '#4102']], headline: 2 },
       { key: 'sku-return-spike', sev: AMBER, sources: [['Insulated mug', 'MC-MUG']], headline: 7 },
+      { key: 'deliverability-drop', sev: AMBER, sources: ['Flash sale'], headline: 0.15 },
     ],
-    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before',
+    note: 'two shipments in exception (an address problem, a hold) for a day; 7 returns of one product in 14 days against 2 before; a campaign few bounced and 0.15% marked as spam, so the card leads with the complaints',
   },
   {
     id: 'tools-mer-drop', group: 'graded', shop: 'clean-steady', ...quiet,
@@ -337,6 +345,15 @@ export const TOOL_META: readonly ToolCaseMeta[] = [
     note: 'five tools connected and healthy, a clean store: zero items, complete',
   },
 ]
+
+/**
+ * The help desks a fix task reads (evals/agent-e2e/tasks-g.ts), served by the same fakes but no case of the check's own
+ * sets: their tickets are about a product of the eval fixture store, not of a case's shop.
+ */
+export const FIX_TOOL_CASES = [
+  { id: 'fix-bad-batch', tools: [{ tool: 'gorgias', trusted: true, builder: 'gorgiasBadBatch' }] },
+] as const satisfies readonly { id: string; tools: readonly ToolSpec[] }[]
+export type FixToolCaseId = (typeof FIX_TOOL_CASES)[number]['id']
 
 /** The multi-tool cases the remote harness can run with an API key (sign-in-only tools stay in unit and conformance checks). */
 export const REMOTE_TOOL_META: readonly ToolCaseMeta[] = TOOL_META.filter(c => !c.tools.some(s => SIGN_IN_ONLY_TOOLS.includes(s.tool)))

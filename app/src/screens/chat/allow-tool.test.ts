@@ -105,11 +105,11 @@ describe('"Always allow this tool"', () => {
 
   test('shows beside Approve only on a card that names its tool (an Admin who may approve it), never on a Member\'s own or a batch', async () => {
     await show({ actionId: AC, initial: write({ levelTool: LEVEL }) })
-    expect(buttons()).toEqual(['Approve', 'Always allow this tool', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Always allow this tool', 'Change something', 'No'])
     const b = [...host.querySelectorAll('button')].find(x => label(x) === 'Always allow this tool')!
     expect(b.getAttribute('aria-label')).toBe('Always allow this tool in Kestrel Desk')
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', approverKind: 'person' }) })
-    expect(buttons()).toEqual(['Approve', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
     await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', levelTool: LEVEL, can: { ...NONE, withdraw: true } }) })
     expect(buttons()).toEqual(['Withdraw'])
   })

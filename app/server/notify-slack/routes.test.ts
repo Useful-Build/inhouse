@@ -148,6 +148,28 @@ describe('routes F, G and H', () => {
     await expect(db.prepare("INSERT INTO notify_channels (channel_id, name, alerts, added_by, added_at_ms) VALUES ('U0TEST0001', 'u', 0, 'm_system', 1)").run()).rejects.toThrow(/CHECK/)
   })
 
+  it('the morning summary: picked and turned off by an Admin, kept by a save that says nothing about it, and only a listed channel', async () => {
+    const { hub } = fakeHub()
+    const p = await admin()
+    await resetPermissions(db)
+    await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    await account(db, 'mcp:teamslack', 7_000)
+    const channelIds = ['C0TEST0001', 'C0TEST0002']
+    const picked = async (body: Record<string, unknown>) => {
+      const r = await json(await put(p, hub, { channelIds, ...body, ifRev: await rev() }))
+      return r.status === 200 ? (r.body.channels as { channelId: string; summary?: unknown }[]).filter(c => c.summary).map(c => [c.channelId, c.summary]) : r.status
+    }
+    const before = (await lines()).length
+    expect(await picked({ summaryChannelId: 'C0TEST0005' })).toBe(400)
+    expect(await picked({ summaryChannelId: 'C0TEST0001' })).toEqual([['C0TEST0001', { on: true }]])
+    expect(await picked({ alertsChannelId: 'C0TEST0002' })).toEqual([['C0TEST0001', { on: true }]])
+    expect(await picked({ summaryChannelId: null })).toEqual([])
+    expect(await picked({ summaryChannelId: 'C0TEST0001' })).toEqual([['C0TEST0001', { on: true }]])
+    expect(await picked({ channelIds: ['C0TEST0002'] })).toEqual([])
+    expect((await lines()).slice(before).map(l => l.summary)).toEqual(['C0TEST0001', undefined, null, 'C0TEST0001', null])
+    await resetPermissions(db)
+  })
+
   it('every refusal body these routes send parses as the client reads it (ErrorBodySchema)', async () => {
     const { hub } = fakeHub()
     const p = await admin()

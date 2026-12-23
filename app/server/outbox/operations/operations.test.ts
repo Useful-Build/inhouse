@@ -7,6 +7,7 @@ import { auditInputSha256 } from '../../../shared/protocol/index.ts'
 import { resolve } from '../../permissions/resolve.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
 import { CONNECTED_TOOL_OPERATION, WRITE_OPERATIONS, isCeilingOperation, operationData } from '../../../shared/packs/installed.ts'
+import type { CeilingOperationKey } from '../../../shared/packs/installed.ts'
 import { OPERATIONS, grantDefaults, operationForTool } from './index.ts'
 import { TagAddArgsSchema, type TagAddArgs } from '../../packs/ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import type { OperationEntry } from './types.ts'
@@ -17,6 +18,7 @@ import { ScopeKeyArgSchema } from '../../../shared/contract/audit.ts'
 import { canonicalTags, TagSchema, tagsDigest } from '../../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { tagKey } from '../../permissions/test-support.ts'
 import { alwaysCoversText } from '../card.ts'
+import { factsView, readCardFacts } from '../detail.ts'
 import { RUSH_TAGS, VIP_TAGS } from '../../permissions/test-arbitraries.ts'
 
 const facts: ResolveFacts = {
@@ -254,9 +256,15 @@ describe('the table', () => {
     // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
     // resends by itself.
     const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
+    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
+      // Every shopper sees a product leave or come back, and a held order's customer waits, so each one is an exact approval that no grant covers.
+      if (shopperSees.includes(e.key)) {
+        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
+        continue
+      }
       expect(e, e.key).toMatchObject({ defaults: { grant: { perDay: expect.any(Number) } }, memberMay: true, effects: { money: false, customer: false, destructive: false, access: false } })
     }
     expect(OPERATIONS['shopify.order.tag_add'].defaults.grant?.perDay).toBe(50)
@@ -318,6 +326,8 @@ describe('the table keeps the class rules (M3-A)', () => {
     const sample: Record<string, unknown> = {
       'shopify.inventory.restock': { inventoryItemId: 'gid://shopify/InventoryItem/8012', locationId: 'gid://shopify/Location/601', quantity: 40, reason: 'received' },
       'shopify.draft_order.create': { lines: [{ variantId: 'gid://shopify/ProductVariant/7041', quantity: 1 }] },
+      'shopify.product.stop_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
+      'shopify.product.allow_overselling': { variantId: 'gid://shopify/ProductVariant/7' },
       'slack.channel.post': { channel: '#ops', text: 'hi' },
       'shopify.order.tag_add': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
       'shopify.order.tag_remove': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
@@ -392,5 +402,59 @@ describe('batch rows and titles (M3-U)', () => {
     const draft = OPERATIONS['shopify.draft_order.create']
     expect(draft.itemRow!({ lines: [{ variantId: 'gid://shopify/ProductVariant/7001', quantity: 2 }], note: 'Showroom' })).toEqual({ ref: '', change: '2 × variant 7001; note: Showroom' })
     expect(draft.batchTitle!({ records: 10, units: 10 }, null)).toBe('Create 10 draft orders')
+  })
+})
+
+// The product settings. Ways it could break: a pause could go out under a grant, or its card hides that every variant
+// goes; the undo takes other arguments than the pause; a card loses the store's names.
+describe('product settings and their undos', () => {
+  const P = { productId: 'gid://shopify/Product/5001', status: 'UNLISTED' as const }
+  const V = { variantId: 'gid://shopify/ProductVariant/7001' }
+  it('a pause and its undo are exact every time and take the same arguments; overselling may be covered by a grant', () => {
+    const { 'shopify.product.pause_selling': pause, 'shopify.product.resume_selling': resume, 'shopify.product.stop_overselling': stop } = OPERATIONS
+    for (const e of [pause, resume]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces]).toEqual([true, null, true, false])
+    expect(pause.args.parse(P)).toEqual(resume.args.parse(P))
+    expect(pause.card(P, facts)).toEqual({ title: 'Pause selling product 5001', lines: ['Hides every variant of it on every sales channel.', 'Status: unlisted to draft'] })
+    expect(resume.card(P, facts).lines).toEqual(['Makes it unlisted: only people with its link can see and buy it.', 'Status: draft to unlisted'])
+    expect(resume.card({ ...P, status: 'ACTIVE' }, facts).lines).toEqual(['Puts it on sale to everyone on its sales channels, with every variant.', 'Status: draft to active'])
+    expect(pause.args.safeParse({ ...P, status: 'DRAFT' }).success).toBe(false)
+    expect(stop.defaults.grant).not.toBeNull()
+    expect(stop.batchTitle!({ records: 12, units: 12 }, null)).toBe('Stop overselling 12 variants')
+  })
+  it('the card names what the store calls it, a variant or a whole product', () => {
+    const req = { orderIds: [], variantIds: [V.variantId, P.productId] }
+    const read = readCardFacts({ ok: true, value: { orders: null, variants: [
+      { id: V.variantId, found: true, product: 'Linen shirt', variant: 'M', sku: 'LIN-M' }, { id: P.productId, found: true, product: 'Linen shirt', variant: '', sku: null },
+    ] } }, req)
+    if (read.facts === null) throw new Error(read.why)
+    const view = factsView(read.facts)
+    expect(OPERATIONS['shopify.product.stop_overselling'].detail!(V, view)).toEqual({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M' }] })
+    expect(OPERATIONS['shopify.product.pause_selling'].detail!(P, view)).toEqual({ rows: [{ ref: 'Product 5001', product: 'Linen shirt' }] })
+  })
+})
+
+// An order's hold and its release. Ways it could break: a hold goes out under a grant; the agent isn't told what it's for
+// (a held order leaves the late list while its customer waits); the card hides that the customer isn't told, or promises
+// more than our own hold comes off.
+describe('an order\'s hold and its release', () => {
+  const { 'shopify.order.hold': hold, 'shopify.order.release_hold': release } = OPERATIONS
+  const orderId = 'gid://shopify/Order/9001'
+  it('each is exact every time, one order, for one of three reasons', () => {
+    // Said without "Reaches customers", and still an exact approval of its own every time.
+    for (const e of [hold, release]) expect([e.customerNotTold, e.defaults.grant, e.effects.customer]).toEqual([true, null, true])
+    // The activity log words the request from the operation's data, so the two say the same.
+    for (const e of Object.values(OPERATIONS)) if (e.connector !== 'mcp') expect([e.key, operationData(e.key as CeilingOperationKey).customerNotTold]).toEqual([e.key, e.customerNotTold])
+    for (const e of [hold, release]) expect([e.effects.customer, e.defaults.grant, e.reversible, e.coalesces, e.always]).toEqual([true, null, true, false, undefined])
+    expect(hold.args.safeParse({ orderId, reason: 'late' }).success).toBe(false)
+    expect(hold.args.safeParse({ orderId }).success).toBe(false)
+    expect(release.args.safeParse({ orderId, holdIds: ['1'] }).success).toBe(false)
+  })
+  it('the cards say exactly what happens', () => {
+    expect(hold.card({ orderId, reason: 'bad_batch' }, facts)).toEqual({ title: 'Hold order 9001', lines: ['What hasn’t shipped yet stays until the hold is released.', 'The customer isn’t told.', 'Reason: bad batch'] })
+    expect(release.card({ orderId }, facts)).toEqual({ title: 'Release the hold on order 9001', lines: ['It can ship again, unless someone else has a hold on it. Only Inhouse’s own hold is released.', 'The customer isn’t told.'] })
+  })
+  it('the agent reads what a hold is for, and that a late order isn\'t it, in the tool and in the prompt', () => {
+    expect(hold.description).toMatch(/Only for oversold stock, a bad batch or a fraud warning\. Never for a late order/)
+    expect(hold.promptWords).toMatch(/oversold stock, a bad batch or a fraud warning and never because it's late/)
   })
 })

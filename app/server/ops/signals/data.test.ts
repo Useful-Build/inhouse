@@ -88,6 +88,18 @@ describe('the data signals', () => {
     await env.DB.prepare("DELETE FROM activity_lines WHERE id IN ('a_slack', 'a_late')").run()
   })
 
+  it('retention_overdue reds an old closed fix whose task is gone, and never one whose task is still there', async () => {
+    const late = NOW - 365 * DAY - OVERDUE_SLACK_MS - 1
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_fix_kept', 'm_system', 't', ?, ?)").bind(NOW, NOW),
+      env.DB.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES ('fx_kept', 'k', 'p', 'c_fix_kept', 'm_system', 1, ?, 'set_aside')").bind(late),
+    ])
+    expect(await retentionOverdue(env.DB, NOW)).toEqual({ ok: true })
+    await env.DB.prepare("DELETE FROM chats WHERE id = 'c_fix_kept'").run()
+    expect(await retentionOverdue(env.DB, NOW)).toEqual({ ok: false, detail: 'past retention: today_fixes 1' })
+    await env.DB.prepare("DELETE FROM today_fixes WHERE id = 'fx_kept'").run()
+  })
+
   it('retention clears overdue orphaned chat marks and leaves unexpired ones', async () => {
     const db = env.DB
     const cutoff = NOW - 30 * DAY

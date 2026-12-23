@@ -31,11 +31,12 @@ const [AMBER, RED] = SEVERITIES
  * claimed_at_ms)). `first_slot_key` and `created_at_ms` are the first insert's: a later run updates the card, not when it
  * was first found (Today build 2, dedupe rule 2). A card a later run finds red after the stored row was amber (or was
  * already marked) is marked `escalated`, read from the row it replaces: no other table holds a card's history.
+ * `found_claimed_at_ms` is this run's claim: it found the kind.
  */
 export const itemUpsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date' | 'claimed_at_ms'>, runId: string, item: TodayItem, nowMs: number): D1PreparedStatement =>
   db.prepare(
-    `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?4)
-      ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms, run_id = excluded.run_id,
+    `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?4, ?5)
+      ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms, run_id = excluded.run_id, found_claimed_at_ms = excluded.found_claimed_at_ms,
         item_json = CASE WHEN json_extract(excluded.item_json, '$.sev') = ?9
             AND (json_extract(today_items.item_json, '$.sev') = ?10 OR json_extract(today_items.item_json, '$.escalated') = 1)
           THEN json_set(excluded.item_json, '$.escalated', json('true')) ELSE excluded.item_json END
@@ -57,7 +58,8 @@ export function kindsReadFrom(gaps: readonly string[]): ProblemKey[] {
  * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` (any `(tool, area)`
  * unit, so a run that read one tool keeps every other tool's cards when it names their units) and of `more` to this slot, so
  * Today, which shows one run's items, still lists them. Runs after the item upserts in the same batch: a card this run
- * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them).
+ * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them). A kind of
+ * `more` was found by this run too, so its `found_claimed_at_ms` moves; one it couldn't read wasn't, and keeps its own.
  * Accepted: when runs overlap (a Run now beside a scheduled check), a run claimed earlier that ends later never moves a
  * newer run's cards, so a card carried onto the newer run stays until the next check, even if the late run read that
  * area and didn't find it.
@@ -66,11 +68,11 @@ export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'r
   const kinds = [...new Set([...kindsReadFrom(gaps), ...more])]
   if (kinds.length === 0) return null
   return db.prepare(
-    `UPDATE today_items SET slot_key = ?, claimed_at_ms = ?
+    `UPDATE today_items SET slot_key = ?, claimed_at_ms = ?, found_claimed_at_ms = CASE WHEN key IN (SELECT value FROM json_each(?)) THEN ? ELSE found_claimed_at_ms END
       WHERE local_date = ? AND key IN (${kinds.map(() => '?').join(', ')}) AND slot_key = (
         SELECT slot_key FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} AND claimed_at_ms < ?
           ORDER BY claimed_at_ms DESC LIMIT 1)`,
-  ).bind(slot.slot_key, slot.claimed_at_ms, slot.local_date, ...kinds, slot.routine_id, slot.local_date, slot.claimed_at_ms)
+  ).bind(slot.slot_key, slot.claimed_at_ms, JSON.stringify(more), slot.claimed_at_ms, slot.local_date, ...kinds, slot.routine_id, slot.local_date, slot.claimed_at_ms)
 }
 
 /**

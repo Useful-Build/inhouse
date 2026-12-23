@@ -121,6 +121,13 @@ export interface OperationBase<A> {
   titleKey?: string
   /** M2: no automatic resend. */
   idempotent: false
+  /**
+   * Set on a change that affects a customer (`effects.customer`, so an exact approval every time) without telling them:
+   * its card and Settings don't say it reaches them. Never changes who approves it or how.
+   */
+  customerNotTold?: true
+  /** It puts a hold on an order, or releases one; its args name the order as `orderId`. Today never says a held order is done. */
+  holdsOrder?: 'place' | 'release'
   /** Server words only. */
   card(a: A, f: ResolveFacts): { title: string; lines: string[] }
   /**

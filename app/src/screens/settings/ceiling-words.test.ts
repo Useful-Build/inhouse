@@ -52,7 +52,9 @@ describe('what applies (failure 2)', () => {
   it('says the limits in force as short parts, and who approves as a fact', () => {
     expect(limitParts(row())).toEqual(['Up to 200 orders a day with auto-approval, across the team', 'Up to 100 orders per action', 'More than 5 at once needs approval each time, up to 500 per batch'])
     expect(approvalFact(row())).toEqual({ short: null, long: 'The person who asked approves it first or turns on auto-approval.' })
-    expect(approvalFact(row({ guardrails: ['customer'] })).short).toBe('Approval each time')
+    expect(approvalFact(row({ guardrails: ['customer'] }))).toEqual({ short: 'Approval each time', long: 'The person who asked must approve this every time because it reaches a customer.' })
+    // An order's hold affects the customer without telling them: still every time, without claiming to reach them.
+    expect(approvalFact(row({ guardrails: ['customer'], customerNotTold: true }))).toEqual({ short: 'Approval each time', long: 'The person who asked must approve this every time because it affects a customer.' })
   })
   // Every guardrail an operation's effects can apply has its words (the server's list is checked
   // against `Effects` in server/contract-coverage.test.ts), so an unreviewed tool's write says why it's exact.

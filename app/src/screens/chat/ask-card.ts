@@ -1,9 +1,9 @@
 // What an action's card says and offers (Stage 1 M2-H, N15, N18), as pure functions: AskCard.tsx draws them. The
 // card's own words (`title`, `lines`, `result`, `lapsed`) are the server's; this file adds only the plain labels around
 // them. Which buttons show follows the card's `can`, which is for display: the server checks every answer again.
-import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, BatchCovers, Guardrail } from '../../agent/types'
+import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, AnswerCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { NEEDS_CHECK } from '../../../shared/contract/action-states'
+import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, SENT_TEXT } from '../../../shared/contract/action-states'
 import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
@@ -50,6 +50,8 @@ export type CardButton =
   | { kind: 'answer'; choice: ActionChoice; label: string; primary: boolean; key: string }
   | { kind: 'resolve'; outcome: ActionResolution; label: string; primary: boolean; key: string }
   | { kind: 'withdraw'; label: string; primary: boolean; key: string }
+  /** A No that says what should be different: it opens the form (ChangeForm.tsx), whose words go with the answer. */
+  | { kind: 'change'; label: string; primary: boolean; key: string }
   /** An Admin's "Always allow this tool" on a connected tool's card: approves it and sets the tool's level (`levelTool`). */
   | { kind: 'level'; label: string; primary: boolean; key: string }
 
@@ -67,6 +69,13 @@ export const GUARDRAIL_TEXT: Readonly<Record<Guardrail, string>> = {
   browser: 'Needs a closer look',
 }
 
+/** Names as a list a person reads: "Shopify", "Shopify and Gorgias" (no Oxford comma). */
+export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
+/** The card's tool, or every tool a whole fix's steps use, each once. */
+const toolsOf = (card: ActionCard): string => (card.steps ? listed([...new Set(card.steps.items.map(s => s.tool.label))]) : card.tool.label)
+/** Where a whole fix stopped: "Stopped at step 2", its first step that isn't done. */
+const stoppedAt = (steps: NonNullable<ActionCard['steps']>): string => `Stopped at step ${steps.items.find(s => s.state !== 'done')?.n ?? steps.items.length}`
+
 /** The small line over the title: what the card is asking, or where it got to. */
 export function kickerOf(card: ActionCard, whose: Whose = null): string {
   switch (card.state) {
@@ -82,11 +91,12 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     case 'sending': return 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
-    case 'sent': return card.toolError ? "Didn't work" : card.batch?.failedCount ? 'Partly done' : 'Done'
-    case 'failed': return "Didn't go out"
-    case NEEDS_CHECK: return 'Needs a check'
+    case 'sent': return card.toolError ? "Didn't work" : card.partDone || card.batch?.failedCount ? 'Partly done' : 'Done'
+    case 'failed': return card.steps ? stoppedAt(card.steps) : "Didn't go out"
+    // What was done is known; it only waits for the person to see it.
+    case NEEDS_CHECK: return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : 'Needs a check'
     case 'undone': return 'Taken back'
-    case 'denied': return 'Not approved'
+    case 'denied': return card.changeNote === undefined ? 'Not approved' : 'Sent back'
     case 'withdrawn': return 'Withdrawn'
     case 'expired': return 'Expired'
   }
@@ -97,10 +107,11 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
  * amber ("Partly done" isn't a success), one that didn't go out or didn't work is bad, one that needs a check warns; the rest are quiet.
  */
 export type KickerTone = 'good' | 'part' | 'bad' | 'warn' | 'mute'
-export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError'>): KickerTone {
+export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError' | 'partDone' | 'steps'>): KickerTone {
   switch (card.state) {
-    case 'sent': return card.toolError ? 'bad' : card.batch?.failedCount ? 'part' : 'good'
-    case 'failed': return 'bad'
+    case 'sent': return card.toolError ? 'bad' : card.partDone || card.batch?.failedCount ? 'part' : 'good'
+    // A fix that stopped after some of it was done is done in part, not failed whole.
+    case 'failed': return card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
     case NEEDS_CHECK: return 'warn'
     default: return 'mute'
   }
@@ -108,12 +119,19 @@ export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError
 
 /** The facts under the title: the tool, how many records, and what makes it sensitive. Never connector output. */
 export function factsOf(card: ActionCard): string[] {
-  const facts = [card.tool.label]
+  const facts = [toolsOf(card)]
   if (card.records > 1) facts.push(`${fmtCount(card.records, display())} records`)
   if (card.reachesCustomer && card.guardrail !== 'customer') facts.push('Reaches customers')
   if (!card.reversible && card.guardrail !== 'destructive') facts.push("Can't be taken back")
-  if (card.guardrail) facts.push(GUARDRAIL_TEXT[card.guardrail])
+  // A change that only affects the customer (an order's hold) doesn't claim to reach them.
+  if (card.guardrail && !(card.guardrail === 'customer' && !card.reachesCustomer)) facts.push(GUARDRAIL_TEXT[card.guardrail])
   return facts
+}
+
+/** The server's words for what came of it (its "Sent. 447 of 450 went out" has no closing full stop), then how many of a batch didn’t go out. */
+export function resultText({ result, batch }: Pick<ActionCard, 'result' | 'batch'>): string | null {
+  const failed = batch?.failedCount
+  return failed ? `${(result ?? 'Sent').replace(/\.$/, '')}. ${fmtCount(failed, display())} didn’t go out.` : result ?? null
 }
 
 /** What the card says once it isn't waiting for an answer (null while it waits). */
@@ -123,16 +141,13 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
   switch (card.state) {
     case 'waiting': return null
     // An approval goes out at once (no hold since 2026-12-11): approved and sending read the same.
-    case 'approved': case 'sending': return card.batch ? "They're going out now." : "It's going out now."
+    case 'approved': case 'sending': return card.steps ? 'The steps are running, one at a time.' : card.batch ? "They're going out now." : "It's going out now."
     // A batch that went out in part keeps the server's count of what went out and adds how many didn't (its card stays in view: card-fold.ts).
-    case 'sent': {
-      const failed = card.batch?.failedCount
-      // The server's words (its "Sent. 447 of 450 went out" has no closing full stop), then how many didn’t go out.
-      return failed ? `${(card.result ?? 'Sent').replace(/\.$/, '')}. ${fmtCount(failed, display())} didn’t go out.` : card.result ?? null
-    }
+    case 'sent': return resultText(card)
     case 'failed': case NEEDS_CHECK: return card.result ?? null
     case 'undone': return admins ? 'It was taken back. Nothing went out.' : `${whose === null ? 'You' : cap(whose)} took it back. Nothing went out.`
-    case 'denied': return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`
+    case 'denied': if (card.changeNote !== undefined) return admins || whose !== null ? 'Sent back for a change. Nothing went out.' : 'You sent it back for a change. Nothing went out.'
+      return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`
     case 'withdrawn': return card.lapsed ?? 'It was withdrawn. Nothing went out.'
     case 'expired': return card.lapsed ?? 'No one answered in 7 days. Nothing went out.'
   }
@@ -143,7 +158,7 @@ export const ALWAYS_ALLOW_TOOL = 'Always allow this tool'
 
 /**
  * The buttons, from `can` and the card's kind (N15): Allow once, Always allow and No on an ask card (Always allow first when the server
- * nudges it), Approve and No on an exact one (and an Admin's "Always allow this tool" on a connected tool's), and
+ * nudges it), Approve and No on an exact one, each with Change something beside its No (and an Admin's "Always allow this tool" on a connected tool's), and
  * the two answers to "Needs a check".
  */
 export function buttonsOf(card: ActionCard): CardButton[] {
@@ -151,20 +166,22 @@ export function buttonsOf(card: ActionCard): CardButton[] {
   const out: CardButton[] = []
   if (card.state === 'waiting') {
     // An ask card's answers and an exact card's are never mixed, whatever `can` says. A batch is always exact (N22).
-    const ask = card.kind === 'ask' && !card.batch
+    const ask = card.kind === 'ask' && !card.batch && !card.steps
     const nudge = ask && card.nudgeAlways && can.alwaysAllow
     const always: CardButton | null = ask && can.alwaysAllow ? { kind: 'answer', choice: 'always', label: alwaysLabel(card), primary: nudge, key: 'always' } : null
     if (always && nudge) out.push(always)
     if (ask && can.allowOnce) out.push({ kind: 'answer', choice: 'once', label: 'Allow once', primary: !nudge, key: 'once' })
     if (always && !nudge) out.push(always)
-    if (!ask && can.approve) out.push({ kind: 'answer', choice: 'approve', label: card.batch ? batchApproveLabel(card.batch) : 'Approve', primary: true, key: 'approve' })
-    if (!ask && can.approve && card.levelTool && !card.batch) out.push({ kind: 'level', label: ALWAYS_ALLOW_TOOL, primary: false, key: 'level' })
+    if (!ask && can.approve) out.push({ kind: 'answer', choice: 'approve', label: card.steps ? `Approve all ${card.steps.items.length} steps` : card.batch ? batchApproveLabel(card.batch) : 'Approve', primary: true, key: 'approve' })
+    if (!ask && can.approve && card.levelTool && !card.batch && !card.steps) out.push({ kind: 'level', label: ALWAYS_ALLOW_TOOL, primary: false, key: 'level' })
+    if (can.deny) out.push({ kind: 'change', label: 'Change something', primary: false, key: 'change' })
     if (can.deny) out.push({ kind: 'answer', choice: 'deny', label: 'No', primary: false, key: 'deny' })
     // Stage 1 M3 (N25): the asker takes back a card someone else answers.
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })
   }
   // A batch's unclear items are settled one at a time, in its full list (BatchSheet), never all at once from the card.
-  if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
+  if (card.state === NEEDS_CHECK && can.resolve && card.partDone) out.push({ kind: 'resolve', outcome: 'sent', label: 'Got it', primary: false, key: 'sent' })
+  else if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
     out.push({ kind: 'resolve', outcome: 'sent', label: 'It went out', primary: false, key: 'sent' })
     out.push({ kind: 'resolve', outcome: 'failed', label: "It didn't go out", primary: false, key: 'failed' })
   }
@@ -254,7 +271,7 @@ export const footerTotal = (b: Batch): string | null => (isTable(b) ? tableTotal
  * to. An admins card an admin may answer names who asked instead ("Dana Kim asks an admin"). `warn`: it needs a check.
  */
 export function subtitleOf(card: ActionCard, whose: Whose = null): { text: string; warn: boolean } {
-  const tool = card.tool.label
+  const tool = toolsOf(card)
   if (card.state !== 'waiting') return { text: `${tool} · ${kickerOf(card, whose)}`, warn: card.state === NEEDS_CHECK }
   if (card.approverKind === 'admins') {
     if (card.can.approve) return { text: whose === null ? `${tool} · Needs an admin's approval` : `${cap(whose)} asks an admin`, warn: false }
@@ -272,8 +289,9 @@ export function subtitleOf(card: ActionCard, whose: Whose = null): { text: strin
  * one approval covers; a table says its total ("12 changes, 2,400 stock units"). `warn`: it needs a check.
  */
 export function metaOf(card: ActionCard, whose: Whose = null): { tool: string; kicker: string; warn: boolean } {
-  const tool = card.tool.label
+  const tool = toolsOf(card)
   if (card.state !== 'waiting') return { tool, kicker: kickerOf(card, whose), warn: card.state === NEEDS_CHECK }
+  if (card.steps && whose === null && card.approverKind !== 'admins') return { tool, kicker: `One approval covers all ${card.steps.items.length} steps`, warn: false }
   if (card.batch && whose === null && card.approverKind !== 'admins') {
     return { tool, kicker: isTable(card.batch) ? tableTotal(card.batch).replace(' · ', ', ') : coversLine(card.batch), warn: false }
   }
@@ -325,14 +343,15 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
   switch (key) {
     case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
     case 'once': return plain('Just this one. It asks again next time.')
-    case 'approve': return plain(spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.'))
+    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.'))
     case 'level': {
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)
     }
+    case 'change': return plain('Say what should be different. You get a new card to approve.')
     case 'deny': return plain('Nothing goes out.')
     case 'withdraw': return plain('Takes your request back. Nothing goes out.')
-    case 'sent': return plain('Marks it as sent.')
+    case 'sent': return plain(card.partDone ? 'Marks it as seen. Nothing more goes out.' : 'Marks it as sent.')
     case 'failed': return plain('Marks it as not sent.')
     case CHECK_EACH_KEY: return plain('Opens every change, to say for each whether it went out.')
   }
@@ -340,17 +359,18 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
 }
 
 /**
- * What a batch card's answer sends: the items the card showed (1 to its `itemCount`) and their totals, from the same card
- * whose words were on screen. Undefined for a single card (which sends none).
+ * What a card's answer says it covers, from the same card whose words were on screen: a batch's items (1 to its
+ * `itemCount`) and their totals, a whole fix's count of steps. Undefined for a single card (which sends none).
  */
-export function coversOf(card: ActionCard): BatchCovers | undefined {
+export function coversOf(card: ActionCard): AnswerCovers | undefined {
+  if (card.steps) return { steps: card.steps.items.length }
   if (!card.batch) return undefined
   return { upTo: card.batch.itemCount, totals: { records: card.batch.totals.records, units: card.batch.totals.units } }
 }
 
 /** Whether a single card holds anything past its title for its panel: its sentence, an input or a fact (AskCard.tsx `SettledCardDetails`). */
 export const hasSettledDetails = (card: ActionCard): boolean =>
-  !card.batch && (!!card.says || card.lines.length > 0 || (card.detail ? detailRows(card.detail).length > 0 : false))
+  card.steps !== undefined || (!card.batch && (!!card.says || card.lines.length > 0 || (card.detail ? detailRows(card.detail).length > 0 : false)))
 
 /** "See all 450": the full list, for a batch with more items than its card previews, or once its items have outcomes. */
 export function showsFullList(card: ActionCard): boolean {
@@ -363,6 +383,16 @@ export function batchApprovedToast(b: Batch, upTo: number): string {
   return `Approved ${itemsText(b, upTo)}. They're going out now.`
 }
 
+/** A whole fix's toast after its approval. */
+export const stepsApprovedToast = (n: number): string => `Approved ${n} steps. They run one at a time.`
+
+/** The card as its answer leaves it, before the server's word: a whole fix's steps go with it. */
+export function answeredAs(card: ActionCard, state: 'approved' | 'denied'): ActionCard {
+  if (!card.steps) return { ...card, state }
+  const items = card.steps.items.map(s => ({ ...s, state: state === 'approved' ? 'queued' as const : NOT_RUN as typeof NOT_RUN }))
+  return { ...card, state, steps: { ...card.steps, items } }
+}
+
 /** What one item of the full list says beside its line, once it has an outcome. Null while it waits. */
 export function itemStatus(item: Pick<ActionItem, 'state'>): string | null {
   switch (item.state) {
@@ -373,6 +403,18 @@ export function itemStatus(item: Pick<ActionItem, 'state'>): string | null {
     case NEEDS_CHECK: return 'Needs a check'
     case 'withdrawn': return 'Withdrawn'
   }
+}
+
+/**
+ * What came of one item, said once. The server's result opens with the outcome its status already says ("It didn’t go out.
+ * The order was already on hold."), so exactly that sentence gives way to the status and what follows it stays.
+ */
+export function itemOutcome({ state, result, partDone }: Pick<ActionItem, 'state' | 'result' | 'partDone'>): string | null {
+  const status = partDone ? 'Partly done' : itemStatus({ state })
+  if (status === null || result === undefined) return status
+  const said = partDone ? null : state === 'sent' ? SENT_TEXT : state === 'failed' ? FAILED_TEXT : null
+  if (result === said) return status
+  return `${status}. ${said !== null && result.startsWith(`${said} `) ? result.slice(said.length + 1) : result}`
 }
 
 /** Items that arrived after the card that was opened (or answered): "12 more arrived while you looked. They wait for their own approval." */
@@ -419,8 +461,8 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
  * no permission was made and the answer stood as Allow once.
  */
 export function answeredToast(
-  choice: ActionChoice | 'withdraw' | ActionResolution,
-  cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged'> } = {},
+  choice: ActionChoice | 'change' | 'withdraw' | ActionResolution,
+  cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged' | 'partDone'> } = {},
 ): string {
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
@@ -430,8 +472,9 @@ export function answeredToast(
       if (cards.shown?.alwaysForRoutine) return "Allowed for this routine. It asks again if the routine's instruction changes."
       return "Allowed. Your Inhouse agent won't ask next time."
     case 'approve': return "Approved. It's going out now."
+    case 'change': return 'Sent back. Your Inhouse agent will draft it again.'
     case 'deny': return 'Not approved. Nothing goes out.'
-    case 'sent': return 'Marked as sent.'
+    case 'sent': return cards.answered?.partDone ? 'Marked as seen.' : 'Marked as sent.'
     case 'failed': return 'Marked as not sent.'
   }
 }

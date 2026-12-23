@@ -1,8 +1,8 @@
 // The day's handled cards, once none is left to do: a row per card with how it was handled, its tools and when, newest
-// first, each with Undo. Undoing one keeps the list: its row says it's back, with Redo, and a banner offers to show it.
+// first, each with Undo (a finished fix, with its task). Undoing one keeps the list: its row says it's back, with Redo, and a banner offers to show it.
 import { listWords } from '../../../state/today'
 import { fmtTime, type Display } from '../../../lib/format'
-import { useCtx } from '../../../state/store'
+import { useCtx, useUi } from '../../../state/store'
 import { STATE_WORD, toolName, type HandledCard } from '../../../state/today-day'
 import { bringCardBack, setCardAside } from '../../../state/today-visit'
 import { Icon } from '../../../ui'
@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils'
 import { STATE_LOOK } from '../bands'
 import { ToolLogos } from '../ToolLogos'
 import { Lead, SceneTitle, Slab } from './parts'
+
+const ROW_BUTTON = 'h-7 w-16.5 flex-none rounded-full bg-fill text-center text-note font-semibold text-foreground transition-colors hover:bg-fill-hover'
 
 export function Handled({ handled, back, next, d, onShow }: {
   handled: HandledCard[]
@@ -48,16 +50,24 @@ export function Handled({ handled, back, next, d, onShow }: {
           {rows.map(h => {
             const { id, title, logos } = h.item
             const off = gone.has(id)
-            const redo = () => setCardAside(id, h.state, { asked: h.chatId === null ? undefined : { chatId: h.chatId, by: h.by }, onList: true })
+            const { state } = h
+            const redo = state === 'closed' ? null : () => setCardAside(id, state, { asked: h.chatId === null ? undefined : { chatId: h.chatId, by: h.by }, onList: true })
             return (
               <li key={id} data-handled={id} data-reason={off ? 'back' : h.state} className={cn('flex min-h-12 items-center gap-2.5 border-b border-border py-1.5 last:border-b-0', off && 'opacity-75')}>
                 <span className={cn('w-26 flex-none text-note font-semibold', off ? 'text-brand-text' : STATE_LOOK[h.state].text)}>{off ? 'Back on Today' : STATE_WORD[h.state]}</span>
                 <ToolLogos tools={logos} />
                 {logos.length > 0 && <span className="sr-only">{listWords(logos.map(k => toolName(ctx, k)))}</span>}
-                <span className="ellipsis min-w-0 flex-1 text-base">{title}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="ellipsis block text-base">{title}</span>
+                  {h.result && <span className="ellipsis block text-note text-muted-foreground">{h.result.line}</span>}
+                </span>
                 <span className="flex-none text-note text-muted-foreground tabular-nums">{fmtTime(h.at, d)}</span>
-                <button type="button" onClick={off ? redo : () => bringCardBack(h, true)} aria-label={`${off ? 'Redo' : 'Undo'}: ${title}`}
-                  className="h-7 w-16.5 flex-none rounded-full bg-fill text-center text-note font-semibold text-foreground transition-colors hover:bg-fill-hover">{off ? 'Redo' : 'Undo'}</button>
+                {/* A finished fix has nothing to undo here: its task, for whoever started it. */}
+                {redo !== null
+                  ? <button type="button" onClick={off ? redo : () => bringCardBack(h, true)} aria-label={`${off ? 'Redo' : 'Undo'}: ${title}`} className={ROW_BUTTON}>{off ? 'Redo' : 'Undo'}</button>
+                  : h.chatId !== null
+                    ? <button type="button" onClick={() => useUi.getState().openChat(h.chatId!)} aria-label={`Open task: ${title}`} className={ROW_BUTTON}>Task</button>
+                    : <span className="w-16.5 flex-none" />}
               </li>
             )
           })}

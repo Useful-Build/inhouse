@@ -723,7 +723,8 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             (Send waits; models already known, as in the demo's Loading scenario, send as usual); a stored chat, and a
             chat the address names that the list doesn't hold (yet), shows a quiet loading state in the thread's rhythm (a
             question, a steps line, three lines of text) from the first frame after the open until its history is in,
-            never the new-task screen, and "Couldn't load this task. Try again" when nothing could be read; a link to a
+            never the new-task screen (nor while its first turn is still to begin: nothing is stored yet, and its run has shown
+            nothing), and "Couldn't load this task. Try again" when nothing could be read; a link to a
             chat the server doesn't have, or that was deleted since, keeps that loading state while the app says
             "That task isn't available" and moves on to the newest chat (its rows never show); a chat Recent tasks
             still lists whose read finds it gone shows "Couldn't load this task. Try again"; a routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
@@ -732,7 +733,7 @@ Lists while read, after a failed read (U-03, U-04, U-05)
   Covered:  src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
             e2e/real/list-states.spec.ts, e2e/activity-empty.spec.ts, e2e/no-persona.spec.ts (the bell's skeleton and a
             send in the Loading scenario); a gone or deleted chat: src/state/chat-known.test.ts, src/state/chat-open.test.ts,
-            e2e/real/start-errors.spec.ts
+            e2e/real/start-errors.spec.ts; a first turn still to begin: src/screens/chat/fix-opens.test.ts
 
 Chat: near and at the spending cap (S-45)
   Path:     the demo (Cap reached) -> any chat -> Send; product: a brand with little of its monthly cap left
@@ -2075,12 +2076,13 @@ Chat: a chat's session starts before its next message
 Chat: what the agent says about searches, files, paid steps and its own work
   Path:     any task -> the agent's answer; a request that needs an approval -> the card
   Selector: no screen of its own; the answer card and the approval card
-  Expected: the agent is told (prompt v25) to try one wider search before it says nothing was found, and then to say where
+  Expected: the agent is told (prompt v26) to try one wider search before it says nothing was found, and then to say where
             it looked and for what period; to say a read that failed as a failed read, never as nothing there; to say in
             one sentence what it's about to do, with the price when it costs anything, and open the approval card in the
             same turn, so the person approves once, on the card, and is never asked to type an OK first; to announce a
-            finished file by name in one or two sentences, never with a folder path; and to keep notes about its code or
-            tools out of what the person reads
+            finished file in one or two short sentences (its name, its main finding and the one thing most worth
+            checking), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
+            what the person reads
   Covered:  server/prompt/system.test.ts (the rules' words), server/freeze (the whole prompt, byte for byte),
             evals/agent-e2e (the paid evals, checked at no cost by set.test.ts: E2E-A7 a file request, E2E-C3 an empty
             first search with a hit on a wider one, E2E-C4 a failed read, E2E-C5 a true empty, E2E-C6 an answer worked

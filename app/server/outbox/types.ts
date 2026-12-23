@@ -91,6 +91,15 @@ export interface OutboxActionRow {
    * (permissions/members-approve.ts).
    */
   mark_rev: number | null
+  /**
+   * A declined card whose approver asked for a change: their own words, and who wrote them (an admins card names no person
+   * in `approver`). Both null on every other row.
+   */
+  change_note: string | null
+  change_note_by: string | null
+  /** One step of a whole fix on one card: the group (step 1's own id) and its place in it, from 1. Both null on any other row. */
+  group_id: string | null
+  group_step: number | null
   created_at_ms: number
   updated_at_ms: number
   stamp: string | null
@@ -179,7 +188,14 @@ export type OutboxRequestMode = 'tool' | 'ask_only'
  * `paused`: a connected tool's write on its switch while the agent is paused (decision 0033): it never runs, and never
  * becomes a card to approve after the Resume.
  */
-export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'busy' | 'paused'
+export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'busy' | 'paused' | StepRefuseReason
+
+/**
+ * Why a change isn't asked for in a fix (`unclear`, a single card's too), or a list of steps isn't asked for as one card
+ * (group/request.ts): it isn't a fix's task, the steps don't make one card (their number, two alike, one already waiting),
+ * one needs an earlier one's result, or one spends.
+ */
+export type StepRefuseReason = 'unclear' | 'not_a_fix' | 'steps_count' | 'steps_alike' | 'step_waiting' | 'needs_earlier_step' | 'step_spends'
 
 export type OutboxRequestResult =
   /** Nothing was written. `text` is the plain refusal the agent reads. */
@@ -228,9 +244,10 @@ export interface OutboxPort {
   /**
    * `waiting` to `approved` or `denied`; `always` only on an `ask` row, and it adds the grant under this answer's stamp.
    * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`. An approval's
-   * send starts at once (timing.ts `holdMs`).
+   * send starts at once (timing.ts `holdMs`). `changeNote`: with `deny` only, the change the approver asks for. `steps`:
+   * for a whole fix (group/answer.ts), how many steps the card showed; `ifRev` is then the card's revision, over all of them.
    */
-  answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals }): Promise<OutboxChange>
+  answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals; changeNote?: string; steps?: number }): Promise<OutboxChange>
   /** `approved` to `undone`, only before the claim. */
   undo(actor: OutboxActor, actionId: string, input: { ifRev: number }): Promise<OutboxChange>
   /**

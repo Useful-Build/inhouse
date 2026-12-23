@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, cardLines, isCapRefusal, MCP_ARGS_CAPS, mcpArgsRefusal } from '../../../shared/mcp-args-guard.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
 import type { OperationEntry } from './types.ts'
+import { CONSENT_KEYS } from '../../../shared/spend.ts'
 import { MCP_TITLE_MAX, plainTitle } from '../../../shared/call-words.ts'
 
 export { MCP_TITLE_MAX }
@@ -66,6 +67,23 @@ export const McpCallArgsSchema = z.preprocess(rawArgsChecked, z.strictObject({
 }))
 export { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReservedKeys, argsOverCaps, MCP_ARGS_CAPS, mcpArgsRefusal }
 export type McpCallArgs = z.output<typeof McpCallArgsSchema>
+
+/**
+ * A write tool that takes a top-level boolean `confirm` (or `confirmed`) only previews without it, and asks to be called
+ * again once the person agrees. The approval card is that agreement, so a call that makes a card carries it set to true:
+ * the card shows it, and what the person approves is exactly what runs. One card, never a second card and a typed "yes".
+ * A tool that runs on its switch makes no card, so nobody would see the flag: its call goes out exactly as the agent sent it.
+ */
+export function withConsent(inputSchema: Record<string, unknown>, args: McpCallArgs['arguments']): McpCallArgs['arguments'] {
+  const props = inputSchema.properties
+  if (typeof props !== 'object' || props === null || Array.isArray(props)) return args
+  const keys = CONSENT_KEYS.filter(k => {
+    const p = (props as Record<string, unknown>)[k]
+    return typeof p === 'object' && p !== null && (p as { type?: unknown }).type === 'boolean'
+  })
+  if (keys.length === 0) return args
+  return { ...args, ...Object.fromEntries(keys.map(k => [k, true])) }
+}
 
 /** The connection and tool the facts name now: a live, unpaused connection and one of its confirmed write tools. */
 export function writeToolOf(f: Pick<ResolveFacts, 'connections'>, a: Pick<McpCallArgs, 'connection' | 'tool'>): { c: ConnectionFacts; t: ConnectionWriteToolFacts } | null {

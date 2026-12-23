@@ -5,7 +5,7 @@ import problemsRaw from '@sample/problems.json'
 import toolsRaw from '@sample/tools.json'
 import routinesRaw from '@sample/routines.json'
 import skillsRaw from '@sample/skills.json'
-import chatRaw from '@sample/chat-script.json'
+import seedThreadRaw from '@sample/seed-thread.json'
 import chatsRaw from '@sample/chats.json'
 import helpRaw from '@sample/help.json'
 import usageRaw from '@sample/usage.json'
@@ -35,7 +35,7 @@ const problemsJson = keepTimesTogether(problemsRaw)
 const toolsJson = keepTimesTogether(toolsRaw)
 const routinesJson = keepTimesTogether(routinesRaw)
 const skillsJson = keepTimesTogether(skillsRaw)
-const chatJson = keepTimesTogether(chatRaw)
+const seedThreadJson = keepTimesTogether(seedThreadRaw)
 const chatsJson = keepTimesTogether(chatsRaw)
 const helpJson = keepTimesTogether(helpRaw)
 const usageJson = keepTimesTogether(usageRaw)
@@ -273,11 +273,12 @@ export const skillSuggestionsTitle = skillsJson.suggestedTitle
 
 /** A recorded trace's key in traces.json: one per seeded or scripted answer, plus the morning check and a draft. */
 export type TraceKey = string
-export const chatScript = chatJson
+/** The stuck orders chat. The scripted answers (chat-script.json) load with the chat engine (mock-script.ts), outside Today's first load. */
+export const seedChat = seedThreadJson
 export const chatList = chatsJson
 export const helpGuides = helpJson.guides
 // The seed reply's table part without its `type`: the part around it carries that.
-const { type: _seedType, ...seedTablePart } = (chatJson.seedThread.turns[1] as { agent: { type: string }[] }).agent[1] as unknown as TablePart & { type: 'table' }
+const { type: _seedType, ...seedTablePart } = (seedThreadJson.turns[1] as { agent: { type: string }[] }).agent[1] as unknown as TablePart & { type: 'table' }
 export const seedTable: TablePart = seedTablePart
 
 // The usage files hold plain dollar figures. They are checked in dollars, then turned into amounts (`Money`).

@@ -275,6 +275,11 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
     // A count card is also a connected tool's cap (10 writes in one turn, 100 in 24 hours), where no permission is involved.
     expect(auditText({ ...sample['action.requested'], guardrail: 'count' } as typeof sample['action.requested'], names).detail).toBe('Add tags to orders in Shopify: needs an exact approval, it’s past an auto-approval limit')
+    // A hold tells the customer nothing, so it isn't said to reach them.
+    for (const operation of ['shopify.order.hold', 'shopify.order.release_hold'] as const) {
+      expect(auditText({ ...sample['action.requested'], operation, guardrail: 'customer' } as typeof sample['action.requested'], names).detail).toMatch(/: needs an exact approval, it affects a customer$/)
+    }
+    expect(auditText({ ...sample['action.requested'], guardrail: 'customer' } as typeof sample['action.requested'], names).detail).toMatch(/it reaches a customer$/)
     expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the task' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })

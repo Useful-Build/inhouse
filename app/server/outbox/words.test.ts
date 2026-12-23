@@ -2,7 +2,7 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
+import { FAILED_TEXT, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -50,6 +50,18 @@ describe('invalidArgsText', () => {
   })
 })
 
+describe('failedText', () => {
+  it('names the missing Shopify permission and who adds it, and stays short for any other failure', () => {
+    expect(failedText('{"missingScope":"write_products"}')).toBe('It didn’t go out. Shopify hasn’t given Inhouse the write_products permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.')
+    expect(failedText('{"already":true}')).toBe('It didn’t go out. It was already set that way in Shopify.')
+    expect(failedText('{"changed":true}')).toBe('It didn’t go out. Its current setting in Shopify isn’t the one this change starts from.')
+    expect(failedText('{"already_held":true}')).toBe('It didn’t go out. The order was already on hold in Shopify.')
+    expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
+    expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
+    expect(failedText(null)).toBe(FAILED_TEXT)
+  })
+})
+
 describe('order words never carry Shopify\'s internal numbers', () => {
   const names = orderNamesOf({ rows: [{ ref: 'Order 9001', order: '#1311' }, { ref: 'Order 9002', order: '#1312' }, { ref: 'Order 9003', notFound: true }] })
 
@@ -76,6 +88,10 @@ describe('order words never carry Shopify\'s internal numbers', () => {
   it('a refund drops its own id and a stock change drops its location and item numbers', () => {
     expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9001: 10.00 USD' }), names)).toBe('Sent. refund on order #1311: 10.00 USD')
     expect(sentText(JSON.stringify({ ref: 'stock +20 at location 601 (item 8001)' }))).toBe('Sent. stock +20')
+    expect(sentText(JSON.stringify({ ref: 'overselling stopped (variant 7001)' }))).toBe('Sent. overselling stopped')
+    expect(sentText(JSON.stringify({ ref: 'selling paused, was active (product 5001)' }))).toBe('Sent. selling paused, was active')
+    expect(sentText(JSON.stringify({ ref: 'order 9001 put on hold (holds 501, 502)' }), new Map([['9001', '#1311']]))).toBe('Sent. order #1311 put on hold')
+    expect(sentText(JSON.stringify({ ref: 'Inhouse hold released on order 9001, another hold still stops it (hold 501)' }), new Map([['9001', '#1311']]))).toBe('Sent. Inhouse hold released on order #1311, another hold still stops it')
     expect(sentText(JSON.stringify({ ref: 'stock -5 at location 602 (item 8001)' }))).toBe('Sent. stock -5')
   })
 

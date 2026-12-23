@@ -69,6 +69,8 @@ export const accessMatrix: readonly AccessRow[] = [
   // P4 W3 (p4-w3.md section 5): Today is everyone's; setting an item aside is a person's write.
   /* 57 */ { method: 'GET', pattern: '/api/today', class: 'baseline', allow: ['member', 'admin'] },
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', class: 'baseline', allow: ['member', 'admin'] },
+  // Row 179: starting a fix opens a task of the caller's own, so it's `personal`: the fix they get is always theirs.
+  /* 179 */ { method: 'POST', pattern: '/api/today/:id/fix', class: 'personal', allow: ['member', 'admin'] },
   // P4 W5 (p4-w5.md section 3, OC 4): the Library is everyone's; the upload is people only.
   /* 62 */ { method: 'GET', pattern: '/api/library', class: 'baseline', allow: ['member', 'admin'] },
   /* 63 */ { method: 'POST', pattern: '/api/library/uploads', class: 'baseline', allow: ['member', 'admin'] },

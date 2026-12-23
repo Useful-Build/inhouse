@@ -201,6 +201,8 @@ export const LapseReasonSchema = z.enum([
   // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
+  // A step of a whole fix on one card that never ran, because one before it didn't do what was approved.
+  'step_stopped',
 ])
 /** A failed send's code: the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
@@ -208,7 +210,7 @@ export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
  * Why a send needs a person's check: no answer in time, the hub wasn't sure, the call threw, the answer didn't parse, the
  * sending row went stale, or a restore brought back an action the live brand may have sent after the backup.
  */
-export const NeedsCheckWhySchema = z.enum(['timeout', 'unknown', 'thrown', 'bad_result', 'stale', 'restore'])
+export const NeedsCheckWhySchema = z.enum(['timeout', 'unknown', 'thrown', 'bad_result', 'stale', 'restore', 'part'])
 const ACTION_RECORDS = z.number().int().min(1).max(1_000_000)
 /** An action's units, which for money are the shop's minor currency units (ceiling.ts `LIMIT_MAX`). */
 const ACTION_UNITS = z.number().int().min(1).max(LIMIT_MAX)
@@ -314,6 +316,7 @@ const otherLines = [
     added: z.array(SlackChannelIdSchema).max(100),
     removed: z.array(SlackChannelIdSchema).max(100),
     alerts: SlackChannelIdSchema.nullable().optional(),
+    summary: SlackChannelIdSchema.nullable().optional(),
   }),
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
@@ -377,7 +380,7 @@ const otherLines = [
    * A person said whether a "Needs a check" action went out. `released`: "it didn't" gave the use back. `item`:
    * the batch item's position, for a batch resolved item by item.
    */
-  line('action.resolved', { actionId: ActionIdSchema, outcome: ActionResolutionSchema, released: z.boolean(), item: z.number().int().min(1).max(500).optional() }),
+  line('action.resolved', { actionId: ActionIdSchema, outcome: ActionResolutionSchema, released: z.boolean(), item: z.number().int().min(1).max(500).optional(), part: z.literal(true).optional() }),
   /**
    * A member's card for a connected tool's write went to the admins, because the mark
    * "members can approve" no longer covers it (the mark changed, the asker was demoted, or it lapsed back to waiting

@@ -2,7 +2,10 @@
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
-export const newMemberId = (): string => `m_${base64url(crypto.getRandomValues(new Uint8Array(16)))}`
+/** `prefix` and 128 random bits. */
+export const randomId = (prefix: string): string => prefix + base64url(crypto.getRandomValues(new Uint8Array(16)))
+
+export const newMemberId = (): string => randomId('m_')
 
 /**
  * What one write stamps on the row it changes (`req_id`): the request id plus a per-write suffix. The audit insert's

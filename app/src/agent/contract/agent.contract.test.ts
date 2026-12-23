@@ -1096,6 +1096,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
           // A write on a tool nobody has reviewed, an admins card in the ticket chat.
           ['exact', 'waiting', 'admins', null],
           ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
+          // An order on hold, a paused product and a variant that no longer oversells.
+          ['exact', 'sent', 'person', null], ['exact', 'sent', 'person', null], ['ask', 'sent', 'person', null],
         ])
       }
       // Nothing a target doesn't have can be answered, read or removed: not found, on every target.

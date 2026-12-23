@@ -7,6 +7,12 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "hub WriteOperationKeySchema.options": [
@@ -17,6 +23,12 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "shared WriteOperationArgSchema.options": [
@@ -27,6 +39,12 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "server OPERATION_KEYS": [
@@ -37,6 +55,12 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "settings page order": [
@@ -46,7 +70,13 @@
     "shopify.draft_order.create",
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
-    "shopify.refund.create"
+    "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold"
   ],
   "operations": [
     {
@@ -993,6 +1023,675 @@
         {
           "what": "changed what the agent can do",
           "detail": "Refund orders in Shopify: on, 3,400 at most in one call, in the shop’s minor currency units (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.product.stop_overselling",
+      "entry": {
+        "values": {
+          "coalesces": true,
+          "connector": "shopify",
+          "defaults": {
+            "grant": {
+              "perDay": 50,
+              "unitsMax": 1
+            },
+            "ceiling": {
+              "perDayMax": 200,
+              "unitsMax": 1
+            }
+          },
+          "description": "Stop one product variant in the connected Shopify store from selling after its stock runs out. It still sells what is in stock. Refused when it already stops at zero. Undo it with shopify_product_allow_overselling. A person approves it first unless they chose \"Always allow\".",
+          "effects": {
+            "money": false,
+            "customer": false,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.product.stop_overselling",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_product_stop_overselling",
+          "unitsLabel": "variants",
+          "unreadNote": "Product names couldn’t be read."
+        },
+        "functions": [
+          "always",
+          "batchTitle",
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_product_stop_overselling",
+        "description": "Stop one product variant in the connected Shopify store from selling after its stock runs out. It still sells what is in stock. Refused when it already stops at zero. Undo it with shopify_product_allow_overselling. A person approves it first unless they chose \"Always allow\".",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "variantId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/ProductVariant\\/[1-9][0-9]{0,19}$"
+            }
+          },
+          "required": [
+            "variantId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: stop a product variant in the Shopify store from selling past zero stock (`shopify_product_stop_overselling`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. When five cards of one kind already wait in this chat or a change goes past what its permission allows today, more changes of that kind join one card the person answers together; the tool's answer says so. If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Stop overselling",
+        "description": "Stop a product variant from selling after its stock runs out in Shopify. It still sells what is in stock.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "variants"
+        },
+        "applies": {
+          "perDay": true,
+          "batch": true
+        },
+        "guardrails": [],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 200,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": true,
+        "batch": true,
+        "money": false
+      },
+      "permission": {
+        "title": "Stop overselling",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Stop overselling in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Stop overselling in Shopify: on, up to 1,200 a day, 3,400 at most in one call, an exact approval past 5 at once, up to 500 in one batch (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.product.allow_overselling",
+      "entry": {
+        "values": {
+          "coalesces": true,
+          "connector": "shopify",
+          "defaults": {
+            "grant": {
+              "perDay": 50,
+              "unitsMax": 1
+            },
+            "ceiling": {
+              "perDayMax": 200,
+              "unitsMax": 1
+            }
+          },
+          "description": "Let one product variant in the connected Shopify store keep selling after its stock runs out: the undo of shopify_product_stop_overselling. Refused when it already does. A person approves it first unless they chose \"Always allow\".",
+          "effects": {
+            "money": false,
+            "customer": false,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.product.allow_overselling",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_product_allow_overselling",
+          "unitsLabel": "variants",
+          "unreadNote": "Product names couldn’t be read."
+        },
+        "functions": [
+          "always",
+          "batchTitle",
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_product_allow_overselling",
+        "description": "Let one product variant in the connected Shopify store keep selling after its stock runs out: the undo of shopify_product_stop_overselling. Refused when it already does. A person approves it first unless they chose \"Always allow\".",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "variantId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/ProductVariant\\/[1-9][0-9]{0,19}$"
+            }
+          },
+          "required": [
+            "variantId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: let a product variant in the Shopify store sell past zero stock again (`shopify_product_allow_overselling`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. When five cards of one kind already wait in this chat or a change goes past what its permission allows today, more changes of that kind join one card the person answers together; the tool's answer says so. If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Allow overselling",
+        "description": "Let a product variant keep selling after its stock runs out in Shopify.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "variants"
+        },
+        "applies": {
+          "perDay": true,
+          "batch": true
+        },
+        "guardrails": [],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 200,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": true,
+        "batch": true,
+        "money": false
+      },
+      "permission": {
+        "title": "Allow overselling",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Allow overselling in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Allow overselling in Shopify: on, up to 1,200 a day, 3,400 at most in one call, an exact approval past 5 at once, up to 500 in one batch (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.product.pause_selling",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Pause selling one product in the connected Shopify store: it becomes a draft, which hides every variant of it on every sales channel, stock left or not. `status` is the status it has now, as products_search returns it; refused when that changed. Undo it with shopify_product_resume_selling and the same arguments. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.product.pause_selling",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_product_pause_selling",
+          "unitsLabel": "products",
+          "unreadNote": "Product names couldn’t be read."
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_product_pause_selling",
+        "description": "Pause selling one product in the connected Shopify store: it becomes a draft, which hides every variant of it on every sales channel, stock left or not. `status` is the status it has now, as products_search returns it; refused when that changed. Undo it with shopify_product_resume_selling and the same arguments. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "productId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Product\\/[1-9][0-9]{0,19}$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "UNLISTED"
+              ]
+            }
+          },
+          "required": [
+            "productId",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: pause selling a product in the Shopify store, which hides all its variants (`shopify_product_pause_selling`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): pause selling a product in the Shopify store, which hides all its variants (`shopify_product_pause_selling`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: pause selling a product in the Shopify store, which hides all its variants (`shopify_product_pause_selling`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Pause selling",
+        "description": "Hide a product and all its variants from shoppers in Shopify by making it a draft.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "products"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Pause selling",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Pause selling in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Pause selling in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.product.resume_selling",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. ACTIVE puts it on sale to everyone; UNLISTED lets only people with its link reach it. Only for a product that was on sale before, with the `status` it had then: when you don't know either, ask the person first. Refused when the product is no longer a draft. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.product.resume_selling",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_product_resume_selling",
+          "unitsLabel": "products",
+          "unreadNote": "Product names couldn’t be read."
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_product_resume_selling",
+        "description": "Sell one draft product in the connected Shopify store again: the undo of shopify_product_pause_selling. ACTIVE puts it on sale to everyone; UNLISTED lets only people with its link reach it. Only for a product that was on sale before, with the `status` it had then: when you don't know either, ask the person first. Refused when the product is no longer a draft. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "productId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Product\\/[1-9][0-9]{0,19}$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "UNLISTED"
+              ]
+            }
+          },
+          "required": [
+            "productId",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: sell a paused product in the Shopify store again (`shopify_product_resume_selling`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): sell a paused product in the Shopify store again (`shopify_product_resume_selling`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: sell a paused product in the Shopify store again (`shopify_product_resume_selling`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Resume selling",
+        "description": "Put a draft product on sale in Shopify, to everyone or only to people with its link.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "products"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Resume selling",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Resume selling in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Resume selling in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.order.hold",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "customerNotTold": true,
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Put one order in the connected Shopify store on hold, so what hasn't shipped yet stays until the hold is released. Only for oversold stock, a bad batch or a fraud warning. Never for a late order: a held order leaves the late list while its customer still waits. No one is notified, the customer included. Refused when it's already on hold or nothing is left to ship. Undo it with shopify_order_release_hold. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "holdsOrder": "place",
+          "idempotent": false,
+          "key": "shopify.order.hold",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_order_hold",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_order_hold",
+        "description": "Put one order in the connected Shopify store on hold, so what hasn't shipped yet stays until the hold is released. Only for oversold stock, a bad batch or a fraud warning. Never for a late order: a held order leaves the late list while its customer still waits. No one is notified, the customer included. Refused when it's already on hold or nothing is left to ship. Undo it with shopify_order_release_hold. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "oversold",
+                "bad_batch",
+                "fraud_warning"
+              ]
+            }
+          },
+          "required": [
+            "orderId",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: hold an order in the Shopify store so it doesn't ship, for oversold stock, a bad batch or a fraud warning and never because it's late (`shopify_order_hold`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): hold an order in the Shopify store so it doesn't ship, for oversold stock, a bad batch or a fraud warning and never because it's late (`shopify_order_hold`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: hold an order in the Shopify store so it doesn't ship, for oversold stock, a bad batch or a fraud warning and never because it's late (`shopify_order_hold`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Hold orders",
+        "description": "Keep an order in Shopify from shipping until the hold is released. The customer isn't told.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Hold orders",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Hold orders in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Hold orders in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.order.release_hold",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "customerNotTold": true,
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Release the hold Inhouse placed on one order in the connected Shopify store: the undo of shopify_order_hold. Never releases a hold that a person or another app placed, and the order stays on hold while one is left. Only once what it was held for is settled. No one is notified, the customer included. Refused when Inhouse has no hold on it. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "holdsOrder": "release",
+          "idempotent": false,
+          "key": "shopify.order.release_hold",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_order_release_hold",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_order_release_hold",
+        "description": "Release the hold Inhouse placed on one order in the connected Shopify store: the undo of shopify_order_hold. Never releases a hold that a person or another app placed, and the order stays on hold while one is left. Only once what it was held for is settled. No one is notified, the customer included. Refused when Inhouse has no hold on it. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            }
+          },
+          "required": [
+            "orderId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: release Inhouse's own hold on an order in the Shopify store (`shopify_order_release_hold`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): release Inhouse's own hold on an order in the Shopify store (`shopify_order_release_hold`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: release Inhouse's own hold on an order in the Shopify store (`shopify_order_release_hold`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Release order holds",
+        "description": "Take Inhouse's own hold off an order in Shopify, so it can ship. Holds from people or other apps stay.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Release order holds",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Release order holds in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Release order holds in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },

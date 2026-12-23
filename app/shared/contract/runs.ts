@@ -68,9 +68,9 @@ export type CancelWhy = z.infer<typeof CancelWhySchema>
 
 /**
  * Who wrote a turn the person didn't type: a job's continuation, an action's result, a question's
- * answer or a check-back the agent set. Absent on a person's own message, so the screen never shows a server message as theirs.
+ * answer, a check-back the agent set or a fix started from a Today card. Absent on a person's own message, so the screen never shows a server message as theirs.
  */
-export const TurnSourceSchema = z.enum(['job', 'action', 'question', 'check_back'])
+export const TurnSourceSchema = z.enum(['job', 'action', 'question', 'check_back', 'fix'])
 export type TurnSource = z.infer<typeof TurnSourceSchema>
 
 /**

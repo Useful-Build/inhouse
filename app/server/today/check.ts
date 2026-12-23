@@ -23,9 +23,11 @@ import { KIND_TOOLS, checkTools, checkedTools, everyGap, isKindTool, keepRead, s
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import type { FiguresRepick } from './figures-task.ts'
-import { brandCurrency, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
+import { intlZone } from '../routines/slots.ts'
+import { brandCurrency, brandZone, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
 import { checkRunReport, resultReport, stoppedReport } from './report.ts'
-import { stoppedStepsOf } from './view.ts'
+import { checkedFixes, clearKinds } from './fix-close.ts'
+import { clockWords, stoppedStepsOf } from './view.ts'
 import type { CallFacts, ProgressPlan } from './view.ts'
 import { checkedWords, fixedWords, foundWords, incompleteSummary } from './words.ts'
 import { unitOf, unitParts } from '../../shared/contract/today-kinds.ts'
@@ -249,6 +251,12 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // clears the cards it didn't find again.
   const carry = overtaken ? null : carryForward(ctx.db, slot, unread, more)
   if (carry !== null) statements.push(carry)
+  // 3b'. The fixes of the kinds it read and didn't find: a finished one is confirmed, a stopped one closes.
+  if (!overtaken) {
+    const clear = clearKinds({ read, unread: unreadUnits, found: new Set([...result.items.map(i => i.key), ...result.more]) })
+    const clock = clockWords(slot.local_time ?? intlZone(await brandZone(ctx.db))(ctx.nowMs).time)
+    for (const s of await checkedFixes(ctx.db, { clear, claimedAtMs: slot.claimed_at_ms, clock, nowMs: ctx.nowMs, tasks: ctx.tasks })) statements.push(ctx.db.prepare(s.sql).bind(...s.params))
+  }
   // 3c. The day's picks, stored with the run (an overtaken run stores none: Today serves the newer run's). Today's
   // areas are this run's cards and, when incomplete, the areas of the kinds its gaps name (their cards may be carried).
   // A tool it never read leaves its areas open: its starters ask about it whatever the run did.

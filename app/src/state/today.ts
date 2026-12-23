@@ -5,7 +5,7 @@
 // freshness line, in amber, with their fix.
 import type { Band } from '../../shared/contract/problem'
 import { CHECK_TOOLS } from '../../shared/logo-keys'
-import { MODEL_STOP_TEXT, bandOf } from '../../shared/today-cards'
+import { NOTHING_SAVED, bandOf } from '../../shared/today-cards'
 import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
@@ -35,11 +35,13 @@ export function statusOf(p: Pick<Problem, 'id'>): { date: string; cause: CheckCa
 
 /**
  * Today's cards: what the check found and nobody set aside, never a draft (those wait in Approvals) or a status card
- * (the freshness line says it). One list, urgent first, then newest.
+ * (the freshness line says it), nor one a finished fix covers (`cardId`: until a later check finds the problem again).
+ * One list, urgent first, then newest.
  */
 export function todayFindings(ctx: Ctx): Problem[] {
+  const finished = new Set(ctx.data.todayFixes.closed.map(f => f.cardId))
   return visibleProblems(ctx)
-    .filter(p => !hasDraft(p) && statusOf(p) === null)
+    .filter(p => !hasDraft(p) && statusOf(p) === null && !finished.has(p.id))
     .sort((a, b) => Number(isUrgent(b.sev)) - Number(isUrgent(a.sev)) || b.draftedAt.ms - a.draftedAt.ms)
 }
 
@@ -179,8 +181,9 @@ export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
     // The figures under it are from the last full check: say when that was, once.
     const at = status.cause === 'failed' || status.cause === 'notRun' ? lastFullCheck(ctx) : null
     const last = at ? ` Last full check ${whenText(at, now, d)}.` : ''
-    const why = Object.values(MODEL_STOP_TEXT).find(text => status.problem.sub.startsWith(text))
-    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why === undefined ? '' : ` ${why}`}${last}`, fix }
+    // What a failed check's card says before its fixed ending: why the model call ended it, and when it tries again.
+    const why = status.cause === 'failed' && status.problem.sub.endsWith(NOTHING_SAVED) ? status.problem.sub.slice(0, -NOTHING_SAVED.length).trim() : ''
+    return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why === '' ? '' : ` ${why}`}${last}`, fix }
   }
   // An established brand whose store was disconnected: no card says so yet, so the line does.
   if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }

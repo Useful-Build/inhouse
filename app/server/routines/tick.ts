@@ -15,6 +15,7 @@ import type { ReadTool, StoredSubmit } from './render.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import { alertStatement, inState, slotInsert, slotLine } from './rows.ts'
 import type { NewSlot, RoutineRow, SlotRow } from './rows.ts'
+import { pendingRetry, retryGate, retrySlotKey } from './retry.ts'
 import { nextSlot, slotsDue } from './slots.ts'
 import { BACKSTOP_MS, ON_TIME_MS } from './limits.ts'
 import type { Slot } from './slots.ts'
@@ -102,12 +103,14 @@ async function runPass(ctx: TickContext, now: number): Promise<PassResult> {
   ).bind(ROUTINES_READ_MAX).all<RoutineRow>()).results
 
   const decided = await decideAll(db, brand, routines, now)
+  // After the schedule's own slots: one just made takes the place of an older check's second try.
+  const retry = await decideRetry(db, routines, now)
   // The test build's stop-after-batch control (server/ops/test-controls.ts, route 67); nothing in every other build.
   afterTickBatch()
   const swept = await sweepStarted(db, ctx, now)
   const worked = await workClaimed(db, ctx, now)
 
-  let nextSlotAt: number | null = null
+  let nextSlotAt: number | null = retry.nextAt
   if (typeof brand.tz === 'string') {
     for (const r of routines) {
       const n = nextSlot(r, brand.tz, Math.max(now, r.checked_until_ms), HEARTBEAT_MS)
@@ -116,7 +119,7 @@ async function runPass(ctx: TickContext, now: number): Promise<PassResult> {
   }
   const nextAttemptAt = (await db.prepare("SELECT MIN(next_attempt_ms) AS at FROM routine_slots WHERE state = 'claimed'").first<{ at: number | null }>())?.at ?? null
   return {
-    moved: decided.moved + swept.moved + worked.moved,
+    moved: decided.moved + retry.moved + swept.moved + worked.moved,
     stoppedEarly: decided.stoppedEarly || swept.stoppedEarly || worked.stoppedEarly,
     nextSlotAt, nextAttemptAt,
   }
@@ -194,6 +197,36 @@ async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings
     return 0
   }
   return rows.filter((_, i) => results[i + 1].meta.changes > 0).length
+}
+
+/**
+ * The store check's one second try after the model service ended a scheduled check (retry.ts): its slot, once it is due,
+ * dated and named as the check it repeats. `nextAt`: when one still to come falls due. A failed read or write is
+ * logged and the next pass tries again until its deadline.
+ */
+async function decideRetry(db: D1Database, routines: readonly RoutineRow[], now: number): Promise<{ moved: number; nextAt: number | null }> {
+  const none = { moved: 0, nextAt: null }
+  const r = routines.find(x => x.id === MORNING_CHECK_ROUTINE)
+  if (r === undefined) return none
+  try {
+    const p = await pendingRetry(db, r.id, now)
+    if (p === null) return none
+    if (p.at_ms > now) return { moved: 0, nextAt: p.at_ms }
+    const settings = await submitSettings(db, 'system')
+    if ('refused' in settings) {
+      console.error({ event: 'routine_settings_refused', code: settings.refused.code, reason: settings.refused.reason ?? null })
+      return none
+    }
+    const slot = await renderSlot(r, settings, {
+      slot_key: retrySlotKey(p.slot_key), kind: 'scheduled', local_date: p.local_date, local_time: p.local_time, tz: p.tz,
+      due_at_ms: p.at_ms, deadline_ms: p.deadline_ms, state: 'claimed', reason: null, requested_by: null, claimed_at_ms: now,
+    }, await toolsOffNow(db, r.kind))
+    const res = await slotInsert(db, slot, retryGate(r.id, now)).run()
+    return { moved: res.meta.changes, nextAt: null }
+  } catch (err) {
+    console.error({ event: 'routine_retry_failed', routineId: r.id, error: safeError(err) })
+    return none
+  }
 }
 
 // ---------- step 2: the open rows ----------

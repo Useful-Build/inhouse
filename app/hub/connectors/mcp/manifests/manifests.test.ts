@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { FIXTURE_DOMAIN } from '../../../../test/upstreams/mcp/wire'
 import { CATALOG, SIGN_IN_ONLY_ENDPOINTS } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
+import { KIND_ACTIONS } from '../../../../shared/contract/today-actions'
 import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS, requiresSignIn, toolLinksOf, spendOf } from './index'
@@ -238,5 +239,14 @@ describe('the catalog\'s manifests', () => {
 
   it('every manifest that pins workspace or OAuth scopes is listed as sign-in-only for the connect screen', () => {
     expect(MANIFESTS.filter(requiresSignIn).map(m => m.endpoint)).toEqual(SIGN_IN_ONLY_ENDPOINTS)
+  })
+
+  it('every write a Today card needs is a change on its vendor\'s reviewed list', () => {
+    const endpointOf = new Map<string, string>(CATALOG.map(e => [e.key, e.endpoint]))
+    for (const { need } of Object.values(KIND_ACTIONS)) {
+      if (need.by !== 'tool') continue
+      const m = manifestFor(endpointOf.get(need.tool) ?? '', MANIFESTS)
+      for (const name of need.names) expect(['write', 'send', 'destructive'], `${need.tool} ${name}`).toContain(m?.tools[name])
+    }
   })
 })

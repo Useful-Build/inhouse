@@ -35,8 +35,8 @@ const need = (r: { status: number }, ok: number[], step: string): void => {
 interface Listed { generation: number; rev: number; tools: { name: string; defHash: string; class: string }[] }
 
 export interface ToolsDoor {
-  /** Connects every tool of the case, or none: a failure removes what this call made, then throws. */
-  connect(c: ToolCaseMeta): Promise<void>
+  /** Connects every tool of the case, or none: a failure removes what this call made, then throws. `writes`: how a tool that isn't a read is confirmed (default `ask`). */
+  connect(c: Pick<ToolCaseMeta, 'id' | 'tools'>, writes?: 'ask' | 'off'): Promise<void>
   /**
    * Removes every connection still held (one already gone is fine) and empties the switched-off setting when a case
    * set it. Every step is tried; the failures throw together.
@@ -112,7 +112,7 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
   }
   return {
     held: () => [...made],
-    async connect(c) {
+    async connect(c, writes = 'ask') {
       const signIn = c.tools.filter(s => SIGN_IN_ONLY_TOOLS.includes(s.tool))
       if (signIn.length > 0) throw new DoorRefusal(`refusing: ${signIn.map(s => TOOL_NAMES[s.tool]).join(', ')} takes a sign-in only (its manifest refuses an API key), and the harness has no sign-in fake`)
       const mine: string[] = []
@@ -128,7 +128,7 @@ export function createToolsDoor(api: ConnectionApi, slugOf: (role: string) => st
           const listed = await api('GET', `${base(id)}/tools`)
           need(listed, [200], `${spec.tool} tool list (168)`)
           const s = listed.json as Listed
-          const tools = s.tools.map(t => ({ name: t.name, defHash: t.defHash, mode: t.class === 'read' ? 'read' : 'ask' }))
+          const tools = s.tools.map(t => ({ name: t.name, defHash: t.defHash, mode: t.class === 'read' ? 'read' : writes }))
           if (!tools.some(t => t.mode === 'read')) throw new DoorRefusal(`the tools door found no read among ${spec.tool}'s listed tools`)
           need(await api('PUT', `${base(id)}/tools`, { generation: s.generation, ifRev: s.rev, tools }), [200], `${spec.tool} confirm (169)`)
           if (spec.trusted) {

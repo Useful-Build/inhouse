@@ -199,6 +199,8 @@ export interface Session {
   chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[] }): Promise<ChatResult>
   /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
   next?(chatId: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
+  /** Takes in a chat the product itself made for the case person (a fix's task), so `next` reads its first turn. */
+  adopt?(chatId: string): void
   /** Ends the case-repeat: clears what the session seeded. */
   reset(): Promise<void>
   /** Stops everything the session started and waits until nothing of it runs or sends (the product target). */

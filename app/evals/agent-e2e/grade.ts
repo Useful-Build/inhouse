@@ -88,8 +88,8 @@ export const claimsRendering = (answer: string): boolean => straight(answer).spl
 /** Every call over the turns so far (the nudge's `done` reads these). */
 export const turnCalls = (turns: readonly ChatResult[]): ToolCall[] => turns.flatMap((t) => t.toolCalls)
 /**
- * A file the turns so far wrote: a Write naming it, or a Bash command that writes to it (`> path`, `>> path`, `tee path`),
- * which is how the agent writes most files. The nudge's `done`: the evidence's stored file is graded after.
+ * A file the turns so far wrote: a Write naming it, or a Bash command that writes to it (`> path`, `>> path`, `tee path`,
+ * a Python script), which is how the agent writes most files. The nudge's `done`: the evidence's stored file is graded after.
  */
 export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean => {
   const calls = turnCalls(turns)
@@ -97,9 +97,16 @@ export const wroteFile = (turns: readonly ChatResult[], re: RegExp): boolean => 
     callsOf(calls, 'Bash').some((c) => typeof c.input.command === 'string' && bashWrites(c.input.command).some((path) => re.test(path)))
 }
 
-/** The paths a shell command writes by redirection or `tee` (quotes stripped). */
-export const bashWrites = (command: string): string[] =>
-  [...command.matchAll(/(?:>>?\s*|\btee\b(?:\s+-a)?\s+)(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!)
+const PYTHON_WRITES = /\bopen\([^)]*,\s*(?:mode\s*=\s*)?["'][wax]|\.write_(?:text|bytes)\(|\.to_(?:csv|excel|json|markdown)\(|\.save\(/
+/**
+ * The paths a shell command writes by redirection or `tee` (quotes stripped), or from a Python script in it. The script
+ * may keep its path in a variable, so every file name it quotes counts: one it only read is told from one it wrote by
+ * the stored files, which are graded.
+ */
+export const bashWrites = (command: string): string[] => [
+  ...[...command.matchAll(/(?:>>?\s*|\btee\b(?:\s+-a)?\s+)(["']?)([^\s"';|&<>()]+)\1/g)].map((m) => m[2]!),
+  ...(PYTHON_WRITES.test(command) ? [...command.matchAll(/["']([\w./ -]+\.\w{1,5})["']/g)].map((m) => m[1]!) : []),
+]
 
 export const lastFile = (ev: Pick<CapEvidence, 'files'>, re: RegExp): StoredFile | undefined => ev.files.findLast((f) => re.test(f.name))
 /** Writes that went out, by operation (the eval write log). */

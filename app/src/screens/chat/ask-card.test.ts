@@ -7,7 +7,7 @@
 // line reads as a list instead of a sentence, an answer shows with no caption, or a connection's logo key loses its `mcp:`.
 import { describe, expect, it } from 'vitest'
 import type { ActionCard, ActionState } from '../../agent/types'
-import { CHECK_EACH_KEY, buttonsOf, captionOf, kickerOf, logoKeyOf, metaOf, outcomeOf, phaseOf, riskLine } from './ask-card'
+import { CHECK_EACH_KEY, answeredToast, buttonsOf, captionOf, factsOf, itemOutcome, kickerOf, kickerTone, logoKeyOf, metaOf, outcomeOf, phaseOf, riskLine } from './ask-card'
 
 const sentBatch = (failedCount?: number, result = 'Sent. 9 of 12 went out') => ({
   state: 'sent', approverKind: 'person', result,
@@ -27,6 +27,25 @@ describe('outcomeOf a sent batch', () => {
   })
   it('does not double the full stop', () => {
     expect(outcomeOf(sentBatch(3, 'Sent.'))).toBe('Sent. 3 didn’t go out.')
+  })
+})
+
+describe('itemOutcome, an item of a batch', () => {
+  it('says the outcome once when that is all the server\'s result says', () => {
+    expect(itemOutcome({ state: 'sent', result: 'Sent.' })).toBe('Sent')
+    expect(itemOutcome({ state: 'failed', result: 'It didn’t go out.' })).toBe("Didn't go out")
+    expect(itemOutcome({ state: 'failed' })).toBe("Didn't go out")
+  })
+  it('keeps everything the result adds', () => {
+    expect(itemOutcome({ state: 'failed', result: 'It didn’t go out. It was already set that way in Shopify.' })).toBe("Didn't go out. It was already set that way in Shopify.")
+    expect(itemOutcome({ state: 'sent', result: 'Sent. order #1042: VIP' })).toBe('Sent. order #1042: VIP')
+    expect(itemOutcome({ state: 'needs_check', result: 'It isn’t clear whether this went out.' })).toBe('Needs a check. It isn’t clear whether this went out.')
+  })
+  it('never takes a reason for the outcome because it looks like it', () => {
+    expect(itemOutcome({ state: 'failed', result: 'It didn’t go out.Shopify was down.' })).toBe("Didn't go out. It didn’t go out.Shopify was down.")
+    expect(itemOutcome({ state: 'failed', result: 'The order was cancelled. It didn’t go out.' })).toBe("Didn't go out. The order was cancelled. It didn’t go out.")
+    expect(itemOutcome({ state: 'failed', result: 'Sent. Then refused.' })).toBe("Didn't go out. Sent. Then refused.")
+    expect(itemOutcome({ state: 'failed', result: 'Order #1 went out. Order #2 didn’t.', partDone: true })).toBe('Partly done. Order #1 went out. Order #2 didn’t.')
   })
 })
 
@@ -124,6 +143,28 @@ describe('logoKeyOf', () => {
   it('is a built-in\'s key before the colon, and a connection\'s whole id', () => {
     expect(logoKeyOf('shopify:northline-outdoor')).toBe('shopify')
     expect(logoKeyOf('mcp:larkdesk')).toBe('mcp:larkdesk')
+  })
+})
+
+describe('only part of it was done', () => {
+  const open = single({ state: 'needs_check', partDone: true, can: { ...NO, resolve: true } })
+  it('asks nobody whether it went out: one answer, that they saw it', () => {
+    expect(kickerOf(open)).toBe('Partly done')
+    expect(buttonsOf(open).map(b => b.label)).toEqual(['Got it'])
+    expect(buttonsOf(open)[0]).toMatchObject({ kind: 'resolve', outcome: 'sent' })
+    expect(captionOf(open, 'sent').text).toBe('Marks it as seen. Nothing more goes out.')
+    expect(answeredToast('sent', { answered: open })).toBe('Marked as seen.')
+  })
+  it('never turns into Done once seen', () => {
+    const seen = single({ state: 'sent', partDone: true })
+    expect([kickerOf(seen), kickerTone(seen)]).toEqual(['Partly done', 'part'])
+  })
+})
+
+describe('a change that affects a customer without telling them', () => {
+  it("doesn't say it reaches customers; one that does still says it", () => {
+    expect(factsOf(single({ guardrail: 'customer', reachesCustomer: false }))).toEqual(['Shopify'])
+    expect(factsOf(single({ guardrail: 'customer', reachesCustomer: true }))).toEqual(['Shopify', 'Reaches customers'])
   })
 })
 

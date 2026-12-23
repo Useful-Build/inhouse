@@ -549,12 +549,12 @@ describe("a connected tool's own answer, for the waiter that saw the call go out
     const errored = JSON.stringify({ ref: 'notes_notes_write answered with an error', result: 'Folder is locked.', toolError: true })
     const row = { operation: 'mcp.tool.call' as const, account_id: 'mcp:notes', state: 'sent' as const, kind: 'single' as const, result_json: errored }
     expect(sentResult(row)).toEqual({ outside: true, source: 'mcp:notes', note: OUTSIDE_RESULT_NOTE, content: ['Folder is locked.'], error: true, errorNote: OUTSIDE_ERROR_NOTE })
-    const words = wordsFor(row as never, 'Asker')
+    const words = wordsFor(row as never, 'Asker', false)
     expect(words).toBe("It went out, but it didn't succeed: notes_notes_write answered with an error. Don't tell the person it's done.")
     expect(words).not.toMatch(/Done|Folder is locked/)
     // A plain sent row keeps its words and carries no mark.
     const plain = { ...row, result_json: JSON.stringify({ ref: 'notes_notes_write ran', result: 'Saved.' }) }
-    expect(wordsFor(plain as never, 'Asker')).toBe('Done. It went out: notes_notes_write ran.')
+    expect(wordsFor(plain as never, 'Asker', false)).toBe('Done. It went out: notes_notes_write ran.')
     expect(sentResult(plain)).not.toHaveProperty('error')
   })
 })
@@ -716,7 +716,7 @@ describe('a connection with 144 large write tools beside other connections', () 
       for (const name of ['generate_image', 'generate_video']) {
         const args = { prompt: 'A red kettle on a white table', model: 'value_0_1' }
         expect(await connectedCall(w.deps, run, `media_${name}`, args)).toMatchObject({
-          proposed: { operation: 'mcp.tool.call', args: { connection: 'mcp:media', tool: name, arguments: { ...args, confirm: true } } },
+          proposed: { operation: 'mcp.tool.call', args: { connection: 'mcp:media', tool: name, arguments: args } },
         })
       }
       // Only those exact arguments ask: with anything beside them it is a call, and the tool's own rules judge it.

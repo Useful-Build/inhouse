@@ -14,6 +14,8 @@ export const MODEL_STOP_TEXT = {
   input_too_long: 'The check read more than the model can take in one run.',
   budget_wait: 'The check waited too long for its budget.',
 } as const
+/** How a failed check's card ends, after why it stopped and when it tries again, if either is known. */
+export const NOTHING_SAVED = 'Nothing from that run was saved.'
 export type ModelStop = keyof typeof MODEL_STOP_TEXT
 export const isModelStop = (code: string | null): code is ModelStop => code !== null && Object.hasOwn(MODEL_STOP_TEXT, code)
 
@@ -43,6 +45,9 @@ export function dueOf(style: DueStyle, sinceMs: number | null, nowMs: number): s
 export const NO_TODAY_SCENE: TodayScene = { handled: [], previous: [], progress: null, receipt: null, skippedTool: null, picks: null }
 /** The check's times and the later finds before the first read, and in the demo's scenarios that set none. */
 export const NO_TODAY_CHECK = { lastAt: null, nextAt: null, newAt: {}, escalatedIds: [] }
+
+/** No fix started, finished or offered: before the first read, from an older server, and in the demo until one starts. */
+export const NO_TODAY_FIXES = { open: {}, closed: [], can: {} }
 
 /** The card's facts row when the check gave none: its first 3 `found` rows (the check lists the most important first). */
 export function factsOf(found: readonly (readonly [string, string])[]): ProblemFact[] | undefined {

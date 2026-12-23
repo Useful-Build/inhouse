@@ -83,6 +83,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   routine_alerts: { action: 'keep', why: 'no person data: two invariant codes and a count' },
   today_items: { action: 'keep', why: 'store data with no person key; item_json is an accepted keep' },
   today_aside: { action: 'keep', why: 'the team\'s Today state: by is pseudonymous', kept: ['by'] },
+  today_fixes: { action: 'keep', why: 'the team\'s Today state: started_by is pseudonymous; the task itself goes with the person\'s chats', kept: ['started_by'] },
   // Today build 2, PR 3 (0901): sums and counts of the store, no person data.
   today_figure_days: { action: 'keep', why: 'store figures by day: sums and counts, no person data' },
   today_summaries: { action: 'keep', why: 'store figures as Today shows them: sums and counts, no person data' },
@@ -130,7 +131,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // keeps who approved or resolved it, pseudonymous once their row is. The gate names no one.
   outbox_gate: { action: 'keep', why: 'one row of pause state: no member id' },
   // A connected tool's answer to a switch write (`result_json`) goes with the row its asker made.
-  outbox_actions: { action: 'delete_rows', column: 'asked_by', kept: ['approver', 'approved_by', 'resolved_by'] },
+  // A change the person asked for on someone else's card is their own words, so it goes too (outbox.ts).
+  outbox_actions: { action: 'custom', deletes: ['asked_by', 'change_note_by'], kept: ['approver', 'approved_by', 'resolved_by'], why: 'actions the person asked for go; on someone else\'s action, the change note they wrote is cleared' },
   // A batch's items name no asker; they go with their batch (0770's trigger deletes them with its row). An
   // item of someone else's batch keeps who resolved it, pseudonymous once their row is.
   outbox_items: { action: 'keep', why: 'no asker: a batch\'s items go with their batch\'s row (a trigger); resolved_by stays pseudonymous', kept: ['resolved_by'] },

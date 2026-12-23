@@ -14,7 +14,7 @@ import { cardOf } from './card.ts'
 import { outboxFacts } from './facts.ts'
 import type { KeptQuote, TakeQuote } from './spend.ts'
 import { openOutbox } from './store.ts'
-import { ADMIN, HUB_FACTS, fresh, requestCtx, rowOf, world } from './test-support.ts'
+import { ADMIN, HUB_FACTS, fresh, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
 import type { OutboxRequestCtx } from './types.ts'
 
 const db = env.DB
@@ -176,4 +176,18 @@ describe('it asks every time', () => {
     expect(c.levelTool).toEqual({ name: 'generate_image', defHash: 'b'.repeat(64) })
     expect(c).not.toHaveProperty('spend')
   })
+})
+
+it('a step of a whole fix never spends: refused by its number, with nothing written and the quote left for its own card', async () => {
+  await db.batch([
+    db.prepare('DELETE FROM today_fixes'),
+    db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES ('fx_sp', 'late-orders', 'p_1', 'c_sp_fix', ?, 1)").bind(ADMIN),
+  ])
+  const steps = [{ operation: 'shopify.order.tag_add' as const, args: tagArgs(1) }, { operation: 'mcp.tool.call' as const, args: { connection: 'mcp:higgsfield', tool: 'generate_image', arguments: { params: { ref: REF } } } }]
+  const r = await port(T0).requestSteps(requestCtx({ nowMs: T0, asker: AN_ADMIN, chatId: 'c_sp_fix' }), steps)
+  expect(r).toMatchObject({ outcome: 'refused', reason: 'step_spends', step: 2 })
+  expect((await db.prepare('SELECT COUNT(*) AS n FROM outbox_actions').first<{ n: number }>())!.n).toBe(0)
+  expect(take).not.toHaveBeenCalled()
+  expect(await request({ params: { ref: REF } }, { chatId: 'c_sp_fix' })).toMatchObject({ outcome: 'waiting' })
+  await db.prepare('DELETE FROM today_fixes').run()
 })

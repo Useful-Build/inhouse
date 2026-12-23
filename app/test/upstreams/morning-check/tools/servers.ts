@@ -5,13 +5,13 @@
 // case's shop. Every tool name is one the manifest classes: a read only where it classes a read. The answers are shaped
 // like the vendor's (ids, statuses, timestamps), but every value is invented. A case's dataset is built on its first
 // request, with the clock then. Bundled into the hub's TEST build only: relative imports, no npm package.
-import { FixtureLoginServer } from '../../mcp/as'
-import { type FixtureTool, ModernMcpServer, type ToolOutcome } from '../../mcp/modern'
-import { CODES, isObject, json } from '../../mcp/wire'
-import { TOOL_ENDPOINTS, TOOL_KEYS, toolKeyOf } from '../../../../evals/morning-check/expected'
-import type { ToolFault, ToolKey } from '../../../../evals/morning-check/expected'
-import { BUILDERS, DAY, dateOf, iso } from './datasets'
-import type { GorgiasTicket, ToolData } from './datasets'
+import { FixtureLoginServer } from '../../mcp/as.ts'
+import { type FixtureTool, ModernMcpServer, type ToolOutcome } from '../../mcp/modern.ts'
+import { CODES, isObject, json } from '../../mcp/wire.ts'
+import { TOOL_ENDPOINTS, TOOL_KEYS, toolKeyOf } from '../../../../evals/morning-check/expected.ts'
+import type { ToolFault, ToolKey } from '../../../../evals/morning-check/expected.ts'
+import { BUILDERS, DAY, dateOf, iso } from './datasets.ts'
+import type { GorgiasTicket, ToolData } from './datasets.ts'
 
 export type Upstream = (req: Request) => Promise<Response>
 type Writes = { endpoint: string; tool: string; args: Record<string, unknown> }[]

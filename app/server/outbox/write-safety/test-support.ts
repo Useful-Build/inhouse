@@ -793,6 +793,12 @@ const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: num
   'shopify.inventory.restock': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
   'shopify.inventory.reduce': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
   'shopify.refund.create': { perDayMax: 50_000, unitsMax: 50_000, bulkThreshold: 5, batchMax: 500 },
+  'shopify.product.stop_overselling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.allow_overselling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.pause_selling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.resume_selling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.order.hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.order.release_hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
@@ -940,6 +946,14 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
       if (paid.reduce((n, t) => n + cents(t.amount), 0) !== amount.minor) return `the amount (${paid.map(t => String(t.amount)).join(' + ')} for ${amount.minor})`
       return v.idempotencyKey !== key ? 'the idempotency key' : null
     }
+    case 'shopify.product.stop_overselling':
+    case 'shopify.product.allow_overselling':
+    case 'shopify.product.pause_selling':
+    case 'shopify.product.resume_selling':
+      return 'a product setting no step asks for'
+    case 'shopify.order.hold':
+    case 'shopify.order.release_hold':
+      return 'an order hold no step asks for'
     case 'slack.channel.post':
       return 'a Shopify write for a post'
     case 'mcp.tool.call':
@@ -1025,7 +1039,7 @@ export async function runSequence(steps: readonly Step[], o: World): Promise<Out
       // Stage 1 M4-W2: the hub's `listWriteTools` now (a paused connection lists nothing).
       connections: async () => (hub.conn.paused ? [] : [{
         accountId: CONNECTION, label: 'Notes desk', generation: hub.conn.generation, policyRev: hub.conn.policyRev, paused: false, live: true,
-        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash }],
+        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash, inputSchema: { type: 'object' } }],
       }]),
     }),
     schedule: async () => {},

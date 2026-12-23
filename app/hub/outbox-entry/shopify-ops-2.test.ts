@@ -457,7 +457,7 @@ describe('#490: a cached write token is reused only when its grant covers the op
     expect(w.fake.issuedTokens).toHaveLength(1) // write_orders is covered: the old token is reused
     expect(await w.run(req('shopify.inventory.restock', restock()))).toMatchObject({ ok: true })
     expect(w.fake.issuedTokens).toHaveLength(2)
-    expect(w.store.get<WriteTokenRecord>('write_record')!.scopes.sort()).toEqual(['read_customers', 'read_products', 'write_draft_orders', 'write_inventory', 'write_orders'])
+    expect(w.store.get<WriteTokenRecord>('write_record')!.scopes.sort()).toEqual(['read_customers', 'read_products', 'write_draft_orders', 'write_inventory', 'write_merchant_managed_fulfillment_orders', 'write_orders', 'write_products', 'write_third_party_fulfillment_orders'])
     expect(await w.run(req('shopify.inventory.reduce', reduce(), { idempotencyKey: 'ac_BBBBBBBBBBBBBBBBBBBBBB:1' }))).toMatchObject({ ok: true })
     expect(w.fake.issuedTokens).toHaveLength(2)
   })
@@ -532,6 +532,12 @@ describe('#489: the fake answers only the exact document of an operation it know
     stockArgs.map(a => ['shopify.inventory.restock', a] as const),
     stockArgs.map(a => ['shopify.inventory.reduce', { ...a, reason: 'damaged' }] as const),
     refundArgs.map(a => ['shopify.refund.create', a] as const),
+    fc.constantFrom(7001, 7003).map(n => ['shopify.product.stop_overselling', { variantId: `gid://shopify/ProductVariant/${n}` }] as const),
+    fc.constant(['shopify.product.allow_overselling', { variantId: 'gid://shopify/ProductVariant/7002' }] as const),
+    fc.constantFrom([5001, 'ACTIVE'] as const, [5002, 'UNLISTED'] as const).map(([n, status]) => ['shopify.product.pause_selling', { productId: `gid://shopify/Product/${n}`, status }] as const),
+    fc.constantFrom('ACTIVE', 'UNLISTED').map(status => ['shopify.product.resume_selling', { productId: 'gid://shopify/Product/5003', status }] as const),
+    fc.tuple(fc.constantFrom(9001, 9002), fc.constantFrom('oversold', 'bad_batch', 'fraud_warning')).map(([n, reason]) => ['shopify.order.hold', { orderId: `gid://shopify/Order/${n}`, reason }] as const),
+    fc.constant(['shopify.order.release_hold', { orderId: 'gid://shopify/Order/9005' }] as const),
   )], { numRuns: 120 })('every document the hub builds, for any valid call, is one the fake takes and answers', async ([key, args]) => {
     const w = world()
     const r = await w.run(req(key, args))

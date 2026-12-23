@@ -34,6 +34,12 @@ describe('saved names (N76), product Worker side', () => {
       'shopify.inventory.restock': ['shopify.inventory.restock', 'shopify_inventory_restock'],
       'shopify.inventory.reduce': ['shopify.inventory.reduce', 'shopify_inventory_reduce'],
       'shopify.refund.create': ['shopify.refund.create', 'shopify_refund_create'],
+      'shopify.product.stop_overselling': ['shopify.product.stop_overselling', 'shopify_product_stop_overselling'],
+      'shopify.product.allow_overselling': ['shopify.product.allow_overselling', 'shopify_product_allow_overselling'],
+      'shopify.product.pause_selling': ['shopify.product.pause_selling', 'shopify_product_pause_selling'],
+      'shopify.product.resume_selling': ['shopify.product.resume_selling', 'shopify_product_resume_selling'],
+      'shopify.order.hold': ['shopify.order.hold', 'shopify_order_hold'],
+      'shopify.order.release_hold': ['shopify.order.release_hold', 'shopify_order_release_hold'],
       'mcp.tool.call': ['mcp.tool.call', 'mcp.tool.call'], // never called by this name: each connected write is listed under its own
     })
   })

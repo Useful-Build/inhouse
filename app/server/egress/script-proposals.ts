@@ -26,6 +26,7 @@ import { CODE_RUN_TOOL } from '../do/brand-agent/invocations.ts'
 import { actionsOn, d1Reports, waiterGaveUp } from '../do/brand-agent/asks.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import { laterItemsWait } from '../outbox/batch/answer.ts'
 import { itemState } from '../outbox/card.ts'
 import { operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { operationForTool } from '../outbox/operations/index.ts'
@@ -236,12 +237,13 @@ export async function requestProposals(
       }
     }
     const name = await approverName(d.db, action)
+    const laterWait = await laterItemsWait(d.db, action, d.now())
     if (r.outcome === 'collected') {
       const state = itemState(r.item, action)
-      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name)}${isFinal(state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id, item: r.item.n }
+      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name, laterWait)}${isFinal(state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id, item: r.item.n }
       continue
     }
-    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name)}${isFinal(action.state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id }
+    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name, laterWait)}${isFinal(action.state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id }
   }
   d.log({ event: 'script_proposals', turnId: admitted.turnId, proposals: proposals.length, asked: asked.length })
   return answerSame()

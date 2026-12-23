@@ -131,6 +131,8 @@ export interface ConnectionWriteToolFacts {
   /** Ours, the name the agent calls (`<slug>_<tool>`, N45). */
   hubName: string
   defHash: string
+  /** The confirmed input schema: says whether the tool takes a "the person agreed" switch (`withConsent`). */
+  inputSchema: Record<string, unknown>
   /** The tool only reads, by a class Inhouse vouches for (never the server's word alone): how its card and steps are worded, never whether it asks. Absent: a change, or not known. */
   reads?: true
   /** The hub's review says it spends the account's balance or real money: every call asks, whatever `mode` says (shared/spend.ts). */
@@ -221,5 +223,8 @@ export interface DecideFacts {
   membersApprove?: readonly string[] | null
 }
 
-/** Async: `payloadHash` uses WebCrypto's digest (changed by M2-A; no call site existed). */
-export type ResolveFn = (f: ResolveFacts, p: Proposed) => Promise<Resolved | { refuse: RefuseVerdict }>
+/**
+ * Async: `payloadHash` uses WebCrypto's digest. `alwaysAsks`: the outbox makes a
+ * card of this call whatever its grant or switch says (a fix's task).
+ */
+export type ResolveFn = (f: ResolveFacts, p: Proposed, alwaysAsks?: boolean) => Promise<Resolved | { refuse: RefuseVerdict }>

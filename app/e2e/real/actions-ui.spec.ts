@@ -99,7 +99,7 @@ test('Allow once goes out at once, with no countdown and no Undo', async ({ page
   const card = cardOf(page, tag)
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Your Inhouse agent asks first')
-  await expect(answers(card)).toHaveText(['Allow once', 'Always allow', 'No'])
+  await expect(answers(card)).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
   // The server's words for what Always allow covers, the caption under the answers (the hook's ceiling takes one order a
   // call, under the grant's 5).
   await expect(card.locator('[data-card-caption]')).toHaveText(`Always allow covers tagging orders “${tag}”, up to 50 a day, 1 order at a time. Other tags still ask.`)
@@ -223,7 +223,7 @@ test("A routine's card offers Always allow for this routine, with its line under
   const covers = new RegExp(`^tagging orders “${tag}”, up to 50 a day, (1 order|\\d+ orders) at a time, in this routine only\\. Other tags still ask\\. It ends if the routine’s instruction changes\\.$`)
   await signedIn(page, context, 'admin', '#/approvals')
   const card = cardOf(page, tag)
-  await expect(answers(card)).toHaveText(['Allow once', 'Always allow for this routine', 'No'])
+  await expect(answers(card)).toHaveText(['Allow once', 'Always allow for this routine', 'Change something', 'No'])
   const line = card.locator('[data-card-caption]')
   await expect(line).toHaveText(new RegExp(`^Always allow for this routine covers ${covers.source.slice(1)}`))
   // The line sits under the answers, and every answer's label fits inside it and inside the card (it wraps, never clips).

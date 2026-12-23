@@ -147,6 +147,8 @@ export const CASES: Record<string, RouteCase> = {
   // Rows 57 and 58 (P4 W3): Today (brand data). An id of the right shape that names nothing passes access and the body check to the store's lookup: 404, nothing changes.
   'GET /api/today': { design: d('baseline', PEOPLE), path: '/api/today', passes: 200 },
   'PUT /api/today/:id/aside': { design: d('baseline', PEOPLE), path: `/api/today/${NO_TODAY}/aside`, json: { reason: 'dismissed', ifRev: 0 }, passes: 404 },
+  // Row 179: a fix of a card's problem. No model: 400 before anything is claimed.
+  'POST /api/today/:id/fix': { design: d('personal', PEOPLE), path: `/api/today/${NO_TODAY}/fix`, json: {}, passes: 400 },
   // Rows 62 to 66 (P4 W5): the Library. An upload with no X-File-Name, a write with no items: 400; an id nobody has: 404.
   'GET /api/library': { design: d('baseline', PEOPLE), path: '/api/library', passes: 200 },
   'POST /api/library/uploads': { design: d('baseline', PEOPLE), path: '/api/library/uploads', json: {}, passes: 400 },

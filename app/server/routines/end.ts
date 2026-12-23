@@ -9,6 +9,7 @@ import type { ReadGatewayLike } from '../egress/hub.ts'
 import type { ConnectGateway } from '../../hub/index/contract.ts'
 import { OWN_LIMITS } from '../../shared/protocol/index.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
+import { brandAgent } from '../do/brand-agent/client.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { hashId, slotKeyOfEndTask } from './keys.ts'
 import { toolsOffOf } from './tools-off.ts'
@@ -18,6 +19,7 @@ import { slotLine } from './rows.ts'
 import { alertRoutineFailed } from '../notify-slack/alerts-notices.ts'
 import { FIGURES_TASK } from '../today/figures-task.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
+import { SUMMARY_TASK, summaryTaskId } from '../today/summary.ts'
 import { runBellLink } from '../../shared/notify/links.ts'
 import { isQuiet, runFacts, summaryOf } from './summary.ts'
 
@@ -57,7 +59,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   const handler = Object.hasOwn(RESULT_HANDLERS, slot.routine_kind) ? RESULT_HANDLERS[slot.routine_kind] : undefined
   const out: ResultOutput = handler
-    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId })
+    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId, ...(ctx.env.BRAND_AGENT ? { tasks: brandAgent(ctx.env) } : {}) })
     : { statements: [], summary: null }
   // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none. A
   // handler that can say more exactly why the turn failed has the last word.
@@ -121,6 +123,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // The same failure's fixed notice to the alerts channel, after the end committed. Keyed on the
   // slot, so a re-run end posts once. A throw retries the end, whose every statement is idempotent.
   if (alerts) await alertRoutineFailed(ctx.env, { slotKey, routineId: slot.routine_id, runId: traceRun }, { nowMs: now })
+  // Every store check's end, however it ended, runs the morning summary's task: it holds the post to one a day, and waits
+  // while a second try is still to come.
+  if (slot.routine_id === MORNING_CHECK_ROUTINE) ctx.scheduler.schedule({ id: summaryTaskId(slot.local_date), kind: SUMMARY_TASK, dueAtMs: now })
   // After the store check, whatever its turn's outcome, the figures are read while Shopify is
   // connected (the check's own `not_connected` or `noFigures` says it isn't; a failed turn's own failure takes
   // `failure`'s place, so the handler's is asked too). One task id: a newer check's end restarts it.

@@ -653,10 +653,10 @@ export function iconDue(r: Pick<ConnectionRecord, 'binding' | 'icon' | 'paused'>
 }
 
 /**
- * The sync's read: the view, and each tool by name and hash only. `icon`: the kept icon's hash; `iconDue`: an icon should
+ * The sync's read: the view, and each tool by name, title and hash only. `icon`: the kept icon's hash; `iconDue`: an icon should
  * be fetched now (none tried yet, or the last try or the kept icon is old enough), which is all the product asks on.
  */
 export function summaryOf(r: ConnectionRecord, nowMs: number = Date.now()): ConnectionSummary {
   const icon = { ...(r.icon?.kind === 'icon' ? { icon: r.icon.hash } : {}), ...(iconDue(r, nowMs) ? { iconDue: true as const } : {}) }
-  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: t.hidden, ...(t.added ? { added: true as const } : {}) })), ...icon }
+  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, title: t.title, defHash: t.defHash, mode: t.mode, hidden: t.hidden, ...(t.added ? { added: true as const } : {}) })), ...icon }
 }

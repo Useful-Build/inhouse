@@ -71,3 +71,14 @@ describe('cardTitle', () => {
     expect(cardTitle({ title, detail })).toBe(title)
   })
 })
+
+describe('a product setting', () => {
+  const variant = { ref: 'Variant 7041', product: 'Linen shirt, M', sku: 'LIN-M' }
+  test('its row names the product with no count, and its title says the name instead of the id', () => {
+    expect(detailRows({ rows: [variant] })).toEqual([{ ref: '', main: 'Linen shirt, M', sub: 'LIN-M' }])
+    expect(rowView({ ref: 'Variant 7041', change: 'stop overselling' }, { rows: [variant] })).toEqual({ ref: 'Variant 7041', main: 'Linen shirt, M', sub: 'stop overselling' })
+    expect(cardTitle({ title: 'Stop overselling variant 7041', detail: { rows: [variant] } })).toBe('Stop overselling Linen shirt, M')
+    expect(cardTitle({ title: 'Pause selling product 5001', detail: { rows: [{ ref: 'Product 5001', product: 'Linen $& shirt' }] } })).toBe('Pause selling Linen $& shirt')
+    expect(cardTitle({ title: 'Pause selling product 5001', detail: { rows: [{ ref: 'Product 5001', notFound: true }] } })).toBe('Pause selling product 5001')
+  })
+})

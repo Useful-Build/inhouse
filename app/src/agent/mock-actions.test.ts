@@ -73,6 +73,7 @@ describe('the demo actions', () => {
       ['Tag 450 orders as “Loyalty”', 'person', 450, 'sent'], [DRAFT, 'person', null, 'sent'], ['Remove 12 units of stock from item 8031', 'person', null, 'failed'],
       [REDUCED, 'person', null, 'sent'], [CLOSE, 'admins', null, 'waiting'],
       [POST, 'person', null, 'waiting'], [WHOLESALE, 'person', null, 'waiting'], [GIFT, 'person', null, 'needs_check'],
+      ['Hold order 4471', 'person', null, 'sent'], ['Pause selling product 5012', 'person', null, 'sent'], ['Stop overselling variant 7041', 'person', null, 'sent'],
     ])
     for (const c of a.list()) ActionCardSchema.parse(c)
     expect(byTitle(a, 'Restock 12 items').batch).toMatchObject({ totals: { records: 12, units: 2400, unitsLabel: 'stock units' }, firstRows: [{ ref: 'Item 8001', change: 'Location 601 · stock received', amount: '+20' }, {}, {}, {}, {}, {}, {}, {}, {}, {}] })
@@ -127,7 +128,29 @@ describe('the demo actions', () => {
     expect(a.answer(card.id, card.rev, 'deny', { upTo: 450, totals: { records: 450, units: 450 } }).state).toBe('denied')
     expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['withdrawn']))
     a.reset()
-    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check'])
+    expect(a.list().map(c => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'sent', 'sent', 'sent', 'failed', 'sent', 'waiting', 'waiting', 'waiting', 'needs_check', 'sent', 'sent', 'sent'])
+  })
+  // A change asked for. Ways it could break: the change goes out, no new card comes, a reload loses the new one, or a batch's
+  // new version comes back with its items already withdrawn.
+  test('a change asked for sends nothing out and brings a new version, asked now, which a reload keeps; an empty note is refused', () => {
+    for (const [title, covers] of [[WHOLESALE, undefined], ['Restock 12 items', { upTo: 12, totals: { records: 12, units: 2400 } }]] as const) {
+      const { a, tick } = world()
+      const card = byTitle(a, title)
+      expect(refused(() => a.answer(card.id, card.rev, 'deny', covers, '  '))).toMatchObject({ code: 'invalid' })
+      tick(60_000)
+      expect(a.answer(card.id, card.rev, 'deny', covers, 'Only the small ones')).toMatchObject({ state: 'denied', changeNote: 'Only the small ones' })
+      const next = a.list().find(c => c.title === title && c.state === 'waiting')!
+      expect(next.id).not.toBe(card.id)
+      expect(next.says).toContain('Only the small ones')
+      expect(next.changeNote).toBeUndefined()
+      expect(next.askedAt.ms).toBeGreaterThan(card.askedAt.ms)
+      ActionCardSchema.parse(next)
+      if (covers) expect(new Set(a.items(next.id, 0).items.map(i => i.state))).toEqual(new Set(['pending']))
+      const again = world().a
+      again.restore(JSON.parse(JSON.stringify(a.snapshot())))
+      expect(again.list().filter(c => c.title === title).map(c => [c.id, c.state]).sort()).toEqual([[card.id, 'denied'], [next.id, 'waiting']].sort())
+      expect(again.answer(next.id, next.rev, 'approve' in next.can && next.can.approve ? 'approve' : 'once', covers).state).toBe('approved')
+    }
   })
   test('the card that spends has a live price and offers Approve and No only', () => {
     const { a } = world(), card = byTitle(a, 'Generate 1 image in Higgsfield')

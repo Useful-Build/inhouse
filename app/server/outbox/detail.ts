@@ -15,8 +15,9 @@ import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
+import type { OperationEntry } from './operations/types.ts'
 
-/** What an operation asks the store for: its orders' and its draft lines' variants' ids. */
+/** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's, for its title). */
 export interface FactsWanted { orderIds: string[]; variantIds: string[] }
 
 /** One order's facts, cleaned. */
@@ -94,7 +95,7 @@ export function amountWords(amount: string, currency: string): string | undefine
 
 // The hub's answer, read strictly (written out: no hub runtime import in the product; hub/index/schemas.ts is the hub's).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
-const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[1-9][0-9]{0,19}$/
+const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
 const CURRENCY = /^[A-Z]{3}$/
 const Answer = z.discriminatedUnion('ok', [
   z.object({
@@ -169,12 +170,15 @@ export function orderRow(f: CardFactsView, orderId: string, amount?: { words: st
   return row({ ref, order: o.name, customer: o.customer, amount: amount?.words ?? o.amount, currency: amount?.currency ?? o.currency })
 }
 
-/** A draft line's row: its product and variant, SKU and quantity. Undefined when the store didn't answer for it. */
-export function variantRow(f: CardFactsView, variantId: string, quantity: number): ActionDetailRow | undefined {
+/**
+ * A variant's (or a whole product's) row: its product and variant, SKU and, on a draft line, quantity. Undefined when the
+ * store didn't answer for it.
+ */
+export function variantRow(f: CardFactsView, variantId: string, quantity?: number): ActionDetailRow | undefined {
   const v = f.variant(variantId)
-  const ref = `Variant ${gidNumber(variantId)}`
+  const ref = `${variantId.startsWith('gid://shopify/ProductVariant/') ? 'Variant' : 'Product'} ${gidNumber(variantId)}`
   if (v === undefined) return undefined
-  if (!v.found) return { ref, quantity, notFound: true }
+  if (!v.found) return row({ ref, quantity, notFound: true })
   return row({ ref, product: v.product, sku: v.sku, quantity })
 }
 
@@ -186,3 +190,14 @@ export function detailOf(rows: readonly (ActionDetailRow | undefined)[]): Action
 
 /** A detail as stored (`detail_json`), or null. */
 export const detailJson = (d: ActionDetail | null): string | null => (d === null ? null : JSON.stringify(d))
+
+/**
+ * One call's (or one item's) detail rows from the store's answer. An operation whose card names what the store holds says so
+ * when the store couldn't be read for it.
+ */
+export function callDetail(entry: Pick<OperationEntry, 'detail' | 'facts' | 'unreadNote'>, view: CardFactsView | null, args: unknown): ActionDetail | null {
+  const rows = view !== null && entry.detail ? entry.detail(args, view) : null
+  if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows
+  const wanted = entry.facts(args)
+  return wanted.orderIds.length + wanted.variantIds.length > 0 ? { rows: [], note: entry.unreadNote } : null
+}

@@ -433,6 +433,10 @@ export interface BrandAgentRpc {
   /** Closes the call's slot; `cut`: the stream ended early (priced at its admitted worst case). */
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer>
   submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
+  /** A fix's first turn (route 179): its text is the server's instruction, so it's never shown or kept as the person's words. */
+  submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
+  /** Which of these chats the agent is at work in: a live run (a turn, or a job between two), or a check-back that is due. */
+  busyChats(chatIds: string[]): Promise<string[]>
   interrupt(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   stop(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   pause(by: Actor): Promise<PauseState>

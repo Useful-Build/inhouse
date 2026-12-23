@@ -222,13 +222,16 @@ export const notifySend = async (request: APIRequestContext, as: { memberId: str
   return r.json
 }
 
+/** The built-in writes a spec turns on and asks for through this kit. */
+type KitOperation = 'shopify.order.tag_add' | 'shopify.product.stop_overselling' | 'slack.channel.post'
+
 /**
  * Turns a write operation on or off for the brand (the test build's only way; no route writes it).
  * The daily maximum is the brand's for the operation, and every earlier spec's sends in this run stay
  * counted in it, so the default is the hook's largest (a spec that doesn't test the day never meets it). A spec that
  * tests the day passes `room`: `perDayMax` is then what's left today, on top of the brand's units already in use.
  */
-export async function setCeiling(request: APIRequestContext, operation: 'shopify.order.tag_add' | 'slack.channel.post', enabled: boolean, perDayMax = 10_000, o: { room?: true } = {}): Promise<void> {
+export async function setCeiling(request: APIRequestContext, operation: KitOperation, enabled: boolean, perDayMax = 10_000, o: { room?: true } = {}): Promise<void> {
   await hookOk(request, { op: 'ceiling', operation, enabled, perDayMax, ...o })
 }
 
@@ -241,7 +244,7 @@ export async function setCeiling(request: APIRequestContext, operation: 'shopify
 export const requestAction = async (
   request: APIRequestContext,
   as: { memberId: string; chatId?: string },
-  operation: 'shopify.order.tag_add' | 'slack.channel.post',
+  operation: KitOperation,
   args: Record<string, unknown>,
   o: { mode?: 'tool' | 'ask_only'; routine?: { instruction: string } } = {},
 ): Promise<any> => (await hookOk(request, { op: 'action', as, operation, args, ...o })).result

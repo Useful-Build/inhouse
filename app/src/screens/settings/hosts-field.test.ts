@@ -18,7 +18,7 @@ const envWith = (mode: unknown): Env => ({
   openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
   theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
   me: agent.me(), invite: noop, removeMember: noop, product: true, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
+  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
 })
 const agentPage = (mode: unknown) => settingsPage('team-agent', envWith(mode))
 const reachRow = (mode: unknown) => agentPage(mode).sections.flatMap(s => s.rows).find(r => r.key === 't:webfetch_mode')!
