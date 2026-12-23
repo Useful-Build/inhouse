@@ -33,6 +33,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `preview/rules.js` | Not a problem asks why, a reason becomes a rule once its sentence is confirmed, the rules are listed, Undo brings the card back; what a rule left out has its line on Today and the rule can be removed |
 | | `preview/reorder.js` | the low stock card's order-by date, quantity and cost, the sum behind it, one purchase order answered alone, then its file and the message to send, with nothing sent to the supplier |
 | | `preview/approvals-page.js` | the list and the open request, three like requests on one answer with one left out, moving, opening and answering from the keyboard, a refund always on its own |
+| | `preview/first-check.js` | day one waits for Shopify and not a time, then "Starting soon", then live progress tool by tool with what was found so far |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | | `house/library-previews.js` | PDF and deck cards in Library draw their previews (an image that loaded), with no CSP or blob error in the console. Read-only
 | | `house/tools-catalog.js` | Tools lists all 12 open catalog connectors with logos (connected ones under Connected), never a Connect for a closed entry; a catalog entry's Connect dialog opens and is closed without continuing; the first frames never offer Connect for a connected tool. Read-only
