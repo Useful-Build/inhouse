@@ -20,7 +20,7 @@ const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use
   + 'Otherwise say in a sentence or two what has to be ordered and by when. '
   + 'If facts are missing, ask for all of them in one `question_ask` and say a spreadsheet works too, keep the answers with `supply_save`, then read the plan again. '
   + 'If the person does not know a fact, leave that product out and say which fact is missing: never guess one. '
-  + 'Then make one purchase order for each supplier with `purchase_order_create`, holding every product of theirs whose time to order has come. '
+  + 'Then make one purchase order for each supplier with `purchase_order_create`, holding every product of theirs whose time to order has come, but none with a `team_rule` unless the person asks for it: the team leaves those out. '
   + 'An order is money, so each is a card of its own that a person answers alone: never put one in `propose_fix`. '
   + 'An order contacts nobody. Once one is made, write the message to that supplier for the person to copy and send with the file, and never say you sent it or wrote to the supplier. '
   + 'If they ask for a change, bring back that order as a new card with exactly that changed and the rest as it was. '

@@ -12,6 +12,8 @@ import { newestStockRead } from '../../../stock/plan.ts'
 import type { StockedVariant } from '../../../stock/plan.ts'
 import { saveSupply } from '../../../stock/supply.ts'
 import { brandZone } from '../../../today/result.ts'
+import { openRules } from '../../../today/rules-store.ts'
+import type { PinnedRule } from '../../../today/rules.ts'
 import { recordActivity } from '../../../activity/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../../server/tool.ts'
@@ -47,13 +49,19 @@ function amountOf({ minor, currency }: Money): { amount: string; currency: strin
   return { amount: digits === 0 ? s : `${s.slice(0, -digits)}.${s.slice(-digits)}`, currency }
 }
 
-function rowOf(today: string, v: StockedVariant) {
+/** The words of the team's rule that leaves this product off its stock card: low stock's, or sold out's once none is left. */
+const teamRuleOf = (v: StockedVariant, rules: readonly PinnedRule[]): string | undefined =>
+  rules.find(r => r.kind === (v.stock.available > 0 ? 'low-stock' : 'out-of-stock') && v.sku !== null && r.skus.includes(v.sku.trim()))?.words
+
+function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
   const { line, due } = lineOf(today, v)
   const { supplier, deliveryDays, minOrder, packSize, unitCost } = v.supply
+  const teamRule = teamRuleOf(v, rules)
   const known = { supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost && amountOf(unitCost) } satisfies Record<SupplyFact, unknown>
   return {
     variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: line.missing,
     from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), sold_14_days: v.stock.sold,
+    ...(teamRule === undefined ? {} : { team_rule: teamRule }),
     // A product whose stock Shopify doesn't count has none to run out, so there is no plan for it.
     ...(v.tracked ? {
       available: v.stock.available, on_its_way: line.onWay, days_left: line.daysLeft, runs_out: line.runOut,
@@ -71,12 +79,12 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       limit: z.number().int().min(1).max(GET_MAX).describe(`How many products to return, at most ${GET_MAX}; 50 when left out.`).optional(),
     }),
     async call(a, _scope, deps) {
-      const read = await newestStockRead(deps.db, await brandZone(deps.db))
+      const [read, rules] = await Promise.all([brandZone(deps.db).then(tz => newestStockRead(deps.db, tz)), openRules(deps.db)])
       if (read === null) return refusal('not_read', NOT_READ_TEXT)
       const same = (x: string | null, y: string) => x !== null && x.trim().toLowerCase() === y.toLowerCase()
       const found = read.variants.filter(v => (a.skus === undefined || a.skus.some(s => same(v.sku, s))) && (a.supplier === undefined || same(v.supply.supplier, a.supplier)))
         .map(v => ({ v, line: lineOf(read.today, v).line })).sort((x, y) => Number(y.v.tracked) - Number(x.v.tracked) || orderFirst(x.line, y.line))
-      const products = found.slice(0, a.limit ?? (a.skus === undefined ? 50 : GET_MAX)).map(({ v }) => rowOf(read.today, v))
+      const products = found.slice(0, a.limit ?? (a.skus === undefined ? 50 : GET_MAX)).map(({ v }) => rowOf(read.today, v, rules))
       const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
       const text = `${products.length} of ${found.length} products that sold in the last 14 days, the one to order first on top, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)

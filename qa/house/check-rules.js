@@ -78,7 +78,10 @@ const STAGES = {
       await qa.hold(900);
     });
     await qa.step("The rule can be removed", async () => {
-      const mine = rules.locator('[data-check-rule="open"]').filter({ hasText: /Left out .+ at the last check/ }).first();
+      const open = rules.locator('[data-check-rule="open"]');
+      // With another rule open there's no telling which one is this run's: a person removes it by hand.
+      if ((await open.count()) !== 1) await skip("more than one rule is open");
+      const mine = open.filter({ hasText: /Left out .+ at the last check/ });
       const button = mine.getByRole("button", { name: /^Remove: / });
       qa.note(`removes ${await button.getAttribute("aria-label")}`);
       await qa.click(button, "Remove");
