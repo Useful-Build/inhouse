@@ -73,31 +73,34 @@ async function connectNotes(request: APIRequestContext, name: string): Promise<s
   return id
 }
 
-test('S1: Shopify\'s tool page lists every read and change with its state; an Admin gets a switch on each change, a Member reads the same rows', async ({ page, context, request }) => {
+test('S1: Shopify\'s tool page lists every read and change with its state; an Admin sets each change\'s level, a Member reads the same rows', async ({ page, context, request }) => {
   // Shopify is usable as a brand's is once the hub has read the store, so its reads show On.
   const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
   expect(read.ok, `the store answers a read: ${JSON.stringify(read.error ?? null)}`).toBe(true)
   expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
 
   await openAs(page, context, 'admin', '#/tools/shopify')
+  const permissions = () => main(page).getByRole('tab', { name: 'Permissions', exact: true }).click()
+  await permissions()
   const rows = main(page).locator('[data-ability]')
   await expect(rows).toHaveCount(18)
   for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
-    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('On')
-    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('switch')).toHaveCount(0)
+    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('Always allow')
+    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('button')).toHaveCount(0)
   }
-  // Each of the twelve changes has its own switch and a way to its limits.
-  await expect(main(page).getByRole('switch')).toHaveCount(12)
-  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('switch', { name: 'Add tags to orders' })).toBeVisible()
+  // Each of the twelve changes has its own level and a way to its limits.
+  await expect(rows.getByRole('button', { name: /^Permission for / })).toHaveCount(12)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('button', { name: /^Permission for Add tags to orders: / })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()
   await shot(page, 'S1-shopify-admin')
 
   await openAs(page, context, 'dana', '#/tools/shopify')
+  await permissions()
   await expect(rows).toHaveCount(18)
-  await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: /^Permission for / })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
-  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/On|Off/)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/Needs approval|Blocked/)
   await shot(page, 'S1-shopify-member')
 })
 

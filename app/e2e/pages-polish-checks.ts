@@ -14,13 +14,18 @@ const go = (page: Page, h: string) => page.evaluate(x => { location.hash = x }, 
 const noSideways = (page: Page) => page.evaluate(() => [document.documentElement, document.querySelector('main')!].every(e => e.scrollWidth - e.clientWidth <= 1))
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: `${process.env.VERIFY_DIR ?? 'e2e-artifacts'}/${name}.png`, fullPage: true }) }
 const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}"]`)
+/** Shopify's page opens on Overview; its tools and their levels are under Permissions. */
+const permissions = (page: Page) => page.getByRole('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+const overview = (page: Page) => page.getByRole('main').getByRole('tab', { name: 'Overview', exact: true }).click()
 const detail = (page: Page, key: string) => page.locator('main dt', { hasText: new RegExp(`^${key}$`) }).locator('xpath=..')
 
 export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'desktop' | 'phone') {
   test(`Tool page (${size}): pausing a tool changes its reads, Access and the suggestions, and Resume brings them back`, async ({ page }) => {
     await start(page, 'Normal', '#/tools/shopify')
-    await expect(ability(page, 'orders_search')).toContainText('On')
-    await expect(ability(page, 'shopify.order.tag_add').getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
+    await permissions(page)
+    await expect(ability(page, 'orders_search')).toContainText('Always allow')
+    await expect(ability(page, 'shopify.order.tag_add').getByRole('button', { name: 'Permission for Add tags to orders: Needs approval' })).toBeVisible()
+    await overview(page)
     await expect(detail(page, 'Access')).toContainText('Read, plus drafts you approve')
     // The suggested questions are plain rows: no tool chip in front of each.
     const example = page.locator('[data-tool-example]').first()
@@ -28,7 +33,10 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     expect((await example.innerText()).trim().startsWith('Shopify')).toBe(false)
     await page.getByRole('button', { name: 'Pause access' }).click()
     await expect(page.locator('main')).toContainText('Access paused')
+    await permissions(page)
     await expect(ability(page, 'orders_search')).toContainText('Paused')
+    await expect(ability(page, 'shopify.order.tag_add')).toContainText('Paused')
+    await overview(page)
     await expect(detail(page, 'Access')).toContainText('None. A person paused it.')
     await expect(page.locator('[data-tool-example]')).toHaveCount(0)
     await expect(page.getByText('Access is paused. Resume it and you can ask about Shopify again.')).toBeVisible()
@@ -39,7 +47,9 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(page.locator('[data-tool-row]').filter({ hasText: 'Shopify' })).toContainText('Access paused')
     await go(page, '#/tools/shopify')
     await page.getByRole('button', { name: 'Resume access' }).click()
-    await expect(ability(page, 'orders_search')).toContainText('On')
+    await permissions(page)
+    await expect(ability(page, 'orders_search')).toContainText('Always allow')
+    await overview(page)
     await expect(detail(page, 'Access')).toContainText('Read, plus drafts you approve')
     await expect(page.locator('[data-tool-example]').first()).toBeVisible()
   })

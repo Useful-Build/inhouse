@@ -490,31 +490,35 @@ Tools: what Shopify's reads tell the agent
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Plugins -> Tools -> Shopify (`#/tools/shopify`), the product and the demo
-  Selector: "What your Inhouse agent can do with Shopify": one row `[data-ability=<key>]` for each of the six reads
-            (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`; a title and one line each, tagged On) and each of the twelve writes
-            (`[data-ability="shopify.order.tag_add"]` and the other five operations on the ceiling: title, the limits
-            line as on Actions and limits); an Admin has switch "{title}" and button "Edit limits: {title}" on a write,
-            a Member a badge (On or Off) and nothing to press. The rows are `AbilityList`
+  Selector: tabs "Overview" and "Permissions", as on a tool connected by address. Overview: the suggested questions,
+            Connection and Details. Permissions: headings "Read-only tools · 6" and "Write/delete tools · 12", one row
+            `[data-ability=<key>]` for each of the six reads (`orders_search`, `order_get`, `products_search`,
+            `inventory_levels_get`, `refunds_search`, `returns_search`) and each of the twelve writes
+            (`shopify.order.tag_add` and the others on the ceiling: title and the limits line as on Actions and limits).
+            An Admin has a menu "Permission for {title}: {level}" and a link "Edit limits: {title}" on a write, and
+            "Permission for every write/delete tool: {level}" on the group; a Member reads the level and gets nothing to
+            press (`src/screens/tools/page/ShopifyPermissions.tsx`, the menu shared with `Permissions.tsx`)
   Expected: the page reads `GET /api/tools/shopify/tools` (route 152, `baseline`, `member` and `admin`): the reads come
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
-            values until an Admin turns one on; a read has no switch and no limit and says On while the tool is
-            connected (Paused or Off with it); an Admin's switch is the ceiling's `enabled` (route 151): on at once
-            (toast "{title} is on."), off after the same confirm as on Actions and limits (toast "{title} is off."), and
-            "Edit limits" opens Actions and limits; a Member reads the same rows and states (the page offers the switch
-            only when `can.edit`; route 151 still refuses a Member); a stale switch shows the row as it is now; Slack's
-            page isn't covered here
-  Covered:  e2e/pages-polish.spec.ts (the twelve rows, an Admin's switch with its confirm and the way to the limits, a
+            values until an Admin turns one on. A read says Always allow, with no menu. A write's level is the
+            ceiling's `enabled` (route 151): on is Needs approval, off is Blocked. Blocking asks first ("Block
+            “{title}”?") and then says "{title} is blocked."; Needs approval saves at once ("{title} needs approval.").
+            Always allow shows greyed with why: a person turns it on from an approval card for one kind of change, and
+            a change that moves money or reaches a customer always asks. The group's menu sets every write that isn't
+            there yet, one after the other, stops at the first refusal, and reads Mixed when they differ. While the tool
+            is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
+            opens Actions and limits; route 151 still refuses a Member; a stale change shows the row as it is now;
+            Slack's page isn't covered here
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the way to the limits, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch read back, a
             Member's switch refused), e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
             server/auth/matrix.test.ts, server/freeze/routes.test.ts, hub/packs/ecommerce-shopify/tools.test.ts (the
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
-            e2e/visual.spec.ts (act-tool-shopify)
+            e2e/visual.spec.ts (act-tool-shopify, act-tool-shopify-permissions)
   Gaps:     no spec drives the Shopify page on the test build (the product's rows are covered at route 152 and in the
-            demo); a paused or disconnected tool shows its reads and its writes as Paused or Off (the Admin's switch
-            gives way to the same tag, Edit limits stays); the phone layout is frozen and unchecked
+            demo); the phone layout is frozen and unchecked
 
 Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
   Path:     Plugins -> Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`, a dialog over the Tools page; a connection
