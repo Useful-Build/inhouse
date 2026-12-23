@@ -329,7 +329,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
             retry time, and each run stores the days it fully passed, so the next check reads on from there.
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
-            Shopify's incoming and our own open purchase orders (none yet); days left = (available + on its way) / a day,
+            Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
             today or earlier; the order covers the delivery and 30 days after, less what is there and coming, raised to the
             minimum order and then to whole packs; the cost is that times the unit cost. Amber, or red when any of them
@@ -358,10 +358,45 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts,
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
-  Gaps:     nothing makes the purchase order yet: the button starts a task that plans it. A product is known once it has
-            sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
+  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
             not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
+
+Today: the purchase order (made in Inhouse, sent by a person)
+  Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"
+            (`purchase_order_create` on the `actions` server) -> the card -> "Approve"; a task -> "PO-7 came in", "I never
+            sent PO-7" (`purchase_order_close`)
+  Selector: the approval card in the task and in Approvals; the file chip under the answer
+  Expected: the agent names the products and how many, and the day when the person gave one. The server fills in the
+            supplier, SKU, title, unit cost and expected day from what `supply_get` shows, and refuses, with nothing
+            asked, an order with a fact missing, two suppliers or two currencies, saying which. The tool is there once the
+            store's stock was read. The card is always an exact approval ("Approve" or "No", never "Always allow"), the
+            asker's own to answer, and says each line, the total, the expected day and "Nothing is sent to the supplier.
+            You get the file and a message to send."
+            The yes makes one order, numbered PO-1, PO-2 and on (`purchase_orders`, `purchase_order_lines`), and one
+            spreadsheet, "PO-7 Kestrel Supply.xlsx", in the task and the Library, all or nothing; a second yes or a retry
+            makes nothing more. No connected tool is called and nothing leaves Inhouse. The agent then writes the message
+            to the supplier in the task, for the person to copy. Its total counts in Results as a purchase order.
+            An open order counts as on its way until the end of its expected day, less what already came in, so the low
+            stock card doesn't come back the next day. Past that day it no longer counts, and the card that comes back
+            says "PO-7 was due Nov 30. Tell me if it came in." What came in is the stock there now, plus what sold since,
+            less the stock when it was ordered. The order's own day isn't counted as sold (part of it came before the stock
+            was read), so an order can read low by that day's sales. Which of two orders a delivery belongs to can't be told
+            from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
+            one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
+            whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
+            on its way until its day, and a person says when it came in. An order closes by itself at a check's end once
+            nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
+            Activity line each; never in a routine)
+  Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
+            again; late and part deliveries; orders that overlap and an order
+            alone, two properties; every refusal; the file), server/egress/purchase-order.test.ts
+            (the tool's listing, the wait and the agent's words), server/mcp/tools/supply/supply.test.ts,
+            server/migrations/0944.test.ts, the write-safety and permission properties (server/outbox, server/permissions)
+  Gaps:     the card lists its lines as text, not as a table, and the demo has no purchase order yet. What came in is
+            worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
+            last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
+            can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios

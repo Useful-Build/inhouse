@@ -26,6 +26,7 @@
 // A batch that is one step of a whole fix (group/) never leaves a loose card behind: its pending items are withdrawn
 // whatever stopped it, and the steps behind it go only if every one of its items did what was approved.
 import type { WriteRequest } from '../../../hub/index/contract.ts'
+import { OWN_OPERATION } from '../../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../../db/ids.ts'
 import { first, runBatch, stmt } from '../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../db/sql.ts'
@@ -135,6 +136,7 @@ async function whyItemRefused(db: D1Database, batch: OutboxActionRow, item: Outb
 
 /** One batch item's write request (step 2c). */
 export function itemRequest(batch: OutboxActionRow, item: OutboxItemRow): WriteRequest {
+  if (batch.operation === OWN_OPERATION) throw new Error(`outbox: Inhouse's own action never collects (${batch.id})`)
   if (batch.approved_upto === null) throw new Error(`outbox: batch ${batch.id} has no approval to send under`)
   const scope = JSON.parse(batch.scope_json) as Record<string, string>
   return {
@@ -427,7 +429,8 @@ async function sendItem(d: DispatchDeps, batch: OutboxActionRow, item: OutboxIte
     if (now && now.state === 'sending') await stopBatch(d, now, 'lapse', 'paused', nowMs)
     return 'stopped'
   }
-  const { answer, settled } = startCall(hub, itemRequest(batch, claimed), d.timeoutMs ?? timing().hubTimeoutMs, { actionId: batch.id, item: claimed.n, attempt: claimed.attempt })
+  const req = itemRequest(batch, claimed)
+  const { answer, settled } = startCall(() => hub.runAction(req), d.timeoutMs ?? timing().hubTimeoutMs, { actionId: batch.id, item: claimed.n, attempt: claimed.attempt })
   const a = await answer
   const outcome = outcomeOf(a)
   if (!(await storeItem(d, batch, claimed, outcome, clock(), false))) {

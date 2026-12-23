@@ -2,12 +2,18 @@
 import type { ActionState } from '../../shared/contract/actions.ts'
 import { failedWhy } from '../../shared/audit-text.ts'
 
+/** What's left once a purchase order is made: Inhouse never contacts a supplier, so the person sends it. */
+export const ORDER_NEXT = 'Now write the message to the supplier in this task, in a fenced code block marked `message`, for the person to copy and send with the file, and say that nothing was sent'
+
 /**
  * What an action's final state means, for the resume turn. Server words only: never the app's own output. A connected
  * tool that answered with an error of its own went out and isn't done, as the waiting turn is told (egress/actions.ts
  * `ACTION_WORDS.sentError`). A failed send with no stored reason says why in the words Activity uses for its closed code, never the tool's.
+ * `order`: a purchase order, which is made in Inhouse and never goes out.
  */
-export function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null): string {
+export function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null, order = false): string {
+  if (order && state === 'sent') return `was made (${result ?? 'its file is in this task'}). ${ORDER_NEXT}`
+  if (order && state === 'failed') return "wasn't made, and nothing was saved"
   switch (state) {
     case 'sent':
       if (toolError) return `went out, but it didn't succeed (${result ?? 'the tool answered with an error'}). Don't tell the person it's done`

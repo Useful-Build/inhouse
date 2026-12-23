@@ -1,7 +1,7 @@
 // `decideCore`: run, ask, exact or refuse, from the ceiling, the asker, the operation's flags,
 // the call's counts and the grants. Pure, and property-tested (decide.property.test.ts, decide.table.test.ts). Its steps,
 // in order (steps 1 and 2, and the grants of 6 to 8, only for an operation on the ceiling: never the connected tools'
-// write, `mcp.tool.call`, which has no ceiling row):
+// write, `mcp.tool.call`, or Inhouse's own, `purchase_order.create`, which have no ceiling row):
 //  1. the operation isn't enabled in the ceiling: refuse `over_ceiling`;
 //  2. the call's units are past the ceiling's `units_max` (the largest single call, whatever approves it): refuse
 //     `over_limit` ("over the limit set in Settings", the limit an Admin sets);
@@ -29,7 +29,7 @@
 // The daily count isn't a fact here: the outbox's reservation (uses.ts) decides it atomically, and a `run` whose
 // reservation fails becomes `exact` `count`. `claimGuardSql` (claim-guard.ts) states the same rules in SQL for the
 // outbox's claim; a differential property test keeps the two equal.
-import { CONNECTED_TOOL_OPERATION, isCeilingOperation } from '../../shared/packs/installed.ts'
+import { CONNECTED_TOOL_OPERATION, isCeilingOperation, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { membersMayApprove } from './members-approve.ts'
 import { NUDGE_AFTER, POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail, Resolved, RoutineRef, Verdict } from './types.ts'
@@ -84,9 +84,10 @@ export function guardrailOf(r: Pick<Resolved, 'effects' | 'records'>, ceiling: P
 export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict {
   // The connected tools' write has no ceiling row: steps 1 and 2 don't apply, whatever `f.ceiling` holds for it, and no
   // grant covers it (a grant is made under a ceiling). On, it runs on the switch (step 4b); otherwise its `unreviewed`
-  // flag makes every call an exact card at step 4 or 5. The hub checks the tool's mode again at the send. Only that one key is allowed past the ceiling: any other key that
+  // flag makes every call an exact card at step 4 or 5. The hub checks the tool's mode again at the send. Inhouse's own operation has none either, and its
+  // money flag makes every call an exact card. Only those two keys are allowed past the ceiling: any other key that
   // names no ceiling operation reads as no row and fails closed (`over_ceiling`), as the claim guard does.
-  const ceiling = r.operation === CONNECTED_TOOL_OPERATION
+  const ceiling = r.operation === CONNECTED_TOOL_OPERATION || r.operation === OWN_OPERATION
     ? null
     : (isCeilingOperation(r.operation) && Object.hasOwn(f.ceiling, r.operation) ? f.ceiling[r.operation] : undefined)
   if (ceiling !== null) {

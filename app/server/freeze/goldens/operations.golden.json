@@ -13,7 +13,8 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
-    "mcp.tool.call"
+    "mcp.tool.call",
+    "purchase_order.create"
   ],
   "hub WriteOperationKeySchema.options": [
     "shopify.order.tag_add",
@@ -45,7 +46,8 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
-    "mcp.tool.call"
+    "mcp.tool.call",
+    "purchase_order.create"
   ],
   "server OPERATION_KEYS": [
     "shopify.order.tag_add",
@@ -61,7 +63,8 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
-    "mcp.tool.call"
+    "mcp.tool.call",
+    "purchase_order.create"
   ],
   "settings page order": [
     "shopify.order.tag_add",
@@ -1826,6 +1829,107 @@
         {
           "what": "changed what the agent can do",
           "detail": "Use a write tool in a connected tool: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "purchase_order.create",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "inhouse",
+          "defaults": {
+            "grant": null
+          },
+          "description": "Make a purchase order for one supplier: a numbered order and its spreadsheet, kept in this task and the Library. It sends nothing and never contacts the supplier. Name each product by its variant_id from supply_get and how many to order, use supply_get's order_quantity unless the person asked for another, and make one order for each supplier. Suppliers, prices and delivery days come from the saved supply facts: save what the person tells you with supply_save first. A person approves each order, every time. Its units then count as on their way until the day they're expected.",
+          "effects": {
+            "money": true,
+            "customer": false,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "purchase_order.create",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "purchase_order_create",
+          "unitsLabel": "minor currency units"
+        },
+        "functions": [
+          "amount",
+          "card",
+          "itemLine",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "purchase_order_create",
+        "description": "Make a purchase order for one supplier: a numbered order and its spreadsheet, kept in this task and the Library. It sends nothing and never contacts the supplier. Name each product by its variant_id from supply_get and how many to order, use supply_get's order_quantity unless the person asked for another, and make one order for each supplier. Suppliers, prices and delivery days come from the saved supply facts: save what the person tells you with supply_save first. A person approves each order, every time. Its units then count as on their way until the day they're expected.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "lines": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "variant_id": {
+                    "type": "string",
+                    "pattern": "^gid:\\/\\/shopify\\/ProductVariant\\/[0-9]{1,20}$",
+                    "description": "As supply_get gives it."
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000,
+                    "description": "Units to order."
+                  }
+                },
+                "required": [
+                  "variant_id",
+                  "quantity"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The products, all from one supplier."
+            },
+            "expected_on": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "description": "The day the stock should arrive, YYYY-MM-DD, only when the person named one. Left out, it is worked out from the delivery days."
+            }
+          },
+          "required": [
+            "lines"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: make a purchase order for the person to send to a supplier (`purchase_order_create`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): make a purchase order for the person to send to a supplier (`purchase_order_create`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: make a purchase order for the person to send to a supplier (`purchase_order_create`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": null,
+      "limits": null,
+      "permission": null,
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Make a purchase order"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Make a purchase order: on, 3,400 at most in one call (was off)"
         }
       ]
     }

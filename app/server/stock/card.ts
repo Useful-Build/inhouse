@@ -7,6 +7,7 @@ import type { LeftOutCount } from '../../shared/contract/today-reasons.ts'
 import { brandZone } from '../today/result.ts'
 import { skusLeftOut } from '../today/rules.ts'
 import type { PinnedRule } from '../today/rules.ts'
+import { closeArrived } from './on-order.ts'
 import { checkDay, stockRead } from './plan.ts'
 import type { StockRead } from './plan.ts'
 import { WORDS } from './words.ts'
@@ -56,11 +57,15 @@ export function besideLowStock<T extends { key: string; sev: string }>(cards: re
   return { cards: cards.filter(c => c !== over), over }
 }
 
-/** The card this check's own stock reads give under the rules it was made with (or none), or `unread` when they didn't finish. */
+/**
+ * The card this check's own stock reads give under the rules it was made with (or none), once the orders
+ * the reads show have come in are closed; or `unread` when they didn't finish.
+ */
 export async function checkLowStock(db: D1Database, claimedAtMs: number, rules: readonly PinnedRule[]): Promise<{ card: LowStock | null; leftOut: LeftOutCount[] } | 'unread'> {
   const tz = await brandZone(db)
   const read = await stockRead(db, tz, checkDay(tz, claimedAtMs), claimedAtMs)
   if (read === null) return 'unread'
+  await closeArrived(db, read.orders, claimedAtMs)
   const held = heldToStockRules(read, rules)
   return { card: lowStockCard(held.read), leftOut: held.leftOut }
 }

@@ -29,6 +29,7 @@ import type { StepsResult } from './group/request.ts'
 import { existsNow, refusal } from './exists.ts'
 import { collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
+import { onCeiling } from './operations/types.ts'
 import {
   ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse, type Exists,
@@ -241,6 +242,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     const mine = stamped(actionId, stamp)
     const approving = input.choice !== 'deny'
     const mcp = entry.connector === 'mcp'
+    const ceiled = onCeiling(entry)
     const sendAt = nowMs + timing().holdMs
     // Stage 2 S-40: a member's Approve on a connected tool's write passes only while the mark "members can approve" still
     // covers the card (members-approve.ts: its tool, at the revision the card was made under), read in the update itself:
@@ -258,7 +260,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
            updated_at_ms = ?, stamp = ?
          WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
            AND ${mayDo('?', entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}
-           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${mcp ? '' : ` AND ${WITHIN_UNITS_MAX}`}`,
+           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${ceiled ? ` AND ${WITHIN_UNITS_MAX}` : ''}`,
         actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
       )
       : stmt(
@@ -334,7 +336,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     if (after.expires_at_ms <= nowMs) return refusal('conflict')
     if (await chatDeleted(after.chat_id)) return refusal('conflict')
     if (approving && !(await gateOpen())) return refusal('conflict', 'paused')
-    if (approving && !mcp && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
+    if (approving && ceiled && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
       return refusal('conflict', 'over_limit')
     }
     return refusal('forbidden')
