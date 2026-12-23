@@ -49,9 +49,16 @@ function amountOf({ minor, currency }: Money): { amount: string; currency: strin
   return { amount: digits === 0 ? s : `${s.slice(0, -digits)}.${s.slice(-digits)}`, currency }
 }
 
-/** The words of the team's rule that leaves this product off its stock card: low stock's, or sold out's once none is left. */
-const teamRuleOf = (v: StockedVariant, rules: readonly PinnedRule[]): string | undefined =>
-  rules.find(r => r.kind === (v.stock.available > 0 ? 'low-stock' : 'out-of-stock') && v.sku !== null && r.skus.includes(v.sku.trim()))?.words
+/**
+ * The words of the team's rule that leaves this product off its stock card: low stock's, or sold out's at exactly none left.
+ * An oversold product has a card of another kind, whose rules (a preorder) say nothing about buying more, so none holds it back.
+ */
+function teamRuleOf(v: StockedVariant, rules: readonly PinnedRule[]): string | undefined {
+  const { available } = v.stock
+  if (v.sku === null || available < 0) return undefined
+  const kind = available > 0 ? 'low-stock' : 'out-of-stock'
+  return rules.find(r => r.kind === kind && r.skus.includes(v.sku!.trim()))?.words
+}
 
 function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
   const { line, due } = lineOf(today, v)

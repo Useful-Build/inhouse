@@ -135,7 +135,7 @@ describe('supply_get', () => {
   it("names the team's open rule that leaves a product off its stock card, by the kind of card it would be on", async () => {
     const at = { actorId: 'm_supply', nowMs: NOW, requestId: 'req_rule' }
     const store = checkRuleStore({ db })
-    const add = async (kind: 'low-stock' | 'out-of-stock', words: string, skus: string[]) => {
+    const add = async (kind: 'low-stock' | 'out-of-stock' | 'oversold', words: string, skus: string[]) => {
       const r = await store.add({ kind, words, skus }, at)
       if (!('ok' in r)) throw new Error('the rule was not kept')
       return r.ok.rule.id
@@ -149,6 +149,10 @@ describe('supply_get', () => {
     expect((await ruled()).sort()).toEqual([['FLEECE', 'seasonal products'], ['RIDGE-30', "products we don't reorder"]])
     await store.remove(mine, at)
     expect(await ruled()).toEqual([['FLEECE', 'seasonal products']])
+    // Below none it is oversold: customers wait for it, so neither rule holds it back, nor does one about negative stock.
+    await add('oversold', 'preorder products', ['FLEECE'])
+    await db.prepare('UPDATE stock_levels SET available = -1 WHERE variant_id = ?').bind(variant(2)).run()
+    expect(await ruled()).toEqual([])
   })
   it('narrows by SKU or supplier and says which SKUs it has nothing for', async () => {
     expect(await call('supply_get', { skus: ['cap', 'NOPE'] })).toMatchObject({ total: 2, not_found: ['NOPE'] })

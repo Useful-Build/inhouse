@@ -4,6 +4,7 @@
 // Orchestrator text: a change needs eval results.
 import { CHECK_TOOL_NAMES, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
+import { ORDER_LINES_MAX } from '../outbox/operations/purchase-order-create.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 
 /** A hold keeps an order where it is: the customer still waits, so it's no one's idea of fixed. */
@@ -21,6 +22,7 @@ const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use
   + 'If facts are missing, ask for all of them in one `question_ask` and say a spreadsheet works too, keep the answers with `supply_save`, then read the plan again. '
   + 'If the person does not know a fact, leave that product out and say which fact is missing: never guess one. '
   + 'Then make one purchase order for each supplier with `purchase_order_create`, holding every product of theirs whose time to order has come, but none with a `team_rule` unless the person asks for it: the team leaves those out. '
+  + `An order holds up to ${ORDER_LINES_MAX} products, so a longer one becomes two. If every product the plan gave is due, there may be more: read it again with a higher \`limit\` or one supplier at a time, and name what you could not read. `
   + 'An order is money, so each is a card of its own that a person answers alone: never put one in `propose_fix`. '
   + 'An order contacts nobody. Once one is made, write the message to that supplier for the person to copy and send with the file, and never say you sent it or wrote to the supplier. '
   + 'If they ask for a change, bring back that order as a new card with exactly that changed and the rest as it was. '

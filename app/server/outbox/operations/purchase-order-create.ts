@@ -8,12 +8,13 @@ import type { OperationEntry } from './types.ts'
 
 const VariantIdSchema = z.string().regex(/^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/)
 const QuantitySchema = z.int().min(1).max(1_000_000)
-const LINES_MAX = 100
+/** The most products on one order. */
+export const ORDER_LINES_MAX = 100
 const once = (ls: readonly { variant_id: string }[]) => new Set(ls.map(l => l.variant_id)).size === ls.length
 
 /** What the agent gives. */
 export const PurchaseOrderInputSchema = z.strictObject({
-  lines: z.array(z.strictObject({ variant_id: VariantIdSchema.describe('As supply_get gives it.'), quantity: QuantitySchema.describe('Units to order.') })).min(1).max(LINES_MAX)
+  lines: z.array(z.strictObject({ variant_id: VariantIdSchema.describe('As supply_get gives it.'), quantity: QuantitySchema.describe('Units to order.') })).min(1).max(ORDER_LINES_MAX)
     .refine(once, 'Each product once').describe('The products, all from one supplier.'),
   expected_on: z.iso.date().describe('The day the stock should arrive, YYYY-MM-DD, only when the person named one. Left out, it is worked out from the delivery days.').optional(),
 })
@@ -23,7 +24,7 @@ export const PurchaseOrderArgsSchema = z.strictObject({
   supplier: z.string().min(1).max(255),
   currency: z.string().regex(/^[A-Z]{3}$/),
   expectedOn: z.iso.date(),
-  lines: z.array(z.strictObject({ variantId: VariantIdSchema, sku: z.string().max(255).nullable(), title: z.string().min(1).max(600), quantity: QuantitySchema, unitCost: z.int().min(1) })).min(1).max(LINES_MAX),
+  lines: z.array(z.strictObject({ variantId: VariantIdSchema, sku: z.string().max(255).nullable(), title: z.string().min(1).max(600), quantity: QuantitySchema, unitCost: z.int().min(1) })).min(1).max(ORDER_LINES_MAX),
 }).refine(a => Number.isSafeInteger(orderTotal(a)), 'The total is too large')
 export type PurchaseOrderArgs = z.infer<typeof PurchaseOrderArgsSchema>
 

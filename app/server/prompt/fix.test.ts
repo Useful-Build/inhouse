@@ -51,6 +51,8 @@ describe('fixText for a reorder (failure 7)', () => {
     expect(text).toContain('never guess one')
     expect(text).toContain('one purchase order for each supplier with `purchase_order_create`')
     expect(text).toContain('none with a `team_rule` unless the person asks for it')
+    expect(text).toContain('An order holds up to 100 products, so a longer one becomes two.')
+    expect(text).toContain('name what you could not read')
     expect(text).toContain('never put one in `propose_fix`')
     expect(text).toContain('never say you sent it or wrote to the supplier')
     expect(text).toContain('never call it fixed or done')
