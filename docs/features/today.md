@@ -915,7 +915,7 @@ Today: Not a problem, and the check's rules
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
             with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved).
             After the last card the same line stands under the day's list, or under a running check. The list's Undo and Handled
-            today's Bring back take the rule back the same way
+            today's Bring back take the rule back the same way, and the list's Redo saves it again
             What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
             list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
             receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,

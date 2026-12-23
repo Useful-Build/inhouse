@@ -4,6 +4,7 @@
 import { adminNames, askAdmins } from '@/lib/admins'
 import type { Instant, Problem } from '../agent/types'
 import { calendarOf, daysBefore, fmtClock, fmtTime, type Display } from '../lib/format'
+import type { AddCheckRule } from '../../shared/contract/check-rules'
 import type { TodayFixed, TodaySkippedTool } from '../../shared/contract/today'
 import { SKIP } from '../../shared/today-cards'
 import type { Ctx } from './derive'
@@ -196,7 +197,11 @@ export interface HandledCard extends HandledRow {
   chatId: string | null
   /** A finished fix's counted line. It is over, so the card can't be brought back. */
   result?: TodayFixed['result']
+  /** On a card brought back: the rule that went with it, which its Redo saves again. */
+  rule?: SavedRule
 }
+/** A rule saved with a card's Not a problem. `added`: that press made it, so its Undo takes the rule back too. `said`: what it was made from. */
+export interface SavedRule { id: string; added: boolean; said: AddCheckRule }
 /** The cards asked about in this browser: the task each started, by the card's id. */
 export type AskedCards = Readonly<Record<string, { chatId: string; by: string; atMs: number }>>
 

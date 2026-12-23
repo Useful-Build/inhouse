@@ -202,6 +202,22 @@ describe('Not a problem', () => {
     await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
     expect(await rules()).toEqual(before)
     expect(q('[data-list-hint]')).toBeNull()
+    // Undo pressed twice fast is an Undo and a Redo: the rule is saved again, and its next Undo still takes it back.
+    await press(/^Redo: /)
+    expect(await rules()).toHaveLength(before.length + 1)
+    expect(q('[data-list-hint]')?.textContent).toContain('Rule saved.')
+    // Even when its removal reaches the server late.
+    let letGo = () => {}
+    const held = new Promise<void>(resolve => { letGo = resolve })
+    const remove = agent.checkRules.remove.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'remove').mockImplementationOnce(async id => { await held; await remove(id) })
+    const row = q('[data-handled][data-reason=dismissed]')!
+    await act(async () => { button(/^Undo: /, row).click() })
+    await act(async () => { button(/^Redo: /).click(); button(/^Redo: /).click() }); await flush()
+    letGo(); await flush()
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
     await press('Show it')
     await save()
     await press(/^Handled today/)
