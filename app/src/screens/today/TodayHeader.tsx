@@ -8,8 +8,8 @@ import { useUi } from '../../state/store'
 import { listWords } from '../../state/today'
 import type { CheckDot, ToolNotice } from '../../state/today-day'
 import { Icon } from '../../ui'
-import { LastWeekLine } from './LastWeek'
-import type { LastWeek } from './LastWeek'
+import { LastWeekLine } from './LastWeekLine'
+import type { LastWeek } from './last-week'
 import { cn } from '@/lib/utils'
 
 /** The status row's first item: the freshness line after the day's checks (or one dot), or an amber notice with its fix. */

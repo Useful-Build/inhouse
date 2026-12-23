@@ -48,7 +48,8 @@ import { TodaySwitch } from './today/TodaySwitch'
 import { tabId, VIEW_PANEL, type TodayView } from './today/view'
 import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from './today/TodayScenes'
 import { runFix } from './today/fix'
-import { LastWeekLine, useLastWeek } from './today/LastWeek'
+import { LastWeekLine } from './today/LastWeekLine'
+import { useLastWeek } from './today/last-week'
 import { sceneHead } from './today/scene-head'
 
 export function Today() {
