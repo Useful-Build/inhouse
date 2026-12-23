@@ -43,8 +43,7 @@ describe("the time line's facts", () => {
     const { rev } = await slack.setup()
     await slack.save({ on: { teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, channels: [], ifRev: rev }, at)
     for (const [id, shared] of [['c_tf_room', true], ['c_tf_dm', false]] as const) {
-      await env.DB.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_tf_admin', 't', 1, 1)").bind(id).run()
-      await slack.track({ chatId: id, channelId: 'C0TEST0001', threadTs: id, askedTs: '1.1', shared }, 1)
+      await slack.track({ chatId: id, ownerId: 'm_tf_admin', channelId: 'C0TEST0001', threadTs: `${id}.1`, askedTs: '1.1', shared }, 't', 1)
     }
     const where = () => Promise.all(['c_tf_room', 'c_tf_dm', 'c_tf'].map(async id => (await turnFactsOf(env.DB)('m_tf_admin', id)).slack))
     expect(await where()).toEqual(['channel', 'direct', undefined])
