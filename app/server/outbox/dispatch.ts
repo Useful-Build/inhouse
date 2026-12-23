@@ -49,7 +49,7 @@ import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { storedDetail } from './batch/rows.ts'
 import { SUMMARY_CHAT } from '../today/ids.ts'
-import { needsCheckText, orderNamesOf } from './words.ts'
+import { needsCheckText, ORDER_NEEDS_CHECK_TEXT, orderNamesOf } from './words.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 
 /** Room left after the hub's limit for the result's own D1 write, so a send near the edge still lands before the sweep's stale mark. */
@@ -234,7 +234,7 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify' |
   const after = await first<{ stamp: string | null; rev: number }>(d.db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', row.id))
   const applied = after?.stamp === stamp
   if (applied && outcome.kind === 'needs_check') {
-    await notifyAll(d.notify, [{ kind: 'needs_check', to: row.approver, actionId: cardIdOf(row), key: `needs_check:${cardIdOf(row)}:${row.attempt}`, body: needsCheckText(partialJson(outcome), orderNamesOf(row.kind === 'batch' ? null : storedDetail(row.detail_json))) }])
+    await notifyAll(d.notify, [{ kind: 'needs_check', to: row.approver, actionId: cardIdOf(row), key: `needs_check:${cardIdOf(row)}:${row.attempt}`, body: row.operation === OWN_OPERATION ? ORDER_NEEDS_CHECK_TEXT : needsCheckText(partialJson(outcome), orderNamesOf(row.kind === 'batch' ? null : storedDetail(row.detail_json))) }])
   }
   return applied
 }

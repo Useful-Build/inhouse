@@ -73,7 +73,7 @@ describe("a purchase order's card", () => {
     const answers = [...buttonsOf(card()), ...buttonsOf(settled({ state: 'needs_check', can: { ...card().can, approve: false, deny: false, resolve: true } }))]
     const said = [
       ...states.flatMap(c => [kickerOf(c), outcomeOf(c) ?? '', ...factsOf(c)]), ...answers.flatMap(b => [b.label, captionOf(card(), b.key).text]),
-      ...(['approve', 'deny', 'sent', 'failed'] as const).map(a => answeredToast(a, { shown: card() })),
+      ...(['approve', 'deny', 'withdraw', 'sent', 'failed'] as const).map(a => answeredToast(a, { shown: card() })), captionOf(card(), 'withdraw').text,
     ]
     for (const s of said) expect(s).not.toMatch(/\b(go|goes|going|went) out|money|customer|taken back\./i)
     expect(said).toContain('You said no. No order was made.')

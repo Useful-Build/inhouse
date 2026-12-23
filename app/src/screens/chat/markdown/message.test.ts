@@ -23,3 +23,13 @@ test('draws the words as written, and copies exactly them', async () => {
   expect(copied).toHaveBeenCalledWith(WORDS, 'Message copied')
   act(() => root.unmount())
 })
+test('Copy waits until the whole message is written', async () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const answer = (text: string, live: boolean) => act(async () => root.render(createElement(TooltipProvider, null, createElement(Markdown, { text, live, linksChecked: true }))))
+  await answer("It's ready.\n\n```message\nHi Marta,\n\nOrder", true)
+  await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>('[data-md-message] button')!.disabled).toBe(true))
+  await answer(`It's ready.\n\n\`\`\`message\n${WORDS}\n\`\`\``, false)
+  expect(host.querySelector<HTMLButtonElement>('[data-md-message] button')!.disabled).toBe(false)
+  act(() => root.unmount())
+})
