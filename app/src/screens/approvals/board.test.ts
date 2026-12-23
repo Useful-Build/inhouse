@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
-// Approvals' list, its groups and its keys, against a fake client. Ways they could break, written first:
+// Approvals' cards, its groups and its keys, against a fake client. Ways they could break, written first:
 //  - a card that must be answered alone shares a row with others, or a group's yes reaches one;
 //  - a group's yes sends another revision than the one shown, says Always allow, covers a card left out, or one that arrived
 //    after the group was drawn;
 //  - one refused card stops the rest, leaves without a word, or takes the group with it;
 //  - a double press, or a held key, answers the next request too;
-//  - a key answers while someone types, in a dialog, with a modifier, or what the open card doesn't offer;
-//  - answering leaves the keyboard on nothing, or a request that opened by itself takes the focus to its title;
+//  - a key answers while someone types, in a dialog, with a modifier, what the card doesn't offer, or a card the keyboard isn't on;
+//  - answering leaves the keyboard on nothing, or a card that arrives moves it somewhere else;
+//  - after a click the keyboard is on a card with nothing showing it, and a stray letter answers it;
+//  - someone writing on one card leaves the others open to a press as they move;
+//  - a card is cut short, so a person has to press twice to answer it;
 //  - a card that was approved and then didn't go out is never seen again;
-//  - looking at another request and coming back undoes what was left out, typed, answered or refused on this one;
+//  - answering another request undoes what was left out, typed or refused on this one;
 //  - a request drawn anew under a second press is answered unread;
+//  - a reply that comes late takes the keyboard from someone writing on another card, whose next letter answers a third one;
+//  - a card is drawn before everything is read, so the ones that come after push it down;
 //  - the count holds a question nobody waits on any more, or a card this person can only take back.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -40,11 +45,12 @@ vi.mock('../../state/store', () => {
 const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { Board } = await import('./Board')
+type Drafts = import('./Board').Drafts
 const { useAgentAsks } = await import('./use-agent-asks')
 const { rowsOf } = await import('./rows')
 // The form loads with its first opening; here it's in already.
 await import('../chat/ChangeForm')
-const Page = () => createElement(Board, { asks: useAgentAsks(), header: null })
+const Page = (props: { drafts?: Drafts }) => createElement(Board, { asks: useAgentAsks(), ...props })
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -76,12 +82,17 @@ const flush = () => act(async () => { for (let i = 0; i < 12; i++) await Promise
 const start = async (...c: ActionCard[]) => { cards = c; await act(async () => root.render(createElement(Page))); await flush() }
 /** A read that waits until it's let go. */
 const held = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r }); return { promise, resolve } }
-/** The moment a request that opened by itself takes no answer. */
+/** The moment the cards take no answer after they moved. */
 const settle = async () => { await act(async () => { vi.advanceTimersByTime(500) }); await flush() }
-const rows = () => [...host.querySelectorAll('[data-request]')].map(r => r.querySelector('.truncate')!.textContent)
-const open = () => host.querySelector('[data-open-request] h3')?.textContent
+const rows = () => [...host.querySelectorAll('[data-request]')].map(r => r.getAttribute('aria-label'))
+/** A request's card, by a word of its title. */
+const row = (title: string) => [...host.querySelectorAll<HTMLElement>('[data-request]')].find(r => r.getAttribute('aria-label')!.includes(title)) ?? null
+/** The request the keyboard is on. */
+const on = () => document.activeElement?.closest('[data-request]')?.getAttribute('aria-label')
+const arrive = async () => { await act(async () => { fake.approvals.forEach(l => l()) }); await flush() }
 const said = () => host.querySelector('[data-said]')!.textContent
-const answer = (key: string) => host.querySelector<HTMLButtonElement>(`[data-open-request] [data-card-answer="${key}"]`)
+/** An answer of a request, the first one's unless named. */
+const answer = (key: string, title = '') => row(title)?.querySelector<HTMLButtonElement>(`[data-card-answer="${key}"]`) ?? null
 const click = async (b: HTMLElement | null) => { if (!b) throw new Error('nothing to click'); await act(async () => { b.focus(); b.click() }); await flush() }
 const key = async (k: string, o: KeyboardEventInit = {}, on: Element = document.activeElement ?? document.body) => {
   await act(async () => { on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o })) })
@@ -92,8 +103,7 @@ const named = (label: string) => [...host.querySelectorAll('button')].find(b => 
 describe('like requests, one answer', () => {
   test('the yes names its count and answers each card once, at the revision shown, never Always allow', async () => {
     await start(tag(1), tag(2), tag(3), refund(4))
-    expect(rows()).toEqual(['Refund order 4', 'Tagging orders “VIP”'])
-    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
+    expect(rows()).toEqual(['Tagging orders “VIP”', 'Refund order 4'])
     expect(answer('approve')!.textContent).toBe('Approve all 3')
     await click(answer('approve'))
     expect(fake.answerAction.mock.calls.map(c => c.slice(0, 3))).toEqual([tag(1), tag(2), tag(3)].map(c => [c.id, c.rev, 'once']))
@@ -172,7 +182,7 @@ describe('like requests, one answer', () => {
   prop.prop([fc.array(fc.record({ guardrail: fc.constantFrom(undefined, 'money', 'customer', 'destructive', 'access'), reversible: fc.boolean(), reachesCustomer: fc.boolean(), like: fc.constantFrom(undefined, VIP()) }), { maxLength: 8 })], { numRuns: runs('default') })(
     'every request is in the list once, and only marked ones share a row', drawn => {
       const actions = drawn.map((d, i) => tag(i + 1, d.guardrail || !d.reversible || d.reachesCustomer ? { ...d, like: undefined } : d))
-      const list = rowsOf({ questions: [], settled: new Set(), actions, drafts: [], whose: () => null, open: null, answered: new Map(), tried: new Set() })
+      const list = rowsOf({ questions: [], settled: new Set(), actions, drafts: [], whose: () => null, at: null, answered: new Map(), tried: new Set() })
       expect(list.flatMap(r => (r.kind === 'group' ? r.cards : r.kind === 'action' ? [r.card] : [])).map(c => c.id).sort()).toEqual(actions.map(c => c.id).sort())
       for (const r of list) if (r.kind === 'group') expect(r.cards.every(c => c.like !== undefined)).toBe(true)
       for (const r of list) if (r.kind === 'action') expect(r.section).toBe(r.card.guardrail || !r.card.reversible || r.card.reachesCustomer ? 'alone' : 'quick')
@@ -180,20 +190,73 @@ describe('like requests, one answer', () => {
 })
 
 describe('from one request to the next', () => {
-  test('an answer opens the next request, says what happened, and a second press right after answers nothing', async () => {
+  test('every request is drawn in full, so each takes one press; the answered one leaves and the line says what happened', async () => {
     await start(refund(1), refund(2), refund(3))
-    await click(answer('approve'))
-    expect([open(), said()]).toEqual(['Refund order 2', 'check_circleRefund order 1. It\'s going out now.'])
-    // Opened by itself: the keyboard is on the pane, not on the title.
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open request: Refund order 2')
+    expect([1, 2, 3].map(n => answer('approve', `order ${n}`)?.textContent)).toEqual(['Approve', 'Approve', 'Approve'])
+    await click(answer('approve', 'order 2'))
+    expect(fake.answerAction.mock.calls.map(c => c[0])).toEqual([refund(2).id])
+    expect([rows(), said()]).toEqual([['Refund order 1', 'Refund order 3'], 'check_circleRefund order 2. It\'s going out now.'])
+    expect(fake.toasts).toEqual([])
+  })
+
+  test('the cards close up under the pointer, so a second press right after answers nothing; the keyboard goes on to the next one', async () => {
+    await start(refund(1), refund(2), refund(3))
+    await key('ArrowDown'); await key('a')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Requests')
     expect(host.querySelector('[inert]')).not.toBeNull()
     await key('a')
     expect(fake.answerAction).toHaveBeenCalledTimes(1)
     await settle()
-    expect(host.querySelector('[inert]')).toBeNull()
+    expect([host.querySelector('[inert]'), on()]).toEqual([null, 'Refund order 2'])
     await key('a')
     expect(fake.answerAction).toHaveBeenCalledTimes(2)
-    expect(fake.toasts).toEqual([])
+  })
+
+  test('after a click the keyboard is on no card, so a stray letter answers nothing', async () => {
+    await start(refund(1), refund(2))
+    const yes = answer('approve', 'order 1')!
+    await act(async () => { yes.focus(); yes.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) }); await flush()
+    await settle()
+    expect([rows(), on()]).toEqual([['Refund order 2'], undefined])
+    await key('a')
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+  })
+
+  test('while someone writes on one card, a request that arrives holds every other one', async () => {
+    await start(refund(1), refund(2))
+    await click(answer('change', 'order 2')); await flush()
+    const field = row('order 2')!.querySelector('textarea')!
+    await act(async () => { field.focus() })
+    cards = [...cards, tag(3)]
+    await arrive()
+    expect(['order 3', 'order 1', 'order 2'].map(t => row(t)!.hasAttribute('inert'))).toEqual([true, true, false])
+    expect(document.activeElement).toBe(field)
+    await settle()
+    expect(host.querySelector('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(field)
+  })
+
+  test('a request that arrives holds the answers for a moment too, and leaves the keyboard where it was', async () => {
+    await start(refund(1), refund(2))
+    await key('ArrowDown'); await key('ArrowDown')
+    cards = [...cards, tag(3)]
+    await arrive()
+    expect(rows()).toEqual(['Add a tag to order 3', 'Refund order 1', 'Refund order 2'])
+    await key('a')
+    expect(fake.answerAction).not.toHaveBeenCalled()
+    await settle()
+    expect(on()).toBe('Refund order 2')
+  })
+
+  test('an answered card is the same card out of sight, and still is when it comes back in another section', async () => {
+    await start(tag(1, { like: undefined }), refund(2))
+    const card = row('order 1')!.querySelector('[data-action-card]')!
+    fake.action.mockImplementation(async () => settled(tag(1), 'needs_check', { rev: 9, can: { ...NONE, resolve: true } }))
+    await click(answer('once', 'order 1'))
+    expect([rows(), card.isConnected]).toEqual([['Refund order 2'], true])
+    await act(async () => { vi.advanceTimersByTime(2000) }); await flush()
+    expect(row('order 1')!.dataset.section).toBe('alone')
+    expect(row('order 1')!.querySelector('[data-action-card]')).toBe(card)
   })
 
   test('an approved card that then did not go out is back in the list', async () => {
@@ -205,36 +268,27 @@ describe('from one request to the next', () => {
     expect(rows()).toEqual(['Refund order 1', 'Refund order 2'])
     expect(said()).toContain('Refund order 1. It didn’t go out.')
   })
-
-  test('a click opens a request with the keyboard on its title, and answers nothing', async () => {
-    await start(refund(1), refund(2))
-    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
-    expect(open()).toBe('Refund order 2')
-    expect(document.activeElement).toBe(host.querySelector('[data-open-request] h3'))
-    expect(host.querySelector('[aria-current="true"]')?.textContent).toContain('Refund order 2')
-    expect(fake.answerAction).not.toHaveBeenCalled()
-  })
 })
 
 describe('a request looked away from', () => {
-  const row = (title: string) => [...host.querySelectorAll<HTMLElement>('[data-request]')].find(r => r.textContent!.includes(title)) ?? null
   const type = async (words: string) => {
-    const field = host.querySelector<HTMLTextAreaElement>('[data-open-request] textarea')!
+    const field = host.querySelector<HTMLTextAreaElement>('[data-request] textarea')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words)
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
   const question = (id: string, o: object = {}) => ({ id, question: `Question ${id}?`, options: ['Yes', 'Not now'], state: 'open', chatId: null, answer: null, answeredBy: null, ...o })
-  const option = (label: string) => [...host.querySelectorAll<HTMLElement>('[data-open-request] button')].find(b => b.textContent === label) ?? null
+  const option = (label: string) => [...host.querySelectorAll<HTMLElement>('[data-question] button')].find(b => b.textContent === label) ?? null
   const waiting = () => String(fake.count)
 
   test('a card left out of a group is still left out on the way back', async () => {
     await start(refund(4), tag(1), tag(2), tag(3))
-    await click(row('Tagging')); await click(named('Leave out: Add a tag to order 2'))
-    await click(row('Refund')); await click(row('Tagging'))
+    await click(named('Leave out: Add a tag to order 2'))
+    await click(answer('deny', 'Refund')); await settle()
+    fake.answerAction.mockClear()
     expect(answer('approve')!.textContent).toBe('Approve all 2')
-    await key('a')
+    await click(answer('approve'))
     expect(fake.answerAction.mock.calls.map(c => c[0])).toEqual([tag(1).id, tag(3).id])
   })
 
@@ -242,27 +296,26 @@ describe('a request looked away from', () => {
     fake.questions = [question('q1', { steps: [{ question: 'First?', options: ['Yes'] }, { question: 'Second?', options: ['Blue'] }] })]
     await start(refund(1))
     await click(option('Yes'))
-    await click(row('Refund')); await click(answer('change')); await flush(); await type('Half of it')
+    expect(host.querySelector('[data-question] h3')!.textContent).toBe('Second?')
+    await click(answer('change', 'Refund')); await flush(); await type('Half of it')
     await click(row('First?'))
-    expect(open()).toBe('Second?')
-    await click(row('Refund'))
-    expect(host.querySelector<HTMLTextAreaElement>('[data-open-request] textarea')!.value).toBe('Half of it')
+    expect(host.querySelector('[data-question] h3')!.textContent).toBe('Second?')
+    expect(host.querySelector<HTMLTextAreaElement>('[data-request] textarea')!.value).toBe('Half of it')
   })
 
   test('a refusal that comes after another request was opened is on the one it refused, for a card and a group', async () => {
     await start(refund(4), refund(5), tag(1), tag(2))
-    for (const [title, at, n] of [['Refund order 4', 0, 1], ['Tagging', 2, 2]] as const) {
+    for (const [title, n] of [['Refund order 4', 1], ['Tagging', 2]] as const) {
       let refuse!: () => void
       const out = new Promise<never>((_, no) => { refuse = () => no(new AgentError('unknown', 'It was refused.')) })
       for (let i = 0; i < n; i++) fake.answerAction.mockImplementationOnce(() => out)
       fake.action.mockImplementation(async (id: string) => cards.find(c => c.id === id)!)
-      await click(row(title)); await click(answer('approve'))
+      await click(answer('approve', title))
       await click(row('Refund order 5'))
       await act(async () => { refuse() }); await flush()
-      expect(open(), String(at)).toBe('Refund order 5')
-      expect(host.querySelector('[data-open-request] [role=alert]')).toBeNull()
-      await click(row(title))
-      expect(host.querySelectorAll('[data-open-request] [role=alert]')).toHaveLength(n)
+      expect(row('Refund order 5')!.querySelector('[role=alert]')).toBeNull()
+      expect(row(title)!.querySelectorAll('[role=alert]')).toHaveLength(n)
+      await settle()
     }
   })
 
@@ -274,7 +327,7 @@ describe('a request looked away from', () => {
     expect(waiting()).toBe('3')
     await click(option('Not now'))
     expect(waiting()).toBe('2')
-    expect(option('Not now')).toBeNull()
+    expect([...row('Question q1')!.querySelectorAll('button')].map(b => b.textContent)).not.toContain('Not now')
     // Read, it's done with: looking at something else takes it off the list.
     await click(row('Refund'))
     expect(host.querySelector('[data-request="q1"]')).toBeNull()
@@ -283,11 +336,12 @@ describe('a request looked away from', () => {
   test('a question answered elsewhere leaves the list; the one being read stays, offering nothing, until another is opened', async () => {
     fake.questions = [question('q1'), question('q2')]
     await start(refund(1))
+    await click(row('Question q1'))
     fake.questions = []
     await act(async () => { fake.approvals.forEach(l => l()) }); await flush()
     expect(waiting()).toBe('1')
     expect(rows()).toEqual(['Question q1?', 'Refund order 1'])
-    expect(host.querySelector('[data-open-request]')!.textContent).toContain("isn't waiting for this answer any more")
+    expect(host.querySelector('[data-question]')!.textContent).toContain("isn't waiting for this answer any more")
     expect(option('Yes')).toBeNull()
     await click(row('Refund'))
     expect(rows()).toEqual(['Refund order 1'])
@@ -304,7 +358,7 @@ describe('a request looked away from', () => {
     hold.resolve(); await flush()
     expect(waiting()).toBe('0')
     expect(option('Yes')).toBeNull()
-    expect(host.querySelector('[data-open-request]')!.textContent).toContain("isn't waiting for this answer any more")
+    expect(host.querySelector('[data-question]')!.textContent).toContain("isn't waiting for this answer any more")
   })
 
   test('what a notice told of while the page was first read is listed and counted', async () => {
@@ -318,6 +372,18 @@ describe('a request looked away from', () => {
     hold.resolve(); await flush()
     expect(rows()).toEqual(['Question q1?', 'Refund order 1'])
     expect(waiting()).toBe('2')
+  })
+
+  test('the demo\u2019s drafts wait for the agent\u2019s requests, so nothing drawn is pushed down and every card takes an answer at once', async () => {
+    const hold = held()
+    fake.held = hold.promise
+    cards = [refund(1)]
+    const drafts: Drafts = { rows: [{ id: 'd1', title: 'Restock 11 units', alone: false }], card: () => 'Restock 11 units', said: () => '' }
+    await act(async () => root.render(createElement(Page, { drafts }))); await flush()
+    expect(rows()).toEqual([])
+    hold.resolve(); await flush()
+    expect(rows()).toEqual(['Restock 11 units', 'Refund order 1'])
+    expect(host.querySelector('[inert]')).toBeNull()
   })
 
   test('a card this person can only take back waits on the team, and is not counted', async () => {
@@ -337,6 +403,7 @@ describe('what is still asked', () => {
   test('a card settled elsewhere leaves the list, a teammate\u2019s too; the one being read says how it went until another is opened', async () => {
     const theirs = { ...refund(3), askedBy: 'm_Dana', can: NONE, approverKind: 'person' as const }
     await start(refund(1), refund(2), theirs, refund(4))
+    await click(row('Refund order 1'))
     await elsewhere(settled(refund(1), 'denied'), settled(refund(2), 'sent'), settled(theirs, 'sent'), refund(4))
     expect(rows()).toEqual(['Refund order 1', 'Refund order 4'])
     expect(fake.count).toBe(1)
@@ -347,7 +414,7 @@ describe('what is still asked', () => {
   test('a group counts only the cards that still wait', async () => {
     await start(tag(1), tag(2), tag(3))
     await elsewhere(tag(1), tag(2), settled(tag(3), 'sent'))
-    expect(host.querySelector('[data-request]')!.textContent).toContain('2 requests')
+    expect(host.querySelector('[data-request]')!.textContent).toContain('Approve all 2')
     expect(answer('approve')!.textContent).toBe('Approve all 2')
   })
 
@@ -357,7 +424,7 @@ describe('what is still asked', () => {
     await click(answer('approve'))
     await act(async () => { vi.advanceTimersByTime(2000) }); await flush()
     expect(rows()).toEqual(['Add a tag to order 1', 'Add a tag to order 2'])
-    expect([...host.querySelectorAll('[data-open-request] [data-card-actions] button')].map(b => b.textContent)).toEqual(['It went out', "It didn't go out"])
+    expect([...host.querySelectorAll('[data-request] [data-card-actions] button')].map(b => b.textContent)).toEqual(['It went out', "It didn't go out", 'It went out', "It didn't go out"])
   })
 
   test('a group\u2019s answer has the badge read again', async () => {
@@ -373,11 +440,12 @@ describe('a request drawn anew while it is open', () => {
 
   test.each([['a group', [tag(1), tag(2), tag(3)]], ['a single card', [refund(1)]]] as const)('%s takes no second press until it can be read', async (_, list) => {
     await start(...list)
+    await key('ArrowDown')
     fake.answerAction.mockImplementationOnce(async () => { throw changed(list[0]!) })
     await key('a')
     const sent = fake.answerAction.mock.calls.length
     expect(sent).toBe(list.length)
-    expect(host.querySelector('[inert] [data-open-request]')).not.toBeNull()
+    expect(host.querySelector('[data-request][inert]')).not.toBeNull()
     await key('a')
     expect(fake.answerAction).toHaveBeenCalledTimes(sent)
     await settle()
@@ -388,8 +456,8 @@ describe('a request drawn anew while it is open', () => {
   /** Opens the change form, types in it, then redraws the card as `next`. */
   const redrawnWhileTyping = async (next: ActionCard) => {
     await start(refund(1))
-    await key('c'); await flush()
-    const field = host.querySelector<HTMLTextAreaElement>('[data-open-request] textarea')!
+    await key('ArrowDown'); await key('c'); await flush()
+    const field = host.querySelector<HTMLTextAreaElement>('[data-request] textarea')!
     field.focus()
     cards = [next]
     fake.action.mockImplementation(async () => next)
@@ -400,8 +468,28 @@ describe('a request drawn anew while it is open', () => {
   test('someone writing what to change goes on writing', async () => {
     const field = await redrawnWhileTyping({ ...refund(1), rev: 9, lines: ['Something new'] })
     expect(host.textContent).toContain('Something new')
-    expect(host.querySelector('[inert] [data-open-request]')).toBeNull()
+    expect(host.querySelector('[data-request][inert]')).toBeNull()
     expect(document.activeElement).toBe(field)
+  })
+
+  test.each(['a card', 'a question'])('a late reply to %s leaves someone writing on another one where they are: the letters answer nothing', async kind => {
+    if (kind === 'a question') fake.questions = [{ id: 'q1', question: 'Question q1?', options: ['Yes', 'No'], state: 'open', chatId: null, answer: null, answeredBy: null }]
+    await start(refund(1), refund(2), refund(3))
+    let reply!: () => void
+    const wait = new Promise<void>(r => { reply = r })
+    fake.answerAction.mockImplementationOnce(async () => { await wait; return settled(refund(1), 'approved') })
+    fake.answerQuestion.mockImplementationOnce(async () => { await wait; return { id: 'q1', question: 'Question q1?', options: ['Yes', 'No'], state: 'answered', chatId: null, answer: 'Yes', answeredBy: 'm_Admin' } })
+    await click(kind === 'a card' ? answer('approve', 'order 1') : host.querySelector<HTMLElement>('[data-question] .flex-wrap button'))
+    await click(answer('change', 'order 3')); await flush()
+    const field = row('order 3')!.querySelector('textarea')!
+    await act(async () => { field.focus() })
+    const before = rows().length
+    await act(async () => { reply() }); await flush(); await settle()
+    expect(rows()).toHaveLength(before - 1)
+    expect(document.activeElement).toBe(field)
+    const sent = fake.answerAction.mock.calls.length
+    await key('a'); await key('n')
+    expect(fake.answerAction).toHaveBeenCalledTimes(sent)
   })
 
   test('a form that goes with the redraw leaves the next letter answering nothing', async () => {
@@ -413,19 +501,44 @@ describe('a request drawn anew while it is open', () => {
 })
 
 describe('the keys', () => {
-  test('Up and Down move without opening; N says no to the open one; the hints show once a key is used', async () => {
+  test('Up and Down move from card to card; N says no to the one the keyboard is on; its answers show their keys once one is used', async () => {
     await start(refund(1), refund(2))
+    await key('a')
+    expect(fake.answerAction).not.toHaveBeenCalled()
     expect(host.querySelectorAll('kbd')).toHaveLength(0)
     await key('ArrowDown')
+    expect(on()).toBe('Refund order 1')
+    await key('ArrowDown')
     expect(document.activeElement?.getAttribute('data-request')).toBe(refund(2).id)
-    expect(open()).toBe('Refund order 1')
     expect([...host.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['A', 'C', 'N'])
+    expect(row('Refund order 1')!.querySelector('kbd')).toBeNull()
     await key('n')
-    expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([refund(1).id, 1, 'deny'])
+    expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([refund(2).id, 2, 'deny'])
+  })
+
+  test('a pointer going down on another card brings no keys onto its answers, so the button stays under the press; done, it is the card the keys are for', async () => {
+    await start(refund(1), refund(2))
+    await key('ArrowDown')
+    const labels = () => [...row('Refund order 2')!.querySelectorAll('kbd')].length
+    const more = row('Refund order 2')!.querySelector<HTMLElement>('[data-card-answer="change"]')!
+    // A browser marks a pointer's focus as not visible; jsdom marks every one as visible.
+    const matches = vi.spyOn(more, 'matches').mockImplementation(sel => sel !== ':focus-visible')
+    await act(async () => { more.focus() })
+    expect(document.activeElement).toBe(more)
+    expect(labels()).toBe(0)
+    matches.mockRestore()
+    // Let go elsewhere, it was no click: the keys still show on the first card, so none answers this one.
+    await key('n')
+    expect(fake.answerAction).not.toHaveBeenCalled()
+    await act(async () => { row('Refund order 2')!.querySelector('h3')!.click() })
+    expect(labels()).toBe(3)
+    await key('n')
+    expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([refund(2).id, 2, 'deny'])
   })
 
   test('nothing on a held key, with a modifier, while typing, in a dialog, or for an answer the card lacks', async () => {
     await start(refund(1), tag(2, { like: undefined, can: NONE, approverKind: 'admins' }))
+    await key('ArrowDown'); await key('ArrowDown'); await key('ArrowUp')
     await key('a', { repeat: true })
     for (const m of ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'] as const) await key('a', { [m]: true })
     const field = document.createElement('textarea'); host.firstElementChild!.append(field); field.focus()
@@ -434,14 +547,15 @@ describe('the keys', () => {
     const dialog = document.createElement('div'); dialog.setAttribute('role', 'dialog'); document.body.append(dialog)
     await key('a')
     dialog.remove()
-    await click(host.querySelectorAll<HTMLElement>('[data-request]')[1]!)
+    await key('ArrowDown')
+    expect(on()).toBe('Add a tag to order 2')
     await key('a'); await key('n'); await key('c')
     expect(fake.answerAction).not.toHaveBeenCalled()
   })
 
   test('A allows an ask card once, never always, even when the server puts Always allow first', async () => {
     await start(tag(1, { like: undefined, nudgeAlways: true }))
-    await key('a')
+    await key('ArrowDown'); await key('a')
     expect(fake.answerAction.mock.calls[0]!.slice(0, 3)).toEqual([tag(1).id, 1, 'once'])
   })
 })

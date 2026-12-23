@@ -20,8 +20,8 @@ test('Review window: Previous and Next step through the drafts that need you, in
   await start(page, fx, '#/approvals')
   const rows = draftRows(page)
   await expect(rows.first()).toBeVisible()
-  // Each draft's row names the finding it fixes under its title.
-  const titles = await rows.evaluateAll(els => els.map(e => e.querySelector('.text-sm')?.textContent ?? ''))
+  // Each draft's About line names the finding it fixes.
+  const titles = await rows.locator('[data-about] span').filter({ hasText: /^About: / }).evaluateAll(els => els.map(e => (e.textContent ?? '').replace('About: ', '')))
   expect(titles.length, 'Act has several drafts waiting').toBeGreaterThan(2)
   await (await openDraft(page, titles[0]!)).locator('[data-about]').click()
   const win = page.getByRole('dialog')

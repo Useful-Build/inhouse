@@ -86,6 +86,8 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Team settings' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: 'Activity' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Usage' })).toBeFocused()
   // The separator is skipped.
   await page.keyboard.press('ArrowDown')

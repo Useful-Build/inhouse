@@ -2,46 +2,36 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
-Approvals: Needs you and Activity behind one switch
-  Path:     Approvals (`#/approvals`; Activity is `#/activity`)
-  Selector: h1 "Approvals", radiogroup "Show approvals" (Needs you with the sidebar badge's count, Activity) at the
-            title's right, or under it in the list's narrow column
-  Expected: the sidebar's Approvals opens Needs you; the switch opens Activity, the record of what the agent did, at its
-            own address, so the bell's and Slack's links to it still work; Approvals stays the selected sidebar row on
-            both; the count shows on Activity too, and none shows when nothing waits; the command palette lists
-            Approvals and Activity apart
-  Covered:  e2e/navigation.spec.ts, src/shell/nav.test.ts
-
-Approvals: the list, the open request and the empty state
-  Path:     Approvals
-  Selector: `[data-approvals]`; h2 "Needs your answer", "One at a time", "Quick to clear", "Waiting on your team" (each a
-            `[data-section="answer|alone|quick|team"]`); a row `[data-request="<id>"]`, the open one `aria-current`; region
-            "Open request" with `[data-open-request]`; the line `[data-said]`; `[data-approvals-empty]`
-  Expected: a compact list on the left, the open request in full on the right (the same card its task shows, 600 px wide).
+Approvals: every request in full, two to a row
+  Path:     Approvals (`#/approvals`)
+  Selector: h1 "Approvals"; `[data-approvals]`; h2 `[data-section-title]` "Needs your answer", "Quick to clear", "One at a time",
+            "Waiting on your team"; a request `[data-request="<id>"]`, named by its title, with `[data-section="answer|quick|alone|team"]`,
+            the one the person is on `[data-at]`; the line `[data-said]`; `[data-approvals-empty]`
+  Expected: the page holds only what waits (Activity opens from the account menu; see
+            routines-activity-tools-skills-usage.md). Every request is drawn in full with its answers, the same card its task
+            shows, so each takes one press and nothing is opened first. From a 1024 px window two cards share a row, the same
+            width and height, in a column of at most 1200 px; below that, one. The title stays put and the cards scroll.
             Sections in that order, each only when it holds something. One at a time holds what must be answered alone
-            (shared/alone.ts), what needs a check and the demo's Slack posts; Quick to clear the rest. The header's number is
-            the sidebar badge's: each question, draft and card this person can act on, and every card in a group. The
-            first request is open on arrival; a click opens another and answers nothing. After an answer one line over the
-            next request says what came of it ("Refund order 4838. It's going out now.", then where it got to), and the
-            next request opens by itself; for half a second it takes no answer, so a double press never answers two. The
-            same pause holds when the open request is drawn anew (a refusal, a change elsewhere), but
-            never cuts off someone writing what to change. The list holds what is
-            still asked: a card or question settled anywhere leaves it, except the one being read (until another is
-            opened), one an answer here was refused for, and one answered here that came back, needs a check or didn't go
-            as approved. A request once opened keeps what was typed, left out, picked or refused on it while the page is
-            open. "Always allow" also keeps its own notice, "Always allow this tool" and a connect question stay open.
-            A live notice adds new requests at the end. A failed read says so with Retry, never the empty words. Nothing
-            waiting says "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since
-            the page opened. On a phone the list and the request are two views, with "All requests" back to the list
+            (shared/alone.ts), what needs a check and the demo's Slack posts: each has its own answers and is never in a group;
+            Quick to clear the rest. The sidebar badge counts each question, draft and card this person can act on, and
+            every card in a group. An answered card leaves the page and one line under the title says what came of it
+            ("Refund order 4838. It's going out now.", then where it got to). Whenever the cards move or one is drawn anew (an
+            answer, a refusal, a new request, a change elsewhere) none takes an answer for half a second, so a double press
+            never answers the card that moved under it; it never cuts off someone writing what to change. A card or question
+            settled anywhere leaves the page, except the one the person is on (until they go to another), one an answer here
+            was refused for, and one answered here that came back, needs a check or didn't go as approved. "Always allow"
+            also keeps its own notice, and a connect question stays to say what was connected. A live notice adds a new
+            request at the end of its section. A failed read says so with Retry, never the empty words. Nothing waiting says
+            "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened
   Covered:  src/screens/approvals/board.test.ts, src/screens/approvals/agent-asks.test.ts, e2e/approvals-page.spec.ts,
-            e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/states.ts
-  Gaps:     the phone's two views have no browser check (phone specs are frozen and still describe the old page)
+            e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/navigation.spec.ts, e2e/states.ts
+  Gaps:     the phone's one column has no browser check (phone specs are frozen)
 
 Approvals: like requests, one answer
-  Path:     Approvals -> Quick to clear -> a row with "3 requests"
+  Path:     Approvals -> Quick to clear -> a card with "3 like requests"
   Selector: `[data-like-group]`, each request `[data-like-card="<id>"]`; "Leave out: <title>", "Put back: <title>"; "Approve
             all 3", "Change something", "No to all"
-  Expected: waiting cards with one `like.key` share a row and a card titled by `like.what` ("Tagging orders “Wholesale”"),
+  Expected: waiting cards with one `like.key` share a card titled by `like.what` ("Tagging orders “Wholesale”"),
             each listed with what sets it apart. The answer goes to each card by itself at the revision shown: Allow once or
             Approve, never Always allow. One left out, and one that arrives after the page was read, waits for its own
             answer; so does a waiting one whose newer version the server no longer marks alike. A second card for a record
@@ -52,11 +42,13 @@ Approvals: like requests, one answer
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: from the keyboard
-  Path:     Approvals -> Up, Down, Enter, A, C, N
-  Selector: the keys on the answers (`kbd`), "Up and Down to move, Enter to open" under the list
-  Expected: Up and Down move the keyboard down the list, Enter opens the row with the keyboard on its title; A approves or
-            allows once (never Always allow), N says no, C asks for a change. Nothing while typing, with a modifier, on a held
-            key, in a dialog or menu, or for an answer the card doesn't offer. The answers show their keys once one was used
+  Path:     Approvals -> Up, Down, A, C, N
+  Selector: the keys on the answers (`kbd`), "Up and Down to move, A to approve, N for no" at the title's right
+  Expected: Up and Down move from card to card, in reading order; on the card the keyboard is on, A approves or allows once
+            (never Always allow), N says no and C asks for a change, and on none they do nothing. After an answer given
+            from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
+            where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
+            card doesn't offer. The card's answers show their keys once one was used
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
@@ -118,12 +110,12 @@ Approvals: a draft with no text
 
 Approvals: draft cards (demo)
   Path:     Approvals -> a draft
-  Selector: `[data-request="draft:<id>"]` (its title, then the finding it fixes); the card `[data-draft-card="<id>"]`: "Urgent"
+  Selector: `[data-request="draft:<id>"]`; the card `[data-draft-card="<id>"]`: "Urgent"
             or "Needs your approval", the time, `[data-about]` ("About: <finding>"), its lines and text, a warning only when it
             has one ("Goes to customers"), "From {sources}"; "Review draft" or the one-tap approve, Edit (not on a Slack
             post), Don't send
   Expected: the approval card's look. The About line opens the review window, which steps through the waiting drafts in the
-            list's order. Don't send takes it out of the list with an Undo in its notice; counts leave set-aside problems out
+            page's order. Don't send takes it off the page with an Undo in its notice; counts leave set-aside problems out
   Covered:  e2e/today-approvals.spec.ts, e2e/page-actions.spec.ts, e2e/ship/needs-you-cards.spec.ts
 
 Approvals: loading and first day

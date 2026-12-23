@@ -12,6 +12,7 @@ import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
+import { focusBack } from '@/lib/focus-back'
 import { Button, Icon, LogoTile } from '../../ui'
 import { ConnectBody } from './ConnectBody'
 import { LibraryDeleteBody } from './LibraryDeleteBody'
@@ -91,7 +92,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, sett
       setMine(true)
       setQ(next)
       // The option buttons are gone once answered: keep the keyboard on the card.
-      headingRef.current?.focus()
+      focusBack(headingRef.current)
       void readAsks()
       onAnswered?.(next)
       if (!quiet) showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })

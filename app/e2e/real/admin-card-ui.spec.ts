@@ -96,7 +96,7 @@ test("An admin answers Dana's refund from Approvals: who asked, and Approve send
   const card = cardOf(page, id)
   await openRequest(page, card)
   // It moves money, so it's answered by itself.
-  await expect(page.locator(`[data-section=alone] [data-request="${id}"]`)).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator(`[data-section=alone][data-request="${id}"]`)).toBeVisible()
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Dana Kim asks an admin')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])

@@ -4,7 +4,7 @@
 // before its clip); state is seeded through fx, and every page is opened by its hash.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
-import { draftRows, opened, openDraft } from '../support/approvals.js'
+import { draftRows, openDraft } from '../support/approvals.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
@@ -85,7 +85,7 @@ test('S2: A draft\'s About row opens the review window: the brief, what it check
   await expect(draftRows(page)).toHaveCount(2)
 })
 
-test('S3: Approvals opens each draft as one card with its finding and action, and approving one opens the next request', async ({ fx, page }) => {
+test('S3: Approvals opens each draft as one card with its finding and action, and approving one takes it off the page', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
   await expect(draftRows(page)).toHaveCount(3)
   for (const [finding, title, cta, sent] of [
@@ -99,7 +99,6 @@ test('S3: Approvals opens each draft as one card with its finding and action, an
     await expect(toast(page, sent)).toBeVisible()
     await expect(toast(page, sent).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
     await expect(draftRows(page).filter({ hasText: finding })).toHaveCount(0)
-    if (!phone()) await expect(opened(page)).toBeVisible()
   }
   await expect(draftRows(page)).toHaveCount(0)
 })

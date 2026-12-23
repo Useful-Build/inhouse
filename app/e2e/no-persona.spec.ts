@@ -9,7 +9,6 @@ import type { Locator, Page } from '@playwright/test'
 import { everything } from './page-text.js'
 import { openTraceFrom } from './support/steps.js'
 import { phoneOn } from './support/frozen-390.js'
-import { opened, requests } from './support/approvals.js'
 
 const SCENARIOS = [
   'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
@@ -41,7 +40,7 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   ['#/library', p => p.getByRole('heading', { level: 1, name: 'All files' })],
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],
   ['#/routines', p => p.getByRole('heading', { level: 1, name: 'Routines' })],
-  ['#/activity', p => p.getByRole('radio', { name: 'Activity', exact: true, checked: true })],
+  ['#/activity', p => p.getByRole('heading', { level: 1, name: 'Activity' })],
   ['#/tools', p => p.getByRole('radio', { name: 'Tools', exact: true, checked: true })],
   ['#/tools/shopify', p => p.getByRole('heading', { level: 1, name: 'Shopify' })],
   ['#/skills', p => p.getByRole('radio', { name: 'Skills', exact: true, checked: true })],
@@ -217,28 +216,20 @@ for (const size of SIZES) {
         // The drafts' panels, from their About rows on Approvals (drafts left Today in its redesign).
         await go(page, '#/approvals')
         await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-        // Every request, open; a draft's window too.
-        const nRequests = await requests(page).count()
-        for (let i = 0; i < nRequests; i++) {
-          await requests(page).nth(i).click()
-          await expect(opened(page)).toBeVisible()
-          await check(page, `${label} request ${i}`)
-          const about = opened(page).locator('[data-about]')
-          if (await about.count() === 0) {
-            if (phone) await page.getByRole('button', { name: 'All requests' }).click()
-            continue
-          }
-          await about.click()
+        // Every request is on the page in full; a draft's window too.
+        await check(page, `${label} requests`)
+        const abouts = page.locator('[data-request] [data-about]')
+        for (let i = 0, n = await abouts.count(); i < n; i++) {
+          await abouts.nth(i).click()
           await expect(page.getByRole('dialog').first()).toBeVisible()
           await check(page, `${label} draft panel ${i}`)
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog')).toHaveCount(0)
-          if (phone) await page.getByRole('button', { name: 'All requests' }).click()
         }
 
         // Activity: every row opens its sheet, with its steps shown.
         await go(page, '#/activity')
-        await expect(page.getByRole('radio', { name: 'Activity', exact: true, checked: true })).toBeVisible()
+        await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
         const rows = main.locator('button[data-activity-row]')
         expect(await rows.count() > 0 || noData, 'Activity lists rows').toBe(true)
         const nRows = await rows.count()

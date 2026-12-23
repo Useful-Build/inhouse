@@ -12,6 +12,8 @@ import { IN_CHANNEL } from './in-channel'
 
 /** The characters left are said once this few are. */
 const LEFT_SHOWN = 100
+/** What someone may be writing in. */
+const WRITES = 'textarea, input:not([type="checkbox"], [type="radio"]), [contenteditable="true"]'
 const BUTTON = 'inline-flex h-9 items-center justify-center rounded-lg text-base whitespace-nowrap disabled:opacity-50'
 
 export function ChangeForm({ text, onText, busy, onSend, onCancel, inChannel = false, className }: {
@@ -28,7 +30,13 @@ export function ChangeForm({ text, onText, busy, onSend, onCancel, inChannel = f
 }) {
   const id = useId()
   const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { const el = field.current; el?.focus(); el?.setSelectionRange(el.value.length, el.value.length) }, [])
+  // A refused send opens the form again, maybe long after: whoever writes somewhere else by then goes on there.
+  useEffect(() => {
+    const el = field.current
+    if (!el || document.activeElement?.matches(WRITES)) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [])
   const note = ownWords(text)
   const left = QUESTION_ANSWER_MAX_CHARS - text.length
   const send = () => { if (note !== '' && !busy) onSend(note) }

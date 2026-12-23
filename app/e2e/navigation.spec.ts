@@ -359,7 +359,7 @@ test('Sidebar sections: one list of five pages, with no group in it; Usage lives
   await shot(page, 'sidebar-sections')
 })
 
-test('Plugins switches between Tools and Skills, Approvals between Needs you and Activity: each view keeps its address, the sidebar row and the keyboard', async ({ fx, page }) => {
+test('Plugins switches between Tools and Skills, each at its address with the keyboard on the switch; Approvals is one page and Activity opens from the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const main = page.getByRole('main')
   const row = (name: RegExp) => side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name })
@@ -393,19 +393,19 @@ test('Plugins switches between Tools and Skills, Approvals between Needs you and
   await expect(main.getByRole('combobox', { name: 'Show skills: Built-in' })).toBeVisible()
   await expect(main.getByText(/^Made by /)).toHaveCount(0)
 
-  // Approvals: the switch says how many wait, as the sidebar does.
+  // Approvals is one page; Activity opens from the account menu, at its own address.
   await row(/^Approvals/).click()
-  const waiting = /^Approvals, (\d+) waiting$/.exec(await row(/^Approvals/).evaluate(e => e.getAttribute('aria-label') ?? ''))?.[1]
-    ?? (await row(/^Approvals/).textContent())!.match(/\d+/)![0]
-  await expect(view(new RegExp(`^Needs you ${waiting}$`))).toBeVisible()
-  await main.getByRole('radio', { name: 'Activity', exact: true }).click()
   await expect(title).toHaveText('Approvals')
+  await expect(main.getByRole('radio')).toHaveCount(0)
+  await side(page).getByRole('button', { name: /account and settings/i }).click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Activity', exact: true }).click()
+  await expect(title).toHaveText('Activity')
   await expect.poll(() => hash(page)).toBe('#/activity')
   await expect(main.getByRole('searchbox', { name: 'Search activity' })).toBeVisible()
-  await expect(row(/^Approvals/)).toHaveAttribute('aria-current', 'page')
-  // Back walks the views, and a page opened from the sidebar still puts focus on its title.
+  await expect(row(/^Approvals/)).not.toHaveAttribute('aria-current', 'page')
+  // Back walks the pages, and a page opened from the sidebar still puts focus on its title.
   await page.goBack()
-  await expect(view(/^Needs you/)).toBeVisible()
+  await expect(title).toHaveText('Approvals')
   await row(/^Plugins$/).click()
   await expect(title).toBeFocused()
 

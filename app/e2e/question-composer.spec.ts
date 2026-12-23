@@ -72,7 +72,7 @@ test("the person's own words answer it: the composer goes back to normal, and th
   await expect(field(page)).toHaveAttribute('placeholder', 'Message Inhouse')
   await answeredInSteps(page, words)
   await go(page, '#/approvals')
-  const asked = page.locator('[data-section=answer] [data-request]')
+  const asked = page.locator('[data-section=answer][data-request]')
   await expect(asked).toHaveCount(1)
   await expect(asked).not.toContainText(QUESTION)
 })

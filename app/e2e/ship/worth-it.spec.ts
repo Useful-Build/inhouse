@@ -80,7 +80,7 @@ test('S4: Results says what the work achieved, and a number opens the records be
 
 test('S5: Approvals in a minute. Like requests take one answer, and you can leave one out', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/approvals')
-  await expect(page.locator('[data-section=answer]')).toBeVisible()
+  await expect(page.locator('[data-section=answer]').first()).toBeVisible()
   const group = page.locator('[data-like-group]')
   await openRequest(page, group)
   await group.getByRole('button', { name: 'Leave out: Add a tag to order 4519' }).click()

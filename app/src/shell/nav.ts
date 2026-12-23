@@ -8,14 +8,14 @@ const TODAY: NavDef = { icon: 'wb_twilight', label: 'Today', key: 'today', need:
 const APPROVALS: NavDef = { icon: 'task_alt', label: 'Approvals', key: 'approvals', need: 1 }
 const LIBRARY: NavDef = { icon: 'folder_open', label: 'Library', key: 'library', need: 0 }
 const ROUTINES: NavDef = { icon: 'event_repeat', label: 'Routines', key: 'routines', need: 1 }
-/** The sidebar, in order. Two items hold two pages behind a switch (screens/view-header.tsx); a click opens the first. */
+/** The sidebar, in order. Plugins holds two pages behind a switch (screens/view-header.tsx); a click opens the first. */
 export const SIDEBAR: NavDef[] = [TODAY, APPROVALS, LIBRARY, ROUTINES, { icon: 'widgets', label: PLUGINS, key: 'apps', need: 0 }]
 /** The sidebar item a page sits under, for a page that isn't an item itself. */
-const UNDER: Partial<Record<Page, Page>> = { results: 'today', activity: 'approvals', app: 'apps', connect: 'apps', skills: 'apps', skill: 'apps' }
+const UNDER: Partial<Record<Page, Page>> = { results: 'today', app: 'apps', connect: 'apps', skills: 'apps', skill: 'apps' }
 /** The sidebar item to select on `page`. */
 export const itemOf = (page: Page): Page => UNDER[page] ?? page
 /** Every page by its own name, for the command palette: the ones behind a switch, Results, which Today and
- * Activity open, and Usage, which the account menu opens. */
+ * Activity open, and Activity and Usage, which the account menu opens. */
 export const PAGES: NavDef[] = [
   TODAY, APPROVALS, LIBRARY, ROUTINES,
   { icon: 'widgets', label: 'Tools', key: 'apps', need: 0, words: [PLUGINS] },

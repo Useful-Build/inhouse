@@ -4,7 +4,7 @@ import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
 import { cutText, expectNothingCut, start } from './today-approvals-helpers.js'
 import { settleAnimations } from './support/settle-animations.js'
-import { draftRows, opened, openDraft, openRequest } from './support/approvals.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 const shot = async (page: Page, name: string) => {
   await settleAnimations(page)
@@ -18,14 +18,12 @@ test('1440: no card on Today or Approvals cuts any text', async ({ page }) => {
   await shot(page, 'approvals-1440')
 })
 
-// The approved board draws the open request at 600 px: it fills that, never the whole right side.
-test('1440: the open request on Approvals is the board\'s 600 px wide', async ({ page }) => {
+// Two cards share a row, so every card is half the column.
+test('1440: the cards on Approvals are two to a row, one width whatever their kind', async ({ page }) => {
   await start(page, '#/approvals')
   // One of each kind: a question, an action, like requests and a draft.
   for (const card of ['[data-question]', '[data-action-card]', '[data-like-group]', '[data-draft-card]']) {
-    const shown = opened(page).locator(card)
-    await openRequest(page, shown)
-    await expect.poll(async () => Math.round((await shown.boundingBox())!.width), card).toBe(600)
+    await expect.poll(async () => Math.round((await page.locator(card).first().boundingBox())!.width), card).toBe(554)
   }
 })
 

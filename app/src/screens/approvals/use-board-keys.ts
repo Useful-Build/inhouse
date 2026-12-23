@@ -1,7 +1,6 @@
-// Approvals from the keyboard: Up and Down move through the list (the focused row is the one you're on, so Enter opens it as
-// any button does), A approves the open request, N says no and C asks for a change. A key presses the answer the card itself
-// draws, so it can do no more than the card offers. Nothing while typing, with a modifier or in a dialog or menu, and a held
-// key answers nothing.
+// Approvals from the keyboard: Up and Down move from one request to the next, A approves the one the keyboard is on, N says no
+// and C asks for a change. A key presses the answer the card itself draws, so it can do no more than the card offers. Nothing
+// while typing, with a modifier or in a dialog or menu, and a held key answers nothing.
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { RefObject } from 'react'
 import { isKey } from '../../shell/shortcuts'
@@ -13,7 +12,7 @@ const ANSWERS = [
 const OVER = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 const TYPES = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
-/** `held`: the open request only just took the last one's place, so no key answers it yet. Returns whether a key was used. */
+/** `held`: the cards only just moved, so no key answers one yet. Returns whether a key was used. */
 export function useBoardKeys(board: RefObject<HTMLElement | null>, held: boolean): boolean {
   const [used, setUsed] = useState(false)
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -23,8 +22,8 @@ export function useBoardKeys(board: RefObject<HTMLElement | null>, held: boolean
     if (at?.closest(TYPES) || document.querySelector(OVER)) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const rows = [...root.querySelectorAll<HTMLElement>('[data-request]')]
-      const from = rows.findIndex(r => r === at)
-      const i = from >= 0 ? from : rows.findIndex(r => r.hasAttribute('aria-current'))
+      const from = rows.findIndex(r => r.contains(at))
+      const i = from >= 0 ? from : rows.findIndex(r => r.hasAttribute('data-at'))
       const to = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]
       if (!to) return
       e.preventDefault()
@@ -34,7 +33,8 @@ export function useBoardKeys(board: RefObject<HTMLElement | null>, held: boolean
     }
     if (e.repeat || held) return
     const answer = ANSWERS.find(([k]) => isKey(e, k))
-    const button = answer && root.querySelector('[data-open-request]')?.querySelector<HTMLButtonElement>(answer[1])
+    // Only on the page's current card, the one that shows its keys: a press that never became a click focuses a card but doesn't make it that.
+    const button = answer && at?.closest('[data-request][data-at]')?.querySelector<HTMLButtonElement>(answer[1])
     if (!button || button.disabled) return
     // C opens a field that takes the keyboard: the letter itself must not land in it.
     e.preventDefault()

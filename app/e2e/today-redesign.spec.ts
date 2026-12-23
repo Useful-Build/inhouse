@@ -13,7 +13,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { frontCard, ringCards, setAsideOnToday } from './support/today-ring.js'
-import { draftRows, opened } from './support/approvals.js'
+import { draftRows } from './support/approvals.js'
 
 const FINDINGS = ['Trail Shell Jacket (M, Olive) is oversold by 5', 'Ridge 30L Pack runs out in 9 days', 'PO-1187 from Kestrel is 6 days late']
 
@@ -136,15 +136,14 @@ test('Cold load with cards (demo smoke check; the held-reads case is e2e/real/li
 
 test('Approvals: Needs your answer, One at a time, Quick to clear and Waiting on your team; what waits on you is the badge', async ({ fx, page }) => {
   await open(page, fx, 'Normal', '#/approvals')
-  await expect(page.locator('main [data-section] h2')).toHaveText(['Needs your answer', 'One at a time', 'Quick to clear', 'Waiting on your team'])
-  // A row of like requests counts each of them.
-  const yours = await page.locator('[data-section]:not([data-section=team]) [data-request]').allInnerTexts()
-  const waiting = yours.reduce((n, t) => n + Number(/(\d+) requests/.exec(t)?.[1] ?? 1), 0)
+  await expect(page.locator('main [data-section-title]')).toHaveText(['Needs your answer', 'Quick to clear', 'One at a time', 'Waiting on your team'])
+  // A card of like requests counts each of them.
+  const yours = await page.locator('[data-request]:not([data-section=team])').allInnerTexts()
+  const waiting = yours.reduce((n, t) => n + Number(/(\d+) like requests/.exec(t)?.[1] ?? 1), 0)
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText(String(waiting))
   // The demo's drafts sit among them, each naming its finding; the About line opens it.
   await expect(draftRows(page)).toHaveCount(3)
-  await draftRows(page).first().click()
-  await opened(page).locator('[data-about]').click()
+  await draftRows(page).first().locator('[data-about]').click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 

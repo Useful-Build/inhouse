@@ -81,7 +81,7 @@ test('S3: On Approvals the card keeps its meta line, caption and answers, and Al
   await expect(card.locator('[data-card-caption]')).toHaveText('Always allow covers posting to #ops-alerts, up to 50 a day.')
   await card.getByRole('button', { name: 'Always allow', exact: true }).click()
   await expect(toast(page, "Allowed. Your Inhouse agent won't ask next time.")).toBeVisible()
-  // The line over the next request says where it got to; the card itself has left the list.
+  // The line at the top says where it got to; the card itself has left the page.
   await expect(said(page)).toContainText(`${POST}. Sent.`, { timeout: 15_000 })
   await expect(page.locator('[data-request^="ac_"]').filter({ hasText: POST })).toHaveCount(0)
 })

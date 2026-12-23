@@ -95,7 +95,7 @@ test('S1: Today opens at the morning start with the same six things and the same
   // The morning check, in Activity: its 7:30 AM time and its count. The sample also has 'Morning check: read' rows on
   // earlier days, so the row is looked up inside the first day group, Today (the groups run newest first).
   await goTo(page, 'Activity')
-  await expect(page.getByRole('radio', { name: 'Activity', exact: true, checked: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   const today = main(page).locator('section').first()
   await expect(today).toContainText('Today')
   const morning = today.locator('button[data-activity-row]').filter({ hasText: 'Morning check: read' })
@@ -147,7 +147,7 @@ test('S3: Approving a fix sends it at once with no Undo, and Activity shows the 
   await expect(toast(page, KESTREL_SENT).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(card(page, KESTREL)).not.toContainText('going out')
   await goTo(page, 'Activity')
-  await expect(page.getByRole('radio', { name: 'Activity', exact: true, checked: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   // Once sent, the row reads the record's own text, from the sample data.
   const row = page.locator('button[data-activity-row]').filter({ hasText: KESTREL_SENT }).first()
   await expect(row).toBeVisible()
