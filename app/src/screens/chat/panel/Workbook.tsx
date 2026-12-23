@@ -31,7 +31,7 @@ export default function Workbook({ fileId, source }: { fileId: string; source: P
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {sheets.length > 1 && (
-        <div className="flex-none border-b border-divider px-3.5 py-2">
+        <div className="flex-none px-4.5 pt-1 pb-2">
           <Segmented label="Sheet" value={String(at)} onChange={v => setPicked(Number(v))}
             options={sheets.map((s, i) => [String(i), s.name])} className="w-fit max-w-full" />
         </div>

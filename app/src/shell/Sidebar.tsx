@@ -169,7 +169,7 @@ export function Sidebar() {
   // the column narrows.
   if (rail) return (
     <aside id="sidebar" aria-label="Sidebar" className="group/side relative z-sidebar flex h-full w-full flex-col overflow-hidden">
-      <div className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3 scrollbar-soft">
+      <div className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3">
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
         <InhouseMark size={22} />
       </span>
@@ -201,7 +201,7 @@ export function Sidebar() {
         phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
         {/* The drawer's card has a border, so its column takes the room the card leaves. The column itself scrolls only
             when what stays put is taller than the window (many pins on a short screen). */}
-        <div className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 scrollbar-soft', phone ? 'w-full' : 'w-sidebar')}>
+        <div className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2', phone ? 'w-full' : 'w-sidebar')}>
         {/* The mark sits on the nav icons' axis with the name on its line, level with the top bar's title; the subtitle
             hangs under the name, on the labels' line. Search and the bell sit on the name's line, at its end. */}
         <div className="mt-0.75 flex-none pl-2.25">
@@ -246,7 +246,7 @@ export function Sidebar() {
           </div>
         )}
         {/* Only the tasks scroll, under their heading; at least a few rows' room before the column itself scrolls. */}
-        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3 scrollbar-soft', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
+        <div ref={scroller} data-side-scroll onScroll={measure} className={cn('-mx-3 box-border flex flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pb-3', chats.length > 0 || listLoading ? 'min-h-30' : 'min-h-0')}>
         {(chats.length > 0 || listLoading) && <>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
         {listLoading && saved.length === 0 && <ChatRowsLoading />}

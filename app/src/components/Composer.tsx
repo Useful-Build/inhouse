@@ -431,7 +431,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     <>
       <DropdownMenuLabel id={toolsHead} className={cn('text-sm font-normal', slim ? 'px-2.5 pt-2 pb-1 text-muted-foreground' : 'pt-2 pb-1.5')}>Tools read in this task</DropdownMenuLabel>
       {/* The list scrolls under the fixed label and Manage tools, so every switch stays in reach however many tools. */}
-      <DropdownMenuGroup aria-labelledby={toolsHead} data-tools-scroll className="max-h-list-cap min-h-0 overflow-y-auto overscroll-contain scrollbar-soft">
+      <DropdownMenuGroup aria-labelledby={toolsHead} data-tools-scroll className="max-h-list-cap min-h-0 overflow-y-auto overscroll-contain">
       {emptyTools && (
         <DropdownMenuLabel className="pt-0 pb-2 text-sm font-normal text-muted-foreground">{emptyTools.text}</DropdownMenuLabel>
       )}

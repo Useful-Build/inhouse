@@ -19,10 +19,10 @@ const BASE_ICONS = {
  */
 export const DRAWN_ICONS: Record<string, ReactNode> = {
   // The side panel's header actions, after Phosphor's Regular set (MIT), redrawn as strokes on this grid: Material's
-  // arrow and tray glyphs at weight 300 read thin and stock beside the file's own title. Four open corners for full
-  // screen, the same corners turned in to leave it, a tray under a short arrow, and a square cross.
-  corners_out: <><path d="M15.75 4.5H19.5V8.25" /><path d="M8.25 19.5H4.5V15.75" /><path d="M19.5 15.75V19.5H15.75" /><path d="M4.5 8.25V4.5H8.25" /></>,
-  corners_in: <><path d="M15 4.5V9H19.5" /><path d="M4.5 15H9V19.5" /><path d="M15 19.5V15H19.5" /><path d="M9 4.5V9H4.5" /></>,
+  // arrow and tray glyphs at weight 300 read thin and stock beside the file's own title. Two arrows out to opposite
+  // corners for full screen, the same two turned in to leave it, a tray under a short arrow, and a square cross.
+  arrows_out: <><path d="M14.25 4.5H19.5V9.75" /><path d="M19.5 4.5 13.5 10.5" /><path d="M9.75 19.5H4.5V14.25" /><path d="M4.5 19.5 10.5 13.5" /></>,
+  arrows_in: <><path d="M13.5 5.25V10.5H18.75" /><path d="M19.5 4.5 13.5 10.5" /><path d="M10.5 18.75V13.5H5.25" /><path d="M4.5 19.5 10.5 13.5" /></>,
   download_tray: <><path d="M3.75 13.5V19.5H20.25V13.5" /><path d="M12 3V13.5" /><path d="M8.25 9.75 12 13.5 15.75 9.75" /></>,
   close_x: <><path d="M5.25 5.25 18.75 18.75" /><path d="M18.75 5.25 5.25 18.75" /></>,
   // A rounder lens and a short handle: the circle's centre line has radius 6.5 (Material's is about 5.4) and the
