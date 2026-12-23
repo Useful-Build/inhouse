@@ -182,12 +182,10 @@ test('Saved storage holding old values (persona name, morning email settings, re
 
   for (const [hash, heading] of [
     ['#/settings/you-general', 'General'], ['#/settings/you-permissions', 'Auto-approvals'], ['#/settings/team-agent', 'Inhouse agent'],
-    ['#/settings/team-spend', 'Spending limits'], ['#/activity', 'Approvals'], ['#/routines', 'Routines'],
+    ['#/settings/team-spend', 'Spending limits'], ['#/activity', 'Activity'], ['#/routines', 'Routines'],
   ]) {
     await page.evaluate(h => { location.hash = h }, hash)
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true }), `${hash} did not render`).toBeVisible()
-    // Activity shares its title with Needs you: the switch says which one shows.
-    if (hash === '#/activity') await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
     expect(await everything(page), hash).not.toMatch(/\bAva\b|morning email/i)
   }
   await page.reload()

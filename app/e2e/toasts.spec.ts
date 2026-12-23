@@ -7,7 +7,7 @@ import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 import { phoneOn } from './support/frozen-390.js'
-import { draftRows, openDraft } from './support/approvals.js'
+import { draftRows, openDraft, ready, requests } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, hash = '#/approvals') {
   await page.clock.install()
@@ -45,13 +45,16 @@ async function deleteRoutine(page: Page, name: string) {
 
 test('Toasts: two approvals each go out at once with their own sent notice, and neither has Undo', async ({ fx, page }) => {
   await start(page, fx)
+  // Everything is read and the cards have settled: held before that, they'd take no answer.
+  await expect(requests(page).first()).toHaveAttribute('data-section', 'answer')
+  await ready(page)
   // The clock holds, so each notice's 3 s count from when it shows, however slow the run; each send runs on a later
   // tick, so the clock steps a little after each approval.
   await hold(page)
   await approveOnCard(page, PAYOUT)
   const payout = toast(page, 'Posted to #ops-alerts for Dana')
   await expect(payout).toHaveCount(1)
-  // Past the moment the request that opened by itself takes no answer.
+  // Past the moment the cards take no answer after they moved.
   await page.clock.runFor(600)
   await approveOnCard(page, STUCK)
   await page.clock.runFor(100)
