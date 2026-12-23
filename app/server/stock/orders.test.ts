@@ -13,6 +13,7 @@ import { read as readBook, utils } from 'xlsx'
 import { plusDays } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
+import { cardOf } from '../outbox/card.ts'
 import { outboxSendWith, sendAction } from '../outbox/dispatch.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { purchaseOrderCreate } from '../outbox/operations/purchase-order-create.ts'
@@ -116,6 +117,11 @@ it("the send task makes the order and tells the open task about its file, once (
 })
 
 describe('what is asked and made (failures 2, 3)', () => {
+  it('its card carries the order for its table, with no row of its own ids', async () => {
+    const card = cardOf(await ask(input(996)), { memberId: ASKER, role: 'member' }, NOW)
+    expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
+    expect(card.can).toMatchObject({ approve: true, deny: true, allowOnce: false, alwaysAllow: false })
+  })
   it('fills in the supplier, the price and the day, and the card says all of it', async () => {
     const a = await ask(input(996))
     expect([a.verdict, a.guardrail, a.approver, a.account_id, a.units, a.grant_id]).toEqual(['exact', 'money', ASKER, 'inhouse', 3_834_600, null])

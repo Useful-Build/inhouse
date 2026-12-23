@@ -11,6 +11,7 @@ import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/inst
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
 import { callSays } from '../../shared/call-words.ts'
 import { operationEntry } from './operations/index.ts'
+import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
@@ -252,6 +253,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(says !== null ? { says } : {}),
     ...(spend !== null ? { spend } : {}),
     ...(stored.spend?.money ? { movesMoney: true } : {}),
+    ...(row.operation === OWN_OPERATION ? { purchaseOrder: PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json)) } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),
   })

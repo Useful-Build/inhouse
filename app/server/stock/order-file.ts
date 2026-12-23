@@ -2,7 +2,7 @@
 // total. Text goes in as text cells, so a product's name is never read as a formula.
 import { utils, write } from 'xlsx'
 import { currencyDigits } from '../../shared/currency-digits.ts'
-import { orderTotal } from '../outbox/operations/purchase-order-create.ts'
+import { orderTotal, orderUnits } from '../../shared/purchase-order.ts'
 import type { PurchaseOrderArgs } from '../outbox/operations/purchase-order-create.ts'
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -27,7 +27,7 @@ export function orderFile(name: string, order: PurchaseOrderArgs, orderedOn: str
     [],
     ['SKU', 'Item', 'Units', `Each (${order.currency})`, `Cost (${order.currency})`],
     ...order.lines.map(l => [l.sku ?? '', l.title, units(l.quantity), amount(l.unitCost), amount(l.quantity * l.unitCost)]),
-    ['', 'Total', units(order.lines.reduce((sum, l) => sum + l.quantity, 0)), '', amount(orderTotal(order))],
+    ['', 'Total', units(orderUnits(order)), '', amount(orderTotal(order))],
   ])
   sheet['!cols'] = [{ wch: 18 }, { wch: 44 }, { wch: 10 }, { wch: 14 }, { wch: 16 }]
   const book = utils.book_new()

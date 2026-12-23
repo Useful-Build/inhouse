@@ -6,6 +6,7 @@ import type { ComponentProps } from 'react'
 import type { Components, ExtraProps } from 'streamdown'
 import { cn } from '@/lib/utils'
 import { CodeSnippet } from '../../../ui/code-snippet'
+import { Button, Icon } from '../../../ui'
 import { copyText } from '../copy'
 import { CHART_FENCE_WORDS } from '../../../../shared/chart-fence'
 import { ChartFence } from './chart-frame'
@@ -52,6 +53,20 @@ const InLinkContext = createContext(false)
 function Code({ text, lang, name, last }: { text: string; lang: string; name: string; last: boolean }) {
   const live = useContext(OpenFenceContext) && last
   return <CodeSnippet text={text} lang={lang} live={live} label={name.replace(/^c/, 'C')} copyLabel={`Copy ${name}`} onCopy={t => copyText(t, 'Code copied')} />
+}
+
+/** The fence word for a message a person sends themselves (server/prompt/outcome.ts asks for it): its words as written, and Copy. */
+const MESSAGE_LANGUAGE = 'message'
+function Message({ text }: { text: string }) {
+  return (
+    <section aria-label="Message to send" data-md-message>
+      <div className="flex items-center gap-3">
+        <span className="flex-1 text-base font-semibold">Message to send</span>
+        <Button variant="outline" size="sm" onClick={() => copyText(text, 'Message copied')}><Icon name="content_copy" size={15} />Copy message</Button>
+      </div>
+      <div className="mt-3 rounded-xl bg-draft-sheet px-4 py-3.5 text-base leading-prose whitespace-pre-wrap text-foreground-2 wrap-anywhere">{text}</div>
+    </section>
+  )
 }
 
 function build(look: Look): Components {
@@ -130,6 +145,7 @@ function build(look: Look): Components {
       if (lang === DIAGRAM_LANGUAGE) return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
       // A chart block draws as a chart card (chart.tsx); its fence word may be its type (```bar).
       if (CHART_FENCE_WORDS.has(lang.toLowerCase())) return <ChartFence source={text} word={lang.toLowerCase()} last={node?.properties?.dataMdLast === true} Source={ChartSourceLine} />
+      if (lang === MESSAGE_LANGUAGE) return <Message text={text} />
       const name = `code block ${n}${lang ? `, ${lang}` : ''}`
       return <Code text={text} lang={lang} name={name} last={node?.properties?.dataMdLast === true} />
     },

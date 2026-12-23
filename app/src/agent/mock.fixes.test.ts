@@ -90,6 +90,24 @@ describe('the demo fixes a problem from Today', () => {
     expect(a.read().chat.chats.find(c => c.id === taskId)?.title).toBe('Fix: Trail Shell Jacket (M, Olive) is oversold by 5')
   }))
 
+  it('the low stock card orders what it says it needs: a yes makes the order, its file and the message (failure 6)', () => told(async a => {
+    a.setDemo({ scenario: 'Busy morning' })
+    const first = a.read().problems.find(p => p.id === 'runout')!.reorder!.lines[0]!
+    const { taskId } = await a.startFix('runout', 'sonnet')
+    await advance(TURN)
+    const [order] = await waiting(a, taskId)
+    ActionCardSchema.parse(order)
+    // Exactly the card's own sum, never a second one.
+    expect(order!.purchaseOrder).toEqual({ supplier: first.supplier, currency: 'USD', expectedOn: '2026-11-20', lines: [{ title: first.title, sku: first.sku, quantity: first.quantity, unitCost: first.unitCost!.minor }] })
+    expect(order!.can).toMatchObject({ approve: true, alwaysAllow: false })
+    await approve(a, order!)
+    await advance(TURN)
+    expect(await a.action(order!.id)).toMatchObject({ state: 'sent', result: 'PO-1 is ready. Nothing was sent to Fieldhouse Goods.' })
+    expect((await texts(a, taskId)).at(-1)).toMatch(/nothing was sent[\s\S]*```message\n[\s\S]*PO-1[\s\S]*\$2,160\.00[\s\S]*```/)
+    expect((await a.getChat(taskId)).files).toMatchObject([{ name: 'PO-1 Fieldhouse Goods.xlsx' }])
+    expect(fixes(a).closed[0]).toMatchObject({ cardId: 'runout', kind: 'low-stock', result: { verdict: 'done' } })
+  }))
+
   it('a step that stops the fix leaves the rest unrun, says so, and what is left comes back as a new card (failure 9)', () => told(async a => {
     a.setDemo({ scenario: 'Busy morning' })
     // A teammate's own try stopped before this one.

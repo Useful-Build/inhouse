@@ -125,6 +125,20 @@
       "done": "That's done. The jacket stops selling at zero, and all 4 orders are marked.",
       "partly": "I've done what you approved and left the rest alone. Start this again from Today if you change your mind.",
       "nothing": "Understood. Nothing has changed. Start this again from Today if you change your mind."
+    },
+    "runout": {
+      "kind": "low-stock",
+      "rounds": [
+        {
+          "steps": ["mcp__inhouse__supply_get"],
+          "text": "Canvas Day Pack has 4 days left and Fieldhouse Goods takes 4 to deliver, so I put 96 on one order. Trail Cap, Olive isn't on it: nobody has told me who makes it yet. Nothing has been sent.",
+          "changes": [{"supplier": "Fieldhouse Goods", "inDays": 4, "lines": [{"title": "Canvas Day Pack", "sku": "CDP-24", "quantity": 96, "each": 22.5}]}]
+        }
+      ],
+      "again": "Here's the order you sent back again. It's the same one, so say no if you don't want it.",
+      "done": "PO-1 is ready, and nothing was sent. Send this to Fieldhouse Goods with the file:\n\n```message\nHi,\n\nPlease find our order PO-1 attached: 96 Canvas Day Packs (CDP-24), $2,160.00 in total. We need them by Friday, November 20.\n\nCould you confirm the total and the ship date?\n\nThanks,\nNorthline Outdoor\n```\n\nI count these units as on their way until Nov 20. If you don't send the order, tell me and I'll stop counting them.",
+      "partly": "I've made the order you approved and left the rest alone. Start this again from Today if you change your mind.",
+      "nothing": "Understood. No order was made. Start this again from Today if you change your mind."
     }
   },
   "other": {

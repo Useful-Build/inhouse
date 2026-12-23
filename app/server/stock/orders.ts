@@ -1,6 +1,7 @@
 // The brand's purchase orders (`purchase_orders`): filled in from what's known about each product, made once a person
 // approves, and counted as on their way until the stock comes in, the day it's expected passes or a person closes it.
 // Inhouse never contacts a supplier: an order is a record and a file, and the person sends it.
+import { orderReady } from '../../shared/purchase-order.ts'
 import { orderName, plusDays } from '../../shared/reorder.ts'
 import type { TurnFile } from '../../shared/contract/runs.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -62,7 +63,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).p
 export async function makeOrder(d: { db: D1Database; bucket: Pick<KeyedBucket, 'put'>; nowMs: number }, row: Pick<OutboxActionRow, 'id' | 'chat_id' | 'turn_id' | 'asked_by' | 'args_json'>): Promise<{ answer: Answer; file: TurnFile | null }> {
   const { db, nowMs } = d
   const order = PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json))
-  const made = (number: number): Answer => ({ ok: true, value: { ref: `${orderName(number)} is ready. Nothing was sent to ${[...order.supplier].slice(0, 120).join('')}.` } })
+  const made = (number: number): Answer => ({ ok: true, value: { ref: orderReady(number, order.supplier) } })
   const before = await db.prepare('SELECT (SELECT number FROM purchase_orders WHERE action_id = ?) AS mine, (SELECT COALESCE(MAX(number), 0) FROM purchase_orders) AS last').bind(row.id).first<{ mine: number | null; last: number }>()
   if (before!.mine !== null) return { answer: made(before!.mine), file: null }
   const number = before!.last + 1
