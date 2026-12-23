@@ -2,20 +2,46 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
-Approvals: sections and empty state (Today redesign, build 1)
+Approvals: the list, the open request and the empty state
   Path:     Approvals
-  Selector: h2 "Needs your answer", "Needs your approval", "Waiting on your team" (each with its count), a draft's
-            `[data-about]` row, `[data-approvals-empty]`
-  Expected: the description reads "Answer questions and review actions your Inhouse agent wants to take. Nothing changes
-            until someone says yes."; the agent's questions, then its actions with the demo's drafts after them, then
-            the team's cards; the counts are the sidebar badge's; a draft names the finding it fixes ("About: ...", the
-            demo only: the product's actions carry no finding) and opens it; nothing waiting says "Nothing is waiting
-            for you." with "Back to Today"; a failed read says so with Retry, never the empty words. Drafts show here
-            only, not on Today. The count is what the person can act on now: their own card with nothing to press
-            (waiting on someone else, no Withdraw) is listed under "Needs your approval" but not counted, and when it's
-            all there is the section shows with no count, so the page is never blank (#2290)
-  Covered:  e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/states.ts
-            (act-approvals-empty), src/screens/approvals/agent-asks.test.ts
+  Selector: `[data-approvals]`; h2 "Needs your answer", "One at a time", "Quick to clear", "Waiting on your team" (each a
+            `[data-section="answer|alone|quick|team"]`); a row `[data-request="<id>"]`, the open one `aria-current`; region
+            "Open request" with `[data-open-request]`; the line `[data-said]`; `[data-approvals-empty]`
+  Expected: a compact list on the left, the open request in full on the right (the same card its task shows, 600 px wide).
+            Sections in that order, each only when it holds something. One at a time holds what must be answered alone
+            (shared/alone.ts), what needs a check and the demo's Slack posts; Quick to clear the rest. The header's number is
+            the sidebar badge's: each question, draft and card this person can act on, and every card in a group. The
+            first request is open on arrival; a click opens another and answers nothing. After an answer one line over the
+            next request says what came of it ("Refund order 4838. It's going out now.", then where it got to), and the
+            next request opens by itself; for half a second it takes no answer, so a double press never answers two. An
+            answered card leaves the list, unless it came back, needs a check or didn't go as approved: then it's listed
+            again. "Always allow" also keeps its own notice, "Always allow this tool" and a connect question stay open.
+            A live notice adds new requests at the end. A failed read says so with Retry, never the empty words. Nothing
+            waiting says "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since
+            the page opened. On a phone the list and the request are two views, with "All requests" back to the list
+  Covered:  src/screens/approvals/board.test.ts, src/screens/approvals/agent-asks.test.ts, e2e/approvals-page.spec.ts,
+            e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/states.ts
+  Gaps:     the phone's two views have no browser check (phone specs are frozen and still describe the old page)
+
+Approvals: like requests, one answer
+  Path:     Approvals -> Quick to clear -> a row with "3 requests"
+  Selector: `[data-like-group]`, each request `[data-like-card="<id>"]`; "Leave out: <title>", "Put back: <title>"; "Approve
+            all 3", "Change something", "No to all"
+  Expected: waiting cards with one `like.key` share a row and a card titled by `like.what` ("Tagging orders “Wholesale”"),
+            each listed with what sets it apart. The answer goes to each card by itself at the revision shown: Allow once or
+            Approve, never Always allow. One left out, and one that arrives after the page was read, waits for its own
+            answer. A second card for a record the group already holds (any order or item in common) is listed by itself, so
+            one yes never adds an item's stock twice. One that failed, changed or was answered elsewhere says so on its row
+            and stays; the rest go through
+  Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
+
+Approvals: from the keyboard
+  Path:     Approvals -> Up, Down, Enter, A, C, N
+  Selector: the keys on the answers (`kbd`), "Up and Down to move, Enter to open" under the list
+  Expected: Up and Down move the keyboard down the list, Enter opens the row with the keyboard on its title; A approves or
+            allows once (never Always allow), N says no, C asks for a change. Nothing while typing, with a modifier, on a held
+            key, in a dialog or menu, or for an answer the card doesn't offer. The answers show their keys once one was used
+  Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
   Path:     Approvals -> Review draft -> Approve and send (or Edit first)
@@ -26,7 +52,7 @@ Approvals: approve, edit
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause
-  Selector: the window's "Approve and post" (no Edit), the Approvals card's "More actions for ..." (no Edit), the lapse
+  Selector: the window's and the card's "Approve and post" (no Edit), the lapse
             words under a draft
   Expected: a Slack post is the product's `slack.channel.post` card ("Post to #ops-alerts in Slack"): text only, no
             attachment, no money pill, no Edit (a Shopify draft keeps Edit); with #ops-alerts unlisted (or a brand with
@@ -58,45 +84,29 @@ Approvals: a draft with no text
   Expected: the panel opens on a note field and the note survives the approval
   Covered:  e2e/today-approvals.spec.ts
 
-Approvals: draft cards
-  Path:     Approvals
-  Selector: one card per draft: "Urgent" pill, risk tag ("Spends $9,600", "Claims $1,240", "Goes to customers", "Low
-            risk", "Needs review"), "{area} · {time}", draft text on the sheet, approver line, "Review draft" or the
-            one-tap approve, button "More" ("More actions for {draft}": menu "Draft actions" with Don't send first, then
-            Review on a low-risk draft, then Edit, which a Slack post doesn't have), "From {sources}"
-  Expected: one column, at most 640 px wide (the approved boards' column; the agent's action cards and questions too); "Review draft" opens the review window, which steps through the waiting drafts in the page's
-            order; Escape on More closes the menu only; on a phone the tags sit above the title, detail rows stack and
-            the primary is full width beside More
-  Covered:  e2e/today-approvals.spec.ts (the cards' 640 px width), e2e/today-approvals-phone.spec.ts, e2e/ship/needs-you-cards.spec.ts
-
-Approvals: approve all low-risk
-  Path:     Approvals -> Approve all low-risk
-  Selector: button "Approve all low-risk" with its count, toast "Approved 3 drafts"
-  Expected: three drafts approved, all going out at once, with no Undo
-  Covered:  e2e/today-approvals.spec.ts, e2e/toasts.spec.ts
-
-Approvals: Don't send and order
-  Path:     Approvals -> More -> Don't send
-  Selector: card's More menu
-  Expected: card leaves with an Undo; drafts are oldest first, with no sort control; Approve all low-risk sits just
-            above the first draft on desktop (on the section header on a phone); "Needs your approval" counts only the
-            cards this person can act on; counts leave set-aside problems out
-  Covered:  e2e/page-actions.spec.ts, src/screens/approvals/agent-asks.test.ts
+Approvals: draft cards (demo)
+  Path:     Approvals -> a draft
+  Selector: `[data-request="draft:<id>"]` (its title, then the finding it fixes); the card `[data-draft-card="<id>"]`: "Urgent"
+            or "Needs your approval", the time, `[data-about]` ("About: <finding>"), its lines and text, a warning only when it
+            has one ("Goes to customers"), "From {sources}"; "Review draft" or the one-tap approve, Edit (not on a Slack
+            post), Don't send
+  Expected: the approval card's look. The About line opens the review window, which steps through the waiting drafts oldest
+            first. Don't send takes it out of the list with an Undo in its notice; counts leave set-aside problems out
+  Covered:  e2e/today-approvals.spec.ts, e2e/page-actions.spec.ts, e2e/ship/needs-you-cards.spec.ts
 
 Approvals: loading and first day
   Path:     Approvals at Loading and First day
   Selector: status text
-  Expected: loading status, no sort, no approve-all, no cut text
+  Expected: loading status, no cut text
   Covered:  e2e/today-approvals.spec.ts
 
 Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the demo catch-up's PRs 1 and 3)
   Path:     test build -> sign in -> Approvals (a card seeded through the fakes hook's `action` op; a question the agent
-            asked with `question_ask`, routes 140 and 141); the demo -> Approvals (sample data, the Normal scenario: two
-            ask cards, one nudged; a Needs a check; Priya's card under "Waiting on your team"; the batches and Dana's
+            asked with `question_ask`, routes 140 and 141); the demo -> Approvals (sample data, the Normal scenario: four
+            ask cards, one nudged, three of them like requests; a Needs a check; Priya's card under "Waiting on your team"; the batches and Dana's
             refund; two questions under "Needs your answer": one in the Wholesale and gift tags chat, one a routine
             asked its creator, which has no chat to open)
-  Selector: sections "Needs your answer", "Needs your approval" and, for an admin, "Waiting on your team" (members' cards;
-            each with its count) above the drafts; a card `[data-action-card="<state>"]` (`role="group"` named by its
+  Selector: the list's sections (above; for an admin, "Waiting on your team" holds members' cards); a card `[data-action-card="<state>"]` (`role="group"` named by its
             title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back"
             (never for a connected tool our own review or connector says only reads), the guardrail),
             `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
@@ -109,7 +119,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             offers It went out and It didn't go out to its approver or an admin; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
-            focus on the card's title; a conflict shows the card as it is now with "This changed before your answer
+            focus on the card's title (on Approvals the line over the next request, above); a conflict shows the card as it is now with "This changed before your answer
             arrived. Here it is now." (with no card in the refusal, or any other refusal, the card reads itself again; a
             card gone offers no button), an approval refused because the agent is paused says "Your Inhouse agent is
             paused. Answer again once it's resumed." and one past the permission's ceiling "This is over the limit one
@@ -122,8 +132,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
-            answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
-            actions and no questions nothing is added and the page looks as before. A Pause sends every card approved but not yet
+            answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; A Pause sends every card approved but not yet
             claimed back to waiting with the server's words ("The agent was paused, so this needs your approval again."), its
             buttons back and an "Approval sent back" notice; while paused no approval is taken (the card says it changed
             and reads itself again). Removing the permission an Always allow card runs under, before its claim, sends it back
@@ -197,7 +206,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
 
 Approvals: which requests are alike
   Path:     a waiting card's `like` in the actions answer (routes 120 and 121)
-  Selector: none yet: the Approvals page's groups read it
+  Selector: `[data-like-group]` (the group, above)
   Expected: two waiting cards share `like.key` only when the operation, the account and every argument but the record they're
             for are the same (tags on orders, stock added, overselling stopped or allowed); `like.what` says the change
             with everything the group shares ("tagging orders “Wholesale”", "adding 4 units of stock each at location 601

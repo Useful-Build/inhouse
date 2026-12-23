@@ -25,7 +25,7 @@ test('1440: the open request on Approvals is the board\'s 600 px wide', async ({
   for (const card of ['[data-question]', '[data-action-card]', '[data-like-group]', '[data-draft-card]']) {
     const shown = opened(page).locator(card)
     await openRequest(page, shown)
-    expect((await shown.boundingBox())!.width, card).toBeCloseTo(600, 0)
+    await expect.poll(async () => Math.round((await shown.boundingBox())!.width), card).toBe(600)
   }
 })
 
