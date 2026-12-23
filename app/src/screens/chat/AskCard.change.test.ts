@@ -127,6 +127,20 @@ describe('asking for a change', () => {
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
     expect(field()?.value).toBe('Only the M')
   })
+  test('a refusal that comes late brings the words back and leaves the keyboard where someone writes by then', async () => {
+    let refuse = (_: Error) => {}
+    fake.answerAction.mockReturnValue(new Promise((_, no) => { refuse = no }))
+    fake.action.mockResolvedValue(card())
+    await show(card())
+    await click('Change something')
+    type('Only the M')
+    await click('Send change')
+    const other = document.body.appendChild(document.createElement('textarea'))
+    other.focus()
+    await act(async () => { refuse(new AgentError('unavailable', 'x')) }); await flush()
+    expect(field()?.value).toBe('Only the M')
+    expect(document.activeElement).toBe(other)
+  })
   test('the note stops at 1,000 characters and says how many are left near the end', async () => {
     await show(card())
     await click('Change something')

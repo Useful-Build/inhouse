@@ -45,10 +45,10 @@ Approvals: from the keyboard
   Path:     Approvals -> Up, Down, A, C, N
   Selector: the keys on the answers (`kbd`), "Up and Down to move, A to approve, N for no" at the title's right
   Expected: Up and Down move from card to card, in reading order; on the card the keyboard is on, A approves or allows once
-            (never Always allow), N says no and C asks for a change, and on none they do nothing. After an answer the
-            keyboard goes on to the next request; a card that arrives leaves it where it was. Nothing while typing, with a
-            modifier, on a held key, in a dialog or menu, or for an answer the card doesn't offer. The card's answers show
-            their keys once one was used
+            (never Always allow), N says no and C asks for a change, and on none they do nothing. After an answer given
+            from the keyboard it goes on to the next request, after a click it's on none; a card that arrives leaves it
+            where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
+            card doesn't offer. The card's answers show their keys once one was used
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit
