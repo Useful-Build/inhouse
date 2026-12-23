@@ -41,10 +41,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
-const VIP = { key: 'vip', what: 'tagging orders “VIP”' }
+const VIP = (...records: string[]) => ({ key: 'vip', records, what: 'tagging orders “VIP”' })
 const tag = (n: number, o: Partial<ActionCard> = {}): ActionCard => ({
   id: `ac_${String(n).padStart(22, 'A')}`, rev: n, kind: 'ask', state: 'waiting', title: `Add a tag to order ${n}`, lines: ['Tag: VIP'], tool: { accountId: 'shopify:store', label: 'Shopify' }, records: 1,
-  reachesCustomer: false, reversible: true, chatId: null, askedBy: 'm_Admin', askedAt: at(1000), serverNow: at(2000), can: { ...NONE, allowOnce: true, alwaysAllow: true, deny: true }, nudgeAlways: false, approverKind: 'person', like: VIP, ...o,
+  reachesCustomer: false, reversible: true, chatId: null, askedBy: 'm_Admin', askedAt: at(1000), serverNow: at(2000), can: { ...NONE, allowOnce: true, alwaysAllow: true, deny: true }, nudgeAlways: false, approverKind: 'person', like: VIP(`order ${n}`), ...o,
 })
 const refund = (n: number): ActionCard => tag(n, { kind: 'exact', title: `Refund order ${n}`, guardrail: 'money', reversible: false, can: { ...NONE, approve: true, deny: true }, like: undefined })
 const settled = (c: ActionCard, state: ActionCard['state'], o: Partial<ActionCard> = {}): ActionCard => { const { like: _l, ...rest } = c; return { ...rest, state, rev: c.rev + 1, can: NONE, ...o } }
@@ -98,6 +98,20 @@ describe('like requests, one answer', () => {
     expect(rows()).toEqual(['Add a tag to order 2'])
   })
 
+  test('two restocks of one item never go out on one yes, not even after the first is answered', async () => {
+    const restock = (n: number, item: string) => tag(n, { title: `Add 4 units to item ${item}`, like: { key: 'restock', records: [item], what: 'adding 4 units of stock each' } })
+    await start(restock(1, 'A'), restock(2, 'A'), restock(3, 'B'), restock(4, 'C'))
+    expect(rows()).toEqual(['Adding 4 units of stock each', 'Add 4 units to item A'])
+    await click(answer('approve'))
+    expect(fake.answerAction.mock.calls.map(c => c[0])).toEqual([1, 3, 4].map(n => restock(n, '').id))
+    expect(rows()).toEqual(['Add 4 units to item A'])
+  })
+
+  test('orders shared by two tag requests keep the second one apart', async () => {
+    await start(tag(1, { like: VIP('1', '2') }), tag(2, { like: VIP('2', '3') }), tag(3, { like: VIP('3') }))
+    expect(rows()).toEqual(['Tagging orders “VIP”', 'Add a tag to order 2'])
+  })
+
   test('one that was answered elsewhere says so and stays; the rest go through', async () => {
     await start(tag(1), tag(2), tag(3))
     fake.answerAction.mockImplementationOnce(async () => { throw new AgentError('conflict', 'x', { current: settled(tag(1), 'denied') as unknown as Record<string, unknown> }) })
@@ -119,7 +133,7 @@ describe('like requests, one answer', () => {
     expect(answer('approve')!.textContent).toBe('Approve all 2')
   })
 
-  prop.prop([fc.array(fc.record({ guardrail: fc.constantFrom(undefined, 'money', 'customer', 'destructive', 'access'), reversible: fc.boolean(), reachesCustomer: fc.boolean(), like: fc.constantFrom(undefined, VIP) }), { maxLength: 8 })], { numRuns: runs('default') })(
+  prop.prop([fc.array(fc.record({ guardrail: fc.constantFrom(undefined, 'money', 'customer', 'destructive', 'access'), reversible: fc.boolean(), reachesCustomer: fc.boolean(), like: fc.constantFrom(undefined, VIP()) }), { maxLength: 8 })], { numRuns: runs('default') })(
     'every request is in the list once, and only marked ones share a row', drawn => {
       const actions = drawn.map((d, i) => tag(i + 1, d.guardrail || !d.reversible || d.reachesCustomer ? { ...d, like: undefined } : d))
       const list = rowsOf({ questions: [], actions, drafts: [], whose: () => null, answered: new Map(), tried: new Set() })

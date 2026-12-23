@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test'
 import { everything } from './page-text.js'
 import { openTraceFrom } from './support/steps.js'
 import { phoneOn } from './support/frozen-390.js'
+import { opened, requests } from './support/approvals.js'
 
 const SCENARIOS = [
   'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
@@ -216,14 +217,23 @@ for (const size of SIZES) {
         // The drafts' panels, from their About rows on Approvals (drafts left Today in its redesign).
         await go(page, '#/approvals')
         await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
-        const abouts = page.locator('main [data-about]')
-        const nAbouts = await abouts.count()
-        for (let i = 0; i < nAbouts; i++) {
-          await abouts.nth(i).click()
+        // Every request, open; a draft's window too.
+        const nRequests = await requests(page).count()
+        for (let i = 0; i < nRequests; i++) {
+          await requests(page).nth(i).click()
+          await expect(opened(page)).toBeVisible()
+          await check(page, `${label} request ${i}`)
+          const about = opened(page).locator('[data-about]')
+          if (await about.count() === 0) {
+            if (phone) await page.getByRole('button', { name: 'All requests' }).click()
+            continue
+          }
+          await about.click()
           await expect(page.getByRole('dialog').first()).toBeVisible()
           await check(page, `${label} draft panel ${i}`)
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog')).toHaveCount(0)
+          if (phone) await page.getByRole('button', { name: 'All requests' }).click()
         }
 
         // Activity: every row opens its sheet, with its steps shown.

@@ -1,8 +1,6 @@
 // Approvals: everything waiting for a yes, a no or an answer (approvals/Board.tsx), with the demo's drafted fixes among them
 // (the product's server cards have none).
-import { draftView, flags, lowRiskIds, pendingIds, problemById, riskLabel } from '../state/derive'
-import { display } from '../state/display'
-import { fmtTime } from '../lib/format'
+import { draftView, flags, lowRiskIds, pendingIds, problemById } from '../state/derive'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { useCtx, useUi } from '../state/store'
@@ -27,7 +25,7 @@ export function Approvals() {
     const dv = draftView(ctx, id)
     // A post can't be taken back, so it's answered alone however small it is.
     const post = dv.kind === 'Slack post'
-    return { id, title: dv.draftTitle, sub: riskLabel(dv) ?? (post ? "Can't be taken back" : `${dv.kind}, ${fmtTime(dv.problem.draftedAt, display())}`), alone: post || !low.includes(id) }
+    return { id, title: dv.draftTitle, sub: dv.problem.title, alone: post || !low.includes(id) }
   })
   // The review window steps through the waiting drafts in the order they're listed.
   const review = (id: string) => openProblem(id, pending)

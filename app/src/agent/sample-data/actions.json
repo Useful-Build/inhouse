@@ -162,6 +162,7 @@
       "order": { "number": 4519, "customer": "Fjord Outfitters", "amount": "2310.00" },
       "lines": ["Tag: Wholesale"],
       "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4519"], "what": "tagging orders “Wholesale”" },
       "where": "northline-outdoor, tag “Wholesale”",
       "askedAt": "-3d 15:52"
     },
@@ -175,6 +176,7 @@
       "order": { "number": 4527, "customer": "Summit Supply Co.", "amount": "864.00" },
       "lines": ["Tag: Wholesale"],
       "always": "tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.",
+      "like": { "records": ["gid://shopify/Order/4527"], "what": "tagging orders “Wholesale”" },
       "where": "northline-outdoor, tag “Wholesale”",
       "askedAt": "-3d 15:53"
     },

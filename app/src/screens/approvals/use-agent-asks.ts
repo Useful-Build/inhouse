@@ -10,6 +10,7 @@ import { publishAsks, useBrandPerson } from '../../shell/asks-count'
 import { OPEN_STATES, whoseCard } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
 import { openActions, openQuestions } from './open-questions'
+import { oncePerRecord } from './rows'
 
 type Lists = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; actions: ActionCard[]; questions: Question[] }
 
@@ -40,7 +41,7 @@ export function useAgentAsks(): AgentAsksRead {
   }, [])
   const read = useCallback(() => {
     Promise.all([agent.questions(), agent.actions({ states: OPEN_STATES })]).then(
-      ([questions, actions]) => { setLists({ status: 'ready', actions, questions }); publishAsks(actions, questions) },
+      ([questions, actions]) => { setLists({ status: 'ready', actions: oncePerRecord(actions), questions }); publishAsks(actions, questions) },
       (e: unknown) => setLists({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }),
     )
   }, [])

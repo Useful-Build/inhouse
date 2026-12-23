@@ -5,6 +5,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -17,10 +18,12 @@ const toast = (page: Page, text: string) => page.locator('[data-toast]').filter(
 test('Review window: Previous and Next step through the drafts that need you, in the order Approvals shows them', async ({ fx, page }) => {
   // Today's cards turn over in place on a computer; the review window opens from a draft's About row.
   await start(page, fx, '#/approvals')
-  const rows = page.locator('main [data-about]')
-  const titles = await rows.evaluateAll(els => els.map(e => e.querySelector('span.font-medium')?.textContent ?? ''))
+  const rows = draftRows(page)
+  await expect(rows.first()).toBeVisible()
+  // Each draft's row names the finding it fixes under its title.
+  const titles = await rows.evaluateAll(els => els.map(e => e.querySelector('.text-sm')?.textContent ?? ''))
   expect(titles.length, 'Act has several drafts waiting').toBeGreaterThan(2)
-  await rows.first().click()
+  await (await openDraft(page, titles[0]!)).locator('[data-about]').click()
   const win = page.getByRole('dialog')
   const title = win.getByRole('heading', { level: 2 })
   await expect(title).toHaveText(titles[0])
@@ -57,7 +60,7 @@ test('At 800 wide with the sidebar open, the review window stacks its brief over
   const sidebarRight = async () => { const b = (await page.locator('#sidebar').boundingBox())!; return b.x + b.width }
   // The payout's post: a draft, on Approvals since the Today redesign (its About row opens the review window).
   const payout = 'Amazon paid out $1,240 less than expected'
-  await page.locator('main [data-about]').filter({ hasText: payout }).click()
+  await (await openDraft(page, payout)).locator('[data-about]').click()
   const win = page.getByRole('dialog')
   const draft = win.getByRole('article', { name: /draft$/ })
   await expect(draft).toBeVisible()

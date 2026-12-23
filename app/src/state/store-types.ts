@@ -326,8 +326,6 @@ export interface UiActions {
   setDemo(p: Partial<Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>>): void
   resetDemo(): void
 
-  /** Approve several drafts at once; each goes out at once, with no Undo. */
-  approveMany(ids: string[]): void
   /** Snooze, dismiss or don't send a problem, with Undo in the toast. */
   setAside(id: string, reason: SetAsideReason): void
   /** Settings from the account menu: on a phone the menu shows first, on desktop this tab. */

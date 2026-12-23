@@ -16,6 +16,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Fx } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
 import { dock, frontCard, turnTo } from './support/today-ring.js'
+import { openRequest } from './support/approvals.js'
 
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
 const NEGATIVE = 'A product has negative stock'
@@ -96,6 +97,7 @@ for (const theme of ['light', 'dark'] as const) {
     // The same card in Approvals.
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Approvals/ }).click()
     const listed = page.locator('main [data-action-card="waiting"]').filter({ has: page.locator('[data-fix-steps]') })
+    await openRequest(page, listed)
     await expect(listed.locator('[data-step]')).toHaveCount(3)
     await expect(listed.locator('[data-card-actions] button')).toHaveText(['Approve all 3 steps', 'Change something', 'No'])
     await axe(page)

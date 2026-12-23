@@ -5,16 +5,17 @@ import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { dock, turnTo } from './support/today-ring.js'
 import { sendFromToday, todayField } from './support/today-ask.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await fx.seed({})
   await page.goto('/?demo' + hash)
   if (hash === '#/today') await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
-  else await expect(page.locator('main [data-about]').first()).toBeVisible()
+  else await expect(draftRows(page).first()).toBeVisible()
 }
 
-/** A draft in Approvals, opened from its About row (drafts wait there since the Today redesign, build 1). */
-const about = (page: Page, title: string) => page.locator('main [data-about]').filter({ hasText: title })
+/** Opens a draft's review window, from its About line on Approvals. */
+const review = async (page: Page, title: string) => (await openDraft(page, title)).locator('[data-about]').click()
 const panel = (page: Page) => page.getByRole('dialog')
 /** The question as sent, in the conversation (not the answer, not the chat's title). */
 const sent = (page: Page, text: string) =>
@@ -30,7 +31,7 @@ const OVERSELL_ASK = 'How did the Olive M Trail Shell Jacket oversell, and what 
 
 test('Problem panel: Ask starts a chat with the question, the panel closes, and a reload keeps the chat', async ({ fx, page }) => {
   await start(page, fx, '#/approvals')
-  await about(page, STUCK).click()
+  await review(page, STUCK)
   await expect(panel(page)).toBeVisible()
   // Outside Watch, Ask Inhouse is in the window's More menu (the main button is the draft's outcome).
   await panel(page).getByRole('button', { name: 'More', exact: true }).click()
@@ -48,7 +49,7 @@ test('Problem panel: Ask starts a chat with the question, the panel closes, and 
 
   // The draft itself is untouched: still in Approvals, still needing you.
   await page.evaluate(() => { location.hash = '#/approvals' })
-  await expect(about(page, STUCK)).toBeVisible()
+  await expect(draftRows(page).filter({ hasText: STUCK })).toBeVisible()
 })
 
 test('Card: Ask Inhouse puts its question in the composer without opening the panel, and Enter starts the chat; the review window shows no memory line', async ({ fx, page }) => {
@@ -67,7 +68,7 @@ test('Card: Ask Inhouse puts its question in the composer without opening the pa
   // A drafted fix that leans on memory opens without the memory line or its Manage button: the review window leaves
   // mechanics out (UI plan 3, round 4). Team memory stays one click away in Settings.
   await page.evaluate(() => { location.hash = '#/approvals' })
-  await about(page, PAYOUT).click()
+  await review(page, PAYOUT)
   await expect(panel(page).getByRole('heading', { level: 2, name: PAYOUT })).toBeVisible()
   await expect(panel(page)).not.toContainText('Remembered')
   await expect(panel(page).getByRole('button', { name: 'Manage', exact: true })).toHaveCount(0)

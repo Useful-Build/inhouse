@@ -17,6 +17,7 @@ import { actor, call, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { openRequest } from '../support/approvals.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -90,7 +91,8 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
 
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/approvals')
-    const card = page.locator('section[aria-labelledby="agent-actions"]').locator(`[data-action-id="${actionId}"]`)
+    const card = page.locator(`[data-action-id="${actionId}"]`)
+    await openRequest(page, card)
     await expect(card.getByRole('heading', { name: title })).toBeVisible()
     // The card shows 2 rows and "Show 150 more", which opens the side panel with every value, in order, by name, whole: the
     // folder, the draft (joiners and all) and each of the 150 tags. The panel lists the first 40, and "Show all 152 details"

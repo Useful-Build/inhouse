@@ -3,6 +3,7 @@
 // job that isn't done comes back to the chat by itself, and the toasts sit bottom right. Recorded at 1440x900.
 import { expect, test, type Fx } from '../support/fx.js'
 import type { Page } from '@playwright/test'
+import { openDraft } from '../support/approvals.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
@@ -78,7 +79,7 @@ test('S4: Toasts sit bottom right: an approval\'s sent notice, then a deleted ro
   await fx.seed({})
   await page.goto('/?demo#/approvals')
   const toasts = page.locator('[data-toast-stack] [data-toast]')
-  const draft = page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: 'Amazon paid out $1,240 less than expected' }) })
+  const draft = await openDraft(page, 'Amazon paid out $1,240 less than expected')
   await draft.getByRole('button', { name: /^Approve/ }).click()
   await expect(toasts.filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible()
   await expect(toasts.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)

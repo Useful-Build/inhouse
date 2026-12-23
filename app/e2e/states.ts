@@ -6,6 +6,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
@@ -110,8 +111,8 @@ export const STATES: UiState[] = [
       await atRest(page)
     },
   },
-  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.
-  page_('act-approvals', 'Normal', '#/approvals', 'Needs your approval', true),
+  // The list beside its first request, open.
+  page_('act-approvals', 'Normal', '#/approvals', 'One at a time', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-library', 'Normal', '#/library', 'All files', true),
@@ -215,10 +216,10 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
+    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
     act: async page => {
-      // The payout's post to #ops-alerts in Slack, from its draft's About row on Approvals (drafts left Today in its redesign).
-      await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
+      // The payout's post to #ops-alerts in Slack, from its draft's About line on Approvals.
+      await (await openDraft(page, 'Amazon paid out $1,240 less than expected')).locator('[data-about]').click()
       await expect(page.getByRole('dialog').getByRole('button', { name: 'Approve and post' })).toBeVisible()
     },
   },
@@ -233,7 +234,7 @@ export const STATES: UiState[] = [
     // Today once every draft is approved and sent: every card muted (text-done). The approvals are made on the
     // Approvals page under a paused clock, which then runs past the sends (at once, on an app timer) and their notices,
     // so no toast or "going out" line is left to race the screenshot.
-    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
+    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
     act: async page => {
       // A fixed, believable stamp on every run: the demo clock reads 8:00 AM plus the time since the demo started
       // (saved at the first load). The page clock is set back to that moment and held, so every approval says
@@ -242,17 +243,12 @@ export const STATES: UiState[] = [
       expect(typeof started).toBe('number')
       await page.clock.install({ time: started })
       await page.clock.pauseAt(started + 20_000)
-      // Low-risk drafts approve in one tap; the others (money, customers) through Review in the panel.
-      const drafts = page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]') })
-      for (let n = await drafts.count(); n > 0; n--) {
-        const review = drafts.first().getByRole('button', { name: 'Review draft', exact: true })
-        if (await review.count()) {
-          await review.click()
-          await page.getByRole('dialog').getByRole('button', { name: /^Approve/ }).click()
-          await page.keyboard.press('Escape')
-          await expect(page.getByRole('dialog')).toHaveCount(0)
-        } else await drafts.first().getByRole('button', { name: /^Approve/ }).click()
-        await expect(drafts).toHaveCount(n - 1)
+      for (let n = await draftRows(page).count(); n > 0; n--) {
+        await draftRows(page).first().click()
+        await page.locator('[data-draft-card]').getByRole('button', { name: /^Approve/ }).click()
+        await expect(draftRows(page)).toHaveCount(n - 1)
+        // Past the moment the request that opened by itself takes no answer.
+        await page.clock.runFor(600)
       }
       // The pointer leaves the last Approve before the clock runs: the list closes up under it, a "sent" notice can rise
       // under it, and a toast under the pointer pauses every countdown (src/shell/Toasts.tsx), so no notice would ever
@@ -394,7 +390,7 @@ export const STATES: UiState[] = [
     },
   },
   page_('act-approvals-first-day', 'First day', '#/approvals', 'Nothing is waiting for you.', true),
-  page_('act-approvals-loading', 'Loading', '#/approvals', 'Answer questions and review actions', true),
+  page_('act-approvals-loading', 'Loading', '#/approvals', 'Reading your tools', true),
   page_('act-channel-slack', 'Normal', '#/tools/slack', 'Connected · Nov 2', true),
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
   // first), and Settings > Auto-approvals with the seeded permissions.

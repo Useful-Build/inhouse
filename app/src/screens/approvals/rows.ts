@@ -33,6 +33,19 @@ export const requestsText = (n: number): string => `${n} ${n === 1 ? 'request' :
 export const cleared = (a: ActionCard): boolean =>
   a.state !== 'waiting' && a.state !== NEEDS_CHECK && !['bad', 'part'].includes(kickerTone(a))
 
+/** A second request for a record its group already has is asked about by itself: one yes never adds an item's stock twice. */
+export function oncePerRecord(actions: readonly ActionCard[]): ActionCard[] {
+  const held = new Map<string, Set<string>>()
+  return actions.map(a => {
+    if (!a.like) return a
+    const seen = held.get(a.like.key) ?? new Set<string>()
+    held.set(a.like.key, seen)
+    if (a.like.records.some(r => seen.has(r))) return { ...a, like: undefined }
+    for (const r of a.like.records) seen.add(r)
+    return a
+  })
+}
+
 function sectionOf(a: ActionCard, whose: Whose): Section {
   if (!canAnswer(a) && (whose !== null || a.state === 'waiting')) return 'team'
   return isAlone(a) || a.state === NEEDS_CHECK ? 'alone' : 'quick'

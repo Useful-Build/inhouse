@@ -178,7 +178,7 @@ export function AskPart({ actionId }: { actionId: string }) {
  * `whoseOf` works it out from the card as read, for a caller that doesn't know the card yet (the chat's part). `told` is the
  * newest card the thread's store knows (the chat's page read it): one newer than this card's own is drawn at once, so a card
  * the store knows settled never keeps its open look while its own read is still out. `onAnswered` hears the card once an
- * answer given here went through, and then says so itself (no toast): never for "Always allow this tool", whose level is
+ * answer given here went through, and then says so itself (no toast, but for the permission Always allow makes): never for "Always allow this tool", whose level is
  * set, or refused, on this card after its use settles. `hints` shows the answers' keys.
  */
 export function AskCard({ actionId, initial, seen, told, reading, onChange, onAnswered, hints, onOpenChat, whose: whoseGiven = null, whoseOf, className }: {
@@ -469,7 +469,11 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
         levelOnceSettled(state.current)
         return
       }
-      if (whole && onAnswered) { onAnswered(next, b.kind); return }
+      if (whole && onAnswered) {
+        onAnswered(next, b.kind)
+        // Only this notice says the agent won't ask again.
+        if (b.kind !== 'answer' || b.choice !== 'always') return
+      }
       const words = b.kind === 'answer' && b.choice === 'approve' && covers && 'steps' in covers ? stepsApprovedToast(covers.steps)
         : b.kind === 'answer' && b.choice === 'approve' && covers && 'upTo' in covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
           : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'resolve' ? b.outcome : b.kind, { shown, answered: step ?? next })
