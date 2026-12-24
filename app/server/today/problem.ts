@@ -31,13 +31,14 @@ function leaveOutOf(kind: ProblemKey, sources: readonly { n: string }[]): Proble
 
 /**
  * `createdAtMs`: when the item's row was first stored (a later run updates the card, never this). `nowMs` dates the
- * clock note. The band, the rule, the question, the fix, the logos, the clock note, the big number's words and the facts row come from fixed
+ * clock note. `kept`: what a card its tool couldn't be read for since says first (`keptWords`): the detail after it is
+ * the older check's. The band, the rule, the question, the fix, the logos, the clock note, the big number's words and the facts row come from fixed
  * tables (shared/today-cards.ts, the kinds table), never from the model's words; a key from before the kinds were
  * enforced, or of a kind a newer build added, has no rule or question, and is Shopify's. A source of a one-tool kind
  * wears that tool's logo; a cross-tool kind's sources can't say which tool each came from, so they wear none and name
  * the kind's tools.
  */
-export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number): Problem {
+export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: number, nowMs: number, kept?: string): Problem {
   const cost: Money = item.cost ?? { minor: 0, currency }
   const kind = kindOf(item.key)
   const def = kind === null ? null : PROBLEM_KINDS[kind]
@@ -52,7 +53,7 @@ export function toProblem(item: StoredTodayItem, currency: string, createdAtMs: 
     sev: item.sev,
     area: item.area,
     title: item.title,
-    sub: item.sub,
+    sub: kept === undefined ? item.sub : `${kept[0]!.toUpperCase()}${kept.slice(1)}. ${item.sub}`.trim(),
     logos: [...tools],
     cost,
     costNote: item.cost === null ? '' : item.costNote,

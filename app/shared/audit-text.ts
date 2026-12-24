@@ -134,6 +134,7 @@ const LAPSED: Record<string, string> = {
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the task it was asked in was deleted',
+  set_aside: 'its problem was set aside on Today',
   over_limit: 'it’s over the limit set in Settings',
   step_stopped: 'a step before it didn’t finish',
 }

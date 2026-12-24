@@ -23,6 +23,7 @@ import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { quietStock } from '../stock/testing/support.ts'
+import { STORE_READS, STORE_TOOLS } from './test-kit.ts'
 import { checkToolsOffNow } from './check.ts'
 import { todayStore } from './store.ts'
 import { gapsOfSummary, toolsOfSummary } from './words.ts'
@@ -36,7 +37,6 @@ const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the defau
 /** The address that earns each tool its logo, from the catalog: how the hub's list tells the check which tool a connection is. */
 const ENDPOINT = Object.fromEntries(CHECK_OFF_TOOLS.map(t => [t, CATALOG.find(e => e.key === t)?.endpoint])) as Record<CheckOffTool, string | undefined>
 const hubTool = (name: string, connector: string): ToolInfo => ({ name, connector, description: 'x', inputSchema: {} })
-const ORDERS = hubTool('orders_search', 'shopify')
 const toolOf = (t: CheckOffTool) => hubTool(`${t}_list_things`, `mcp:${t}`)
 type Hub = { listTools: () => Promise<unknown> }
 const hubWith = (tools: ToolInfo[]): Hub => ({ listTools: async () => ({ ok: true as const, value: tools }) })
@@ -116,17 +116,17 @@ describe('the brand\'s setting, as the check reads it for a new slot', () => {
 })
 
 describe('a run made with Stripe switched off (failures 1 to 4)', () => {
-  const HUB = hubWith([ORDERS, toolOf('stripe'), toolOf('klaviyo')])
+  const HUB = hubWith([...STORE_TOOLS, toolOf('stripe'), toolOf('klaviyo')])
   const BOTH = listing([connection('stripe'), connection('klaviyo')])
 
   it('reads the rest in full: no Stripe card, gap, check or skipped tool, and the earlier Stripe card leaves', async () => {
-    const first = await addSlot(at('2026-06-01T11:30:00Z'), ['orders_search', 'stripe_list_things', 'klaviyo_list_things'], [])
+    const first = await addSlot(at('2026-06-01T11:30:00Z'), [...STORE_READS, 'stripe_list_things', 'klaviyo_list_things'], [])
     await deliver(first, result(['late-orders', 'dispute-deadline', 'flow-stopped']), at('2026-06-01T11:33:00Z'), HUB, BOTH)
     expect((await read()).items.map(p => p.title)).toEqual(['Title of late-orders', 'Title of dispute-deadline', 'Title of flow-stopped'])
     expect((await read()).offTools).toEqual([])
 
     // The turn couldn't call Stripe; the model still hands back a Stripe card and a cross-tool one that needs it, and names a Stripe gap.
-    const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search', 'klaviyo_list_things'], ['stripe'])
+    const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS, 'klaviyo_list_things'], ['stripe'])
     await deliver(s, result(['late-orders', 'dispute-deadline', 'payout-failed'], { coverage: 'incomplete', gaps: ['stripe:disputes'] }), at('2026-06-01T12:03:00Z'), HUB, BOTH)
     const row = (await slotRow(s.key))!
     expect(row).toMatchObject({ failure: null, result_text: 'found 1 thing; checked Shopify, Klaviyo (fixed: 2 unread)', skipped_tools_json: '[]' })
@@ -146,8 +146,8 @@ describe('a run made with Stripe switched off (failures 1 to 4)', () => {
   it('a paused or signed-out Stripe is not skipped either, and a clear run stays clear', async () => {
     for (const state of ['paused', 'login', 'down'] as const) {
       await clear()
-      const s = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'], ['stripe'])
-      await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([connection('stripe', state)]))
+      const s = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS], ['stripe'])
+      await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([connection('stripe', state)]))
       expect(await slotRow(s.key), state).toMatchObject({ failure: null, result_text: 'found 0 things', skipped_tools_json: '[]' })
       const today = await read()
       expect([today.skippedTool, today.skippedTools, today.offTools], state).toEqual([null, [], [{ tool: 'stripe', name: 'Stripe' }]])
@@ -156,25 +156,25 @@ describe('a run made with Stripe switched off (failures 1 to 4)', () => {
 
   it('goes by the slot, not by the setting at its end (failure 3)', async () => {
     // Made with Stripe off; an Admin switches it back on while it runs.
-    const off = await addSlot(at('2026-06-01T11:00:00Z'), ['orders_search'], ['stripe'])
-    await deliver(off, result([]), at('2026-06-01T11:03:00Z'), hubWith([ORDERS, toolOf('stripe')]), listing([connection('stripe')]))
+    const off = await addSlot(at('2026-06-01T11:00:00Z'), [...STORE_READS], ['stripe'])
+    await deliver(off, result([]), at('2026-06-01T11:03:00Z'), hubWith([...STORE_TOOLS, toolOf('stripe')]), listing([connection('stripe')]))
     expect((await slotRow(off.key))!.skipped_tools_json).toBe('[]')
     // Made with Stripe on; an Admin switches it off while it runs. The run was to read Stripe and didn't: that is a skipped tool.
     await setOff('stripe')
-    const on = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'], [])
-    await deliver(on, result([]), at('2026-06-01T12:03:00Z'), hubWith([ORDERS, toolOf('stripe')]), listing([connection('stripe')]))
+    const on = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS], [])
+    await deliver(on, result([]), at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS, toolOf('stripe')]), listing([connection('stripe')]))
     expect(JSON.parse((await slotRow(on.key))!.skipped_tools_json!)).toEqual([{ tool: 'stripe', reason: 'not_read' }])
     expect((await read()).offTools).toEqual([])
   })
 
   it("a running and a stopped check say what they left out themselves, beside the last finished run's", async () => {
     const STRIPE = [{ tool: 'stripe', name: 'Stripe' }]
-    const full = await addSlot(at('2026-06-01T11:00:00Z'), ['orders_search'], [])
-    await deliver(full, result([]), at('2026-06-01T11:03:00Z'), hubWith([ORDERS]), listing([]))
-    const next = await addSlot(at('2026-06-01T12:00:00Z'), ['orders_search'], ['stripe'])
+    const full = await addSlot(at('2026-06-01T11:00:00Z'), [...STORE_READS], [])
+    await deliver(full, result([]), at('2026-06-01T11:03:00Z'), hubWith([...STORE_TOOLS]), listing([]))
+    const next = await addSlot(at('2026-06-01T12:00:00Z'), [...STORE_READS], ['stripe'])
     const running = await read()
     expect([running.offTools, running.progress?.offTools, running.stoppedMeta]).toEqual([[], STRIPE, null])
-    await deliver(next, null, at('2026-06-01T12:03:00Z'), hubWith([ORDERS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
+    await deliver(next, null, at('2026-06-01T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([]), { outcome: 'failed', failure: 'session_crashed' })
     const stopped = await read()
     expect([stopped.offTools, stopped.progress, stopped.stoppedMeta?.offTools]).toEqual([[], null, STRIPE])
   })
@@ -207,9 +207,9 @@ describe('any brand, any run (failures 1 and 2)', () => {
   ], { numRuns: runs('default') })('a switched-off tool is never a card, a gap, a checked tool or a skipped tool', async (shopify, state, off, called, keys, coverage, named) => {
     await clear()
     const connected = CHECK_OFF_TOOLS.filter(t => state[t] !== 'none')
-    const hub = hubWith([...(shopify ? [ORDERS] : []), ...connected.map(toolOf)])
+    const hub = hubWith([...(shopify ? [...STORE_TOOLS] : []), ...connected.map(toolOf)])
     const connections = listing(connected.map(t => connection(t, state[t] as State)))
-    const callsOf = (tools: readonly CheckTool[]) => tools.map(t => (t === 'shopify' ? 'orders_search' : `${t}_list_things`))
+    const callsOf = (tools: readonly CheckTool[]) => tools.flatMap(t => (t === 'shopify' ? STORE_READS : [`${t}_list_things`]))
     // An earlier run of the day, made with nothing off, that read every tool and stored a card of every kind it could.
     const first = await addSlot(at('2026-06-01T10:30:00Z'), callsOf(['shopify', ...CHECK_OFF_TOOLS]), [])
     await deliver(first, result([...KIND_KEYS].slice(0, 15)), at('2026-06-01T10:33:00Z'), hub, connections)

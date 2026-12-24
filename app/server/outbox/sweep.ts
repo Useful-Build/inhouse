@@ -21,6 +21,7 @@ import type { OutboxNotifier } from './notify.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { APPROVAL_AGE_FROM, cardIdOf, STEP_SENDING } from './group/sql.ts'
 import { lapsedBy, lapseNotices, stopRestStmts } from './group/stop.ts'
+import { withdrawLapsed } from './fix-set-aside.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import { timing } from './timing.ts'
 import { LAPSE_WITHDRAWS_SQL } from './switch.ts'
@@ -98,6 +99,7 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
        WHERE state = 'approved' AND stamp = ?`,
       d.nowMs, d.nowMs, oldStamp,
     ),
+    withdrawLapsed(oldStamp, d.nowMs),
   ]
   const agedApprover = approversOf(resultOf(agedStmts, await runBatch(d.db, agedStmts), returning))
   const tooOld = (await lapsedBy(d.db, oldStamp, 'stale_approval')).map(r => ({ ...r, to: approverBefore(agedApprover, r.id) }))

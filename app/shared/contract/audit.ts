@@ -207,6 +207,8 @@ export const LapseReasonSchema = z.enum([
   'stale_approval',
   // The chat it was asked in was deleted, so its waiting and approved actions are withdrawn.
   'chat_deleted',
+  // The Today problem its fix was for was set aside, so what still waited is withdrawn.
+  'set_aside',
   // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',

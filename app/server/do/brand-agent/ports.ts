@@ -448,6 +448,8 @@ export interface BrandAgentRpc {
   submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
   /** Which of these chats the agent is at work in: a live run (a turn, or a job between two), or a check-back that is due. */
   busyChats(chatIds: string[]): Promise<string[]>
+  /** The tools a turn called without one answer: a call of it failed, and none is known to have worked. By the SDK's names. */
+  failedTools(turnId: string): Promise<string[]>
   interrupt(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   stop(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   pause(by: Actor): Promise<PauseState>

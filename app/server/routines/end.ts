@@ -61,7 +61,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   const handler = Object.hasOwn(RESULT_HANDLERS, slot.routine_kind) ? RESULT_HANDLERS[slot.routine_kind] : undefined
   const out: ResultOutput = handler
-    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json), rules: rulesOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId, ...(ctx.env.BRAND_AGENT ? { tasks: brandAgent(ctx.env) } : {}) })
+    ? await handler.run({ ...slot, toolsOff: toolsOffOf(slot.submit_json), rules: rulesOf(slot.submit_json) }, end, { db, nowMs: now, hub: ctx.env.HUB as unknown as ReadGatewayLike, connections: ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, turnId: end.turnId, runId: end.runId, ...(ctx.env.BRAND_AGENT ? { tasks: brandAgent(ctx.env), outcomes: brandAgent(ctx.env) } : {}) })
     : { statements: [], summary: null }
   // The BrandAgent sets `failure` only for failed and cancelled ends; every other end takes the handler's, or none. A
   // handler that can say more exactly why the turn failed has the last word.
