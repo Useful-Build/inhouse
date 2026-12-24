@@ -340,6 +340,12 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   private outwaits(t: TurnRow, why: CancelWhy): boolean {
     return t.resume_json !== null && (why === 'pool_full' || (why === 'paused' && t.job_id === null))
   }
+  /** The brand is resumed: the answers that waited the pause out (`outwaits`) start now. Nothing else starts by itself. */
+  protected wakeAnswers() {
+    for (const r of this.sql.exec<{ run_id: string }>("SELECT DISTINCT run_id FROM turns WHERE state = 'queued' AND resume_json IS NOT NULL").toArray()) {
+      this.d.scheduler.schedule({ id: `run-advance:${r.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() })
+    }
+  }
   /** A turn that never ran ends here (`cancelled` with a why), unless it's an answer's resume that waits (`outwaits`). */
   protected cancelUnstarted(t: TurnRow, why: CancelWhy) {
     if (this.outwaits(t, why)) return this.requeue(t, false, false)
@@ -504,6 +510,26 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.gate.stopWaiters(t.turn_id)
     this.watchTask(t.turn_id, now + GRACE_MS)
     this.stopOnRunner(t)
+  }
+  /**
+   * A `now` message takes the place of the run's turn that isn't live yet: still starting, or the person's own put back
+   * to wait for the budget. Left alone it would be answered in full, before that message or after it. The run is held
+   * meanwhile, so the caller's `advance` claims the message. Only a person's or a job's: an action's result or a
+   * check-back was never what the message takes the place of.
+   */
+  protected endReplaced(runId: string) {
+    const unstarted = this.sql.exec<TurnRow>(
+      "SELECT * FROM turns WHERE run_id = ? AND (state = 'starting' AND source IN ('person', 'job') OR state = 'queued' AND source = 'person' AND budget_wait_since_ms IS NOT NULL)", runId).toArray()
+    this.holding.add(runId)
+    try {
+      for (const u of unstarted) {
+        // A job's starting turn carries the job on too (Q4 = B).
+        if (u.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", u.turn_id)
+        this.fence(this.turn(u.turn_id)!, { outcome: 'interrupted' })
+      }
+    } finally {
+      this.holding.delete(runId)
+    }
   }
   private stopOnRunner(t: TurnRow) {
     if (t.runner !== null) void this.d.ports.pool.stop(t.runner, t.turn_id).catch(err => console.error({ event: 'turn_stop_failed', error: safeError(err) }))

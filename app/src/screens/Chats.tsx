@@ -110,8 +110,7 @@ const firstWords = (text: string): string => {
 }
 
 /** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). */
-/** `waiting`: the chat waits for the person's answer, so nothing can be sent into it: the message can only wait or go. */
+ *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). While the chat waits for an answer it can only be removed. */
 function QueuedChip({ q, editing, waiting, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; waiting: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
   const phone = useUi(s => s.phone)
   const words = firstWords(q.text)

@@ -416,10 +416,7 @@ export class AgentCore extends AgentCoreIngest {
     return p
   }
 
-  /**
-   * Flag; fence every turn on a runner; cancel every queued turn and the placement queue. Starts nothing on resume but
-   * the answers that waited it out (`outwaits`).
-   */
+  /** Flag; fence every turn on a runner; cancel every queued turn and the placement queue, but the answers that wait it out (`outwaits`). */
   private pauseNow(by: Actor) {
     this.raisePauseGen()
     if (!this.paused()) {
@@ -453,9 +450,7 @@ export class AgentCore extends AgentCoreIngest {
   private resumeNow() {
     this.raisePauseGen()
     this.sql.exec("DELETE FROM flags WHERE key IN ('paused_at_ms', 'paused_by')")
-    for (const r of this.sql.exec<{ run_id: string }>("SELECT DISTINCT run_id FROM turns WHERE state = 'queued' AND resume_json IS NOT NULL").toArray()) {
-      this.d.scheduler.schedule({ id: `run-advance:${r.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() })
-    }
+    this.wakeAnswers()
     return this.pauseState()
   }
 
