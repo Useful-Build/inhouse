@@ -170,9 +170,8 @@ export const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOA
 export interface Slices {
   me: Me | null
   members: MemberRecord[]
-  /** Cursor of the next page, or null on the last. */
-  membersNext: string | null
   audit: AuditLine[]
+  /** Cursor of the next page, or null on the last. */
   auditNext: string | null
   /** The Memory and Team memory pages' lines (route 43); a forgotten line stays, marked in `state.forgot`. */
   memory: MemoryData

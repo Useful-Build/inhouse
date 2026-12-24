@@ -196,11 +196,11 @@ export class HttpAgentWrites extends HttpAgentReads {
   private bumpRev = (s: Slices, id: string, rev: number): Slices => {
     const c = this.confirmed.get(`member:${id}`) as MemberRecord | undefined
     if (c && c.rev < rev) this.confirmed.set(`member:${id}`, { ...c, rev })
-    // A person whose own row isn't on the page read (the team list pages) still has a rev to write at: the name's.
+    // A person whose own row isn't in the team as read (that read failed or was refused) still has a rev to write at: the name's.
     const revs = id === s.me?.memberId && (s.revs['g:name'] ?? 0) < rev ? { ...s.revs, 'g:name': rev } : s.revs
     return { ...s, revs, members: s.members.map(m => (m.id === id && m.rev < rev ? { ...m, rev } : m)) }
   }
-  /** The latest rev known for a member's row: the list's, or (the signed-in person's own row not being on the page) what their saves left. */
+  /** The latest rev known for a member's row: the list's, or (the signed-in person's own row not being in it) what their saves left. */
   private revOfRow = (id: string): number => Math.max(this.s.members.find(m => m.id === id)?.rev ?? 0, id === this.s.me?.memberId ? this.s.revs['g:name'] ?? 0 : 0)
   /** A refused member write: its field goes back to what the server last confirmed, unless a later write to that field is on screen. */
   private untakeMember = (id: string, field: 'role' | 'status') => (s: Slices, _before: Slices, others: boolean): Slices => {

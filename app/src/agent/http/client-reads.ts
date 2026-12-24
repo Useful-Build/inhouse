@@ -46,7 +46,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected readonly http: Transport
   protected readonly now: () => number
   protected s: Slices = {
-    me: null, members: [], membersNext: null, audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
+    me: null, members: [], audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
     usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
@@ -159,7 +159,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build()
     this.dataCache.set(this.s, data)
     this.lastBuilt = { s: this.s, data }
@@ -189,7 +189,7 @@ export class HttpAgentReads extends HttpAgentBase {
       defaultModel: this.s.served?.default ?? '',
       chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
       library: { places: PLACES },
-      more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null, chats: this.s.chatsNext !== null },
+      more: { audit: this.s.auditNext !== null, members: false, chats: this.s.chatsNext !== null },
       resources: this.s.res,
     }
   }
@@ -309,12 +309,25 @@ export class HttpAgentReads extends HttpAgentBase {
     await this.loadPause()
   }
 
+  /**
+   * Route 3, every page: the counts, the names of who did what and the roles on the Members page all take this list as the
+   * whole team (removed people included), so a page of it is never shown as the team.
+   */
+  private async readTeam(): Promise<MemberRecord[]> {
+    const team: MemberRecord[] = []
+    let cursor: string | null = null
+    do {
+      const page: { items: MemberRecord[]; nextCursor: string | null } = await this.http.call({ method: 'GET', path: cursor === null ? '/api/members' : `/api/members?cursor=${encodeURIComponent(cursor)}`, schema: 'members' })
+      team.push(...page.items)
+      cursor = page.nextCursor
+    } while (cursor !== null)
+    return team
+  }
   private async loadMembers(refresh = false) {
     try {
-      const page = await this.http.call({ method: 'GET', path: '/api/members', schema: 'members' })
-      const items = page.items.map(this.newest)
+      const items = (await this.readTeam()).map(this.newest)
       items.forEach(this.confirmMember)
-      this.patch({ members: items, membersNext: page.nextCursor, res: { ...this.s.res, members: { status: 'ready' } } })
+      this.patch({ members: items, res: { ...this.s.res, members: { status: 'ready' } } })
     } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the team'); this.failStatus('members', e) }
   }
 
@@ -679,7 +692,9 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private async nextPage(list: 'audit' | 'members' | 'chats'): Promise<void> {
-    const cursor = { audit: this.s.auditNext, members: this.s.membersNext, chats: this.s.chatsNext }[list]
+    // The team is always read whole (`readTeam`).
+    if (list === 'members') return
+    const cursor = list === 'audit' ? this.s.auditNext : this.s.chatsNext
     if (cursor === null) return
     if (list === 'chats') {
       try {
@@ -693,26 +708,18 @@ export class HttpAgentReads extends HttpAgentBase {
       return
     }
     try {
-      const q = `?cursor=${encodeURIComponent(cursor)}`
-      if (list === 'audit') {
-        const page = await this.http.call({ method: 'GET', path: `/api/audit${q}`, schema: 'audit' })
-        this.patch({ audit: [...this.s.audit, ...page.items], auditNext: page.nextCursor })
-      } else {
-        const page = await this.http.call({ method: 'GET', path: `/api/members${q}`, schema: 'members' })
-        const items = page.items.map(this.newest)
-        items.forEach(this.confirmMember)
-        this.patch({ members: items.reduce(replaceById, this.s.members), membersNext: page.nextCursor })
-      }
+      const page = await this.http.call({ method: 'GET', path: `/api/audit?cursor=${encodeURIComponent(cursor)}`, schema: 'audit' })
+      this.patch({ audit: [...this.s.audit, ...page.items], auditNext: page.nextCursor })
     } catch (e) {
       throw this.fail(e)
     }
   }
 
-  /** The member list's first page again, merged in (a write changed a record the server also stamps: the rev). */
+  /** The whole team again, merged in (a write changed a record the server also stamps: the rev). */
   protected async refreshMembers() {
     try {
-      const page = await this.http.call({ method: 'GET', path: '/api/members', schema: 'members' })
-      this.commit(page.items.reduce((st, m) => this.takeMember(st, m), this.s))
+      const team = await this.readTeam()
+      this.commit(team.reduce((st, m) => this.takeMember(st, m), this.s))
     } catch (e) { this.afterRefreshFailed(e, 'the team') }
   }
   protected async refreshMe() {
