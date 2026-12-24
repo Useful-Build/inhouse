@@ -830,7 +830,8 @@ Today: a problem being fixed (product contract)
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
             server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
-            server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
+            server/today/fix-close.test.ts (closing, a later check, the resume note), server/outbox/fix-set-aside.test.ts
+            (set aside while a change is asked, waits, lapses or is being sent), server/api/today-fix.test.ts (the route on the real BrandAgent),
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
             done, undone, unclear, in another store or on another variant; units an earlier fix restocked; the store's permissions),
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
@@ -843,6 +844,7 @@ Today: a problem being fixed (product contract)
   Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s
             while a fix works); starting a fix writes no Activity line;
             once an answered fix is replaced, a change proposed later in its task shows in Approvals only;
+            a third try that proposes nothing can count the first try's expired step again (only the last start is stored);
             with an older hub, or before the write app's first grant, a Shopify permission the store never gave is known only
             after a change was refused for it, in full or in part, and for a day;
             a card names its records by SKU or title, so a done stop is matched on that exact name: a record with neither, or

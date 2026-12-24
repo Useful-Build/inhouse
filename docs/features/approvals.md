@@ -669,9 +669,9 @@ Approvals and chat: every change in a fix asks first (product)
             records, a script's proposals and a connected tool switched On each raise a card and send nothing before the
             answer, with no "Always allow" of any kind on it (it wouldn't stop the next one), and an older client's
             "Always allow" is refused. It holds for the task's life,
-            after its fix closed too. Off, trust and role rules are unchanged: a write that's off is refused, and a
+            after its fix closed by its result too; once the problem was set aside or marked done, the task can't ask at all (Today). Off, trust and role rules are unchanged: a write that's off is refused, and a
             Member's connected write is still the admins' card. Any other task is unchanged
-  Covered:  server/outbox/fix-task.test.ts
+  Covered:  server/outbox/fix-task.test.ts, server/outbox/fix-set-aside.test.ts
 
 Approvals and chat: a whole fix on one card (product and demo)
   Path:     a fix's task -> the agent asks for 2 to 10 changes at once (`propose_fix`) -> one card -> Approve or No
