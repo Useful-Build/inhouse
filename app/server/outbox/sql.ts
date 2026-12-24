@@ -11,6 +11,7 @@ import type { Exists } from '../permissions/grants.ts'
 import type { ReleaseReason } from '../permissions/policy.ts'
 import { reserveUseSql } from '../permissions/uses.ts'
 import type { UseReservation } from '../permissions/uses.ts'
+import { ROUTINE_CHATS } from '../routines/run-access.ts'
 
 export type { Exists }
 export type LapseReason = z.infer<typeof LapseReasonSchema>
@@ -36,17 +37,18 @@ export const CHAT_NOT_DELETED = 'NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = 
 export const GATE_OPEN = 'SELECT 1 FROM outbox_gate WHERE id = 1 AND paused = 0 AND restore_hold = 0'
 
 /**
- * The waiting cards in a chat that already hold one of these payloads: as the card's own call or a whole fix's step, or as an
+ * The waiting cards in a call's chat (a routine's: in any of its runs' chats) that already hold one of these payloads: as the card's own call or a whole fix's step, or as an
  * item on a card many calls or records share. The look before an insert and the insert itself read this one condition, so
  * the same change never waits, or runs, beside itself.
  */
-export const waitingWith = (chatId: string, payloads: readonly string[], nowMs: number): Exists => {
+export const waitingWith = (from: { chatId: string; origin: string }, payloads: readonly string[], nowMs: number): Exists => {
   const list = JSON.stringify(payloads)
+  const chats = from.origin === 'routine' ? { sql: ROUTINE_CHATS, params: [from.chatId, from.chatId] } : { sql: '?', params: [from.chatId] }
   return {
-    sql: `SELECT w.id FROM outbox_actions w WHERE w.chat_id = ? AND w.state = 'waiting' AND w.expires_at_ms > ?
+    sql: `SELECT w.id FROM outbox_actions w WHERE w.chat_id IN (${chats.sql}) AND w.state = 'waiting' AND w.expires_at_ms > ?
       AND (w.payload_hash IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM outbox_items wi
         WHERE wi.action_id = w.id AND wi.state = 'pending' AND wi.payload_hash IN (SELECT value FROM json_each(?))))`,
-    params: [chatId, nowMs, list, list],
+    params: [...chats.params, nowMs, list, list],
   }
 }
 

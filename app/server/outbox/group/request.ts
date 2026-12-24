@@ -150,7 +150,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   const room = roomForCard(ctx.chatId, steps.filter(s => s.items.length === 0).map(s => s.r.operation), nowMs)
   const allPayloads = steps.flatMap(s => s.payloads)
   const conditions = [
-    not(waitingWith(ctx.chatId, hashes, nowMs)), not(unclearIn(ctx.chatId, allPayloads)), room,
+    not(waitingWith(ctx, hashes, nowMs)), not(unclearIn(ctx.chatId, allPayloads)), room,
     ...steps.filter(s => s.items.length > 0).map(s => fitsBatchMax(s.r.operation, s.items.length)),
   ]
   const ids = steps.map(() => newActionId())
@@ -183,7 +183,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   // Nothing went in: why.
   if (await existsNow(db, { sql: 'SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', params: [ctx.chatId] })) return refusedStep('chat_deleted')
   for (const [i, s] of steps.entries()) {
-    const held = waitingWith(ctx.chatId, [s.r.payloadHash], nowMs)
+    const held = waitingWith(ctx, [s.r.payloadHash], nowMs)
     const waiting = await first<{ id: string }>(db, stmt(`${held.sql} LIMIT 1`, ...held.params))
     if (waiting) {
       const card = await cardRow(db, waiting.id)

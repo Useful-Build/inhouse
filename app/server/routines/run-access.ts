@@ -25,6 +25,12 @@ export const mayReadRunChat = (s: RunAccess, viewerId: string): boolean =>
 export type RunOfChat = RunAccess & { chat_id: string; routine_id: string; routine_name: string; run_at_ms: number }
 
 /**
+ * The chats of every run of the routine whose run's chat this is, this one among them: each run has a chat of its own, so
+ * what one of them asked for is found across them. SQL with two parameters, `chatId` twice; any other chat is only itself.
+ */
+export const ROUTINE_CHATS = 'SELECT ? UNION SELECT every.chat_id FROM routine_slots own JOIN routine_slots every ON every.routine_id = own.routine_id WHERE own.chat_id = ?'
+
+/**
  * The runs whose chats are `chatIds`, with their routine's name and what `mayReadRunChat` reads: an approval card names
  * the run it came from (a routine's card sits in its run's chat). A chat no run owns has no row.
  */

@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { lastLineId, linesSince } from '../../../db/test-support.ts'
 import { POLICY_REV } from '../../../permissions/policy.ts'
-import { ceiling, insertGrant, person } from '../../../permissions/test-support.ts'
+import { ceiling, insertGrant, person, routineRow, routineRun } from '../../../permissions/test-support.ts'
 import { itemHub, itemsOf, pass, wideArgs } from '../../../outbox/batch/test-support.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fresh, outbox, resetOutbox, rowOf, tagArgs, tagKey, world } from '../../../outbox/test-support.ts'
 import { cardWith, drain, FIX, fixWorld, note, port, rowsOf, statesOf, stepHub, tag } from '../../../outbox/group/test-support.ts'
@@ -197,6 +197,36 @@ describe('M2-D: the egress\'s wiring (N14, N15)', () => {
     expect(asked).toEqual([id])
     const system = approvalHandlers(() => ({ ...wiring, routineAsker: async () => null }))
     expect(data(await call('approval_request', { operation: 'shopify_order_tag_add', args: tagArgs(2) }, scope('m_system', { chatId: 'c_m2e_routine' }), system))).toEqual({ error: 'no_one_to_ask' })
+  })
+
+  it("a routine's run reads the approvals its routine asked for, in any run, and takes back only its own; never a chat's, another routine's or a tool's own answer", async () => {
+    const [RT, OTHER_RT] = ['rt_approvalsAAAAAAAAAAAA', 'rt_approvalsBBBBBBBBBBBB']
+    for (const id of [RT, OTHER_RT]) await routineRow(db, { id, creatorId: ASKER })
+    for (const [routineId, chatId] of [[RT, 'rc_m2e_mon'], [RT, 'rc_m2e_tue'], [OTHER_RT, 'rc_m2e_other']] as const) await routineRun(db, { routineId, chatId, creatorId: ASKER })
+    const handlers = approvalHandlers(() => ({ ...wiring, routineAsker: async () => ({ memberId: ASKER, role: 'member' }), sentResult: () => ({ content: ['the tool’s own words'] }) }))
+    const run = (chatId: string) => scope('m_system', { chatId })
+    const ask = async (order: number, chatId: string) => {
+      const r = await call('approval_request', { operation: 'shopify_order_tag_add', args: tagArgs(order) }, run(chatId), handlers)
+      expect(r.isError, text(r)).toBeUndefined()
+      return data(r).approval_id as string
+    }
+    const [monday, tuesday, other, chat] = [await ask(1, 'rc_m2e_mon'), await ask(2, 'rc_m2e_tue'), await ask(3, 'rc_m2e_other'), await made(4)]
+    const listed = async (args = {}) => (data(await call('approval_list', args, run('rc_m2e_tue'), handlers)).approvals as { approval_id: string; this_chat: boolean }[]).map(a => [a.approval_id, a.this_chat])
+    expect((await listed()).sort()).toEqual([[monday, false], [tuesday, true]].sort())
+    expect(await listed({ status: 'sent' })).toEqual([])
+    expect(data(await call('approval_get', { approval_id: monday }, run('rc_m2e_tue'), handlers))).toMatchObject({ approval_id: monday, status: 'waiting' })
+    for (const id of [other, chat]) {
+      expect(data(await call('approval_get', { approval_id: id }, run('rc_m2e_tue'), handlers))).toEqual({ error: 'not_found' })
+      expect(data(await call('approval_withdraw', { approval_id: id }, run('rc_m2e_tue'), handlers))).toEqual({ error: 'not_found' })
+    }
+    expect(data(await call('approval_withdraw', { approval_id: monday }, run('rc_m2e_tue'), handlers))).toEqual({ error: 'forbidden' })
+    expect(data(await call('approval_withdraw', { approval_id: tuesday }, run('rc_m2e_tue'), handlers))).toMatchObject({ status: 'withdrawn' })
+    expect((await rowOf(db, tuesday))?.state).toBe('withdrawn')
+    // The report is read by others too, so what a connected tool answered its creator stays out of it.
+    await db.prepare("UPDATE outbox_actions SET state = 'sent' WHERE id = ?").bind(monday).run()
+    const sent = await call('approval_get', { approval_id: monday }, run('rc_m2e_tue'), handlers)
+    expect(text(sent)).toBe(`Approval ${monday} is sent.`)
+    expect(JSON.stringify(data(sent))).not.toContain('own words')
   })
 
   it('the served map takes the wiring from the tool deps, and tells the turn about the card it made or found', async () => {

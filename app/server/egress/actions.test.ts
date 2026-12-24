@@ -15,7 +15,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
-import { insertGrant, person } from '../permissions/test-support.ts'
+import { insertGrant, person, routineRun } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, askerFor, callAction, connectedCall, handleActions, runOf, sentResult, wordsFor } from './actions.ts'
 import { LISTED_WRITES, listedWrites } from './listed-writes.ts'
@@ -372,6 +372,12 @@ describe('a routine\'s run asks its creator (N15)', () => {
       expect(await rowOf(db, idOf(r))).toMatchObject({ origin: 'routine', asked_by: ASKER, approver: ASKER, chat_id: chatId, turn_id: t, state: 'waiting', report: 'later' })
       expect(methods(w.rpc)).not.toContain('beginAskWait')
     }
+    // The next run asks for the same change: the card that already waits, whose result goes to the run that made it.
+    const next = `c_m2d_next_${fresh('rc')}`
+    await routineRun(db, { routineId: rid, chatId: next, creatorId: ASKER })
+    const again = await call(setup({ ownerId: 'm_system', turnId: `t_m2d_${fresh('next')}`, chatId: next }), tagArgs(1))
+    expect(await rowOf(db, idOf(again))).toMatchObject({ chat_id: chatId })
+    expect(text(again)).toBe(`Waiting for the person's OK. It's in Approvals. (approval_id: ${idOf(again)})`)
   })
 
   it('a system routine, a creator no longer on the team, and a chat no routine owns have no one to ask: refused', async () => {

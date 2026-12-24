@@ -3,7 +3,8 @@
 //  - `approval_request` goes through the outbox's `request` in `ask_only` mode: it only ever makes a card (or returns the
 //    one already waiting). It never waits for the answer and never runs under a grant, so nothing goes out until the
 //    person approves it. With no operation enabled in the ceiling (every deployable build) it is refused.
-//  - `approval_get` and `approval_list` read only this person's own actions, never an admin's wider view.
+//  - `approval_get` and `approval_list` read only this person's own actions, never an admin's wider view; a routine's run,
+//    what its routine asked for in any of its runs, without a connected tool's answer.
 //  - `approval_withdraw` moves this chat's own `waiting` action to `withdrawn`.
 // `approval_request` needs two things only the egress has: the hub's word on each account (pause, label) and the
 // admission (this call bound to the main agent's own call in this turn). The egress wires both through the
@@ -19,16 +20,18 @@ import type { MemberRole } from '../../../../shared/contract/members.ts'
 import type { Asker, RoutineRef } from '../../../permissions/types.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { first, stmt } from '../../../db/sql.ts'
+import type { SqlValue } from '../../../db/sql.ts'
 import { cardsOf, itemState } from '../../../outbox/card.ts'
 import type { Viewer } from '../../../outbox/card.ts'
 import { operationSwitchedOff, outboxFacts } from '../../../outbox/facts.ts'
 import type { CardFactsReader } from '../../../outbox/detail.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import { operationForTool } from '../../../outbox/operations/index.ts'
-import { stepsOfOne } from '../../../outbox/group/read.ts'
+import { cardRows, stepsOfOne } from '../../../outbox/group/read.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
 import { batchShortfall, failedWhyForAgent, partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { ROUTINE_CHATS } from '../../../routines/run-access.ts'
 import { stepsWords } from '../../../prompt/steps.ts'
 import { answer, fromConnection, refusal, tool, withOwnParts } from '../../server/tool.ts'
 import type { InhouseToolName, OwnPart, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
@@ -103,6 +106,12 @@ const stateOf = (row: OutboxActionRow, nowMs: number): ActionState =>
   row.state === 'waiting' && row.expires_at_ms <= nowMs ? 'expired' : row.state
 
 /**
+ * The stored states a filter reads. It's on the state the agent is shown: a waiting card past its 7 days that the sweep hasn't
+ * moved yet is `expired`, so it's read with the stored `waiting` rows and kept under `expired`, never under `waiting`.
+ */
+const storedStates = (status: ActionState): ActionState[] => (status === 'expired' ? ['expired', 'waiting'] : [status])
+
+/**
  * A sent call's answer is its connection's own only while that is still the one the call went to (not removed, at the
  * generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a new server
  * under the name must not take the old one's data as its own. Otherwise it's tainted, nobody's own.
@@ -166,21 +175,38 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
 function reader(deps: ToolDeps, scope: ToolScope) {
   const port = openOutbox({ db: deps.db, requestId: scope.requestId, now: () => scope.nowMs, schedule: neverSchedules })
   const viewer: Viewer = { memberId: scope.memberId, role: 'member' }
+  // A routine's run acts as `m_system`, while its rows carry the routine's creator, who may ask for much else: it reads what
+  // its own routine asked for, in this run or another, by the runs' chats.
+  if (scope.memberId === SYSTEM_MEMBER_ID) {
+    const chats = scope.othersRead ? { sql: '?', params: [scope.chatId] } : { sql: ROUTINE_CHATS, params: [scope.chatId, scope.chatId] }
+    const where = ["origin = 'routine'", `chat_id IN (${chats.sql})`]
+    const rows = (also: string, params: readonly SqlValue[], limit: number) => cardRows(deps.db, also === '' ? where : [...where, also], [...chats.params, ...params], limit)
+    return {
+      port,
+      get: async (id: string) => (await rows('id = (SELECT COALESCE(group_id, id) FROM outbox_actions WHERE id = ?)', [id], 1))[0] ?? null,
+      list: async (status: ActionState | undefined) => {
+        const states = status === undefined ? [] : storedStates(status)
+        return (await rows(states.length === 0 ? '' : `card_state IN (${states.map(() => '?').join(', ')})`, states, 200))
+          .filter(r => status === undefined || stateOf(r, scope.nowMs) === status).slice(0, LIST_MAX)
+      },
+    }
+  }
   const theirs = (row: OutboxActionRow) => row.asked_by === scope.memberId && (!scope.othersRead || row.chat_id === scope.chatId)
   const mine = (row: OutboxActionRow | null) => (row && theirs(row) ? row : null)
   return {
     port,
     get: async (id: string) => mine(await port.get(viewer, id)),
-    // Filtered on the state the agent is shown: a waiting card past its 7 days that the sweep hasn't moved yet is
-    // `expired`, so it's read with the stored `waiting` rows and kept under `expired`, never under `waiting`.
     list: async (status: ActionState | undefined) =>
-      (await port.list(viewer, status ? { states: status === 'expired' ? ['expired', 'waiting'] : [status] } : {}))
+      (await port.list(viewer, status ? { states: storedStates(status) } : {}))
         .filter(r => theirs(r) && (status === undefined || stateOf(r, scope.nowMs) === status))
         .slice(0, LIST_MAX),
   }
 }
 
 export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring | null): Partial<Record<InhouseToolName, ToolHandler>> {
+  // A connected tool answers its asker alone. A routine's run isn't them, and others may read its report.
+  const sentAnswer = (row: OutboxActionRow, scope: ToolScope, deps: ToolDeps) =>
+    (scope.memberId === SYSTEM_MEMBER_ID ? null : wiringOf(deps)?.sentResult?.(row) ?? null)
   return {
     approval_request: tool({
       input: RequestInput,
@@ -253,7 +279,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
           const answers: Record<string, unknown>[] = []
           const own: OwnPart[] = []
           for (const s of steps) {
-            const got = wiringOf(deps)?.sentResult?.(s) ?? null
+            const got = sentAnswer(s, scope, deps)
             if (got === null) continue
             answers.push({ step: s.group_step, ...got })
             if (await stillThere(deps.db, s)) own.push({ accountId: s.account_id, text: JSON.stringify([data.steps?.find(v => v.step === s.group_step), got]) })
@@ -262,7 +288,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
           const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs))
           return withOwnParts(answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) }), own)
         }
-        const result = wiringOf(deps)?.sentResult?.(row) ?? null
+        const result = sentAnswer(row, scope, deps)
         if (result === null) return answer(partly(row) ?? (row.change_note === null ? statusText(row, scope.nowMs) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Everything else in this answer is the card's, whose values went to this same connection.

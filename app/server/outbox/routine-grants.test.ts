@@ -12,7 +12,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { instructionShaOf, permissionStore } from '../permissions/grants.ts'
-import { ceiling, routineRow } from '../permissions/test-support.ts'
+import { ceiling, routineRow, routineRun } from '../permissions/test-support.ts'
 import { deleteRoutine, updateRoutine } from '../routines/store.ts'
 import { cardOf, kindOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
@@ -88,6 +88,39 @@ describe('the routine\'s card (failure 1)', () => {
     const fromChat = await card(4, { origin: 'chat', chatId: 'c_rt_chat' })
     expect(cardOf(fromChat, ASKER_ACTOR, now).chatId).toBe('c_rt_chat')
     expect(cardOf(fromChat, { memberId: 'm_someone_else', role: 'admin' }, now).chatId).toBeNull()
+  })
+})
+
+describe('the same change from a later run', () => {
+  const run = async (chatId: string, routineId = RT) => {
+    await routineRun(db, { routineId, chatId, creatorId: ASKER })
+    return { ...fromRoutine({ id: routineId, instructionSha: sha }), chatId }
+  }
+
+  it('is the card the first run left waiting, not a second one; another routine and a chat ask for themselves', async () => {
+    const first = await card(1, await run('rc_monday'))
+    expect(await ask(1, await run('rc_tuesday'))).toMatchObject({ outcome: 'waiting', existing: true, action: { id: first.id } })
+    // A run whose routine changed since it started names none, and is still that routine's.
+    expect(await ask(1, { ...(await run('rc_wednesday')), routine: null })).toMatchObject({ outcome: 'waiting', existing: true, action: { id: first.id } })
+    expect(await ask(1, await run('rc_other', OTHER_RT))).toMatchObject({ outcome: 'waiting', existing: false })
+    expect(await ask(1, { origin: 'chat', chatId: 'c_rt_chat' })).toMatchObject({ outcome: 'waiting', existing: false })
+    await outbox(db, clock).answer(ASKER_ACTOR, first.id, { choice: 'deny', ifRev: 1 })
+    expect(await ask(1, await run('rc_thursday'))).toMatchObject({ outcome: 'waiting', existing: false })
+  })
+
+  it('never runs under the routine’s permission while the first run’s card still waits', async () => {
+    const waiting = await card(1, await run('rc_monday'))
+    const other = await card(2, await run('rc_monday'))
+    await always(other.id)
+    expect(await ask(1, await run('rc_tuesday'))).toMatchObject({ outcome: 'waiting', existing: true, action: { id: waiting.id } })
+    expect((await ask(3, await run('rc_tuesday'))).outcome).toBe('approved')
+  })
+
+  it('finds a change waiting as an item on the first run’s shared card', async () => {
+    const monday = await run('rc_monday')
+    const c = await outbox(db, clock).request(requestCtx({ nowMs: now, ...monday }), { operation: 'shopify.order.tag_add', args: tagArgs(9) }, { mode: 'tool', collect: true, script: true })
+    if (c.outcome !== 'collected') throw new Error(c.outcome)
+    expect(await ask(9, await run('rc_tuesday'))).toMatchObject({ outcome: 'collected', existing: true, action: { id: c.action.id }, item: { n: 1 } })
   })
 })
 

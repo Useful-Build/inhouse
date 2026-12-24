@@ -133,9 +133,9 @@ const BATCH_MAX = 'SELECT batch_max FROM permission_ceiling WHERE operation = ?'
 /** Way 1's batch fits `batch_max`. */
 export const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
 
-/** No waiting card in this chat holds the same payload (as M2's insert: a retry finds the card already there). */
-export const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => {
-  const held = waitingWith(chatId, [payloadHash], nowMs)
+/** No waiting card in this chat (a routine's: in any of its runs') holds the same payload (as M2's insert: a retry finds the card already there). */
+export const noWaitingDup = (from: { chatId: string; origin: string }, payloadHash: string, nowMs: number): Exists => {
+  const held = waitingWith(from, [payloadHash], nowMs)
   return { sql: `SELECT 1 WHERE NOT EXISTS (${held.sql})`, params: held.params }
 }
 
@@ -158,7 +158,7 @@ export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBat
   const row = (state: 'waiting' | 'approved', verdict: 'run' | 'exact', guardrail: string | null, grantId: string | null, also: Exists[]) => insertBatchRow(c, {
     id, state, verdict, guardrail, toolUseId: c.ctx.invocation?.toolUseId ?? null, args: c.r.args, payloadHash: c.r.payloadHash,
     records: c.r.records, units: c.r.units, card, grantId, itemsN: items.length, coalesceKey: null, nowMs: d.nowMs, stamp,
-  }, [noWaitingDup(c.ctx.chatId, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
+  }, [noWaitingDup(c.ctx, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
   const line = (verdict: 'run' | 'exact', guardrail: 'bulk' | null, permissionId: string | null) => d.hook(actionLine({
     atMs: d.nowMs, actorId: asker.memberId, requestId: d.requestId,
     args: {
@@ -209,9 +209,9 @@ async function collected(db: D1Database, item: OutboxItemRow, existing: boolean)
   return { outcome: 'collected', action, item, existing }
 }
 
-/** What already waits in the chat for this payload: its own card, the whole fix it is a step of, or its item on a shared card. */
-export async function alreadyWaiting(db: D1Database, chatId: string, payloadHash: string, nowMs: number): Promise<OutboxRequestResult | null> {
-  const held = waitingWith(chatId, [payloadHash], nowMs)
+/** What already waits in the chat (a routine's: in any of its runs') for this payload: its own card, the whole fix it is a step of, or its item on a shared card. */
+export async function alreadyWaiting(db: D1Database, from: { chatId: string; origin: string }, payloadHash: string, nowMs: number): Promise<OutboxRequestResult | null> {
+  const held = waitingWith(from, [payloadHash], nowMs)
   const row = await first<OutboxActionRow>(db, stmt(`SELECT * FROM outbox_actions WHERE id IN (${held.sql}) ORDER BY created_at_ms LIMIT 1`, ...held.params))
   if (!row) return null
   if (row.group_id !== null || row.payload_hash === payloadHash) return { outcome: 'waiting', action: await cardOfRow(db, row), existing: true }

@@ -158,7 +158,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const prior = await byInvocation(ctx.chatId, ctx.invocation.toolUseId)
       if (prior) return sameCall(prior, h) ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
     }
-    return alreadyWaiting(db, ctx.chatId, h.card, d.now())
+    return alreadyWaiting(db, ctx, h.card, d.now())
   }
 
   /**
@@ -389,7 +389,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
       let v = await decide(facts, ctx, r, decideMode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
-      const dup = await alreadyWaiting(db, ctx.chatId, hashes.card, d.now())
+      const dup = await alreadyWaiting(db, ctx, hashes.card, d.now())
       if (dup) return dup
       if (!(v.verdict === 'run' && 'authority' in v)) {
         if ('refuse' in asCard) return refusedRequest(asCard.refuse.reason, asCard.refuse.detail)
@@ -466,7 +466,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           const room = switchCapRoom({ accountId: r.accountId, turnId, nowMs })
           await runBatch(db, [
             insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: null, onSwitch: true, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [
-              { sql: GATE_OPEN, params: [] }, may, room, noWaitingDup(ctx.chatId, hashes.card, nowMs),
+              { sql: GATE_OPEN, params: [] }, may, room, noWaitingDup(ctx, hashes.card, nowMs),
             ]),
             hook(actionLine(
               { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict: 'run', origin: ctx.origin, records: r.records, units: r.units, authority: 'switch' } },

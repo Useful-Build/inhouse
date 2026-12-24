@@ -16,6 +16,9 @@ import { stepsWords } from '../prompt/steps.ts'
 import { trustAdvice } from './arg-guard.ts'
 import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 
+/** The note that a result comes later, for a call whose card is its own chat's: a card another run of its routine asked for reports to that run. */
+export const laterNoteFor = (card: Pick<OutboxActionRow, 'chat_id'>, chatId: string): string | undefined => (card.chat_id === chatId ? ACTION_WORDS.laterNote : undefined)
+
 export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).includes(s)
 
 /** What the agent reads about its action, in server words (N14 step 5). Never connector output: a sent ref is a safe ref. */

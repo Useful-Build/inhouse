@@ -67,7 +67,7 @@ export function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
     n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail), ...routineColumns(n.ctx),
     n.step !== undefined && n.step.itemsN > 0 ? 'batch' : 'single', n.step?.itemsN ?? 0, n.step?.groupId ?? null, n.step?.n ?? null, reports ? null : 'none',
   ]
-  const held = waitingWith(n.ctx.chatId, [n.r.payloadHash], n.nowMs)
+  const held = waitingWith(n.ctx, [n.r.payloadHash], n.nowMs)
   const conds = [
     `NOT EXISTS (${held.sql})`,
     // M2-D (N11): never into a chat in the trash, decided in the insert itself (a deletion may land after any read).
