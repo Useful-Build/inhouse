@@ -13,6 +13,7 @@ import { readChats } from './chats'
 import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
 import { readNotifications } from './bell'
 import { PLACES, readLibrary, reconcileSides } from './library'
+import { readTeam } from './team'
 import { readToday } from './today'
 import { readSkills } from './skills'
 import { readMemory } from './memory'
@@ -26,8 +27,8 @@ import { readTools } from './tools'
 import { readUsage, readUsageMonths } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
-import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import type { ChatPageParts, Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
 /**
@@ -309,23 +310,9 @@ export class HttpAgentReads extends HttpAgentBase {
     await this.loadPause()
   }
 
-  /**
-   * Route 3, every page: the counts, the names of who did what and the roles on the Members page all take this list as the
-   * whole team (removed people included), so a page of it is never shown as the team.
-   */
-  private async readTeam(): Promise<MemberRecord[]> {
-    const team: MemberRecord[] = []
-    let cursor: string | null = null
-    do {
-      const page: { items: MemberRecord[]; nextCursor: string | null } = await this.http.call({ method: 'GET', path: cursor === null ? '/api/members' : `/api/members?cursor=${encodeURIComponent(cursor)}`, schema: 'members' })
-      team.push(...page.items)
-      cursor = page.nextCursor
-    } while (cursor !== null)
-    return team
-  }
   private async loadMembers(refresh = false) {
     try {
-      const items = (await this.readTeam()).map(this.newest)
+      const items = (await readTeam(this.http)).map(this.newest)
       items.forEach(this.confirmMember)
       this.patch({ members: items, res: { ...this.s.res, members: { status: 'ready' } } })
     } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the team'); this.failStatus('members', e) }
@@ -461,38 +448,8 @@ export class HttpAgentReads extends HttpAgentBase {
       this.failStatus('chat', e)
     }
   }
-  /**
-   * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
-   * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
-   * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
-   * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
-   * not yet saved or saved during the read, and one that is only on a later page.
-   *
-   * `pinned`: every pinned chat older than that page. They join the list but never say how far the page reaches; on a
-   * refresh, a chat the server had confirmed as pinned that is in neither was unpinned (or deleted) elsewhere, so its pin goes.
-   */
-  protected mergeChats(items: ChatSummary[], { gone, pinned }: { gone?: { before: Map<string, unknown>; complete: boolean }; pinned?: ChatSummary[] } = {}): ChatSummary[] {
-    let list = this.s.chats
-    for (const c of [...items, ...(pinned ?? [])]) list = mergeChat(list, this.confirmed, c)
-    if (gone) {
-      const listed = new Set([...items, ...(pinned ?? [])].map(c => c.id))
-      const oldest = items.at(-1)
-      list = list.filter(h => {
-        // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
-        if (listed.has(h.id) || h.deleted) return true
-        const was = gone.before.get(h.id)
-        if (was === undefined || this.confirmed.get(`chat:${h.id}`) !== was) return true
-        return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
-      })
-      if (pinned) list = list.map(h => {
-        const was = gone.before.get(h.id) as ChatSummary | undefined
-        if (listed.has(h.id) || h.deleted || !was?.pinned || this.confirmed.get(`chat:${h.id}`) !== was) return h
-        this.confirmed.set(`chat:${h.id}`, { ...was, pinned: false })
-        return { ...h, pinned: false }
-      })
-    }
-    return [...list].sort(byRecent)
-  }
+  /** Chats as the server sent them, merged into what is held (`mergeChatPage`). */
+  protected mergeChats(items: ChatSummary[], o: ChatPageParts = {}): ChatSummary[] { return mergeChatPage(this.s.chats, this.confirmed, items, o) }
 
   /** Route 59, the first page. */
   private async loadActivity(refresh = false) {
@@ -718,7 +675,7 @@ export class HttpAgentReads extends HttpAgentBase {
   /** The whole team again, merged in (a write changed a record the server also stamps: the rev). */
   protected async refreshMembers() {
     try {
-      const team = await this.readTeam()
+      const team = await readTeam(this.http)
       this.commit(team.reduce((st, m) => this.takeMember(st, m), this.s))
     } catch (e) { this.afterRefreshFailed(e, 'the team') }
   }
