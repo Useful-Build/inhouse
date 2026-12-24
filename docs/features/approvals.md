@@ -227,6 +227,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
+            A refund's card counts its items without naming them (#2651), and its amount leaves out tax and discounts, so on
+            such an order Shopify's own amount differs and it isn't sent after the yes (#2650).
 
 Approvals: which requests are alike
   Path:     a waiting card's `like` in the actions answer (routes 120 and 121)
