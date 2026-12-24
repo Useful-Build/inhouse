@@ -30,16 +30,17 @@ const [AMBER, RED] = SEVERITIES
  * One item's idempotent upsert: an older slot never overwrites a newer one's row (both ordered by (local_date,
  * claimed_at_ms)). `first_slot_key` and `created_at_ms` are the first insert's: a later run updates the card, not when it
  * was first found (Today build 2, dedupe rule 2). A card a later run finds red after the stored row was amber (or was
- * already marked) is marked `escalated`, read from the row it replaces: no other table holds a card's history.
+ * already marked) is marked `escalated`, read from the row it replaces: no other table holds a card's history. `redAtMs`,
+ * when it turned red, goes with it, and both stay while it's red.
  * `found_claimed_at_ms` is this run's claim: it found the kind.
  */
 export const itemUpsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date' | 'claimed_at_ms'>, runId: string, item: TodayItem, nowMs: number): D1PreparedStatement =>
   db.prepare(
     `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?4, ?5)
       ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms, run_id = excluded.run_id, found_claimed_at_ms = excluded.found_claimed_at_ms,
-        item_json = CASE WHEN json_extract(excluded.item_json, '$.sev') = ?9
-            AND (json_extract(today_items.item_json, '$.sev') = ?10 OR json_extract(today_items.item_json, '$.escalated') = 1)
-          THEN json_set(excluded.item_json, '$.escalated', json('true')) ELSE excluded.item_json END
+        item_json = CASE WHEN json_extract(excluded.item_json, '$.sev') <> ?9 THEN excluded.item_json
+          WHEN json_extract(today_items.item_json, '$.sev') = ?10 THEN json_set(excluded.item_json, '$.escalated', json('true'), '$.redAtMs', ?8)
+          ELSE json_patch(excluded.item_json, json_object('escalated', today_items.item_json -> '$.escalated', 'redAtMs', today_items.item_json -> '$.redAtMs')) END
       WHERE excluded.local_date = today_items.local_date AND excluded.claimed_at_ms > today_items.claimed_at_ms`,
   ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs, RED, AMBER)
 

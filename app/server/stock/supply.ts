@@ -87,16 +87,16 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
     // By the call: one turn's saves share its request id, and each has its line.
     recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
-  await refreshCard(db)
+  await refreshCard(db, by.nowMs)
   return { saved: r.of.length }
 }
 
 /**
  * Today's low stock card, worked out again with what was just saved, so it doesn't go on saying a fact isn't known until
  * the next check. Only its words and sum change: when it was found and by which check stay, and while it's still urgent so
- * does that it moved up. One that no longer needs an order stays until that check, which also closes its fix.
+ * does that it moved up. One these facts make urgent keeps when, so a card set aside while it was calm comes back. One that no longer needs an order stays until that check, which also closes its fix.
  */
-async function refreshCard(db: D1Database): Promise<void> {
+async function refreshCard(db: D1Database, nowMs: number): Promise<void> {
   const read = await newestStockRead(db, await brandZone(db))
   if (read === null) return
   const row = await db.prepare(
@@ -106,8 +106,9 @@ async function refreshCard(db: D1Database): Promise<void> {
   // Under the rules of the check that made it: one added since changes the next check.
   const card = row === null ? null : lowStockCard(heldToStockRules(read, rulesOf(row.submit_json)).read)
   if (row === null || card === null) return
-  const { escalated, ...kept } = JSON.parse(row.item_json) as StoredTodayItem
-  const item = { ...kept, ...(escalated && card.sev === RED ? { escalated } : {}), ...card }
+  const { escalated, redAtMs, ...kept } = JSON.parse(row.item_json) as StoredTodayItem
+  const red = card.sev !== RED ? {} : kept.sev === RED ? { ...(escalated && { escalated }), ...(redAtMs !== undefined && { redAtMs }) } : { redAtMs: nowMs }
+  const item = { ...kept, ...red, ...card }
   // A check that rewrote the card meanwhile read the same facts, so its words stand.
   await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ? AND item_json = ?').bind(JSON.stringify(item), row.id, row.item_json).run()
 }

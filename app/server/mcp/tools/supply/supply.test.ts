@@ -106,6 +106,14 @@ describe('supply_save', () => {
     await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 9 }] })
     expect(await shown()).toMatchObject({ sev: '#b97a14' })
     expect(await shown()).not.toHaveProperty('escalated')
+    // Late again with 14: the card keeps when these facts made it urgent, and nothing says a check moved it up.
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }] })
+    const { redAtMs, ...late } = await shown()
+    expect(late).toMatchObject({ sev: '#b23c22' })
+    expect(late).not.toHaveProperty('escalated')
+    expect(redAtMs).toBeGreaterThan(0)
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', pack_size: 6 }] })
+    expect(await shown()).toMatchObject({ sev: '#b23c22', redAtMs })
   })
   it("works today's card out again with what was saved, and keeps when it was found", async () => {
     await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 100, vendor: 'Kestrel Supply', cost: 3850 }])
