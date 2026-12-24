@@ -4,7 +4,7 @@ import { agent } from '../../../agent'
 import type { ConnectionDetail } from '../../../agent/types'
 import { signInHost } from './flow'
 import { leaveFor } from './leave'
-import { forgetDialogReturn, forgetPending, rememberDialogReturn, rememberPending } from './pending'
+import { forgetDialogReturn, forgetPending, rememberDialogReturn, rememberPending, rememberSignInAgain } from './pending'
 import { needsClient } from './words'
 
 /**
@@ -34,12 +34,14 @@ export type SignInAgainResult = 'left' | 'refused' | 'failed' | 'needs-app' | 'a
  * for the guarded sign-in page on success, or says which way it stopped. `dialog`: its return opens the connect dialog.
  */
 export async function startSignInAgain(c: ConnectionDetail, dialog = false): Promise<SignInAgainResult> {
-  if (c.destinations !== null && otherLoginHosts(c.destinations).length > 0) return 'ask-host'
+  if (c.destinations !== null && otherLoginHosts(c.destinations).length > 0) { rememberSignInAgain(c.slug); return 'ask-host' }
   try {
     return await leaveToSignIn(c, dialog ? () => rememberDialogReturn(c.slug) : undefined)
   } catch (e) {
     forgetPending()
     forgetDialogReturn()
-    return needsClient(e) ? 'needs-app' : 'failed'
+    if (!needsClient(e)) return 'failed'
+    rememberSignInAgain(c.slug)
+    return 'needs-app'
   }
 }
