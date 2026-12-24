@@ -723,6 +723,9 @@ describe('review round 1', () => {
     await h.tick(0)
     expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'budget', end_cause: 'month_cap' })
     expect(deps.sent.map(n => [n.outcome, n.cause])).toEqual([['budget', 'month_cap']])
+    // The chat and its stored job say it too, so the result card names the right limit live and after a reload.
+    expect(jobEvents(h).filter(e => e.type === 'job.ended')).toMatchObject([{ outcome: 'budget', cause: 'month_cap' }])
+    expect(h.core.chatJob(CHAT)).toMatchObject({ outcome: 'budget', cause: 'month_cap' })
     const notice = jobNoticeInput(deps.sent[0])
     expect(notice.body).toBe(MONTH_CAP_BODY)
     expect(() => checkNotice(NOTICE_TEMPLATES, notice)).not.toThrow()

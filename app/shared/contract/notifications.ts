@@ -1,10 +1,9 @@
 // The bell over HTTP (routes 60 and 61): the signed-in member's notifications and the read call.
-// `AgentNotificationSchema` (notice.ts) is the item the screen reads; the server adds `body`, plain text only, for the
-// notices that carry the agent's own words or an approval's (counted in code points, as the writer and the table count them, not UTF-16 units) (never a name from our side; the bell shows it as plain text, no HTML, Markdown or links).
+// `AgentNotificationSchema` (notice.ts) is the item the server sends and the screen reads.
 import { z } from 'zod'
 import { AgentNotificationSchema } from './notice.ts'
 
-export const NotificationItemSchema = AgentNotificationSchema.extend({ body: z.string().refine(s => { const n = [...s].length; return n >= 1 && n <= 4000 }, 'body is 1 to 4000 code points').optional() })
+export const NotificationItemSchema = AgentNotificationSchema
 export type NotificationItem = z.infer<typeof NotificationItemSchema>
 
 /** Route 60: the 50 newest notices this person may see, newest first. */

@@ -519,7 +519,10 @@ Notifications
   Selector: bell count
   Expected: the bell sits beside Search in the sidebar's head (under Search on the rail), its pop-up opens under it (to
             its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
-            say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
+            say which person's task sent them (or that they came from a routine for `m_system` runs); a notice that carries
+            words of its own (the agent's message or report, why a job stopped) shows them under its headline and who
+            sent it, as plain text with its line breaks (`[data-notice-body]`), cut to three lines with Show more; a
+            message with no link of its own opens in place, any other goes to its link; the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
             list scrolling under it (`[data-notices-scroll]`). A notice is never taken out of the
             bell: once read it stays as what happened. The rule per kind, for a notice about something waiting on you
@@ -540,7 +543,7 @@ Notifications
               as read
             The demo does the same: each question asked in a chat brings its own notice, and the sample's question and
             card notices follow their own question or card (`action` and `question` in `sample-data/notifications.json`)
-  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
+  Covered:  src/overlays/Menus.test.ts (a notice's own words), e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
             e2e/bell-follows-answers.spec.ts (a question asked and answered in a chat; a card resolved in its chat and
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and

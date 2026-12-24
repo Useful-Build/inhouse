@@ -3,11 +3,12 @@
 // draws it. A running job is a progress row with Cancel; an ended one is a result card while it is the newest thing in
 // the chat (a later message moves the conversation on; the bell keeps the notice).
 import type { ChatMessage, Job, JobOutcome } from '../../agent/types'
+import type { JobEndCause } from '../../../shared/contract/jobs'
 import type { JobInfo } from './view'
 
 export type JobShown =
   | { kind: 'running'; jobId: string; waiting: boolean; label: string | null; helpers: number }
-  | { kind: 'ended'; jobId: string; outcome: JobOutcome; durationMs: number | null }
+  | { kind: 'ended'; jobId: string; outcome: JobOutcome; cause?: JobEndCause; durationMs: number | null }
 
 /**
  * This tab's events win for the job they name, except where the server already knows more: the same job ended (a
@@ -23,7 +24,7 @@ export function jobShown(live: JobInfo | null, stored: Job | null, messages: rea
       return { kind: 'running', jobId: live.jobId, waiting, label: live.progress?.label || null, helpers: live.progress?.helpers ?? 0 }
     }
     if (live.outcome === null || (live.endedAt !== null && movedOn(messages, live.endedAt.ms))) return null
-    return { kind: 'ended', jobId: live.jobId, outcome: live.outcome, durationMs: live.durationMs }
+    return { kind: 'ended', jobId: live.jobId, outcome: live.outcome, cause: live.cause, durationMs: live.durationMs }
   }
   if (stored === null) return null
   if (stored.state !== 'ended') {
@@ -34,7 +35,7 @@ export function jobShown(live: JobInfo | null, stored: Job | null, messages: rea
 
 function storedEnd(j: Job, messages: readonly ChatMessage[]): JobShown | null {
   if (j.outcome === null || j.endedAt === null || movedOn(messages, j.endedAt.ms)) return null
-  return { kind: 'ended', jobId: j.jobId, outcome: j.outcome, durationMs: Math.max(0, j.endedAt.ms - j.startedAt.ms) }
+  return { kind: 'ended', jobId: j.jobId, outcome: j.outcome, cause: j.cause, durationMs: Math.max(0, j.endedAt.ms - j.startedAt.ms) }
 }
 
 /**
