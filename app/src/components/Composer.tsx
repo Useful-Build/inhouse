@@ -156,7 +156,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const tools = chatTools(ctx)
   const TOOL_KEYS = tools.keys
   // Under them, the connected tools that can't be read now, each with why; an Admin (who may pause and connect) fixes one there.
-  const attention = toolsNeedingAttention(ctx)
+  const attention = toolsNeedingAttention(ctx, agent.signsInBuiltIns())
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const draft = useUi(s => (variant === 'today' ? s.todayDraft : s.chatDraft))
   // The agent is answering in this chat: Send becomes Stop. Today always sends (it starts a chat of its own).
