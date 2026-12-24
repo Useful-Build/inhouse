@@ -14,5 +14,8 @@ export const heldFile = (key: string): File | undefined => held.get(key)
 /** Lets go of a file: its chip was removed, or the file is on the server now. */
 export const dropFile = (key: string): void => { held.delete(key) }
 
+/** Whether this page holds any file: in a composer, or of a sent message until its upload settles. A reload would lose it. */
+export const hasHeldFiles = (): boolean => held.size > 0
+
 /** A saved chip without its key: the page it was held on is gone, so there is no file to send. */
 export const withoutPending = (atts: readonly Attachment[]): Attachment[] => atts.map(a => { const { pending: _, ...rest } = a; return rest })
