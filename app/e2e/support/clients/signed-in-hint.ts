@@ -11,3 +11,8 @@ export const storedSignedInHint = (page: Page): Promise<string | null> => page.e
 export async function storeSignedInHint(page: Page): Promise<void> {
   await page.evaluate(k => localStorage.setItem(k, '1'), HINT)
 }
+
+/** The hint is there before the page's first script, in every document it loads: a browser that was signed in. */
+export async function startSignedInHint(page: Page): Promise<void> {
+  await page.addInitScript(k => localStorage.setItem(k, '1'), HINT)
+}

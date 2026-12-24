@@ -10,10 +10,32 @@ Product build: startup and initial loading screen
             load after Sign out; a browser that was signed in shows the shell's frame instead, next entry). With Access unconfigured,
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
-            the absence of the demo clock).
+            the absence of the demo clock). The logo stands in the middle over the status (next entry).
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
             that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
+
+Product build: the startup logo
+  Path:     the initial loading screen, then the app
+  Selector: the loading screen's logo (`[data-startup-mark]`, `drawing` then `drawn`); on its way, `[data-mark-flight]`;
+            where it lands, the sidebar's or the rail's mark (`[data-mark-landing]`)
+  Expected: the logo, 88 px in the window's exact middle with "Loading…" under it, draws itself once in 840 ms (the blue dot
+            draws the arm, arcs back and becomes the head) and then stays still. The app never waits for it: once the
+            account read answers, the shell is there at once. A finished logo then moves to the sidebar's own 22 px mark in
+            420 ms, over a shell that already works (it takes no clicks and no screen reader reads it); the mark keeps its
+            place and is hidden only meanwhile. Nothing moves when the logo wasn't finished, after an error or a Retry, with
+            no mark on screen (a phone's closed drawer), or with reduced motion (the finished logo stands still from the
+            start); a resize, a collapse or the mark moving on the way ends it with the mark in place. It never plays for a
+            browser that was signed in (next entries), on a page change or on a later read. Its code is its own chunk
+            (`src/shell/handoff-chunk.ts`), so other visits don't load it. The demo never shows it: it has no account
+            read to wait for. The design is `brand/relay/handoff/`
+  Covered:  src/shell/handoff-motion.test.ts (the first and last moment of the drawing and of the way),
+            src/App.startup.test.ts (the app in Strict Mode: a slow and a fast read, the sidebar and the rail, each reason
+            to skip or stop, an error then Retry, a browser that was signed in), e2e/real/startup-logo.spec.ts (in a
+            browser, on a paused clock: where the logo starts and lands, a click while it moves, a resize, a fast read,
+            reduced motion, an error, the shell's frame)
+  Gaps:     no picture baseline holds the loading screen (the visual project runs the demo, which never shows it), so its
+            look in light and dark is checked by eye
 
 The offline line
   Path:     any screen of the app

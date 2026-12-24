@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { chunk, lazyRoute } from './lib/lazy-route'
 import { agent, demo } from './agent'
@@ -16,6 +16,7 @@ import { usePanelFull } from './shell/panel-full'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
+import { handoffChunk } from './shell/handoff-chunk'
 import { SignedOut } from './shell/SignedOut'
 import { StartError } from './shell/StartError'
 import { noteStartScreen, startScreen, wasSignedIn } from './shell/start-screen'
@@ -93,6 +94,8 @@ setPageChunks({
   approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: warmTools, connect: warmConnect, skills: skillsChunk.load,
   library: libraryChunk.load, settings: settingsChunk.load,
 })
+// Drawn by then, the logo's code is loaded, so this never shows late.
+const MarkFlight = lazyRoute(handoffChunk, m => m.MarkFlight)
 const NotOnTeam = lazyRoute(chunk(() => import('./shell/NotOnTeam')), m => m.NotOnTeam)
 const TraceWindow = lazyRoute(chunk(() => import('./overlays/TraceWindow')), m => m.TraceWindow)
 // The problem window opens only on a click, so they load then (or with the idle prefetch above), not with Today.
@@ -605,11 +608,14 @@ export default function App() {
   const screen = demo === null ? startScreen(data) : 'app'
   // Retry sets `meta` loading again: the load error stays up while it reads, with the last error's words and Retry
   // disabled, rather than flashing back to the initial loading screen.
-  const [last, setLast] = useState<{ screen: StartScreen; error?: AgentErrorCode }>({ screen })
+  // `drawn`: the loading screen's logo finished drawing itself. It holds only straight into the app, where the logo then
+  // moves to the sidebar (MarkFlight): any other screen in between drops it.
+  const [last, setLast] = useState<{ screen: StartScreen; error?: AgentErrorCode; drawn?: boolean }>({ screen })
+  const onDrawn = useCallback(() => setLast(l => ({ ...l, drawn: true })), [])
   const retrying = screen === 'not-connected' && last.screen === 'load-error'
   const shown = retrying ? 'load-error' : screen
   const error = retrying ? last.error : data.resources.meta.error
-  if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error })
+  if (shown !== last.screen || error !== last.error) setLast({ screen: shown, error, drawn: last.drawn && shown === 'app' })
   useEffect(() => { if (demo === null) noteStartScreen(shown) }, [shown])
   // Signed out or off the team: the saved chat list goes with the hint (a 401 already removed it as it came in).
   useEffect(() => { if (shown === 'signed-out' || shown === 'not-on-team') forgetChatSnapshot() }, [shown])
@@ -617,6 +623,7 @@ export default function App() {
   if (shown === 'signed-out') return <SignedOut />
   if (shown === 'load-error') return <StartError error={error} retrying={retrying} />
   // The frame and the app are one Shell in one place, so the app takes over the frame without remounting it.
-  if (shown === 'not-connected') return shellFirst ? <Shell frame /> : <NotConnected />
-  return <Shell />
+  const frame = shown === 'not-connected'
+  if (frame && !shellFirst) return <NotConnected onDrawn={onDrawn} />
+  return <><Shell frame={frame} />{last.drawn && <MarkFlight />}</>
 }

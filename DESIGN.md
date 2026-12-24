@@ -14,7 +14,7 @@ Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Round
 
 One count badge (`CountBadge` in `app/src/ui/chrome.tsx`, a sapphire tint pill) means "this many waiting" everywhere: the Approvals row and the notifications bell. It shows nothing at zero, and the bell caps it at "9+".
 
-The sidebar: the header holds the mark with "Inhouse" on its line (the brand or agent name under it), then Search and the bell; under it "+ New Task" is a full-width soft button (card fill, hairline). A hovered row takes `bg-side-hover`; the selected row takes the soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same outline icon, with no edge marker.
+The sidebar: the header holds the Relay mark (`InhouseMark`, artwork in `brand/relay/`) with "Inhouse" on its line (the brand or agent name under it), then Search and the bell; under it "+ New Task" is a full-width soft button (card fill, hairline). A hovered row takes `bg-side-hover`; the selected row takes the soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same outline icon, with no edge marker.
 
 ## 3. Ownership: ui-base vs Inhouse
 

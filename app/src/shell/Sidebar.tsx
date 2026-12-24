@@ -171,7 +171,7 @@ export function Sidebar() {
     <aside id="sidebar" aria-label="Sidebar" className="group/side relative z-sidebar flex h-full w-full flex-col overflow-hidden">
       <div className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3">
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
-        <InhouseMark size={22} />
+        <InhouseMark size={22} landing />
       </span>
       {/* New Task first, as in the full sidebar; Search and the bell under it. */}
       <IconButton data-new-chat icon="add" label="New Task" shortcut={SHORTCUTS.newChat} size={20} onClick={() => newChat()} variant="chrome" aria-current={newChatOpen ? 'page' : undefined} className={cn('mt-1.75 ml-1', newChatOpen && 'bg-fill-hover')} />
@@ -206,7 +206,7 @@ export function Sidebar() {
             hangs under the name, on the labels' line. Search and the bell sit on the name's line, at its end. */}
         <div className="mt-0.75 flex-none pl-2.25">
           <div className="flex h-9 items-center gap-2.5">
-            <InhouseMark size={22} />
+            <InhouseMark size={22} landing />
             <div className="min-w-0 flex-1 truncate text-base font-semibold tracking-card">Inhouse</div>
             <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn('-mr-1', phone && TAP)} />
             <Bell />
