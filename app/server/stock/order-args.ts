@@ -61,7 +61,7 @@ async function madeSincePlan(db: D1Database, args: PurchaseOrderArgs, from: Aske
   if (results.length === 0) return null
   const made = [...new Set(results.map(r => orderName(r.number)))]
   const titles = args.lines.filter(l => results.some(r => r.variant_id === l.variantId)).map(l => l.title)
-  return `Nothing was asked: ${listed(made)} for ${listed(titles)} ${made.length === 1 ? 'was' : 'were'} made after this plan was read, so ${made.length === 1 ? 'it' : 'they'} may cover the same need. Read supply_get again and order only what is still short.`
+  return `Nothing was asked: ${listed(made)} for ${listed(titles)} ${made.length === 1 ? 'was' : 'were'} made after this plan was read, so ${made.length === 1 ? 'it' : 'they'} may cover the same need. Read supply_get again and order what is still short, or what the person still wants on top of it.`
 }
 
 /** The whole order for the products and quantities the agent gave, or what is missing to make it. Nothing is guessed. */

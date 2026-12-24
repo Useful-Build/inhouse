@@ -270,7 +270,7 @@ describe('what is asked and made (failures 2, 3)', () => {
     await used('c_c', 't_c', 0, 'mcp__inhouse__memory_search', NOW - 1_000)
     const made = (await rowOf(db, await order(996)))!
     const at = NOW + 60_000
-    const stale = { why: 'Nothing was asked: PO-1 for Ridge 30L Pack was made after this plan was read, so it may cover the same need. Read supply_get again and order only what is still short.' }
+    const stale = { why: 'Nothing was asked: PO-1 for Ridge 30L Pack was made after this plan was read, so it may cover the same need. Read supply_get again and order what is still short, or what the person still wants on top of it.' }
     expect(await orderArgs(db, input(996), at, from('c_b', 'tu_b', 't_b'))).toEqual(stale)
     // The person answered in between: the plan is still the one read before.
     expect(await orderArgs(db, input(996), at, from('c_b', 'tu_b2', 't_b2'))).toEqual(stale)
