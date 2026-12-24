@@ -11,7 +11,8 @@
 //  8. a turn that ended well with nothing proposed reads as stopped, or one that failed, or that ended on a question,
 //     as answered; or the task's later change isn't the fix's any more;
 //  9. what the person asks in the task later changes how the fix ended, so a card loses its button; or a turn that ended
-//     before the fix was started again says how the new start ended.
+//     before the fix was started again says how the new start ended;
+// 10. Results loses a finished fix once its task goes on, or counts a reorder or held orders as a fix.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -22,6 +23,7 @@ import { brandAgent } from '../do/brand-agent/client.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
+import { resultsStore } from '../results/store.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { FIX_SETTLE_KIND, checkedFixes, fixResumeNote, fixSettle, fixTurnFinal, settleFix } from './fix-close.ts'
 import { runBatch } from '../db/sql.ts'
@@ -396,6 +398,67 @@ describe('a fix that holds orders', () => {
     await action(chat, 'sent', order('hold', 1))
     await runBatch(db, await checkedFixes(db, { clear: ['oversold'], claimedAtMs: NOW + 1000, clock: '2:00 PM', nowMs: NOW + STARTING_MS + 2000, tasks: idle }))
     expect(await row(chat)).toMatchObject({ line: '1 order on hold, not shipped. The 2:00 PM check didn’t find it any more.' })
+  })
+})
+
+describe('what Results counts as a fix (failure 10)', () => {
+  const fixed = async (period = '2026-06', nowMs = LATER) => (await resultsStore({ db }).read(period, { memberId: ANA, role: 'member' }, nowMs))!.fixes.map(f => ({ kind: f.kind, at: f.closedAt.ms }))
+  const settle = (chat: string, atMs = LATER) => settleFix(db, chat, { finished: true, endedAtMs: atMs }, idle, atMs)
+  const hold = (n: number, op = 'hold') => ({ op: `shopify.order.${op}`, args: { orderId: `gid://shopify/Order/${n}` } })
+
+  it.each(['failed', 'denied', 'expired', 'needs_check'])('a finished fix stays, on its day, when a change asked in its task later is %s', async state => {
+    await found(['late-orders'], NOW)
+    const chat = await start('late-orders')
+    await action(chat, 'sent')
+    await settle(chat)
+    await action(chat, state)
+    expect(await settle(chat, LATER + 3 * 86_400_000)).toBe(true)
+    expect((await row(chat))!.outcome).not.toBe('done')
+    expect(await fixed()).toEqual([{ kind: 'late-orders', at: LATER }])
+  })
+
+  it('a purchase order is no fix: its stock is still on the way', async () => {
+    await found(['out-of-stock'], NOW)
+    const chat = await start('out-of-stock')
+    await action(chat, 'sent', { op: 'purchase_order.create' })
+    await settle(chat)
+    expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 change done.' })
+    expect(await fixed()).toEqual([])
+  })
+
+  it('a purchase order made later in its task takes no finished fix away', async () => {
+    await found(['late-orders'], NOW)
+    const chat = await start('late-orders')
+    await action(chat, 'sent')
+    await settle(chat)
+    await action(chat, 'sent', { op: 'purchase_order.create' })
+    await settle(chat, LATER + 1000)
+    expect(await fixed()).toEqual([{ kind: 'late-orders', at: LATER }])
+  })
+
+  it('orders on hold are no fix, alone or beside other changes, until the last is released', async () => {
+    await found(['oversold'], NOW)
+    const chat = await start('oversold')
+    await action(chat, 'sent', hold(1))
+    await action(chat, 'sent')
+    await settle(chat)
+    expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 order on hold, not shipped. 1 other change done.' })
+    expect(await fixed()).toEqual([])
+    await action(chat, 'sent', hold(1, 'release_hold'))
+    await settle(chat, LATER + 1000)
+    expect(await fixed()).toEqual([{ kind: 'oversold', at: LATER + 1000 }])
+  })
+
+  it('a stopped fix a check closes counts when all of it was done, never for a purchase order or a held order', async () => {
+    await found(['late-orders', 'oversold', 'out-of-stock', 'refund-spike'], NOW)
+    await action(await start('late-orders'), 'sent')
+    await action(await start('oversold'), 'sent', hold(1))
+    await action(await start('out-of-stock'), 'sent', { op: 'purchase_order.create' })
+    await action(await start('refund-spike'), 'denied')
+    const nowMs = NOW + STARTING_MS + 2000
+    await runBatch(db, await checkedFixes(db, { clear: ['late-orders', 'oversold', 'out-of-stock', 'refund-spike'], claimedAtMs: NOW + 1000, clock: '2:00 PM', nowMs, tasks: idle }))
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM today_fixes WHERE closed_at_ms IS NOT NULL').first('n')).toBe(4)
+    expect(await fixed()).toEqual([{ kind: 'late-orders', at: nowMs }])
   })
 })
 

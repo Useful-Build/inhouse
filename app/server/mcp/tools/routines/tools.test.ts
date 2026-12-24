@@ -3,13 +3,13 @@
 // makes, changes, deletes or runs a routine; another member changes or deletes a routine they didn't make; an Admin
 // can't; an Activity line or an audit line carries a routine's name or instruction; one person sees another's source
 // chat; a schedule edit backfills; on/off isn't its own audit line.
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_HANDLERS } from '../index.ts'
 import { RUN_BLOCKED_TEXT } from './index.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { ToolResult, ToolScope } from '../../server/tool.ts'
 import { readRoutine, updateRoutine } from '../../../routines/store.ts'
-import { MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
+import { MIN, addPerson, at, db, fresh, harness, insertRoutine, insertSlot, routine, setSetting, setStage, setZone, slotsOf, turnIdFor } from '../../../routines/test-kit.ts'
 import { CATALOG } from '../../../model/catalog.ts'
 import { insertGrant } from '../../../permissions/test-support.ts'
 
@@ -421,6 +421,8 @@ describe('what a routine run reads (test 7, acceptance 6)', () => {
       msg('t_AAAAAAAAAAAAAAAAAAAAA2.u', 'c_w2_sam', 'parrot stock question from Sam'),
       msg('t_AAAAAAAAAAAAAAAAAAAAA3.u', 'rc_w2_routine', 'parrot stock check by the routine'),
     ])
+    const owner = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW }))
+    await insertSlot({ routine_id: owner.id, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: SAM, chat_id: 'rc_w2_routine', turn_id: turnIdFor() })
     const sys = scope('m_system', { chatId: 'rc_w2_now' })
     const facts = data(await call('memory_search', { query: 'parrot' }, sys)).facts as { memory_id: string }[]
     expect(facts.map(f => f.memory_id)).toEqual(['mem_w2_brand'])
@@ -431,6 +433,78 @@ describe('what a routine run reads (test 7, acceptance 6)', () => {
       expect((await call('history_read', { chat_id: chatId }, sys)).isError, chatId).toBe(true)
     }
     expect((await call('history_read', { chat_id: 'rc_w2_routine' }, sys)).isError).toBeUndefined()
+  })
+
+  describe('the history tools read the runs its creator may read', () => {
+    /** A routine `creator` wrote, as `routine_create` stores it. */
+    const written = (creator: string) => insertRoutine(routine({ creator_id: creator, instruction_by: creator, checked_until_ms: NOW }))
+    /** A started run of `routineId` in chat `chatId`, whose report says `words`. */
+    async function run(routineId: string, creator: string, chatId: string, words: string, over: { requested_by?: string } = {}): Promise<void> {
+      const turnId = turnIdFor()
+      await insertSlot({ routine_id: routineId, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: creator, chat_id: chatId, turn_id: turnId, ...over })
+      await db.batch([
+        db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A run', 0, 0)").bind(chatId),
+        db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, at_ms) VALUES (?, ?, 'r_AAAAAAAAAAAAAAAAAAAAAA', ?, 0, 'agent', ?, 0)").bind(`${turnId}.0`, chatId, turnId, words),
+      ])
+    }
+    /** The chats a run in `chatId` finds by the word every report here holds, and those of `chats` it can open. */
+    async function reads(chatId: string, chats: string[]): Promise<{ found: string[]; opened: string[] }> {
+      const sys = scope('m_system', { chatId })
+      const found = (data(await call('history_search', { query: 'toucan' }, sys)).matches as { chat_id: string }[]).map(m => m.chat_id).sort()
+      const opened: string[] = []
+      for (const id of chats) {
+        const r = await call('history_read', { chat_id: id }, sys)
+        if (r.isError === true) expect(data(r).error, id).toBe('not_found')
+        else opened.push(id)
+      }
+      return { found, opened }
+    }
+    const personalConnection = (owner: string) =>
+      db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+        VALUES ('mcp:w2history', 'w2history', 'Invented mail', '', 'https', 'signin', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_w2', ?, 1)`).bind(owner).run()
+    afterEach(async () => { await db.prepare("DELETE FROM tool_connections WHERE account_id = 'mcp:w2history'").run() })
+
+    it('a run of a creator with a personal connection is read by that creator\'s own runs, and a run of one without by every run', async () => {
+      await personalConnection(ALEX)
+      const [alex, sam] = [await written(ALEX), await written(SAM)]
+      await run(alex.id, ALEX, 'rc_a', 'toucan digest for Alex')
+      await run(alex.id, ALEX, 'rc_a_later', 'toucan digest for Alex, the next day')
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      const all = ['rc_a', 'rc_a_later', 'rc_b']
+      expect(await reads('rc_b', all)).toEqual({ found: ['rc_b'], opened: ['rc_b'] })
+      expect(await reads('rc_a_later', all)).toEqual({ found: all, opened: all })
+    })
+
+    it('a run that doesn\'t act for its creator reads the team\'s runs only: one another person started, or one whose instruction another person wrote', async () => {
+      await personalConnection(ALEX)
+      const [alex, rewritten, sam] = [await written(ALEX), await written(ALEX), await written(SAM)]
+      await db.prepare('UPDATE routines SET instruction_by = ? WHERE id = ?').bind(ADMIN, rewritten.id).run()
+      await run(alex.id, ALEX, 'rc_a', 'toucan digest for Alex')
+      await run(alex.id, ALEX, 'rc_a_pressed', 'toucan digest a teammate asked for', { requested_by: SAM })
+      await run(rewritten.id, ALEX, 'rc_a_rewritten', 'toucan digest with new words')
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      const all = ['rc_a', 'rc_a_pressed', 'rc_a_rewritten', 'rc_b']
+      for (const from of ['rc_a_pressed', 'rc_a_rewritten']) expect(await reads(from, all), from).toEqual({ found: ['rc_b'], opened: ['rc_b'] })
+    })
+
+    it('a system routine\'s run is read by every run, and reads the team\'s runs only', async () => {
+      await personalConnection(ALEX)
+      const system = await insertRoutine(routine({ origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: NOW }))
+      const [alex, sam] = [await written(ALEX), await written(SAM)]
+      await run(system.id, 'm_system', 'rc_check', 'toucan store check')
+      await run(alex.id, ALEX, 'rc_a', 'toucan digest for Alex')
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      const all = ['rc_a', 'rc_b', 'rc_check']
+      for (const from of ['rc_check', 'rc_b']) expect(await reads(from, all), from).toEqual({ found: ['rc_b', 'rc_check'], opened: ['rc_b', 'rc_check'] })
+    })
+
+    it('a chat no run owns is never read by a run', async () => {
+      const sam = await written(SAM)
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      await run(sam.id, SAM, 'rc_unowned', 'toucan notes')
+      await db.prepare("DELETE FROM routine_slots WHERE chat_id = 'rc_unowned'").run()
+      expect(await reads('rc_b', ['rc_b', 'rc_unowned'])).toEqual({ found: ['rc_b'], opened: ['rc_b'] })
+    })
   })
 })
 
