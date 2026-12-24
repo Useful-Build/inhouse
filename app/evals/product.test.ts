@@ -577,7 +577,10 @@ describe('a chat through the product', () => {
     expect(seen({ proposed: 'Norda minimum 150.' })).toEqual([{ name: 'mcp__inhouse__memory_update', input: { memory_id: 'm_norda', fact: 'Norda minimum 150.' }, result: expect.stringContaining('waits'), isError: false }])
     expect(seen({ retiring: true })).toMatchObject([{ name: 'mcp__inhouse__memory_forget', input: { memory_id: 'm_norda' }, isError: false }])
     expect(seen({ status: 'forgotten' })).toMatchObject([{ name: 'mcp__inhouse__memory_forget', input: { memory_id: 'm_norda' } }])
+    // Words that waited and count now, with nothing else changed.
+    expect(seen({ status: 'active' }, { status: 'waiting' })).toMatchObject([{ name: 'mcp__inhouse__memory_save', input: { scope: 'brand', fact: 'Norda minimum 120.' }, isError: false }])
     // What waited before the chat and still does is not the chat's.
+    expect(seen({}, { status: 'waiting' })).toEqual([])
     expect(seen({}, { proposed: 'Norda minimum 150.' })).toEqual([])
     expect(seen({}, { retiring: true })).toEqual([])
     expect(seen({}, { status: 'forgotten' })).toEqual([])
