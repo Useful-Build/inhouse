@@ -642,15 +642,15 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
             body stays `metadata_unreadable`. The login server's document must name the issuer asked for,
             with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
-            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A vendor's own sign-in page (a
-            catalog tool's or Slack's, `shared/login-server.ts`) is taken only with that vendor's token address and issuer and a
-            tool on that vendor's hosts; Google's, Microsoft's and GitHub's, which many tools use, with their own token address
-            and any tool. Detect, a sign-in's start and each renewal hold to it: the first two refuse with
+            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A catalog vendor's own sign-in page (`shared/login-server.ts`) is
+            taken only with that vendor's token address and issuer and a tool on that vendor's hosts; one that many tools use
+            (Google's, Microsoft's, GitHub's, Slack's, Airtable's, Mailchimp's and Higgsfield's) with its own token address and any tool. Detect, a sign-in's start and each renewal hold to it: the first two refuse with
             `metadata_mismatch`, a renewal sends nothing and the tool asks to sign in again. A sign-in that also goes to a host its
-            page doesn't show says so ("You sign in at <page>, but <host> gets the sign-in and could use that account."): the
-            tool's own host on a Google, Microsoft or GitHub account (never those companies' own tools), else a token address or
+            page doesn't show says so ("You sign in at <page>, but <host> gets the sign-in and could use that account."): the tool's own host on an account many tools use (never those companies' own tools), else a token address or
             issuer that isn't the page's host or under it. Continue (or Save app) waits until the Admin ticks that they know that
-            host; "Sign in again", "Sign in to <name>" and the tools menu's Reconnect open the dialog there instead of leaving. On connect (no tool confirmed yet) there is no review: once
+            host; "Sign in again", "Sign in to <name>" and the tools menu's Reconnect open the dialog there instead of leaving, at its sign-in step also for
+            a connected tool that needs one more permission. On any other page a tool on another host is named too, with nothing
+            to tick ("Once you sign in, <host> can use that account.", `[data-tool-gets]`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
@@ -851,7 +851,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             "How" row still reads as if the connector were yet to be written (its copy is a decision for the team); the
             page shows no account name ("Signed in as": no route carries it); no demo (D3, M4-U2b adds its behavior):
             the demo's calls are refused; the trust choice has no real-build spec (the test build reaches no catalog
-            address; the leak guard itself is server/egress's tests)
+            address; the leak guard itself is server/egress's tests); the tick for another host is the dialog's: the
+            sign-in's start call doesn't carry it
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Plugins -> Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
