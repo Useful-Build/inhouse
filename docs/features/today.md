@@ -801,14 +801,17 @@ Today: a problem being fixed (product contract)
             TRJ-M. What’s left is to count the stock, and hold or tag the orders." with the button "Handle what’s left",
             once every record the card lists was stopped (or paused, for a bad batch) by a change sent from Inhouse in the
             last 30 days and not undone since (`server/today/stopped.ts`); and "Orders can’t be put on hold yet." with who
-            adds the permission, when holding is allowed and the store gave neither permission for it. The demo's Partly
+            adds the permission, when holding is allowed and the store gave neither permission for it; and on returns not
+            restocked, "Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check
+            these aren’t the same items before adding more.", for units a fix of that kind sent in the last 30 days: a stock
+            change can't mark a return as processed, so the card comes back. The demo's Partly
             checked scenario shows the first. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
             server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
             server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
-            done, undone, unclear, in another store or on another variant; the store's permissions),
+            done, undone, unclear, in another store or on another variant; units an earlier fix restocked; the store's permissions),
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
             e2e/real/today-fix.spec.ts (the store takes a permission away: the card names it to a Member and an Admin before a press),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
@@ -824,6 +827,8 @@ Today: a problem being fixed (product contract)
             a card names its records by SKU or title, so a done stop is matched on that exact name: a record with neither, or
             a list of 10, reads as before, two variants with one SKU can't be told apart when only one was ever changed from
             Inhouse, and overselling switched on again in Shopify itself isn't seen (the agent reads the store when it starts);
+            a second fix of returns not restocked isn't told in its first message which units an earlier one added (only the
+            card says it);
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
             never changes after a write, so they don't grade what the agent says its last read showed;

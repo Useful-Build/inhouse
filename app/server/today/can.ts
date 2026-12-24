@@ -21,7 +21,7 @@ import type { HubConnection } from '../db/tool-connections.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
 import { hashId } from '../routines/keys.ts'
 import { safeError } from '../safe-error.ts'
-import { stopRows, stoppedNames } from './stopped.ts'
+import { RESTOCKED_KIND, stopRows, stoppedNames, unitsRestocked } from './stopped.ts'
 import type { StopRow } from './stopped.ts'
 
 type StepKey = Extract<TodayCan, { mode: 'needs_setup' }>['step']['key']
@@ -149,11 +149,14 @@ const stopOf = (kind: ProblemKey): { stop: string; undo: string }[] => {
   return need.by === 'operation' && stop !== undefined ? [{ stop: need.operation, undo: stop.undo }] : []
 }
 
-/** What a card's button can do: its kind's, unless what that would stop was stopped already. */
-export function cardCan(card: CanCard, f: CanFacts, rows: readonly StopRow[]): TodayCan | null {
+/** What a card's button can do: its kind's, unless what that would stop was stopped already. `restocked`: the units earlier fixes of these returns added to stock. */
+export function cardCan(card: CanCard, f: CanFacts, rows: readonly StopRow[], restocked = 0): TodayCan | null {
   const stopped = stoppedText(card, rows)
   const can = stopped === null ? canDo(card.kind, f) : canDo(card.kind, f, { label: LEFT_LABEL, need: { by: 'reading' } })
   if (can?.mode !== 'agent') return can
+  if (card.kind === RESTOCKED_KIND && restocked > 0) {
+    return { ...can, text: `Inhouse already added ${restocked} ${restocked === 1 ? 'unit' : 'units'} to stock in a fix of this. Shopify keeps listing those returns, so check these aren’t the same items before adding more.` }
+  }
   // Tagging still works, so a missing permission to hold is said, and stops nothing.
   const { scopes } = f
   const noHold = KIND_ACTIONS[card.kind].holds === true && f.allowed.has(HOLD_ORDERS.operation) && scopes !== null && !HOLD_ORDERS.scopes.some(s => scopes.includes(s))
@@ -250,8 +253,10 @@ export async function cansOf(
     admins,
   }
   const stops = kinds.flatMap(stopOf)
-  const rows = stops.length === 0 || row === null || row.shop === null ? [] : await stopRows(db, stops, row.shop, nowMs)
-  return Object.fromEntries([...cards].flatMap(([id, card]) => { const can = cardCan(card, facts, rows); return can ? [[id, can]] : [] }))
+  const shop = row?.shop ?? null
+  const rows = stops.length === 0 || shop === null ? [] : await stopRows(db, stops, shop, nowMs)
+  const restocked = shop === null || !kinds.includes(RESTOCKED_KIND) ? 0 : await unitsRestocked(db, shop, nowMs)
+  return Object.fromEntries([...cards].flatMap(([id, card]) => { const can = cardCan(card, facts, rows, restocked); return can ? [[id, can]] : [] }))
 }
 
 /** Whether all a stored card lists was stopped already, as the card itself says it: a fix's first message says so too. */
