@@ -232,8 +232,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
             `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
-            "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Ask about
-            this", Steps
+            "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Changes" (the same
+            rows, for what went ahead with nobody asked), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
@@ -255,8 +255,11 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
-            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, asked no
-            question and saved no file: no bell at all); a run that did none of those while a connected tool it called
+            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, made or tried no
+            change, asked no question and saved no file: no bell at all); a change that went ahead with nobody asked (the
+            routine's Always allow, or a tool set to On) is never a drafted approval: the summary and the chips say "made 3
+            changes" ("couldn't finish 1 change" for one that failed or needs a check), and the run lists it under
+            "Changes" with its own status, where "Nothing is sent until someone approves" stays with the cards that ask; a run that did none of those while a connected tool it called
             stayed unreadable is never quiet: its summary reads "Couldn't read everything it needed" and the bell tells
             its maker "<routine> couldn't read everything it needed"; its run carries a summary in fixed words from what it did
             ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line

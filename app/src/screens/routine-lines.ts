@@ -193,9 +193,9 @@ export const runMeta = (line: Pick<RunRow, 'when' | 'outcome' | 'durationMs'>): 
 /** A count with its noun: "1 approval", "2 approvals". */
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
-/** The run report's chips: what it drafted and saved. None for a run that did neither. */
-export const runChips = (approvals: number, files: number): string[] =>
-  [...(approvals > 0 ? [`Drafted ${count(approvals, 'approval')}`] : []), ...(files > 0 ? [`Saved ${count(files, 'file')}`] : [])]
+/** The run report's chips: what it drafted, changed with nobody asked and saved. None for a run that did none of it. */
+export const runChips = (approvals: number, changes: number, files: number): string[] =>
+  [...(approvals > 0 ? [`Drafted ${count(approvals, 'approval')}`] : []), ...(changes > 0 ? [`Made ${count(changes, 'change')}`] : []), ...(files > 0 ? [`Saved ${count(files, 'file')}`] : [])]
 
 /** An approval card's routine line: "From Restock planner, today 7:30 AM", "From Restock planner, Mon, Dec 14, 7:30 AM". */
 export function fromRoutineWords(run: { routineName: string; runAt?: Instant }, now: number): string {

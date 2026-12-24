@@ -250,6 +250,29 @@ describe("a team routine's report is ready", () => {
     expect(await ready()).toHaveLength(1)
   })
 
+  it('a change that went out without a card is a change, never a drafted approval, and the run is not quiet', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    const action = (n: number, verdict: string, state: string, approvedBy: string | null, result: string | null = null) => db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, approved_by, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, result_json, expires_at_ms, created_at_ms, updated_at_ms)
+       VALUES (?, 1, ?, ?, 'routine', 'tool', ?, ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1, '{}', ?, 9, 1, 1)`,
+    ).bind(`ac_RunFacts${String(n).padStart(14, 'A')}`, state, verdict, CREATOR, CREATOR, approvedBy, turn.chatId, `h_facts_${n}`, result)
+    try {
+      await db.batch([
+        action(1, 'run', 'sent', 'grant:pg_1'), action(2, 'run', 'approved', 'switch'),
+        action(3, 'run', 'failed', 'grant:pg_1'), action(4, 'run', 'sent', 'switch', '{"ref":"x","toolError":true}'),
+        // One a pause sent back to wait for the person is a drafted approval again, as is one that always asked.
+        action(5, 'run', 'waiting', null), action(6, 'ask', 'sent', CREATOR),
+      ])
+      await h.end(turn, SIX + 3 * MIN, { outcome: 'done' })
+      expect(await meta(id)).toMatchObject({ summary_text: "Drafted 2 approvals, made 2 changes and couldn't finish 2 changes", quiet: 0 })
+      expect(await ready()).toHaveLength(1)
+    } finally {
+      await db.prepare("DELETE FROM outbox_actions WHERE id LIKE 'ac_RunFacts%'").run()
+    }
+  })
+
   it('a failed or stopped team run keeps its fixed words: no summary, never quiet, its duration still kept', async () => {
     for (const end of [{ outcome: 'failed' as const, failure: 'run_failed' }, { outcome: 'stopped' as const }]) {
       await fresh()
@@ -263,13 +286,15 @@ describe("a team routine's report is ready", () => {
 
 describe("a team routine's run in words", () => {
   it.each([
-    [{ notices: 0, approvals: 0, questions: 0, files: 0 }, 'Nothing to report', true],
-    [{ notices: 1, approvals: 0, questions: 0, files: 0 }, 'Sent 1 notice', false],
-    [{ notices: 0, approvals: 2, questions: 0, files: 0 }, 'Drafted 2 approvals', false],
-    [{ notices: 0, approvals: 0, questions: 1, files: 0 }, 'Asked 1 question', false],
-    [{ notices: 0, approvals: 0, questions: 0, files: 1 }, 'Saved 1 file', false],
-    [{ notices: 1, approvals: 0, questions: 0, files: 3 }, 'Sent 1 notice and saved 3 files', false],
-    [{ notices: 2, approvals: 1, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
+    [{ notices: 0, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 0 }, 'Nothing to report', true],
+    [{ notices: 1, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 0 }, 'Sent 1 notice', false],
+    [{ notices: 0, approvals: 2, changes: 0, unfinished: 0, questions: 0, files: 0 }, 'Drafted 2 approvals', false],
+    [{ notices: 0, approvals: 0, changes: 0, unfinished: 0, questions: 1, files: 0 }, 'Asked 1 question', false],
+    [{ notices: 0, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 1 }, 'Saved 1 file', false],
+    [{ notices: 1, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 3 }, 'Sent 1 notice and saved 3 files', false],
+    [{ notices: 2, approvals: 1, changes: 0, unfinished: 0, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
+    [{ notices: 0, approvals: 0, changes: 1, unfinished: 0, questions: 0, files: 0 }, 'Made 1 change', false],
+    [{ notices: 0, approvals: 1, changes: 3, unfinished: 1, questions: 0, files: 0 }, "Drafted 1 approval, made 3 changes and couldn't finish 1 change", false],
   ] as const)('%j reads "%s"', (facts, words, quiet) => {
     expect(summaryOf(facts)).toBe(words)
     expect(isQuiet(facts)).toBe(quiet)

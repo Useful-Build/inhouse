@@ -543,6 +543,11 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
       expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
       expect(await approvals(person(ADMIN, 'admin'))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
       expect(await approvals(person(SAM))).toEqual([])
+      // It waited for an answer; one that went out on an Always allow says nobody was asked.
+      expect((await approvals(person(ALEX)))[0]).not.toHaveProperty('unasked')
+      await db.prepare("UPDATE outbox_actions SET verdict = 'run', state = 'sent', approved_by = 'grant:pg_1' WHERE id = 'ac_RoutineRunCardAAAAAAAA'").run()
+      expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', state: 'sent', unasked: true }])
+      await db.prepare("UPDATE outbox_actions SET verdict = 'exact', state = 'waiting', approved_by = NULL WHERE id = 'ac_RoutineRunCardAAAAAAAA'").run()
       // On Approvals: the routine's card names its run, a person's chat card names none.
       const listed = (await send(person(ALEX), 'GET', '/api/actions')).body.items as { id: string; routineRun?: unknown }[]
       expect(listed.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual(fromRun)

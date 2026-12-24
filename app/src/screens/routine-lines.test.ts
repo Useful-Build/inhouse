@@ -135,9 +135,9 @@ describe('Last runs', () => {
     expect(runMeta({ when: 'Today, 7:30 AM', outcome: 'done', durationMs: 3 * 60_000 })).toBe('Today, 7:30 AM · Finished · Took 3 min')
     expect(runMeta({ when: 'Today, 7:30 AM', outcome: 'running', durationMs: 60_000 })).toBe('Today, 7:30 AM · Running')
     expect([tookWords(20_000), tookWords(65 * 60_000), tookWords(120 * 60_000)]).toEqual(['Took under a minute', 'Took 1 hr 5 min', 'Took 2 hr'])
-    expect(runChips(2, 1)).toEqual(['Drafted 2 approvals', 'Saved 1 file'])
-    expect(runChips(1, 0)).toEqual(['Drafted 1 approval'])
-    expect(runChips(0, 0)).toEqual([])
+    expect(runChips(2, 3, 1)).toEqual(['Drafted 2 approvals', 'Made 3 changes', 'Saved 1 file'])
+    expect(runChips(1, 0, 0)).toEqual(['Drafted 1 approval'])
+    expect(runChips(0, 0, 0)).toEqual([])
   })
 })
 
