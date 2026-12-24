@@ -307,6 +307,12 @@ export class HttpAgentBase {
     return e
   }
 
+  /** A role change or removal refused for the last active Admin, in the page's words: nobody else changed anything. */
+  protected static lastAdminRefusal(e: unknown): unknown {
+    if (e instanceof AgentError && e.code === 'conflict' && e.reason === REASON.lastAdmin) return new AgentError('conflict', 'There has to be at least one active Admin. Another Admin has to sign in first.', { reason: e.reason })
+    return e
+  }
+
   /** Route 56's cap refusal in the page's words; anything else as it came. */
   protected static revRefusal(e: unknown): unknown {
     if (e instanceof AgentError && e.code === 'forbidden' && e.reason === REASON.routineLimit) return new AgentError('forbidden', `This brand already has ${MAX_TEAM_ROUTINES} routines. Delete one to restore this.`, { reason: e.reason })

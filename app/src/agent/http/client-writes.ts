@@ -233,7 +233,8 @@ export class HttpAgentWrites extends HttpAgentReads {
       lane: `member:${id}`,
       field: `member:${id}:role`,
       apply: this.memberAs(id, m => ({ ...m, role })),
-      send: () => this.http.call({ method: 'PUT', path: `/api/members/${encodeURIComponent(id)}/role`, schema: 'member', json: k.BODIES.roleChange.parse({ role, ifRev: this.revOfRow(id) }) }),
+      send: () => this.http.call({ method: 'PUT', path: `/api/members/${encodeURIComponent(id)}/role`, schema: 'member', json: k.BODIES.roleChange.parse({ role, ifRev: this.revOfRow(id) }) })
+        .catch((e: unknown) => { throw HttpAgent.lastAdminRefusal(e) }),
       done: (s, m) => this.takeMember(s, m, 'role'),
       undo: this.untakeMember(id, 'role'),
       onConflict: this.conflictMember(k, 'role'),
@@ -246,7 +247,8 @@ export class HttpAgentWrites extends HttpAgentReads {
     lane: `member:${id}`,
     field: `member:${id}:status`,
     apply: this.memberAs(id, m => ({ ...m, status: 'removed' })),
-    send: () => this.http.call({ method: 'DELETE', path: `/api/members/${encodeURIComponent(id)}?ifRev=${this.revOfRow(id)}`, schema: 'member' }),
+    send: () => this.http.call({ method: 'DELETE', path: `/api/members/${encodeURIComponent(id)}?ifRev=${this.revOfRow(id)}`, schema: 'member' })
+      .catch((e: unknown) => { throw HttpAgent.lastAdminRefusal(e) }),
     done: (s, m) => this.takeMember(s, m, 'status'),
     undo: this.untakeMember(id, 'status'),
     onConflict: this.conflictMember(k, 'status'),

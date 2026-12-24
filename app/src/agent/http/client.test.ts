@@ -1199,6 +1199,19 @@ describe('a team of more than one page', () => {
   })
 })
 
+describe('the last active Admin', () => {
+  test.each([
+    ['stepping down', `PUT /api/members/${ME_ID}/role`, (a: AgentClient) => a.setMemberRole(ME_ID, 'member')],
+    ['being removed', `DELETE /api/members/${ME_ID}?ifRev=1`, (a: AgentClient) => a.removeMember(ME_ID)],
+  ])('%s is refused with the rule, not as someone else\'s change, and nothing on screen stays changed', async (_what, route, write) => {
+    const { agent, heard } = await loaded({ ...reads(), [route]: refusal(409, 'conflict', { reason: 'last_admin' }) })
+    const e = await errorOf(write(agent)) as AgentError
+    expect(e).toMatchObject({ code: 'conflict', reason: 'last_admin' })
+    expect(heard).toEqual([{ type: 'error', code: 'conflict', text: 'There has to be at least one active Admin. Another Admin has to sign in first.' }])
+    expect(agent.read().people.members.find(m => m.id === ME_ID)).toMatchObject({ role: 'admin', status: 'active' })
+  })
+})
+
 describe('paging', () => {
   test('loadMore appends the next page and ignores a second call while one is in flight', async () => {
     let release: (() => void) | undefined

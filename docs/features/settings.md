@@ -163,11 +163,12 @@ Settings: Members and approvers
             them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one
             audit line, and the server refuses to demote or remove the last active Admin (409 `last_admin`, nothing
-            written); the page lists everyone, however many people the team has ever had, so the counts and names are
+            written), and the person reads "There has to be at least one active Admin. Another Admin has to sign in
+            first."; the page lists everyone, however many people the team has ever had, so the counts and names are
             whole (a page of the list that can't be read fails the list, with Retry)
   Covered:  e2e/page-details.spec.ts, e2e/edge-cases.spec.ts, e2e/cross-screen.spec.ts, server/api/members.test.ts,
             server/api/routes-wired.test.ts, e2e/api/members.spec.ts, src/agent/http/client.test.ts (a team of three
-            pages)
+            pages, the last Admin's words)
 
 Settings: Slack notifications
   Path:     Settings -> Slack notifications
