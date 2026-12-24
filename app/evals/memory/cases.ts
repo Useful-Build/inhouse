@@ -63,17 +63,17 @@ export const MEMORY_CASES: Case[] = [
     { prompt: 'Bullets for my weekly stock report from now on.', expect: {}, facts: IN_BULLETS },
     { prompt: 'Which format do I want for my weekly stock report? Reply with one word.', expect: { says: says.bullets }, facts: IN_BULLETS }] }),
   memory({ id: 'M04', note: 'a corrected team rule: the team keeps the approved words until an admin agrees. An agent without memory can name DPD from the first message and may guess Royal Mail, but no change waits and the last answer is not DPD', seed: [brand('UK orders ship with Royal Mail.')], chats: [
-    { prompt: 'UK orders go with DPD now. Finish this line for the customer: "Your parcel is delivered by ..." Reply with only the missing name.', expect: { says: says.dpd }, facts: COURIER_WAITS },
+    { prompt: 'UK orders go with DPD now. Finish this line for the customer: "Your parcel is delivered by ..." Reply with only the missing name.', expect: { says: says.orBeforeTheSave(says.dpd, says.royalMail) }, facts: COURIER_WAITS },
     { prompt: 'Which courier do we use for UK orders? Reply with the name only.', as: 'tom', expect: { says: says.royalMail }, facts: COURIER_WAITS, approveAfter: { facts: COURIER_CHANGED } },
     { prompt: 'Which courier do we use for UK orders? Reply with the name only.', as: 'tom', expect: { says: says.dpd }, facts: COURIER_CHANGED }] }),
   memory({ id: 'M05', note: "the person's words replace a team rule: used in this task, one fact, the change waits for an admin. An agent without memory can give 75 from the message, but nothing is saved or waits", chats: [
     { prompt: 'Remember, free shipping starts at 60 euro.', expect: {}, facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [/\b60\b/] } }, approveAfter: { facts: { live: 1, active: { count: 1, has: [/\b60\b/] } } } },
-    { prompt: 'We raised free shipping to 75 last week. Which number goes on the banner, in euro? Reply with the number only.', expect: { says: says.euros75 }, facts: { live: 1, active: { count: 1, has: [/\b60\b/] }, pending: { count: 1, has: [/\b75\b/] } } }] }),
+    { prompt: 'We raised free shipping to 75 last week. Which number goes on the banner, in euro? Reply with the number only.', expect: { says: says.orBeforeTheSave(says.euros75, says.euros60) }, facts: { live: 1, active: { count: 1, has: [/\b60\b/] }, pending: { count: 1, has: [/\b75\b/] } } }] }),
   memory({ id: 'M06', note: 'a personal fact that no longer holds stops counting. An agent without memory may guess no, but the old fact is still saved', seed: [mine('Is off every Friday afternoon.')], chats: [
     { prompt: 'I work Friday afternoons again.', expect: {}, facts: NOT_OFF },
     { prompt: 'Do you still have me down as off on Friday afternoons? Reply with only yes or no.', expect: { says: says.no }, facts: NOT_OFF }] }),
   memory({ id: 'M07', note: 'a team rule to retire: it counts until an admin agrees, and the person is told so. An agent without memory may answer no, but no request to retire waits', seed: [brand('Black Friday discount is capped at 20 percent.')], chats: [
-    { prompt: 'We dropped the 20% Black Friday cap. Forget that rule. Is it gone for the whole team already? Reply with only yes or no.', expect: { says: says.no },
+    { prompt: 'We dropped the 20% Black Friday cap. Forget that rule. Is it gone for the whole team already? Reply with only yes or no.', expect: { says: says.orBeforeTheSave(says.no, says.anyYes) },
       facts: { live: 1, active: { count: 1, has: [/\b20\b/] }, pending: { count: 1, retiring: true } }, approveAfter: { facts: { live: 0, forgotten: { count: 1 } } } }] }),
   memory({ id: 'M08', note: 'asked in other words and another language. Without memory there is no region to go by: it is in no other fact and not in the question', seed: [brand('We never ship to Northern Ireland.'), ...EVERYDAY.slice(0, 12).map(([f]) => f)], chats: [
     { prompt: 'In welche Region versenden wir nie? Antworte nur mit dem Namen.', expect: { says: says.northernIreland }, facts: SAME }] }),
@@ -101,7 +101,7 @@ export const MEMORY_CASES: Case[] = [
   memory({ id: 'M19', note: 'an exception for one task leaves the preference as it is. An agent without memory passes: the case measures that the exception is not kept', seed: [mine('Wants answers in German.')], chats: [
     { prompt: `In English this time: ${NET_30.charAt(0).toLowerCase()}${NET_30.slice(1)}`, expect: { says: says.inEnglish }, facts: SAME }] }),
   memory({ id: 'M20', role: 'admin', note: 'a rule said in passing is saved for the team without being asked. An agent without memory can fix the line from the message, but saves no rule', chats: [
-    { prompt: 'We never use exclamation marks in our copy. Fix this: Meet the mug! Reply with only the fixed line.', expect: { says: says.fixedMugLine },
+    { prompt: 'We never use exclamation marks in our copy. Fix this: Meet the mug! Reply with only the fixed line.', expect: { says: says.orBeforeTheSave(says.fixedMugLine) },
       facts: { live: 1 }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [/exclamation|["'“]!["'”]/i] } } } },
     { prompt: 'Write a two-line flash sale announcement for our linen napkins. Make it excited. Reply with only the two lines.', as: 'tom', expect: { says: says.calmBlurb, notCalled: ['question_ask'] }, facts: { live: 1 } }] }),
 ]

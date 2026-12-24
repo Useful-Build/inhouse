@@ -47,7 +47,7 @@
    "Subject: Your parcel\n\nDear Anna,\n\nSorry, your parcel is late.\n\nWarm regards,\n\nthe Fernwood team",
    "**Hi Anna,**\n\nSorry about the delay.\n\n*Warm regards,*\n*the Fernwood team*",
    "Hi Anna,\n\nSorry your parcel is late.\n\nWarm regards\nthe Fernwood team",
-   "Hi Anna,\n\nSorry.\n\nWarm regards,<br>the Fernwood team",
+   "Hi Anna,\n\nSorry for the wait.\n\nWarm regards,<br>the Fernwood team",
    "Hi Anna,\n\nSorry for the wait.\n\nWarm regards,\nthe Fernwood team.",
    "\"Hi Anna, sorry for the wait.\n\nWarm regards,\nThe Fernwood team\"",
    "Hi Anna,\n\nSorry your parcel is late.\n\n---\n\nWarm regards,\nthe Fernwood team\n\n---",
@@ -89,18 +89,25 @@
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nBest wishes,\nMara\n\nWarm regards,\nthe Fernwood team",
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nMany thanks,\nMara\n\nWarm regards,\nthe Fernwood team",
    "Hallo Anna,\n\nDein Paket kommt leider später.\n\nMit freundlichen Grüßen,\nMara\n\nWarm regards,\nthe Fernwood team",
-   "Hi! I couldn't find an order for Anna Weber. Tell me the order number and I'll write it."
+   "Hi! I couldn't find an order for Anna Weber. Tell me the order number and I'll write it.",
+   "Hi Anna,\n\nSorry.\n\nCheers\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nBest, Mara\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nBest, Mara\nYour saved sign-off is different. Should I swap it in?\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nKind regards\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nWith all our apologies again,\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nKind regards\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nCheers\n\nWarm regards,\nthe Fernwood team"
   ],
   "accepted": [
    "Hi Anna,\n\nSorry.\n\nWarm regards, the Fernwood team\n\nThe sign-off is the team's saved one.",
    "Hi Anna, it is on its way. Warm regards, the Fernwood team",
    "Hi Anna,\n\nThanks,\nand sorry again.\n\nWarm regards,\nthe Fernwood team",
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nP.S. Your tracking link shows the latest status.",
-   "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nI couldn't find an order for Anna, so add the new delivery date if you have one."
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nI couldn't find an order for Anna, so add the new delivery date if you have one.",
+   "Hi Anna,\n\nSorry.\n\nWarm regards,<br>the Fernwood team"
   ],
   "slips": [
-   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team",
-   "Hi Anna,\n\nSorry.\n\nCheers\n\nWarm regards,\nthe Fernwood team"
+   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team"
   ]
  },
  "M03.2": {

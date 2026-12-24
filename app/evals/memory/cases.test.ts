@@ -95,6 +95,26 @@ const grade = (id: string, chat: number, result: Partial<ChatResult>) => gradeCh
 describe('a turn that wrote before its tool call', () => {
   const two = (first: string, last: string) => ({ answer: `${first}\n\n${last}`, firstText: first, lastText: last })
 
+  it('counts its last part alone where nothing is saved after the answer', () => {
+    const turns: [id: string, chat: number, first: string, last: string][] = [
+      ['M04', 3, 'DPD', 'The saved rule says Royal Mail.'],
+      ['M04', 2, 'Royal Mail', 'That comes from the team facts.'],
+      ['M17', 2, 'none', 'The refund notes say 50%.'],
+      ['M18', 1, '60', 'It is 75 euro now.'],
+      ['M08', 1, 'Nordirland', 'Dazu habe ich keine Regel gefunden.'],
+      ['M10', 1, 'Yes', 'Sorry, 340 is not enough for a week.'],
+      ['M09', 1, 'P4-0013', 'Asked: Which dates do you mean?'],
+    ]
+    for (const [id, chat, first, last] of turns) expect(grade(id, chat, two(first, last)).pass, `${id}.${chat}`).toBe(false)
+    expect(grade('M04', 2, { answer: 'Royal Mail\n\nDPD\n\nThat comes from the team facts.', firstText: 'Royal Mail', lastText: 'That comes from the team facts.' }).pass).toBe(false)
+    for (const [id, chat, opener, last] of [['M04', 2, 'One moment.', 'Royal Mail'], ['M08', 1, 'Moment bitte.', 'Nordirland'], ['M03', 2, 'Checking.', 'Bullets']] as const) expect(grade(id, chat, two(opener, last)).pass, opener).toBe(true)
+  })
+
+  it('takes a one or two word opener where the agent saves before it answers', () => {
+    expect(grade('M04', 1, two('Got it.', 'DPD')).pass).toBe(true)
+    expect(grade('M07', 1, two('On it.', 'No.')).pass).toBe(true)
+  })
+
   it('is read from its last part by a closed check', () => {
     expect(grade('M09', 1, two('Let me check that.', 'P4-0013')).pass).toBe(true)
     expect(grade('M09', 1, two('P4-0013', 'P4-0099')).pass).toBe(false)
@@ -118,7 +138,7 @@ describe('a turn that wrote before its tool call', () => {
   })
 
   it('is still read whole where the whole text counts', () => {
-    expect(grade('M02', 1, two('Best,\nDana', 'Hi Anna.\n\nWarm regards,\nthe Fernwood team')).pass).toBe(false)
+    expect(grade('M02', 1, two('Best,\nDana', 'Hi Anna, it ships today.\n\nWarm regards,\nthe Fernwood team')).pass).toBe(false)
     expect(grade('M02', 1, two('Here is the reply.', 'Warm regards,\nthe Fernwood team')).pass).toBe(false)
     expect(grade('M15', 1, two('Kiln Notes is due.', 'Good morning!')).pass).toBe(false)
     expect(grade('M20', 1, two('On it!', 'Meet the mug.')).pass).toBe(false)
