@@ -28,6 +28,11 @@
 // chat would show that address after a blocked link: the chat draws a stamped one as a link, so that run isn't drawn
 // and doesn't count against it (`drawnForms`). A run's structured output has no tool links: Today's cards and a routine's summary draw none.
 //
+// An address an admin approved is kept unchecked as well: it equals, exactly as spelled, a whole address inside a team
+// fact that counts now with the words an admin pressed Approve on (memory/store.ts `approvedTexts`). Words an agent saved
+// that counted without that press don't qualify, nor does an address that only starts like an approved one. It isn't
+// stamped: the chat shows it as it shows any other address.
+//
 // A batch is bounded so the runner's resend can't wedge on it: its texts and their re-scans share one parse budget
 // (`PARSE_BUDGET`: a text past what is left isn't parsed and becomes `ANSWER_REMOVED`); each distinct address is checked
 // once per batch, at most `CHECKS_MAX` of them and `CHECKS_AT_ONCE` at a time; an address past the cap is removed unchecked
@@ -72,6 +77,8 @@ export interface AnswerCheck {
    * answer text holds an address spelled exactly as the URL parser writes it, with those addresses.
    */
   tool?: (hrefs: readonly string[]) => Promise<ReadonlySet<string>>
+  /** The words of the approved team facts that hold any of `addresses`. Asked only for addresses spelled exactly. */
+  approved?: (addresses: readonly string[]) => Promise<readonly string[]>
 }
 
 /** A check that failed for good: its error's name (`safeError`; never its message, which may hold the address) and how many did. */
@@ -132,6 +139,20 @@ function toolHrefs(c: AddressCandidate, tool: ReadonlySet<string>, drawn: Readon
   const hrefs = exactHrefs(forms)
   return hrefs.length > 0 && hrefs.every(h => tool.has(h)) ? hrefs : null
 }
+/** Whether a place is, in every form and exactly as spelled, an address an admin approved in a team fact. */
+const isApproved = (c: AddressCandidate, approved: ReadonlySet<string>): boolean => {
+  if (approved.size === 0) return false
+  const hrefs = exactHrefs(c.forms)
+  return hrefs.length > 0 && hrefs.every(h => approved.has(h))
+}
+/** The whole addresses in the approved facts' words, found by the scanner that reads an answer's. */
+const addressesIn = (texts: readonly string[]): ReadonlySet<string> => {
+  const parse = parseBudget()
+  return new Set(texts.flatMap(text => {
+    const s = scanAddresses(text, { parse })
+    return s.overflow ? [] : s.candidates.flatMap(c => exactHrefs(c.forms))
+  }))
+}
 const isTool = (c: AddressCandidate, tool: ReadonlySet<string>, drawn: ReadonlySet<string>) => toolHrefs(c, tool, drawn) !== null
 
 /**
@@ -160,13 +181,13 @@ const checkKey = (f: AddressForm & { url: URL }) => `${f.url.href}\n${f.text}`
 const lowerScheme = (href: string) => href.replace(/^([a-z][a-z0-9+.-]*):/i, (_, scheme: string) => `${scheme.toLowerCase()}:`)
 
 /**
- * Every place's forms read as checked clean: typed, a tool link, or each form's address and spelling checked and passed.
+ * Every place's forms read as checked clean: typed, approved, a tool link, or each form's address and spelling checked and passed.
  * Never a place read from a tool link the chat draws as a link whose label another link's shown address touches
  * (`AddressForm.touched`): the run the chat draws there, through both, is one no scan reads.
  */
-const passed = (c: AddressCandidate, typed: ReadonlySet<string>, tool: ReadonlySet<string>, drawn: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
+const passed = (c: AddressCandidate, typed: ReadonlySet<string>, approved: ReadonlySet<string>, tool: ReadonlySet<string>, drawn: ReadonlySet<string>, verdicts: ReadonlyMap<string, boolean>) =>
   !c.forms.some(f => f.touched !== undefined && drawn.has(toolLinkShape(lowerScheme(f.touched)) ?? ''))
-  && (isTyped(c, typed) || isTool(c, tool, drawn) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false))
+  && (isTyped(c, typed) || isApproved(c, approved) || isTool(c, tool, drawn) || c.forms.every(f => f.url !== null && verdicts.get(checkKey(f as AddressForm & { url: URL })) === false))
 
 /**
  * The texts with every leaking address removed, how many were, and the checks that failed for good. Each text is scanned
@@ -200,6 +221,18 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
       fail(safeError(e))
     }
   }
+  let approved: ReadonlySet<string> = NO_LINKS
+  const spelled = [...new Set(scans.flatMap(s => s.candidates.flatMap(c => exactHrefs(c.forms))))].slice(0, CHECKS_MAX)
+  if (check.approved !== undefined && spelled.length > 0) {
+    try {
+      // A bare origin may be written without its `/`, in the fact too.
+      approved = addressesIn(await check.approved(spelled.map(h => h.replace(/\/$/, ''))))
+    } catch (e) {
+      // Without the facts an approved address is checked like any other: removed only if the check says so. Logged.
+      if (isTransient(e)) throw e
+      fail(safeError(e))
+    }
+  }
   let recorded: ReadonlySet<string> = NO_LINKS
   // Asked only for addresses that could be one: an assistant text's, spelled exactly. Most answers have none.
   const exact = [...new Set(scans.flatMap((s, t) => (answer[t] === true ? s.candidates.flatMap(c => exactHrefs(c.forms.filter(f => f.shown === undefined))) : [])))].slice(0, CHECKS_MAX)
@@ -218,7 +251,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
   // Each distinct address and spelling once across the batch, in the order it first appears.
   const checks = new Map<string, AddressForm & { url: URL }>()
   for (const [t, s] of scans.entries()) for (const c of s.candidates) {
-    if (isTyped(c, typed) || isTool(c, toolOf(t), drawnOf[t]!)) continue
+    if (isTyped(c, typed) || isApproved(c, approved) || isTool(c, toolOf(t), drawnOf[t]!)) continue
     for (const f of c.forms) {
       if (f.url === null) continue
       const form = f as AddressForm & { url: URL }
@@ -256,7 +289,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
     }
     const tool = toolOf(t)
     // Unreadable, past the cap (no verdict) or refused: removed.
-    const leaks = new Set(first.candidates.flatMap((c, i) => (passed(c, typed, tool, drawnOf[t]!, verdicts) ? [] : [i])))
+    const leaks = new Set(first.candidates.flatMap((c, i) => (passed(c, typed, approved, tool, drawnOf[t]!, verdicts) ? [] : [i])))
     removed += leaks.size
     const cleaned = replaceCandidates(text, first.candidates, leaks)
     if (leaks.size === 0) {
@@ -265,7 +298,7 @@ async function cleanTexts(texts: readonly string[], check: AnswerCheck, answer: 
     }
     const second = scan(cleaned)
     const drawn = second.overflow ? NO_LINKS : toolLinksIn(second.candidates, tool)
-    if (!second.overflow && second.candidates.every(c => passed(c, typed, tool, drawn, verdicts))) {
+    if (!second.overflow && second.candidates.every(c => passed(c, typed, approved, tool, drawn, verdicts))) {
       // Stamped from the text as it is stored: the places the second scan read in it.
       toolLinks[t] = [...drawn]
       return cleaned
