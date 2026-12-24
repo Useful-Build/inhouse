@@ -327,14 +327,15 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             `routine_update` never turns a routine on (`enabled: true` is refused); a new instruction keeps it on or off
             when its creator asks in their own message, and any other (an Admin's of another person's routine, a job's
             step, a resume) saves it off with the reason; a schedule or missed-run edit keeps it as it was; a new
-            instruction ends its Always allow; the agent may pause one; `routine_run_now` on an off routine is refused
+            instruction ends its Always allow, and replaces the old one whole, so the agent can read the old one first from
+            any task (`routine_list` with `routine_id`: only for its creator or an Admin, never a routine's own run); the agent may pause one; `routine_run_now` on an off routine is refused
             with plain words and starts no run; only a person (route 53) turns an off routine on. Limit (accepted): the
             agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
             `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
             and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
             from the start of every chat (always loaded, about 540 tokens), so its first call needs no tool search
   Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
-            ("a routine the agent makes starts on, and only a person turns an off one on"),
+            ("a routine the agent makes starts on, and only a person turns an off one on"; who reads a whole instruction),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
             lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
