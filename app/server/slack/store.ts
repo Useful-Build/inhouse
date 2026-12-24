@@ -22,12 +22,12 @@ export const CLAIM_MS = 60_000
 /** A message taken to be said and not said by then is anyone's to say: longer than the slowest send, a file's. */
 export const POST_MS = 120_000
 /** A Slack thread Inhouse works in, and the task it is. */
-export interface SlackThread { chatId: string; ownerId: string; channelId: string; threadTs: string; /** The message that started the task. */ askedTs: string; /** The last message that became a turn: what came before it, the task has read. Null: none yet. */ seenTs: string | null; shared: boolean; /** The task is in the trash. */ deleted: boolean; /** Its first message isn't up yet, so there's no thread to write in. */ opening: boolean }
+export interface SlackThread { chatId: string; ownerId: string; channelId: string; threadTs: string; /** The message that started the task. */ askedTs: string; /** The last message that became a turn: what came before it, the task has read. '0': none yet. */ seenTs: string; shared: boolean; /** The task is in the trash. */ deleted: boolean; /** Its first message isn't up yet, so there's no thread to write in. */ opening: boolean }
 
 /** Something said in a thread. `ts` null: being said now. */
 export interface Post { key: string; turnId: string | null; ts: string | null; takenAtMs: number }
 
-const THREAD = 'SELECT t.chat_id AS chatId, c.owner_id AS ownerId, t.channel_id AS channelId, t.thread_ts AS threadTs, t.asked_ts AS askedTs, t.seen_ts AS seenTs, t.shared AS shared, c.deleted_at_ms IS NOT NULL AS deleted, t.thread_ts = t.chat_id AS opening FROM slack_threads t JOIN chats c ON c.id = t.chat_id'
+const THREAD = 'SELECT t.chat_id AS chatId, c.owner_id AS ownerId, t.channel_id AS channelId, t.thread_ts AS threadTs, t.asked_ts AS askedTs, COALESCE(t.seen_ts, t.asked_ts) AS seenTs, t.shared AS shared, c.deleted_at_ms IS NOT NULL AS deleted, t.thread_ts = t.chat_id AS opening FROM slack_threads t JOIN chats c ON c.id = t.chat_id'
 const thread = (r: (Omit<SlackThread, 'shared' | 'deleted' | 'opening'> & { shared: number; deleted: number; opening: number }) | null): SlackThread | null =>
   (r === null ? null : { ...r, shared: r.shared === 1, deleted: r.deleted === 1, opening: r.opening === 1 })
 
@@ -183,7 +183,7 @@ export function slackStore({ db }: { db: D1Database }) {
     async track(t: Omit<SlackThread, 'seenTs' | 'deleted' | 'opening'>, title: string, nowMs: number): Promise<void> {
       await runBatch(db, [
         stmt('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING', t.chatId, t.ownerId, title, nowMs, nowMs),
-        stmt('INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (chat_id) DO NOTHING', t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs),
+        stmt("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, seen_ts, shared, started_at_ms) VALUES (?, ?, ?, ?, '0', ?, ?) ON CONFLICT (chat_id) DO NOTHING", t.chatId, t.channelId, t.threadTs, t.askedTs, t.shared ? 1 : 0, nowMs),
       ])
     },
 

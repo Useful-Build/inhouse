@@ -176,7 +176,7 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
 async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread): Promise<string> {
   if (ask.dm || ask.threadTs === ask.ts) return ''
   const { messages } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
-  const seen = Number(t.seenTs ?? 0), began = Number(t.askedTs)
+  const seen = Number(t.seenTs), began = Number(t.askedTs)
   const since = messages.filter(m => m.text !== '' && Number(m.ts) > seen && !(m.userId === on.botUserId && Number(m.ts) > began))
   const asks = await d.store.asksAmong(ask.channelId, since.filter(m => m.userId === ask.userId).map(m => m.ts))
   const unseen = since.filter(m => !asks.has(m.ts))

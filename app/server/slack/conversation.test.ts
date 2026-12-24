@@ -166,6 +166,16 @@ describe('asking', () => {
       ])
     })
 
+    it('a thread with no mark yet counts as read up to the ask that started it', async () => {
+      const top = newTs()
+      says(top, 'U0TESTBEN1', 'jackets are selling fast', top)
+      await adaSays(top, '<@U0TESTBOT1> which ones?')
+      await db.prepare('UPDATE slack_threads SET seen_ts = NULL WHERE thread_ts = ?').bind(top).run()
+      says(top, 'U0TESTBEN1', 'only the blue ones')
+      await adaSays(top, 'and now?')
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([`${HEAD}Ben: jackets are selling fast`, `${HEAD}Ben: only the blue ones`])
+    })
+
     it('an ask the task didn’t take leaves them for the next one', async () => {
       const { ts } = await ask()
       says(ts, 'U0TESTBEN1', 'only the blue ones')
