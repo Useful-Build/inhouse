@@ -18,6 +18,7 @@ import { useAgentData, useAgentState, useUi } from '../state/store'
 import { Icon as BaseIcon } from '@/components/ui/icon'
 import { ICON_NAMES, type IconName } from './icon-manifest'
 import { logoSrc } from './logo'
+import { RELAY } from './relay'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'
 import { claimTrigger, keepForToast, restoreFocus } from './dialogs'
@@ -386,11 +387,14 @@ export function GooDefs() {
   )
 }
 
-/** The Inhouse mark: it signs the agent's work. `className` recolors it (`text-current` takes its parent's color). */
-export function InhouseMark({ size = 18, className }: { size?: number; className?: string }) {
+/**
+ * The Inhouse mark: it signs the agent's work. `className` recolors it (`text-current` takes its parent's color).
+ * `landing` marks the sidebar's own, where the startup logo lands (shell/Handoff.tsx).
+ */
+export function InhouseMark({ size = 18, className, landing }: { size?: number; className?: string; landing?: boolean }) {
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className={cn('flex-none text-foreground', className)}>
-      <path fillRule="evenodd" d="M2 6a4 4 0 1 0 8 0a4 4 0 1 0 -8 0ZM2 30V22Q2 16 9 13L27 3V12.5L14 19.7Q11 21 11 25V30Z M16 30V23L25 18V30Z" fill="currentColor" />
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" data-mark-landing={landing} className={cn('flex-none text-foreground', className)}>
+      <path d={RELAY.head + RELAY.arm + RELAY.foot} fill="currentColor" />
     </svg>
   )
 }

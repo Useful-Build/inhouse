@@ -28,3 +28,8 @@ export function open(page: Page, who: Who, hash = ''): Promise<Response | null> 
 
 /** The app's saved UI session (src/state/store-session.ts), as stored: read in the page. Null when none is saved. */
 export const storedSession = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('inhouse.ui.session.v1'))
+
+/** The sidebar is collapsed to its rail before the page's first script (src/state/store-navigation.ts keeps it per browser). */
+export async function startCollapsed(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('inhouse.ui.sidebar.v1', 'collapsed'))
+}

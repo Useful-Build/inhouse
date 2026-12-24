@@ -26,7 +26,8 @@ Use the [marks](marks/) directory for transparent single-color assets. The suffi
 
 ## Where the app uses it
 
-- `InhouseMark` in app/src/ui/index.tsx draws the path from marks/inline.svg in the parent's color. It signs the sidebar, collapsed rail, top bar, activity, routines, previews and the agent's cards. `AgentMark`, the three loading dots, is separate.
-- app/public/favicon.svg is a copy of web/favicon.svg. The other web exports are wired only when their metadata is used.
+- `InhouseMark` in app/src/ui/index.tsx draws the shapes from marks/inline.svg (app/src/ui/relay.ts) in the parent's color. It signs the sidebar, collapsed rail, top bar, activity, routines, previews and the agent's cards. `AgentMark`, the three loading dots, is separate.
+- app/public/favicon.svg, favicon-16.png, favicon-32.png, favicon-48.png and apple-touch-icon.png are copies from web/, linked in app/index.html. The other web exports are wired only when their metadata is used.
+- The startup logo (app/src/shell/Handoff.tsx) is [handoff/](handoff/README.md) as React, on the same paths (app/src/ui/relay.ts).
 - The Inhouse Slack app's picture is set by hand: upload slack/inhouse-bot-1024.png under Basic Information in Slack app settings. app/public/logos/slack.svg is Slack's own logo, for the integration. Messages carry no icon_url or username override, as app/hub/connectors/slack/delivery.test.ts checks.
 - After a change, check light and dark at 13, 14, 16 and 22 px, and update the visual baselines.
