@@ -443,10 +443,10 @@ const gqlError = (message: string, code: string, version: string) =>
  */
 const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> = {
   OrdersSearch: ['bb1a2fa3', '49fa0297'],
-  OrderGet: ['52bc7aee', 'b222928a'],
+  OrderGet: ['52bc7aee', '8aaf61ed'],
   ProductsSearch: ['3c181229', 'c08b0d0c'],
   InventoryLevelsGet: ['11073517', '0de5e126'],
-  RecordOrders: ['149abf6b', 'b48da005'],
+  RecordOrders: ['149abf6b', '5d2904b4'],
   RecordProducts: ['b73d1953', 'ad06a3c2'],
 }
 
@@ -466,14 +466,17 @@ const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
 const numberOf = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
 
 /**
- * The fields a dataset may leave out, as a plain store would have them: nothing shipped on record, selling stops at zero,
+ * The fields a dataset may leave out, as a plain store would have them: a line numbered after its order, nothing shipped on record, selling stops at zero,
  * the sellable quantity is the sum of `available`, the inventory item's number is its variant's and a location's is its
  * name's hash. No cost is saved, and the vendor is the shop itself, as Shopify fills it in for a store that never set one.
  */
 function withLaterFields(d: Dataset): Dataset {
   return {
     ...d,
-    orders: d.orders.map(o => ({ ...o, fulfillments: o.fulfillments ?? [] })),
+    orders: d.orders.map(o => ({
+      ...o, fulfillments: o.fulfillments ?? [],
+      lineItems: { nodes: o.lineItems.nodes.map((l, i) => ({ ...l, id: l.id ?? `gid://shopify/LineItem/${numberOf(o.id)}${String(i + 1).padStart(2, '0')}` })) },
+    })),
     products: d.products.map(p => ({
       ...p,
       vendor: p.vendor ?? 'Example Shop',

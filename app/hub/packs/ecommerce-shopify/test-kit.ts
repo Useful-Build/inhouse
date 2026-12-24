@@ -171,6 +171,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
             name: WORST_NAME,
             lineItems: {
               nodes: rep(L.orderGet.lines, () => ({
+                id: W.id,
                 sku: W.str(CAPS.sku),
                 title: W.str(CAPS.title),
                 currentQuantity: W.int,

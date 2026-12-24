@@ -99,7 +99,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
       lineItems(first: ${L.orderGet.lines}) {
-        nodes { sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
         pageInfo { hasNextPage }
       }
       ${fulfillments(L.fulfillments)}
@@ -248,7 +248,7 @@ export const RECORD_ORDERS = `query RecordOrders($first: Int!, $after: String) {
       totalRefundedSet ${MONEY}
       currentSubtotalLineItemsQuantity
       lineItems(first: ${R.lines}) {
-        nodes { sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
         pageInfo { hasNextPage }
       }
       ${fulfillments(R.fulfillments)}
