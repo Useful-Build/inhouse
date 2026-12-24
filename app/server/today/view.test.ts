@@ -207,6 +207,14 @@ describe('set aside, New York local days', () => {
     expect(hides({ reason: null, at_ms: at('2026-06-01T11:00:00Z') }, at('2026-06-01T12:00:00Z'), zone)).toBe(false)
     expect(hides({ reason: 'declined', at_ms: at('2026-06-01T11:00:00Z') }, at('2026-06-03T12:00:00Z'), zone)).toBe(true)
   })
+  it('a card that turned red after it was snoozed or dismissed is back; one set aside since, or marked done, is not', () => {
+    const [before, red, after, now] = ['11:00', '12:00', '13:00', '14:00'].map(t => at(`2026-06-01T${t}:00Z`)) as [number, number, number, number]
+    for (const reason of ['snoozed', 'dismissed'] as const) {
+      expect(hides({ reason, at_ms: before }, now, zone, red)).toBe(false)
+      expect(hides({ reason, at_ms: after }, now, zone, red)).toBe(true)
+    }
+    for (const reason of ['done', 'declined'] as const) expect(hides({ reason, at_ms: before }, now, zone, red)).toBe(true)
+  })
 })
 
 describe('the words', () => {

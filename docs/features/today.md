@@ -258,7 +258,8 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             and corrects a severity it doesn't take). One card per kind a day: a later run updates its text and sources
             and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later
             run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run
-            changes nothing; snooze and "Not a problem" hold for the day. The bell rings only for ids not yet stored
+            changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it (a later check, or a
+            supply fact a person saved): then it's back on Today while it's red, until someone sets the red one aside. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
             deadline with no run, the card names that time ("The 1:00 PM check hasn't run"); a first time moved later
             after the day's scheduled check already had its turn isn't owed that day. `GET /api/today` adds
@@ -934,8 +935,10 @@ Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)
   Selector: the dock's buttons (the phone: card menu items), Approvals badge
   Expected: the card leaves Today and Approvals, the badge agrees, a reload keeps it, Reset demo clears it; on a
-            computer Undo is in the hint line, on a phone in a toast
-  Covered:  e2e/page-actions.spec.ts, e2e/today-ring.spec.ts
+            computer Undo is in the hint line, on a phone in a toast. A card set aside while it was calm is back once it
+            turns red that day
+  Covered:  e2e/page-actions.spec.ts, e2e/today-ring.spec.ts; the return of a red card: server/today/checks.test.ts,
+            server/today/view.test.ts, server/mcp/tools/supply/supply.test.ts
 
 Today: the composer that opens
   Path:     Today -> click into the composer, type, or the dock's Ask Inhouse (a blank New Task uses the same box, held open:

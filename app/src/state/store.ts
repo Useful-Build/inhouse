@@ -603,7 +603,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
 
     setAside: (id, reason) => {
       agent.setAside(id, reason).catch(logFailure('could not set the problem aside'))
-      const text = { snoozed: 'Snoozed until tomorrow', dismissed: "Dismissed. It won't come back today.", declined: 'Not sent. The draft is out of Approvals.', done: "Done. It won't come back." }[reason]
+      const text = { snoozed: 'Snoozed until tomorrow', dismissed: 'Dismissed for today.', declined: 'Not sent. The draft is out of Approvals.', done: "Done. It won't come back." }[reason]
       showToast(text, { icon: reason === 'snoozed' ? 'snooze' : 'check_circle', undo: () => { agent.setAside(id, null).catch(logFailure('could not bring the problem back')) } })
     },
     openSettingsMenu: tab => { get().openSettings(tab); set({ setMenu: true }) },

@@ -59,9 +59,14 @@ const record = (r: AsideRow): TodayAside => ({ reason: r.reason, ...(r.asked ===
 const DAY = 86_400_000
 const dayBefore = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) - DAY).toISOString().slice(0, 10)
 
-/** Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal or a done for good (`declined` is hidden too). */
-export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone: (ms: number) => { date: string }): boolean {
+/**
+ * Whether a record hides its item now: a snooze until the brand's next local day after `at`, a dismissal or a done for good
+ * (`declined` is hidden too). A card that turned red (`redAtMs`) after it was snoozed or dismissed is back: the person
+ * set aside the calmer one, and a red problem is never hidden unsaid. Set aside again since, it stays away.
+ */
+export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone: (ms: number) => { date: string }, redAtMs?: number): boolean {
   if (r.reason === null) return false
+  if ((r.reason === 'snoozed' || r.reason === 'dismissed') && redAtMs !== undefined && redAtMs > r.at_ms) return false
   if (r.reason === 'snoozed') return zone(nowMs).date <= zone(r.at_ms).date
   return true
 }
@@ -88,6 +93,8 @@ interface Shown {
   scene: Pick<TodayAnswer, 'progress' | 'receipt' | 'skippedTool' | 'skippedTools' | 'offTools' | 'leftOut' | 'durationMs' | 'stoppedMeta'>
   /** The shown run's items a later check of today found red after an earlier one found them amber. */
   escalated: Set<string>
+  /** When each shown item that turned red today did. */
+  redAt: Map<string, number>
   /** Which of them are items of the shown run or cards: every id the aside rows may name. */
   ids: string[]
   zone: (ms: number) => { date: string }
@@ -249,10 +256,11 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       stoppedMeta: stopped && { ...stopped, offTools: offToolsOf(stoppedSlot ?? null) },
     }
     const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
+    const redAt = new Map(items.flatMap(i => (i.item.redAtMs === undefined ? [] : [[i.item.id, i.item.redAtMs] as const])))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
     const canCards = new Map([...items, ...kept].flatMap(({ item }) => (Object.hasOwn(PROBLEM_KINDS, item.key) ? [[item.id, { kind: item.key as ProblemKey, next: item.next, sources: item.sources }] as const] : [])))
-    return { problems, fixed, free, setAside: new Set(asideToday), cards: canCards, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
+    return { problems, fixed, free, setAside: new Set(asideToday), cards: canCards, itemIds: new Set(items.map(i => i.item.id)), standing: shownStanding(view, today), scene, escalated, redAt, ids: problems.map(p => p.id), zone, newAt, check, picksSlot: storeGone ? null : view.shown?.slot_key ?? null }
   }
 
   const asideRows = async (ids: readonly string[]): Promise<AsideRow[]> => {
@@ -292,7 +300,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       const covered = new Set(fixed.map(f => f.cardId))
       const byId = new Map(rows.map(r => [r.item_id, r]))
       // A card with an open fix is always listed as today's: one set aside before its fix was started, or yesterday's, too.
-      const shownCards = s.problems.filter(p => { const r = byId.get(p.id); return s.fixed.has(p.id) || r === undefined || !hides(r, nowMs, s.zone) })
+      const shownCards = s.problems.filter(p => { const r = byId.get(p.id); return s.fixed.has(p.id) || r === undefined || !hides(r, nowMs, s.zone, s.redAt.get(p.id)) })
       // Beside today's failed or missing check, the shown run's open items are yesterday's: `previous`, not today's cards.
       // Beside a store that isn't connected or a check that's off, they're neither: only the status card is listed.
       const previous = s.standing === 'previous' ? shownCards.filter(p => s.itemIds.has(p.id) && !s.fixed.has(p.id) && !covered.has(p.id)) : []

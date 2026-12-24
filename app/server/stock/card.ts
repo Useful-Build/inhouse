@@ -15,7 +15,7 @@ import { WORDS } from './words.ts'
 export const LOW_STOCK = 'low-stock'
 export const [AMBER, RED] = SEVERITIES
 
-type LowStock = Omit<TodayItem, 'id' | 'foundAt' | 'routineRun' | 'escalated'>
+type LowStock = Omit<TodayItem, 'id' | 'foundAt' | 'routineRun' | 'escalated' | 'redAtMs'>
 
 const canRunOut = (v: StockRead['variants'][number]) => v.tracked && v.stock.available > 0
 
