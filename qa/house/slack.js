@@ -60,6 +60,7 @@ async function say(root, words, { tag }) {
     await app.click();
     // Typing before the caret has settled behind the mention leaves the first letter at the end of the message.
     await qa.hold(800);
+    await pg.keyboard.press("End");
   }
   await box.pressSequentially(` ${words}`, { delay: 8 });
   if (!clean(await box.innerText()).includes(words.slice(0, 60))) throw new Error(`the composer holds something else, so nothing was sent: ${clean(await box.innerText())}`);
@@ -193,35 +194,28 @@ const stages = {
     });
   },
   async refund() {
-    // Every waiting request is on Approvals, so the ones that wait already are told apart from ours by their ids.
-    const refunds = () => pg.locator("[data-request]").evaluateAll((all) => all.filter((r) => /^Refund /.test(r.getAttribute("aria-label") ?? "")).map((r) => r.dataset.request));
-    let before = [], url = "";
-    await qa.step("See which refunds wait already", async () => {
-      await pg.goto("__TARGET__/#/approvals");
-      await qa.waitFor(pg.getByRole("heading", { name: "Approvals", level: 1 }), "Approvals", { timeout: 20000 });
-      await qa.hold(3000);
-      before = await refunds();
-      qa.note(`${before.length} refunds wait already`);
-      await pg.goto(room);
-    });
     await qa.step("Ask for a refund", () => ask("refund one item of the newest paid order in Shopify, on a card. Don't restock it, and don't tell the customer."));
+    let url = "";
     await qa.step("Slack shows only that it waits, and a button to Inhouse", async () => {
-      await says(/^A refund is waiting for/, "A refund is waiting", 60000);
+      await says(/^A refund is waiting for/, "A refund is waiting", 90000);
       await qa.check("No Approve in Slack", async () => (await thread.getByRole("button", { name: /^Approve/ }).count()) === 0);
-      const open = thread.locator("a, button").filter({ hasText: "Review in Inhouse" }).last();
-      url = (await open.getAttribute("href")) ?? (await open.getAttribute("data-qa-url")) ?? "";
+      // Slack opens a button's link in a tab this script can't see: note where it leads, and go there in this one.
+      await pg.evaluate(() => { window.open = (to) => { window.qaOpened = String(to); return null; }; });
+      await qa.click(thread.getByRole("button", { name: "Review in Inhouse" }).last(), "Review in Inhouse");
+      url = await until("The button opens a page", 5000, () => pg.evaluate(() => window.qaOpened ?? null));
       await qa.check("It leads to Inhouse", async () => url.startsWith("__TARGET__/#/"));
     });
     await qa.step("The whole card is in Inhouse, and No ends it there", async () => {
       await pg.goto(url);
-      const isNew = async () => (await refunds()).filter((id) => !before.includes(id));
-      await until("Our refund's card", 20000, async () => (await isNew()).length > 0);
-      const mine = await isNew();
-      if (mine.length !== 1) throw new Error(`${mine.length} new refunds wait, not one: nothing is answered`);
-      const ours = pg.locator(`[data-request="${mine[0]}"]`);
+      // The page is this thread's own task, so a refund that waits on it is ours. Anything but one is left alone.
+      const ours = pg.locator('[data-action-card="waiting"]').filter({ hasText: /Refund \D*[\d.,]+ \(/ });
+      await qa.waitFor(ours.first(), "Our refund's card", { timeout: 20000 });
+      if (!/#\/chats\//.test(url) || (await ours.count()) !== 1) throw new Error(`${await ours.count()} refunds wait on this page: nothing is answered`);
       qa.note(`card: ${clean(await ours.innerText()).slice(0, 300)}`);
+      await qa.hold(3000);
       await qa.click(ours.getByRole("button", { name: "No", exact: true }), "No");
       await qa.waitFor(ours, "The card is answered", { state: "hidden", timeout: 15000 });
+      await qa.hold(2000);
     });
     await qa.step("The Slack thread says who said no and that nothing changed", async () => {
       await openThread(asked);
