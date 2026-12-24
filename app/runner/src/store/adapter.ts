@@ -36,6 +36,7 @@
 // repair reuses the batch's part (by its uuids), so it overwrites the copy rather than doubling it.
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
+import { safeError } from '../safe-error.ts'
 import { StoreDeltaResult, StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreFingerprint, type StoreKey } from '../../../shared/protocol/index.ts'
 
 /** A file's bytes may go as a stream (with its `content-length` set and `duplex: 'half'`), so a big file is never held whole. */
@@ -206,7 +207,7 @@ export function createStoreAdapter(deps: {
       res = await deps.fetch(`${base}/${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     } catch (e) {
       deps.onCall?.(kind, null, now() - sentAt)
-      throw new PassingStoreError(errorText(e), { cause: e })
+      throw new PassingStoreError(`store ${op}: no answer: ${safeError(e)}`)
     }
     if (!res.ok) {
       deps.onCall?.(kind, res.status, now() - sentAt)
@@ -214,7 +215,7 @@ export function createStoreAdapter(deps: {
       throw res.status >= 500 ? new PassingStoreError(why) : new Error(why)
     }
     const answer: unknown = await res.json().catch((e: unknown) => {
-      throw new PassingStoreError(`store ${op}: the answer was cut short: ${errorText(e)}`, { cause: e })
+      throw new PassingStoreError(`store ${op}: the answer was cut short: ${safeError(e)}`)
     })
     deps.onCall?.(kind, res.status, now() - sentAt)
     return answer
