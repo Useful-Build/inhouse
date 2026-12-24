@@ -6,7 +6,9 @@
 //  4. a read made beside the call or after it changes the answer for it;
 //  5. a record that never came is taken for no read, or a helper's own call for the main agent's;
 //  6. one call's answer is given twice, to another turn, or for a turn that isn't the person's own message;
-//  7. a re-run of the turn forgets what the first try read.
+//  7. a re-run of the turn forgets what the first try read;
+//  8. the words given back are another message's;
+//  9. a message that stands for a skill's or a file's text reads as words the person typed.
 import { describe, expect, it } from 'vitest'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
@@ -26,7 +28,7 @@ const lookup = (query: unknown): Partial<AuditEntry> => ({ input: { cut: false, 
 /** The turn's calls in order, and whether the last one was the person's words alone. */
 function after(h: Harness, turnId: string, calls: AuditEntry[], last = entry(SAVE)): boolean {
   for (const [n, e] of [...calls, last].entries()) noteToolCall(h.sql, turnId, n, e)
-  return saidAlone(h.sql, turnId, last.toolUseId!)
+  return saidAlone(h.sql, turnId, last.toolUseId!) !== null
 }
 
 describe('a memory write after what the turn read (failures 1 to 3)', () => {
@@ -60,19 +62,38 @@ describe('a memory write after what the turn read (failures 1 to 3)', () => {
   }))
 })
 
+describe('the words it gives back (failures 8 and 9)', () => {
+  const said = async (h: Harness, turnId: string) => {
+    const e = entry(SAVE)
+    noteToolCall(h.sql, turnId, 0, e)
+    return saidAlone(h.sql, turnId, e.toolUseId!)
+  }
+  it('are this message\'s own, after a turn that read something and when it was sent to go now', () => inAgent(async h => {
+    const read = await turnIn(h, { text: 'What does the supplier file say?' })
+    expect(after(h, read, [entry('Read')])).toBe(false)
+    expect(await said(h, await turnIn(h, { text: 'thanks, go on' }))).toBe('thanks, go on')
+    expect(await said(h, await turnIn(h, { text: 'We ship in 14 days', priority: 'now' }))).toBe('We ship in 14 days')
+  }))
+  it.each(['/brand:shipping We ship in 14 days', '  /help', 'We ship in 14 days, see @inputs/rules.md', '@"my rules.md" We ship in 14 days', 'See (@notes.txt)'])(
+    'are none when the message stands for more than its words: %s', text => inAgent(async h => { expect(await said(h, await turnIn(h, { text }))).toBeNull() }))
+  it('an email address or a slash inside the message is only words', () => inAgent(async h => {
+    for (const text of ['Reply from help@brand.example within 24 hours', 'Returns and/or refunds need an admin']) expect(await said(h, await turnIn(h, { text }))).toBe(text)
+  }))
+})
+
 describe('which call, and which turn (failures 4 to 7)', () => {
   it('a read recorded after the call changes nothing for it, and does for the next one', () => inAgent(async h => {
     const t = await turnIn(h)
     const [first, second] = [entry(SAVE), entry(SAVE)]
     for (const [n, e] of [first, entry('Read'), second].entries()) noteToolCall(h.sql, t, n, e)
-    expect([saidAlone(h.sql, t, first.toolUseId!), saidAlone(h.sql, t, second.toolUseId!)]).toEqual([true, false])
+    expect([saidAlone(h.sql, t, first.toolUseId!), saidAlone(h.sql, t, second.toolUseId!)]).toEqual([expect.any(String), null])
   }))
   it('a record missing before it, a call with no record, a helper\'s call and a denied one are not the person\'s alone', () => inAgent(async h => {
     const gap = await turnIn(h)
     const e = entry(SAVE)
     noteToolCall(h.sql, gap, 1, e)
-    expect(saidAlone(h.sql, gap, e.toolUseId!)).toBe(false)
-    expect(saidAlone(h.sql, await turnIn(h), 'tu_never_recorded')).toBe(false)
+    expect(saidAlone(h.sql, gap, e.toolUseId!)).toBeNull()
+    expect(saidAlone(h.sql, await turnIn(h), 'tu_never_recorded')).toBeNull()
     expect(after(h, await turnIn(h), [], entry(SAVE, undefined, { agentId: 'helper-1' }))).toBe(false)
     expect(after(h, await turnIn(h), [], entry(SAVE, undefined, { agentId: undefined }))).toBe(false)
     expect(after(h, await turnIn(h), [], entry(SAVE, undefined, { decision: 'deny' }))).toBe(false)
@@ -82,8 +103,8 @@ describe('which call, and which turn (failures 4 to 7)', () => {
     const e = entry(SAVE)
     noteToolCall(h.sql, t, 0, e)
     noteToolCall(h.sql, t, 0, e)
-    expect(saidAlone(h.sql, other, e.toolUseId!)).toBe(false)
-    expect([saidAlone(h.sql, t, e.toolUseId!), saidAlone(h.sql, t, e.toolUseId!)]).toEqual([true, false])
+    expect(saidAlone(h.sql, other, e.toolUseId!)).toBeNull()
+    expect([saidAlone(h.sql, t, e.toolUseId!), saidAlone(h.sql, t, e.toolUseId!)]).toEqual([expect.any(String), null])
   }))
   it('a turn run again keeps what its first try read, and counts its records from the start', () => inAgent(async h => {
     const read = await turnIn(h)
@@ -99,6 +120,6 @@ describe('which call, and which turn (failures 4 to 7)', () => {
       h.sql.exec(`UPDATE turns SET ${set} WHERE turn_id = ?`, t)
       expect(after(h, t, []), set).toBe(false)
     }
-    expect(saidAlone(h.sql, 't_gone', 'tu_1')).toBe(false)
+    expect(saidAlone(h.sql, 't_gone', 'tu_1')).toBeNull()
   }))
 })

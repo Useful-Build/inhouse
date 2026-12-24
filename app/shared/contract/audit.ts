@@ -54,6 +54,8 @@ export const AuditActionSchema = z.enum([
   'memory.approved', 'memory.rejected',
   // An admin's own words saved or changed a team fact at once.
   'memory.saved', 'memory.changed',
+  // A proposed change to a team fact was replaced by a newer one, or taken back.
+  'memory.proposal_ended',
   // Brand skills: a person's agent saves a brand skill (new or changed), and its
   // maker or an admin deletes it. Its maker or an admin shares it with the whole team or takes it back.
   'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
@@ -338,6 +340,7 @@ const otherLines = [
   // `rev`: the revision whose words were changed. The words before are on the fact's own row, never here.
   line('memory.saved', { memoryId: MemoryIdArgSchema }),
   line('memory.changed', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),

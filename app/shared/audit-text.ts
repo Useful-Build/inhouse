@@ -257,6 +257,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
     case 'memory.saved': return { what: 'saved a team memory in a task', detail: '' }
     case 'memory.changed': return { what: 'changed a team memory in a task', detail: '' }
+    case 'memory.proposal_ended': return { what: 'replaced or took back a proposed change to a team memory', detail: '' }
     // Never the skill's name, description or instructions.
     case 'brand_skill.created': return { what: 'made a skill in a task', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a task', detail: '' }

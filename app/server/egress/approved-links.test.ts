@@ -24,7 +24,7 @@ let clock = 1_700_000_000_000
 let n = 0
 const at = () => ({ actorId: ADMIN, requestId: `r-${++n}`, nowMs: ++clock })
 
-async function saved(text: string, over: { memberId?: string; ownWords?: boolean; scope?: 'brand' | 'person' } = {}) {
+async function saved(text: string, over: { memberId?: string; typed?: string; scope?: 'brand' | 'person' } = {}) {
   const r = await memory.save({ memberId: LEO, scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: `r-${++n}`, ...over })
   if (!('saved' in r)) throw new Error(JSON.stringify(r))
   // The agent read the fact, so its words are the brand's data to the address check.
@@ -69,7 +69,7 @@ describe('an address in an approved team fact', () => {
   it('counts only while an admin\'s press stands behind the words that count now (failure 2)', async () => {
     const removed = async (why: string) => expect((await answered(`See ${LINK} now`)).text, why).toBe(`See ${LINK_REMOVED} now`)
     const kept = async (why: string) => expect((await answered(`See ${LINK} now`)).text, why).toBe(`See ${LINK} now`)
-    const own = await saved(`The form is ${LINK}`, { memberId: ADMIN, ownWords: true })
+    const own = await saved(`The form is ${LINK}`, { memberId: ADMIN, typed: `The form is ${LINK}` })
     expect(own.status).toBe('active')
     await removed("an admin's own words that counted at once")
     await saved(`Leo uses ${LINK}`, { scope: 'person' })
@@ -78,7 +78,7 @@ describe('an address in an approved team fact', () => {
 
     const f = await saved('Returns start at the front desk')
     await press(f.id)
-    const change = (text: string, who = LEO, ownWords = false) => memory.update({ memberId: who, id: f.id, text, ownWords, nowMs: ++clock, requestId: `r-${++n}` })
+    const change = (text: string, who = LEO) => memory.update({ memberId: who, id: f.id, text, ...(who === ADMIN ? { typed: text } : {}), nowMs: ++clock, requestId: `r-${++n}` })
     expect(await change(`Returns start at ${LINK}`)).toHaveProperty('proposed')
     await removed('words only proposed')
     await press(f.id, false)
@@ -92,7 +92,7 @@ describe('an address in an approved team fact', () => {
     await press(f.id, false)
     await kept('and was rejected')
     // An admin's own later words replace them at once: no press stands behind these.
-    expect(await change(`Returns always start at ${LINK}`, ADMIN, true)).toHaveProperty('updated')
+    expect(await change(`Returns always start at ${LINK}`, ADMIN)).toHaveProperty('updated')
     await removed('changed since, at once')
     await change(`Returns start at ${LINK}`)
     await press(f.id)

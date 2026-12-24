@@ -31,7 +31,7 @@ const at = (actorId: string) => ({ actorId, requestId: `r-tog-${++rid}`, nowMs: 
 /** A call from `who`'s own message in their own chat; `own: false` is any other turn (a check-back, a job's step). */
 async function call(who: string, name: string, args: Record<string, unknown>, database: D1Database = db, own = true) {
   const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method: 'tools/call', params: { name, arguments: args } }) }),
-    { memberId: who, chatId: 'c_tog', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...(own ? { personAsking: true as const } : {}) }, { db: database, now: () => 1_800_000_000_000, saidAlone: async () => true })
+    { memberId: who, chatId: 'c_tog', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...(own ? { personAsking: true as const } : {}) }, { db: database, now: () => 1_800_000_000_000, saidAlone: async () => String(args.text ?? (await store.byId(String(args.memory_id)))?.text) })
   const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
   return body.result
 }
@@ -133,7 +133,7 @@ describe('the literal cases (failures 1 to 4)', () => {
     // A member's brand save always waits, even with m:ask off.
     const memberSave = await call(P1, 'memory_save', { scope: 'brand', text: 'Ask-off fact by a member' })
     expect((await row(savedId(memberSave)))!.status).toBe('waiting')
-    expect(memberSave.content[0].text.startsWith(`Saved for the team (memory_id: ${savedId(memberSave)}). It waits for an admin's OK, so don't rely on it until then. Closest saved facts: `)).toBe(true)
+    expect(memberSave.content[0].text.startsWith(`Proposed for the team (memory_id: ${savedId(memberSave)}). It waits for an admin's OK in Settings > Team memory, so don't rely on it until then. Closest saved facts: `)).toBe(true)
     // An Inhouse member's brand save always waits, even with m:ask off.
     const ihSave = await call(INHOUSE, 'memory_save', { scope: 'brand', text: 'Ask-off fact by inhouse' })
     expect((await row(savedId(ihSave)))!.status).toBe('waiting')
@@ -164,7 +164,7 @@ describe('the literal cases (failures 1 to 4)', () => {
     expect(await row(id)).toEqual({ status: 'active', text: 'Routine reword target', rev: 2 })
     const id2 = savedId(await call(ADMIN, 'memory_save', { scope: 'brand', text: 'Removed admin reword target' }))
     expect((await row(id2))!.status).toBe('active')
-    const remUp = await store.update({ memberId: REMOVED_ADMIN, id: id2, text: 'Removed admin reword target, changed', nowMs: 5, requestId: 'r-rem-up', ownWords: true })
+    const remUp = await store.update({ memberId: REMOVED_ADMIN, id: id2, text: 'Removed admin reword target, changed', nowMs: 5, requestId: 'r-rem-up', typed: 'Removed admin reword target, changed' })
     expect('proposed' in remUp && remUp.proposed.text).toBe('Removed admin reword target')
     const smoke = await store.save({ memberId: 'm_smoke', scope: 'brand', text: 'Smoke row team fact', chatId: null, nowMs: 5, requestId: 'r-smoke' })
     expect('saved' in smoke && smoke.saved.status).toBe('waiting')
@@ -173,7 +173,7 @@ describe('the literal cases (failures 1 to 4)', () => {
   it('the waiting answer for a save is the old text', async () => {
     await reset()
     const r = await call(P1, 'memory_save', { scope: 'brand', text: 'Waiting answer fact' })
-    expect(r.content[0].text).toMatch(new RegExp(`^Saved for the team \\(memory_id: ${savedId(r)}\\)\\. It waits for an admin's OK, so don't rely on it until then\\.`))
+    expect(r.content[0].text).toMatch(new RegExp(`^Proposed for the team \\(memory_id: ${savedId(r)}\\)\\. It waits for an admin's OK in Settings > Team memory, so don't rely on it until then\\.`))
   })
 
   it('turning m:ask off leaves a waiting fact waiting; an admin\'s restore still sends a fact to waiting; waiting facts are never found', async () => {
@@ -342,7 +342,7 @@ describe('histories against a reference model (failures 1 and 2)', () => {
         const who = idOf[o.who]
         const owner = o.scope === 'person' ? who : null
         const t = text(o.scope, o.t)
-        const r = await store.save({ memberId: who, scope: o.scope, text: t, chatId: null, nowMs: 1, requestId: `r-p-${++rid}`, ownWords: o.own })
+        const r = await store.save({ memberId: who, scope: o.scope, text: t, chatId: null, nowMs: 1, requestId: `r-p-${++rid}`, ...(o.own ? { typed: t } : {}) })
         if (o.scope === 'person' && o.who === 'sys') { expect(r).toEqual({ refused: 'service_person_fact' }); continue }
         const same = facts.find(f => f.scope === o.scope && f.owner === owner && f.text === t)
         // The same words waiting already count once an admin says them.
@@ -360,9 +360,9 @@ describe('histories against a reference model (failures 1 and 2)', () => {
       if (visible.length === 0) continue
       const target = visible[o.pick % visible.length]
       const t = text(`${target.scope}-re`, o.t)
-      const r = await store.update({ memberId: who, id: target.id, text: t, nowMs: 2, requestId: `r-p-${++rid}`, ownWords: o.own })
-      // Somebody else's proposal is only an admin's to replace or take back.
-      if (target.pending && target.pending.by !== who && o.who !== 'admin') { expect(r, JSON.stringify(o)).toEqual({ waitsForAdmin: 'proposal' }); continue }
+      const r = await store.update({ memberId: who, id: target.id, text: t, nowMs: 2, requestId: `r-p-${++rid}`, ...(o.own ? { typed: t } : {}) })
+      // Somebody else's proposal is only an admin's own words' to replace or take back.
+      if (target.pending && target.pending.by !== who && !(o.who === 'admin' && o.own)) { expect(r, JSON.stringify(o)).toEqual({ waitsForAdmin: 'proposal' }); continue }
       if (target.text === t) { expect('unchanged' in r).toBe(true); target.pending = null; continue }
       if (target.scope === 'person' && o.who !== 'sys' && learnOff[o.who]) { expect(r, JSON.stringify(o)).toEqual({ refused: 'learning_off' }); continue }
       if (target.scope === 'person' || (o.who === 'admin' && o.own && !askOn)) {

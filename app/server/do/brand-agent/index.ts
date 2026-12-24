@@ -309,7 +309,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     recordInvocation(this.ctx.storage.sql, turnId, entry, Date.now())
     noteToolCall(this.ctx.storage.sql, turnId, n, entry)
   }
-  async saidAlone(turnId: string, toolUseId: string): Promise<boolean> {
+  async saidAlone(turnId: string, toolUseId: string): Promise<string | null> {
     return saidAlone(this.ctx.storage.sql, turnId, toolUseId)
   }
 

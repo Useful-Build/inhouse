@@ -52,6 +52,7 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
   'memory.saved': { action: 'memory.saved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.changed': { action: 'memory.changed', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
+  'memory.proposal_ended': { action: 'memory.proposal_ended', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -236,6 +237,7 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
   it('says what an admin saved or changed for the team in a task', () => {
     expect(auditText({ action: 'memory.saved', memoryId: mem }, names)).toEqual({ what: 'saved a team memory in a task', detail: '' })
     expect(auditText({ action: 'memory.changed', memoryId: mem, rev: 2 }, names)).toEqual({ what: 'changed a team memory in a task', detail: '' })
+    expect(auditText({ action: 'memory.proposal_ended', memoryId: mem, rev: 2 }, names)).toEqual({ what: 'replaced or took back a proposed change to a team memory', detail: '' })
   })
   it('reads a stored team request line, from before requests went, as a change this version no longer describes', () => {
     const { args, unreadable } = parseStoredAuditArgs('team_request.created', JSON.stringify({ requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' }))
@@ -259,7 +261,7 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText({ action: 'data.exported', scope: 'brand', stores: 24, items: 1 }, names)).toEqual({ what: 'downloaded all brand data', detail: '1 item' })
   })
   it('never shows an id, a revision or an em dash', () => {
-    for (const action of ['memory.approved', 'memory.rejected', 'memory.saved', 'memory.changed', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.saved', 'memory.changed', 'memory.proposal_ended', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
       const t = `${auditText(sample[action], names).what} ${auditText(sample[action], names).detail}`
       expect(t, action).not.toMatch(/mem_|bs_|\d|\u2014/)
     }

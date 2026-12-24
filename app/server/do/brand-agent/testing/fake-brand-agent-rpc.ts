@@ -160,8 +160,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('emitTurnFile', turnId, path, sha256)
     return true
   }
-  saidAloneAnswer = false
-  async saidAlone(turnId: string, toolUseId: string): Promise<boolean> {
+  saidAloneAnswer: string | null = null
+  async saidAlone(turnId: string, toolUseId: string): Promise<string | null> {
     this.log('saidAlone', turnId, toolUseId)
     return this.saidAloneAnswer
   }

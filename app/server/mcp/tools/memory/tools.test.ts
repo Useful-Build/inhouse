@@ -98,9 +98,9 @@ describe('updating and forgetting (failures 2 and 3)', () => {
     expect(memberRef.isError).toBeUndefined()
     expect(memberRef.content[0].text).toBe(`Proposed to the admins (memory_id: ${team}). The fact still counts until one agrees. Tell the person so in a few words.`)
     expect(await status(team)).toMatchObject({ status: 'active', rev: 2 })
-    // An admin's turn that isn't their own message proposes it too.
+    // An admin's turn that isn't their own message leaves the member's request as it is.
     const adminRef = await call(ADMIN, 'memory_forget', { memory_id: team })
-    expect(adminRef.content[0].text).toBe(memberRef.content[0].text)
+    expect(dataOf(adminRef)).toEqual({ error: 'waiting_for_admin' })
     expect(await status(team)).toMatchObject({ status: 'active', rev: 2 })
     const bens = await saved(B, 'person', 'Ben likes dark mode')
     expect(dataOf((await call(A, 'memory_forget', { memory_id: bens })))).toEqual({ error: 'not_found' })

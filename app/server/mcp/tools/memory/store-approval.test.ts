@@ -245,7 +245,7 @@ describe('a save of a text that is live twice (failure 8, #404)', () => {
     await setAsk('off')
     const routine = id(await save(SYSTEM_MEMBER_ID, 'Ship orders before noon'))
     const mine = await seed('brand', 'active', 'We restock on Fridays')
-    expect(await store.update({ memberId: ADMIN, id: mine, text: 'Ship orders before noon', nowMs: 2, requestId: 'r-rw', ownWords: true })).toMatchObject({ updated: { id: mine } })
+    expect(await store.update({ memberId: ADMIN, id: mine, text: 'Ship orders before noon', nowMs: 2, requestId: 'r-rw', typed: 'Ship orders before noon' })).toMatchObject({ updated: { id: mine } })
     expect([await row(routine), await row(mine)]).toMatchObject([{ status: 'waiting' }, { status: 'active' }])
     expect(await save(A, 'Ship orders before noon')).toMatchObject({ duplicate: { id: mine, status: 'active' } })
   })
@@ -320,7 +320,7 @@ describe('the history property (failure 7)', () => {
   beforeAll(async () => {
     await db.prepare('DELETE FROM memories').run()
     await setAsk('off')
-    const r = await store.save({ memberId: ADMIN, scope: 'brand', text: 'Probe for the switches', chatId: null, nowMs: 1, requestId: 'probe', ownWords: true })
+    const r = await store.save({ memberId: ADMIN, scope: 'brand', text: 'Probe for the switches', chatId: null, nowMs: 1, requestId: 'probe', typed: 'Probe for the switches' })
     if (!('saved' in r) || (r.saved.status !== 'active' && r.saved.status !== 'waiting')) throw new Error(`switch probe: ${JSON.stringify(r)}`)
     SWITCHES_LANDED = r.saved.status === 'active'
     await db.prepare('DELETE FROM memories').run()
@@ -344,7 +344,7 @@ describe('the history property (failure 7)', () => {
           // A reword or a restore can leave one text live twice; the duplicate is the active one, else the oldest.
           const live = facts.filter(f => f.text === text && f.status !== 'forgotten')
           const same = live.find(f => f.status === 'active') ?? live[0]
-          const r = await store.save({ memberId: member(o.who), scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: req(), ownWords: true })
+          const r = await store.save({ memberId: member(o.who), scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: req(), typed: text })
           if (same?.status === 'waiting' && atOnce(o.who)) {
             expect(r).toMatchObject({ counted: { id: same.id, status: 'active' }, was: { status: 'waiting' } })
             Object.assign(same, { status: 'active', atOnce: true, rev: same.rev + 1 })
@@ -359,7 +359,7 @@ describe('the history property (failure 7)', () => {
           const f = facts[o.i % Math.max(facts.length, 1)]
           if (!f) continue
           const text = TEXTS[o.t]
-          const r = await store.update({ memberId: member(o.who), id: f.id, text, nowMs: ++clock, requestId: req(), ownWords: true })
+          const r = await store.update({ memberId: member(o.who), id: f.id, text, nowMs: ++clock, requestId: req(), typed: text })
           if (f.status === 'forgotten') expect(r).toEqual({ notFound: true })
           else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: 'fact' })
           else if (f.pending && f.pending.by !== member(o.who) && o.who !== 'admin') expect(r).toEqual({ waitsForAdmin: 'proposal' })
@@ -384,7 +384,7 @@ describe('the history property (failure 7)', () => {
           const f = facts[o.i % Math.max(facts.length, 1)]
           if (!f) continue
           const before = await lastLineId(db)
-          const r = await store.forget({ memberId: member(o.who), id: f.id, nowMs: ++clock, requestId: req(), ownWords: true })
+          const r = await store.forget({ memberId: member(o.who), id: f.id, nowMs: ++clock, requestId: req(), typed: f.text })
           let line: string[] = []
           if (f.status === 'forgotten') expect(r).toEqual({ notFound: true })
           else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: 'fact' })
