@@ -45,16 +45,20 @@ export const stopRows = (db: D1Database, stops: readonly { stop: string; undo: s
        OR (operation IN (SELECT value FROM json_each(?4)) AND (state IN ('sending', 'sent', 'needs_check') OR json_extract(result, '$.already'))))
    ORDER BY at_ms`, nowMs - STOP_COUNTS_MS, shop, JSON.stringify(stops.map(s => s.stop)), JSON.stringify(stops.map(s => s.undo))))
 
+/** Units that went out, and units of a change nobody has said went out or not. */
+export interface Restocked { added: number; unclear: number }
+
 /**
  * The units fixes of returns that weren't restocked have added to stock in this store. The change can't name a return, so
  * the store lists the same returns as not restocked after it, and the next check finds them again.
  */
-export const unitsRestocked = async (db: D1Database, shop: string, nowMs: number): Promise<number> => (await first<{ units: number }>(db, stmt(
-  `SELECT COALESCE(SUM(json_extract(args, '$.quantity')), 0) AS units FROM (
+export const unitsRestocked = async (db: D1Database, shop: string, nowMs: number): Promise<Restocked> => (await first<Restocked>(db, stmt(
+  `SELECT COALESCE(SUM(json_extract(args, '$.quantity')) FILTER (WHERE state = 'sent'), 0) AS added,
+     COALESCE(SUM(json_extract(args, '$.quantity')) FILTER (WHERE state = 'needs_check'), 0) AS unclear FROM (
      SELECT a.args_json AS args, a.state, a.operation, a.chat_id, a.scope_json AS scope FROM outbox_actions a WHERE a.kind = 'single' AND a.updated_at_ms > ?1
      UNION ALL
      SELECT i.args_json, i.state, a.operation, a.chat_id, a.scope_json FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id WHERE a.kind = 'batch' AND a.updated_at_ms > ?1)
-   WHERE operation = ?2 AND state = 'sent' AND json_extract(scope, '$.shop') = ?3
+   WHERE operation = ?2 AND json_extract(scope, '$.shop') = ?3
      AND chat_id IN (SELECT chat_id FROM today_fixes WHERE kind = ?4)`,
-  nowMs - STOP_COUNTS_MS, 'shopify.inventory.restock' satisfies CeilingOperationKey, shop, RESTOCKED_KIND)))!.units
+  nowMs - STOP_COUNTS_MS, 'shopify.inventory.restock' satisfies CeilingOperationKey, shop, RESTOCKED_KIND)))!
 export const RESTOCKED_KIND = 'returns-not-restocked' satisfies ProblemKey

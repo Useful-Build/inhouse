@@ -816,7 +816,8 @@ Today: a problem being fixed (product contract)
             adds the permission, when holding is allowed and the store gave neither permission for it; and on returns not
             restocked, "Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check
             these aren’t the same items before adding more.", for units a fix of that kind sent in the last 30 days: a stock
-            change can't mark a return as processed, so the card comes back. The demo's Partly
+            change can't mark a return as processed, so the card comes back. One whose outcome is unclear is said beside
+            them: "and may have added 2 more". The demo's Partly
             checked scenario shows the first. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),

@@ -372,6 +372,21 @@ describe('GET /api/today `can`', () => {
     expect(await text()).toBe('Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check these aren’t the same items before adding more.')
   })
 
+  it('a restock whose outcome is unclear may have added its units too, so the returns card says so', async () => {
+    const kind = 'returns-not-restocked'
+    const id = await itemId(kind, DAY)
+    await db.prepare(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms)
+      SELECT ?, ?, local_date, slot_key, claimed_at_ms, run_id, json_set(item_json, '$.id', ?, '$.key', ?, '$.area', 'Stock'), created_at_ms FROM today_items WHERE key = 'oversold'`).bind(id, kind, id, kind).run()
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Mo', 1)").bind(MEMBER).run()
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line) VALUES ('fx_can', ?, ?, 'c_can', ?, 1, 2, 'done', '1 change done.')").bind(kind, id, MEMBER).run()
+    const text = async () => { const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![id]!; return c.mode === 'agent' ? c.text : brief(c) }
+    const restock = (quantity: number, state: string) => sent('shopify.inventory.restock', { atMs: NOW - HOUR, state, args: JSON.stringify({ inventoryItemId: 'gid://shopify/InventoryItem/7', locationId: 'gid://shopify/Location/1', quantity, reason: 'restock' }) })
+    await restock(1, 'needs_check')
+    expect(await text()).toMatch(/^Inhouse may have added 1 unit to stock in a fix of this\. Shopify keeps/)
+    await restock(4, 'sent')
+    expect(await text()).toMatch(/^Inhouse already added 4 units to stock in a fix of this, and may have added 1 more\. Shopify keeps/)
+  })
+
   it('asks the hub which permissions the store gave; one that can’t say leaves the newest refusal to speak (failure 9)', async () => {
     const accounts = (listAccounts: () => Promise<unknown>) => ({ ...listing(), accounts: { listAccounts } }) as unknown as TodayHub
     const giving = (writeScopes?: string[]) => accounts(async () => ({ ok: true, value: [{ accountId: 'shopify:store', ...(writeScopes ? { writeScopes } : {}) }] }))
