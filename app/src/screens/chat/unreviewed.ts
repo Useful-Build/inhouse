@@ -223,9 +223,13 @@ export function shortLabels(rows: readonly ArgRow[]): string[] {
   // (`from.email` and `to[0].email`) are different fields, so they keep their full paths.
   const stripped = (r: ArgRow) => r.label.replace(/\[\d+\]/g, '[]')
   const name = (s: string) => s.replace(/ \d+$/, '')
-  return short.map((s, i) => {
-    const same = rows.filter((_, j) => name(short[j]!) === name(s))
-    const oneShape = new Set(same.map(stripped)).size === 1
-    return oneShape && short.indexOf(s) === i && short.lastIndexOf(s) === i ? s : rows[i]!.label
+  // One pass each way: a call may carry thousands of rows.
+  const shapes = new Map<string, Set<string>>()
+  const uses = new Map<string, number>()
+  short.forEach((s, i) => {
+    const same = shapes.get(name(s)) ?? new Set<string>()
+    shapes.set(name(s), same.add(stripped(rows[i]!)))
+    uses.set(s, (uses.get(s) ?? 0) + 1)
   })
+  return short.map((s, i) => (shapes.get(name(s))!.size === 1 && uses.get(s) === 1 ? s : rows[i]!.label))
 }
