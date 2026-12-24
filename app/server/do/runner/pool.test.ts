@@ -861,6 +861,31 @@ describe('placement queue', () => {
     })
   })
 
+  it("a head whose container took over a minute to start doesn't use up the wait of the turns behind it, nor of one queued meanwhile", async () => {
+    await inObject(async sql => {
+      const rig = await queuedRig(sql, ['t_a', 't_b'], () => ({ accepted: true, gen: 1, protocol: 2 }))
+      const place = rig.pool.place.bind(rig.pool)
+      rig.hooks = {
+        retryPlacement: async id => {
+          rig.retried.push(id)
+          if (id === 't_a') {
+            // Sent while the container boots: it waits behind the queue, unknown to the pass when it began.
+            rig.clock.now += 500
+            sql.exec("INSERT INTO seed_turns (turn_id, state, gen) VALUES ('t_mid', 'starting', 1)")
+            expect(await place(rs('t_mid'), 1)).toEqual({ queued: true })
+            rig.clock.now += 61_000
+          }
+          await place(rs(id), 1)
+        },
+        placementExpired: async id => void rig.expired.push(id),
+      }
+      await rig.pool.retryQueue()
+      expect(rig.expired).toEqual([])
+      expect(rig.retried).toEqual(['t_a', 't_b', 't_mid'])
+      expect(rig.pool.queued()).toEqual([])
+    })
+  })
+
   it('every row is checked for expiry in a pass, and a row stays queued until placementExpired succeeded', async () => {
     await inObject(async sql => {
       const rig = await queuedRig(sql, ['t_a', 't_b', 't_c'], () => ({ refused: 'chat_live', gen: 1 }))
