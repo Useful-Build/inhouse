@@ -377,7 +377,8 @@ Settings: Data and privacy
             personal memories, personal settings, photo or chats, and members as the Members page shows them (no sign-in
             subject, no service row); the export's chats and requester ids are the caller's own
             (ops/export/brand-for-caller.ts); the export includes shared connector status and listed Slack channels
-            without attribution and excludes credentials and delivery history; a brand too big for one request or
+            without attribution and excludes credentials, delivery history and the internal log of what each cleanup
+            removed (it grows every night, so it never counts toward the size limit); a brand too big for one request or
             storage down shows a plain toast in the app, no download and no audit line; in the demo it downloads a small
             invented sample in the same shape with a toast saying so; the delete row says Inhouse support does it and
             shows the support address (`shared/support-contact.ts`) as plain text, nothing to click; on a phone it reads

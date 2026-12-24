@@ -112,10 +112,11 @@ export const fmtTime = (at: At, d: Display): string => {
   const c = calendarOf(at, d)
   return clockText(c.hour, c.minute)
 }
-/** "Nov 16" (no year, on purpose) */
-export const fmtDay = (at: At, d: Display): string => {
+/** "Nov 16" (no year, on purpose), or "Nov 16, 2026" with the year: a day on a chart whose days fall in two */
+export const fmtDay = (at: At, d: Display, withYear = false): string => {
   const c = calendarOf(at, d)
-  return `${namesOf(d.locale).months[c.month - 1]} ${c.day}`
+  const day = `${namesOf(d.locale).months[c.month - 1]} ${c.day}`
+  return withYear ? `${day}, ${c.year}` : day
 }
 /** "Nov", or "Nov 2026" with the year: a month on a chart's axis */
 export const fmtMonth = (at: At, d: Display, withYear: boolean): string => {
@@ -123,8 +124,8 @@ export const fmtMonth = (at: At, d: Display, withYear: boolean): string => {
   const month = namesOf(d.locale).months[c.month - 1]
   return withYear ? `${month} ${c.year}` : month
 }
-/** "Mon, Nov 16" */
-export const fmtWeekday = (at: At, d: Display): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d)}`
+/** "Mon, Nov 16", or "Mon, Nov 16, 2026" with the year (as `fmtDay`) */
+export const fmtWeekday = (at: At, d: Display, withYear = false): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d, withYear)}`
 /** "Monday, December 14": the day Today's header names, in full. */
 export const fmtLongDay = (at: At, d: Display): string => dtf(d.locale, { timeZone: d.timeZone, weekday: 'long', month: 'long', day: 'numeric' }).format(msOf(at))
 /** "Tue, Nov 17 at 7:00 AM": a routine's next run. */
