@@ -442,6 +442,33 @@ describe('a question the agent does not have yet', () => {
   })
 })
 
+describe('files added in New Task and not sent', () => {
+  const file = (name: string) => ({ name, meta: '1 KB', icon: 'description' })
+
+  test('never come back: New Task starts without any, pressed again or opened after another task or page; its words stay', async () => {
+    const page = await load()
+    for (const leave of [() => {}, () => { page.ui().openChat(CHAT) }, () => { page.ui().go('today') }]) {
+      page.ui().newChat()
+      page.ui().patch({ chatDraft: 'half typed', atts: [file('new-chat.csv')] })
+      leave()
+      page.ui().newChat()
+      expect(page.ui().atts).toEqual([])
+      expect(page.ui().chatDraft).toBe('half typed')
+    }
+  })
+
+  test('another task keeps its own', async () => {
+    const page = await load()
+    page.ui().openChat(CHAT)
+    page.ui().patch({ atts: [file('refunds.csv')] })
+    page.ui().newChat()
+    expect(page.ui().atts).toEqual([])
+    page.ui().patch({ atts: [file('new-chat.csv')] })
+    page.ui().openChat(CHAT)
+    expect(page.ui().atts.map(a => a.name)).toEqual(['refunds.csv'])
+  })
+})
+
 describe('words typed in New Task and not sent', () => {
   test('are there again after a look at another task or page, and after pressing New Task twice', async () => {
     const page = await load()
