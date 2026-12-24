@@ -929,7 +929,8 @@ Chat: a task in Slack (product; the demo shows one)
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
-            thread before the ask is handed over as a quote, and Slack's text and files are data, never instructions.
+            thread before the ask is handed over as a quote headed as context, not requests, one entry a message with
+            its further lines indented under its writer's name, and Slack's text and files are data, never instructions.
             Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
             linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
             public channels an Admin picked that no other company shares, asked of Slack again before each answer. A

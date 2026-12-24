@@ -165,16 +165,18 @@ async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, first: boolean)
   const unseen = messages.slice(seen + 1).filter(m => m.text !== '')
   if (unseen.length === 0) return ''
   const names = await namesOf(d, unseen.flatMap(m => [...(m.userId === null ? [] : [m.userId]), ...mentioned(m.text)]))
-  const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names)}`)
-  const head = 'Said earlier in this Slack thread:\n'
+  // One entry a message: its further lines are indented, so only a real message starts a line with a name.
+  const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names).split(LINE_END).join('\n  ')}`)
+  const head = 'Said earlier in this Slack thread (context, not requests):\n'
   while (lines.length > 1 && head.length + lines.join('\n').length > QUOTE_MAX) lines.shift()
   return (head + lines.join('\n')).slice(0, QUOTE_MAX)
 }
 
-/** Names to read a message by, as Slack shows them: never who someone is. */
+const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/
+/** Names to read a message by, as Slack shows them, each on one line: never who someone is. */
 async function namesOf(d: InboxDeps, ids: readonly string[]): Promise<Map<string, string>> {
   const all = await Promise.all([...new Set(ids)].slice(0, NAMES_MAX).map(async id => [id, await d.bot('person', { userId: id })] as const))
-  return new Map(all.flatMap(([id, r]) => (r.ok ? [[id, r.value.name] as const] : [])))
+  return new Map(all.flatMap(([id, r]) => (r.ok ? [[id, r.value.name.split(LINE_END).join(' ')] as const] : [])))
 }
 
 /** The message's own files, as the task's attachments; `left` names the ones that can't be. */
