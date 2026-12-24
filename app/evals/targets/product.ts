@@ -450,6 +450,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     await taking
     const shop = await door.testShop()
     if (shop !== null) throw new ProductTargetRefusal(`refusing: a test shop override (hub:shop ${shop}) is set on the eval deployment, so this run's hub calls would read a morning-check shop: a morning-check run is on it or left it`)
+    await clearMemberChats()
     // The O2 note: the brand's own Spending cap is the run's $200 (no second ledger). Pinned here, then read back as the
     // product reads it: anything else refuses before any case is seeded.
     await door.setSpendingCap(EVAL_CAP)
@@ -458,6 +459,31 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     // A month already at the cap is refused here, not on the first chat.
     if (spentUsd >= Number(EVAL_CAP.slice(1))) throw new ProductTargetRefusal(`refusing: this month's spend ($${spentUsd.toFixed(2)}) has reached the ${EVAL_CAP} cap`)
   })())
+
+  /**
+   * The seeded second member outlives a run (a case person doesn't), so chats a stopped run left would be in the next one's
+   * history. Deleted as them, under the lease; any eval chat still listed afterwards refuses the run before any spend.
+   */
+  async function clearMemberChats(): Promise<void> {
+    const listed = async (): Promise<string[]> => {
+      const ids: string[] = []
+      let cursor: string | null = null
+      for (let pages = 0; pages < 100; pages++) {
+        const r = await api('tom', 'GET', `/api/chats?limit=100${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`)
+        must(r, 'list the seeded member\'s chats', [200])
+        ids.push(...(r.json.items as { id: string }[]).map((x) => x.id).filter((id) => id.startsWith('eval-')))
+        cursor = r.json.nextCursor
+        if (cursor === null) return ids
+      }
+      throw new ProductTargetRefusal('refusing: the seeded member has more chats than the check reads (100 pages)')
+    }
+    const left = await listed()
+    if (left.length === 0) return
+    // Route 27 takes 50 ids at a time.
+    for (let i = 0; i < left.length; i += 50) must(await api('tom', 'POST', '/api/chats/delete', { json: { ids: left.slice(i, i + 50) } }), 'delete the seeded member\'s chats of an earlier run', [200])
+    const still = await listed()
+    if (still.length > 0) throw new ProductTargetRefusal(`refusing: ${still.length} eval chat(s) of the seeded member are still listed after the delete`)
+  }
 
   /** The month's spend and the cap, from route 42 (the Usage page's numbers) as the Admin eval person. */
   // Every read refuses unless the cap is still the pinned $200: a re-seed's $320 or a Settings change can't
