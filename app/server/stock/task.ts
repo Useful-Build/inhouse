@@ -2,8 +2,9 @@
 // (plan.ts). It starts when a store check is submitted, so it runs beside the check's turn, and stores as it goes:
 //   1. sales: the closed days of D-14..D-1 with no row in this zone, from the earliest of them, oldest order first;
 //   2. levels: the stock of every variant those days sold or an open purchase order waits for, read fresh for each check;
-//   3. once a day, the older of those days again: an order cancelled since its day was stored no longer counts. The rows
-//      stay until new ones replace them, so a store too big to finish keeps what it had and reads on at its next check.
+//   3. once a day, the older of those days again, newest first: an order cancelled since its day was stored no longer
+//      counts. At most AGAIN_PAGES pages a run, since the check's own turn reads the same store meanwhile. The rows stay
+//      until new ones replace them, which never happens before every product the new ones name has its stock read.
 // A run reads at most RUN_PAGES pages. One it couldn't finish (a big store, or a rate limit) re-arms the task, at most
 // MAX_RUNS runs a check. Sales pages come oldest first, so each run stores the days it has fully passed and the next
 // check starts after them. Nothing says "done": the check's end finds every day and every level it needs, or says stock
@@ -23,8 +24,9 @@ export const STOCK_TASK = 'stock-reads'
 export const RUN_PAGES = 40
 export const MAX_RUNS = 3
 export const REARM_MS = 60_000
-/** Pages a run keeps back while it reads days again, for the stock of a product only the new rows name. */
-const LEVELS_SPARE = 3
+/** Sales pages a run may read of days it reads again, and the days in one such scan. */
+const AGAIN_PAGES = 10
+const AGAIN_DAYS = 3
 /** Variants a level read asks for: the fewer they are, the more locations of each it holds (hub/packs/ecommerce-shopify/documents.ts `LIMITS.stock`). */
 const LEVELS_PAGES = [30, 10, 3, 1] as const
 const smallerThan = (size: number): number | undefined => LEVELS_PAGES.find(n => n < size)
@@ -67,10 +69,10 @@ async function firstState(db: D1Database, start: StockStart): Promise<StockState
   return { ...start, run: 1, today, tz, scan: from === undefined ? null : newScan(from, today) }
 }
 
-/** The days last read on an earlier day than the check's: a cancellation since then isn't in them. Yesterday's row is never one, so such a scan ends before `today`. */
+/** The newest days last read on an earlier day than the check's: a cancellation since then isn't in them. Yesterday's row is never one, so such a scan ends before `today`. */
 async function scanAgain(db: D1Database, { tz, today }: StockState): Promise<Scan | null> {
   const old = (await soldDays(db, tz, today)).filter(d => checkDay(tz, d.read_at_ms) < today).map(d => d.local_date).sort()
-  return old.length === 0 ? null : newScan(old[0]!, plusDays(old.at(-1)!, 1))
+  return old.length === 0 ? null : newScan(old.at(-AGAIN_DAYS) ?? old[0]!, plusDays(old.at(-1)!, 1))
 }
 
 /** Thrown to end a run's reads early; `stopReads` keeps why. */
@@ -92,9 +94,9 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
   const stopped: { why: string | null; againMs: number | null } = { why: null, againMs: null }
   const stopReads = (why: string, againMs: number | null): Stop => { Object.assign(stopped, { why, againMs }); return new Stop() }
   let calls = 0
-  let spare = 0
+  let againPages = 0
   const call = async <T>(name: string, args: Record<string, unknown>, parse: z.ZodType<T>): Promise<T> => {
-    if (calls >= RUN_PAGES - spare) throw stopReads('pages', REARM_MS)
+    if (calls >= RUN_PAGES) throw stopReads('pages', REARM_MS)
     const scope: CallerScope = { kind: 'server', job: JOB, requestId: await hashId('sr_', `${state.slotKey}|${state.run}|${calls++}`) }
     const answer = plainAnswer(await hub.callTool(scope, name, args)) as HubResult<{ data: unknown }>
     if (answer.ok) return parse.parse(answer.value.data)
@@ -118,7 +120,9 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     if (rows.length > 0) await db.batch(rows)
   }
 
+  const readingAgain = () => state.scan !== null && state.scan.to < state.today
   const readSales = async (scan: Scan): Promise<void> => {
+    const again = readingAgain()
     const range = { tz: state.tz, from: scan.from, to: scan.to }
     const add = (days: z.infer<typeof SalesPage>['days']) => {
       for (const { date, units } of days) {
@@ -129,6 +133,7 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     }
     // A long order is read before the next page, so a day is whole once the pages have passed it.
     while (scan.open.length > 0 || !scan.last) {
+      if (again && againPages++ >= AGAIN_PAGES) throw stopReads('pages', REARM_MS)
       const long = scan.open[0]
       const page = await call('stock_sales_page', { ...range, ...(long === undefined ? {} : { order: long.order }), ...((long ?? scan).after === null ? {} : { after: (long ?? scan).after }) }, SalesPage)
       add(page.days)
@@ -139,14 +144,19 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
       } else if (page.nextCursor === null) scan.open.shift()
       else long.after = page.nextCursor
     }
+    if (again) await readLevels(named(scan, scan.to))
     await storeDays(scan, scan.to)
     state.scan = null
   }
+  /** The variants the scan's days before `end` name. */
+  const named = (scan: Scan, end: string): string[] => [...new Set(Object.entries(scan.sums).filter(([d]) => d < end).flatMap(([, units]) => Object.keys(units).map(gid)))]
+  const freshLevels = async () => new Set((await db.prepare('SELECT variant_id FROM stock_levels WHERE read_at_ms >= ?').bind(state.claimedAtMs).all<{ variant_id: string }>()).results.map(r => r.variant_id))
 
-  const readLevels = async (): Promise<void> => {
+  /** Reads the stock of every variant wanted that this check hasn't read: those sold or on order, and `also`. */
+  const readLevels = async (also: readonly string[] = []): Promise<void> => {
     const ordered = await db.prepare('SELECT l.variant_id FROM purchase_order_lines l JOIN purchase_orders o ON o.number = l.order_number WHERE o.closed_at_ms IS NULL').all<{ variant_id: string }>()
-    const wanted = new Set([...soldUnits(await soldDays(db, state.tz, state.today)).keys(), ...ordered.results.map(r => r.variant_id)])
-    const fresh = new Set((await db.prepare('SELECT variant_id FROM stock_levels WHERE read_at_ms >= ?').bind(state.claimedAtMs).all<{ variant_id: string }>()).results.map(r => r.variant_id))
+    const wanted = new Set([...soldUnits(await soldDays(db, state.tz, state.today)).keys(), ...ordered.results.map(r => r.variant_id), ...also])
+    const fresh = await freshLevels()
     let todo = [...wanted].filter(v => !fresh.has(v)).sort()
     let size: number = LEVELS_PAGES[0]
     // Variants at more locations than their page read: read once the rest are, in smaller pages that hold more of each.
@@ -181,12 +191,9 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     }
   }
 
-  const readingAgain = () => state.scan !== null && state.scan.to < state.today
   try {
     do {
-      spare = readingAgain() ? LEVELS_SPARE : 0
       if (state.scan !== null) await readSales(state.scan)
-      spare = 0
       await readLevels()
       state.scan = await scanAgain(db, state)
     } while (state.scan !== null)
@@ -194,18 +201,22 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     if (!(e instanceof Stop)) throw e
   }
   if (stopped.why === null) return { done: true }
+  const { why, againMs } = stopped
   // Every day before the newest one counted is whole, but never while an order of one is still open.
   const newest = state.scan === null ? undefined : Object.keys(state.scan.sums).sort().at(-1)
-  if (state.scan !== null && state.scan.open.length === 0 && newest !== undefined) await storeDays(state.scan, newest)
-  if (readingAgain() && stopped.why === 'pages') {
-    spare = 0
-    try {
-      await readLevels()
-    } catch (e) {
-      if (!(e instanceof Stop)) throw e
+  if (state.scan !== null && state.scan.open.length === 0 && newest !== undefined) {
+    const variants = readingAgain() ? named(state.scan, newest) : []
+    if (why === 'pages' && variants.length > 0) {
+      try {
+        await readLevels(variants)
+      } catch (e) {
+        if (!(e instanceof Stop)) throw e
+      }
     }
+    // A day read again that names a product with no stock read would leave the check with no plan at all: the old row stays.
+    const fresh = await freshLevels()
+    if (variants.every(v => fresh.has(v))) await storeDays(state.scan, newest)
   }
-  const { why, againMs } = stopped
   if (againMs !== null && state.run < MAX_RUNS) {
     console.log({ event: 'stock_reads_rearmed', run: state.run, why })
     ctx.scheduler.schedule({ id: task.id, kind: STOCK_TASK, dueAtMs: now + againMs, payload: { ...state, run: state.run + 1 } satisfies StockState })

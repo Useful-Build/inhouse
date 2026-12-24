@@ -340,8 +340,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             variant they sold or an open purchase order waits for (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
             `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
             retry time, and each run stores the days it fully passed, so the next check reads on from there. Once a day it then
-            reads the older days again, so an order cancelled since its day was stored stops counting; a store too big to finish
-            keeps the rows it had and reads on at its next check.
+            reads the older days again, newest first and at most 10 pages a run, so an order cancelled since its day was stored
+            stops counting; whatever stops that keeps the rows, and the plan, there were.
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
@@ -379,7 +379,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
             not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
-            another currency stays if the shop changes currency. A store that keeps its products at 11 to 40 locations has the stock
+            another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
+            a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
             of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. The pace of a product sold out or new for some of the 14 days is marked, not corrected,
             so its card can come late: Inhouse keeps no record of the days it could sell. The Normal scenario's low stock card keeps its older words
 

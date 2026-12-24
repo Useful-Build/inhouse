@@ -181,7 +181,7 @@ describe('what is read again (failures 2 and 4)', () => {
     const { hub, calls } = fakeStore(now)
     await drain(hub, start(at), at)
     // The new day and its stock first, so a store too big to read again still has them.
-    expect(calls.map(c => c.args)).toEqual([{ tz: TZ, from: TODAY, to: '2026-11-17' }, { ids: [variant(1), variant(2)] }, { tz: TZ, from: '2026-11-03', to: TODAY }, { ids: [variant(7)] }])
+    expect(calls.map(c => c.args)).toEqual([{ tz: TZ, from: TODAY, to: '2026-11-17' }, { ids: [variant(1), variant(2)] }, ...[['2026-11-13', TODAY], ['2026-11-10', '2026-11-13'], ['2026-11-07', '2026-11-10'], ['2026-11-04', '2026-11-07'], ['2026-11-03', '2026-11-04']].flatMap(([from, to], i) => [{ tz: TZ, from, to }, ...(i === 0 ? [{ ids: [variant(7)] }] : [])])])
     expect((await stockRead(db, TZ, '2026-11-17', at))!.variants.map(v => [v.variantId, v.stock.sold])).toEqual([[variant(1), 3], [variant(2), 1], [variant(7), 2]])
     const later = fakeStore(now)
     await drain(later.hub, start(at + 3_600_000), at + 3_600_000)
@@ -192,13 +192,27 @@ describe('what is read again (failures 2 and 4)', () => {
     await drain(fakeStore(big(20)).hub)
     const at = NOW + 86_400_000
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    // 10 of each day's 20 were cancelled since.
-    expect(await drain(fakeStore(big(10), { page: 1 }).hub, start(at), at)).toBe(MAX_RUNS)
+    // 10 of each day's 20 were cancelled since. A run reads 10 pages again at most, beside the check's own reads.
+    const { hub, calls } = fakeStore(big(10), { page: 2 })
+    expect(await drain(hub, start(at), at)).toBe(MAX_RUNS)
+    expect(calls.filter(c => c.name === 'stock_sales_page')).toHaveLength(31)
     const stored = await days()
-    expect([...new Set(Object.entries(stored).filter(([d]) => d > FROM && d < TODAY).map(([, u]) => u[variant(1)]))]).toEqual([10, 20])
+    // The newest first.
+    expect([stored['2026-11-15'], stored['2026-11-03']]).toEqual([{ [variant(1)]: 10 }, { [variant(1)]: 20 }])
     expect(await stockRead(db, TZ, '2026-11-17', at)).not.toBeNull()
-    await drain(fakeStore(big(10), { page: 1 }).hub, start(at + 3_600_000), at + 3_600_000)
-    expect((await stockRead(db, TZ, '2026-11-17', at + 3_600_000))!.variants.map(v => v.stock.sold)).toEqual([130])
+    for (let n = 1; n < 4; n++) await drain(fakeStore(big(10), { page: 2 }).hub, start(at + n * 3_600_000), at + n * 3_600_000)
+    expect((await stockRead(db, TZ, '2026-11-17', at + 3 * 3_600_000))!.variants.map(v => v.stock.sold)).toEqual([130])
+  })
+  it.each([
+    ['a later page', 'upstream_unavailable', 4], ['a later page', 'rate_limited', 4], ["the late product's stock", 'upstream_unavailable', 5],
+  ] as const)('a read again that stops at %s (%s) leaves the plan the check already had', async (_name, code, at) => {
+    await drain(fakeStore(orders).hub)
+    const next = NOW + 86_400_000
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // An older order changed since to name a product nobody else bought; the store then answers no more.
+    const changed = [...orders, { day: '2026-11-13', lines: [{ v: 7, n: 2 }] }, { day: '2026-11-14', lines: [{ v: 1, n: 1 }] }, { day: '2026-11-15', lines: [{ v: 1, n: 1 }] }]
+    await drain(fakeStore(changed, { page: 1, fail: (_n, i) => (i >= at ? { code, message: code } : null) }).hub, start(next), next)
+    expect((await stockRead(db, TZ, '2026-11-17', next))?.variants.map(v => [v.variantId, v.stock.sold])).toEqual([[variant(1), 3], [variant(2), 1]])
   })
   it.each([['11 to 40', 10, 130], ['41 to 140', 3, 130], ['more', 1, 100]])('a store that keeps every product at many locations (%s) has all its stock read in one check', async (_name, fitting, n) => {
     const all = Array.from({ length: n }, (_, i) => i + 1)
