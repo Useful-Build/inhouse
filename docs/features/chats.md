@@ -590,7 +590,8 @@ Chat: side panel (desktop)
             the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is
             read by SheetJS in a worker, off the page's thread, as a tab per visible sheet (a hidden sheet isn't shown)
             with the same table and line, each cell as Excel shows it (its number format kept: "$9,120.00", "1.6%", "Nov
-            7, 2026"), never its formula, only its first 50 columns read ("Showing the first 50 of N columns."), and a
+            7, 2026"), never its formula, a formula the file holds no value for (as the agent's own workbooks can) marked
+            "Not calculated" with a line under the table to open the file in Excel, only its first 50 columns read ("Showing the first 50 of N columns."), and a
             workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
             whose zip headers could make the reader unzip more than that (a local header that disagrees with the
             central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
@@ -648,7 +649,8 @@ Chat: side panel (desktop)
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
-            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
+            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no
+            stored value marked while a stored 0 stays 0, hidden sheets left out, an empty
             sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
             back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
             large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
@@ -925,7 +927,9 @@ Chat: a task in Slack (product; the demo shows one)
   Expected: "Working on it." appears in the thread at once and goes when the answer is there. The answer comes as text,
             tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Only
             the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
-            drew there still comes. Each
+            drew there still comes. A chart has its subtitle and source under it (a pie its measure and unit too); one of
+            more than 20 points comes as a table of 20 rows, the latest ones when they're days or months, and says how
+            many are left in Inhouse. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
@@ -1409,13 +1413,17 @@ Chat: chart cards
             not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit past
             its right edge behind "+N more" that pages the row on from the first entry that didn't fit until the last
             shows (then "Show first"), so every entry is in reach by pointer and the card keeps the streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
-            of lines; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
+            of lines, and of a sideways bar's category name; a negative part of a stack is rounded at its far end, with a
+            negative total beyond it; a pie or funnel share has one decimal under 10% and is never "0%" for something
+            ("<0.1%"), and a slice or stage with no value says "No data" with no share, as does any share measured against
+            it; days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
             with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
             source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
-            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line;
+            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line, and a legend that doesn't fit cut
+            where the card cuts it;
             Enlarge opens the chart larger in a window, Escape closes it and
             focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
             "Couldn't draw this chart." with the reader's one-sentence reason over the block's source (a funnel over
@@ -1429,8 +1437,9 @@ Chat: chart cards
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
-            text runs, a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
-            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a crowded legend
+            text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
+            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
+            end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
             shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two

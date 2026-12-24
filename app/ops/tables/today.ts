@@ -9,6 +9,7 @@ export const todayTables: readonly TableEntry[] = [
   // asked records only how the card was handled. The private task link stays in the browser.
   { kind: 'd1', name: 'today_aside', retention: 'retention_period', personKeys: ['by'], export: true },
   // Migration 0920: who is fixing a problem and in which task. Retention ages a fix by when it closed, and never takes an open one or one whose task still exists.
+  // Migration 0945 adds when it was first finished, which Results counts by.
   // Migration 0942: the team's rules for the store check, in a person's words. Retention ages one by when it was removed, and never takes an open one.
   { kind: 'd1', name: 'check_rules', retention: 'retention_period', personKeys: ['made_by', 'removed_by'], export: true },
   { kind: 'd1', name: 'today_fixes', retention: 'retention_period', personKeys: ['started_by'], export: true },

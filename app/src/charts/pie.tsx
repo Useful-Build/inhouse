@@ -9,6 +9,7 @@ import { useTransform } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { shareText } from './block-model'
 import { arcPath, generator } from './geometry'
 import type { ChartModel, ChartSeries } from './model'
 import { sliceDelay, useEnterProgress } from './motion'
@@ -19,8 +20,6 @@ const PAD_ANGLE = 0.02
 const CORNER = 4
 /** The donut's hole, as a share of its radius. */
 const HOLE = 0.64
-
-const share = (v: number, total: number) => (total > 0 ? `${Math.round((v / total) * 100)}%` : '0%')
 
 function Slice({ datum, index, r, focused, still, label, onShow, onHide }: {
   datum: PieArcDatum<ChartSeries>
@@ -68,8 +67,11 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
 }) {
   const tipId = useId()
   const [active, setActive] = useState<string | null>(null)
-  const value = (s: ChartSeries) => s.values[0] ?? 0
-  const total = shown.reduce((t, s) => t + value(s), 0)
+  // The slices that have a value, added up; null when none does.
+  const total = shown.reduce<number | null>((t, s) => (s.values[0] === null ? t : (t ?? 0) + s.values[0]), null)
+  const totalText = total === null ? 'No data' : model.format(total)
+  const valueText = (s: ChartSeries) => (s.values[0] === null ? 'No data' : model.format(s.values[0]))
+  const share = (s: ChartSeries) => shareText(s.values[0], total)
   const arcs = useMemo(() => pie<ChartSeries>().sort(null).value(s => s.values[0] ?? 0)(shown), [shown])
   const size = Math.max(40, Math.min(height - 16, width * 0.45))
   const r = size / 2 - HOVER_OFFSET
@@ -80,12 +82,12 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
     const [ax, ay] = generator.centroid({ innerRadius: r * HOLE, outerRadius: r, startAngle: activeArc.startAngle, endAngle: activeArc.endAngle, cornerRadius: 0, padAngle: 0 })
     const s = activeArc.data
     // The svg is centred in the plot's height.
-    return { x: c + ax, y: (height - size) / 2 + c + ay - 24, title: s.name, rows: [{ name: model.format(value(s)), color: s.color, value: share(value(s), total) }] }
+    return { x: c + ax, y: (height - size) / 2 + c + ay - 24, title: s.name, rows: [{ name: valueText(s), color: s.color, value: share(s) ?? '' }] }
   })() : null
 
   return (
     <div className="flex h-full items-center gap-6">
-      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, total ${model.format(total)}`} aria-describedby={tip ? tipId : undefined}>
+      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, ${total === null ? 'no data' : `total ${totalText}`}`} aria-describedby={tip ? tipId : undefined}>
         <g transform={`translate(${c},${c})`}>
           {arcs.map((a, i) => (
             <Slice
@@ -95,12 +97,12 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
               r={r}
               focused={active === a.data.name}
               still={still}
-              label={`${a.data.name}: ${model.format(value(a.data))}, ${share(value(a.data), total)}`}
+              label={[`${a.data.name}: ${valueText(a.data)}`, share(a.data)].filter(t => t !== null).join(', ')}
               onShow={() => setActive(a.data.name)}
               onHide={() => setActive(n => (n === a.data.name ? null : n))}
             />
           ))}
-          <text y={-2} textAnchor="middle" className="fill-foreground text-xl font-semibold tabular-nums" data-chart-total>{model.format(total)}</text>
+          <text y={-2} textAnchor="middle" className="fill-foreground text-xl font-semibold tabular-nums" data-chart-total>{totalText}</text>
           <text y={18} textAnchor="middle" className="fill-foreground-3 text-xs">Total</text>
         </g>
       </svg>
@@ -119,8 +121,8 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
               >
                 <Swatch color={s.color} off={off} />
                 <span className={cn('min-w-0 flex-1 truncate', off ? 'text-faint' : 'text-foreground-2')}>{s.name}</span>
-                <span className={cn('font-semibold tabular-nums', off ? 'text-faint' : 'text-foreground')}>{s.values[0] === null ? 'No data' : model.format(s.values[0])}</span>
-                <span className="w-10 text-right text-xs tabular-nums text-foreground-3">{off ? '' : share(value(s), total)}</span>
+                <span className={cn('font-semibold tabular-nums', off ? 'text-faint' : 'text-foreground')}>{valueText(s)}</span>
+                <span className="w-10 text-right text-xs tabular-nums text-foreground-3">{off ? '' : share(s)}</span>
               </button>
             </li>
           )
