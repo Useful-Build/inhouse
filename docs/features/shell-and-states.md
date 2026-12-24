@@ -698,10 +698,10 @@ Memory across reloads
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
             values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
   Product:  the saved session keeps ids, drafts and view choices only: the composer drafts' words (no file details), the words of the person's
-            paused queue (no quoted answer or file details), the model pick, thumbs, the Library view and which messages
+            paused queue (no quoted answer or file details, only whether there were any), the model pick, thumbs, the Library view and which messages
             they deleted. Never a chat's messages or a run (the server has them, and its runs go on through a reload). A
             chat started here stays (id, title, time) only until the server confirms its create, and a question whose send
-            hasn't answered is kept as its chat's draft: a reload before the create answered creates it once the chat list
+            failed or hasn't answered is kept with its chat's paused queue: a reload before the create answered creates it once the chat list
             is read without it; a chat the server lists is never created again and leaves `started`; nor is one saved for
             another member, even when the list answers before who is signed in. It belongs to the
             member signed in: another member signing in on the browser removes it and its drafts never show. Sign out

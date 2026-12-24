@@ -113,8 +113,9 @@ export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'vi
 }
 /** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now.
  *  `paused`: its send failed, or Stop or a reload stopped the answer it waited for, so it goes only by Send now (D).
- *  `sending`: its send is on its way to the agent, too late to take it back. */
-export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true; sending?: true }
+ *  `sending`: its send is on its way to the agent, too late to take it back.
+ *  `lostFiles`, `lostQuote`: it had files or a quote that a reload of the product didn't keep. */
+export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true; sending?: true; lostFiles?: true; lostQuote?: true }
 /** Editing a question already sent (M11): it goes in place of the question and its answer. `saved` is what the composer
  *  held before, put back on cancel and after sending. */
 export interface EditingMsg { chatId: string; id: string; hide: string[]; saved: { text: string; atts: Attachment[]; replyTo: string | null } }

@@ -361,6 +361,23 @@ describe('a question the agent does not have yet', () => {
     expect(waiting(again)).toEqual([['Which orders are stuck?', true], ['Only the outlet', true]])
   })
 
+  test('says after a reload that its file and its quote are gone, and still after the next one', async () => {
+    const page = await load()
+    openChat(page)
+    vi.spyOn((await import('../agent')).agent, 'uploadFile').mockReturnValue(new Promise(() => {}))
+    void page.ui().ask('Only the outlet', { atts: await file() })
+    page.store.useUi.setState({ queued: { [CHAT]: [
+      { id: 'q1', text: 'Quoted', model: null, quote: 'a line of the answer', paused: true }, { id: 'q2', text: 'Words only', model: null, paused: true },
+    ] } })
+    const lost = (p: Page) => p.ui().queued[CHAT]?.map(q => [q.text, q.lostFiles === true, q.lostQuote === true])
+    const says = [['Only the outlet', true, false], ['Quoted', false, true], ['Words only', false, false]]
+    const again = await load()
+    expect(lost(again)).toEqual(says)
+    expectContentFree(saved(), ME_ID)
+    const third = await load()
+    expect(lost(third)).toEqual(says)
+  })
+
 })
 
 describe('words typed in New Task and not sent', () => {

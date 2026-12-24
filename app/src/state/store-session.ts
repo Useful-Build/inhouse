@@ -22,7 +22,7 @@ import { forgetUnread } from './unread'
 // The product keeps ids, drafts and view choices only: the composer drafts, the words of the queue the server doesn't hold, the
 // model pick, their thumbs, the Library view, which messages they deleted and a card of questions answered part way (its
 // options by index, never the agent's words). A chat started here stays (id, title, time)
-// only until the server confirms its create, and a question whose send hasn't answered is kept as its chat's draft, so a
+// only until the server confirms its create, and a question whose send failed or hasn't answered is kept with the queue, so a
 // reload in that moment loses neither. Never a chat's messages or a run: the server has them and the page reads them
 // again (its runs go on through a reload). The saved session is the signed-in member's: Sign out removes it (and stops
 // every tab loaded before it from saving), and so does another member signing in.
@@ -179,7 +179,7 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
 /**
  * The product's session as saved: no chat content, whatever another tab's save it was merged over held. A chat keeps
  * only which messages the person deleted; a started chat only its id, title and time until its create is confirmed
- * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words;
+ * (`made`); a queued message only the person's words and model, and whether it had a quote or files (never which); a draft only its words;
  * the card attached on Today only its id, task and question.
  */
 function withoutContent<T extends SavedSession | Rec>(v: T): T {
@@ -189,7 +189,8 @@ function withoutContent<T extends SavedSession | Rec>(v: T): T {
   })
   const started = (Array.isArray(v.started) ? v.started : []).flatMap(c => (isRec(c) && c.made !== true ? [{ id: c.id, title: c.title, at: c.at }] : []))
   const queued = Object.entries(isRec(v.queued) ? v.queued : {}).map(([id, list]) =>
-    [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model }] : []))])
+    [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model,
+      ...(q.lostFiles === true || (Array.isArray(q.atts) && q.atts.length > 0) ? { lostFiles: true } : {}), ...(q.lostQuote === true || q.quote ? { lostQuote: true } : {}) }] : []))])
   const drafts = Object.entries(isRec(v.drafts) ? v.drafts : {}).flatMap(([k, d]) => (isRec(d) && isStr(d.text) && d.text ? [[k, { text: d.text, atts: [] }]] : []))
   // The attached card keeps which card and the question only: its title and facts come back from the live card.
   const about = isRec(v.todayAbout) ? { id: v.todayAbout.id, title: '', quote: '', task: v.todayAbout.task, question: v.todayAbout.question } : null
@@ -365,6 +366,7 @@ function readSession(): SavedSession | null {
       const ok = exists(id) && Array.isArray(list) ? list.filter(isQueued) : []
       // A model the team can't use any more falls back to the default; the reload stopped the answer, so each waits paused.
       return ok.length ? [[id, ok.map(q => ({ id: q.id, text: q.text, quote: q.quote, atts: q.atts && withoutPending(q.atts), paused: true as const,
+        ...(q.lostFiles === true ? { lostFiles: true as const } : {}), ...(q.lostQuote === true ? { lostQuote: true as const } : {}),
         model: q.model !== null && data.models.some(m => m.id === q.model) ? q.model : null }))]] : []
     })),
     questionSteps: Object.fromEntries(Object.entries(isRec(raw.questionSteps) ? raw.questionSteps : {})
