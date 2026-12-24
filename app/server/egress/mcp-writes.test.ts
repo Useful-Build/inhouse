@@ -260,7 +260,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     // The card: our words and every argument; nothing from the server's description.
     expect(JSON.parse(row.card_json)).toMatchObject({ title: 'Notes write in Notes desk', lines: ['folder: "ops"', 'text: "Restock done"'], label: 'Notes desk' })
     expect(row.card_json).not.toContain('IGNORE')
-    // The card leads with the call in plain words when they say more than its title ("Notes write" doesn't: its rows stay).
+    // No sentence of ours about a connected tool's call, whatever its name says: its rows do.
     expect(cardOf(row, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBeUndefined()
     const closing = { ...row, args_json: JSON.stringify({ connection: 'mcp:notes', tool: 'close_ticket', arguments: { ticket_id: 5 } }) }
     expect(cardOf(closing, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1).says).toBeUndefined()

@@ -13,7 +13,7 @@ const title = (name: string, _args: Record<string, unknown> = {}, label = 'Klavi
 const records = (n: number) => Array.from({ length: n }, (_, i) => ({ sku: `SKU-${i}`, title: `Delete all ${i}` }))
 
 describe('a connected tool call\'s title', () => {
-  it('says the tool\'s name as words, verb first, with the count of records it makes', () => {
+  it('says the tool\'s name as words, verb first, with no count of the records it makes', () => {
     expect(title('create_catalog_variants', { variants: records(14) })).toBe('Create catalog variants in Klaviyo')
     expect(title('createCatalogVariants', { catalogVariants: records(14) })).toBe('Create catalog variants in Klaviyo')
     expect(title('create-catalog-variant', { variant: records(3), product_id: 'p1' })).toBe('Create catalog variant in Klaviyo')
@@ -152,7 +152,7 @@ describe('a connected tool call\'s title, for any name and arguments', () => {
     }
   })
 
-  test.prop([VERB, fc.array(word, { minLength: 1, maxLength: 3 }), fc.integer({ min: 2, max: 500 })])('says exactly how many records a list of the tool\'s own noun holds', (verb, ws, n) => {
+  test.prop([VERB, fc.array(word, { minLength: 1, maxLength: 3 }), fc.integer({ min: 2, max: 500 })])('never counts the records: each one gets its own line', (verb, ws, n) => {
     const noun = ws[ws.length - 1]!
     const args = { [`${noun}s`]: Array.from({ length: n }, () => ({})) }
     // The title adds no number of its own; the card's lines are the records, one each.

@@ -68,7 +68,7 @@ for (const theme of ['light', 'dark'] as const) {
     await checked(page, `demo-tool-setup-phone-${theme}`)
   })
 
-  test(`the card for an unreviewed write fits a phone: it leads with plain words, the inputs stack in the panel, the note is whole, and both answers show (${theme})`, async ({ page }) => {
+  test(`the card for an unreviewed write fits a phone: it leads with the inputs as sent, the inputs stack in the panel, the note is whole, and both answers show (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()

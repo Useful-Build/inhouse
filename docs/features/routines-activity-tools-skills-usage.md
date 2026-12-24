@@ -892,8 +892,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             "How" row still reads as if the connector were yet to be written (its copy is a decision for the team); the
             page shows no account name ("Signed in as": no route carries it); no demo (D3, M4-U2b adds its behavior):
             the demo's calls are refused; the trust choice has no real-build spec (the test build reaches no catalog
-            address; the leak guard itself is server/egress's tests); the tick for another host is the dialog's: the
-            sign-in's start call doesn't carry it
+            address; the leak guard itself is server/egress's tests)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Plugins -> Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
