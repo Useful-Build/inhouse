@@ -38,19 +38,34 @@ async function openThread(m) {
   await qa.waitFor(thread, "The thread", { timeout: 20000 });
 }
 
+/** Slack reopens the thread that was last open, whose reply box and messages would be taken for the channel's: close it. */
+async function inChannel() {
+  await qa.waitFor(pg.getByRole("textbox", { name: /^Message to / }), "The conversation", { timeout: 20000 });
+  await qa.hold(1500);
+  if (await thread.isVisible()) await qa.click(thread.getByRole("button", { name: "Close", exact: true }), "Close the open thread");
+}
+
 /** Types in Slack's own composer, tag first where there's one, and gives the message as Slack has it. */
 async function say(root, words, { tag }) {
-  const box = root.getByRole("textbox", { name: /^(Message|Reply) to / }).last();
+  const channel = root === pg;
+  if (channel) await inChannel();
+  const box = root.getByRole("textbox", { name: channel ? /^Message to / : /^Reply to / }).last();
   await qa.waitFor(box, "Slack's composer", { timeout: 20000 });
+  if (clean(await box.innerText()) !== "") throw new Error(`the composer already holds a draft, so nothing was typed: ${clean(await box.innerText())}`);
   await box.click();
   if (tag) {
     await box.pressSequentially("@Inhouse", { delay: 60 });
     const app = pg.getByRole("option", { name: /^Inhouse/ }).filter({ hasText: "APP" }).first();
     await qa.waitFor(app, "Inhouse in Slack's list", { timeout: 8000 });
     await app.click();
+    // Typing before the caret has settled behind the mention leaves the first letter at the end of the message.
+    await qa.hold(800);
+    await pg.keyboard.press("End");
   }
   await box.pressSequentially(` ${words}`, { delay: 8 });
-  await qa.click(root.getByRole("button", { name: "Send now" }).last(), "Send");
+  if (!clean(await box.innerText()).includes(words.slice(0, 60))) throw new Error(`the composer holds something else, so nothing was sent: ${clean(await box.innerText())}`);
+  const send = root.getByRole("button", { name: "Send now" });
+  await qa.click(channel ? send.first() : send.last(), "Send");
   return until("Slack shows the message as sent", 10000, async () => (await messagesIn(root)).findLast((m) => m.text.includes(words.slice(0, 60))));
 }
 
@@ -95,7 +110,7 @@ const says = (pattern, label, ms = 30000) => qa.waitFor(thread.getByText(pattern
 
 /** The thread an earlier stage started, no older than an hour. */
 async function goOn(stage) {
-  await qa.waitFor(pg.getByRole("textbox", { name: /^Message to / }), "The channel", { timeout: 20000 });
+  await inChannel();
   const from = await until(`The ${stage} stage's thread`, 15000, async () => (await messagesIn(pg)).findLast((m) => m.text.includes(`QA Slack ${stage}:`) && Date.now() / 1000 - m.ts < 3600));
   await openThread(from);
 }
@@ -179,32 +194,51 @@ const stages = {
     });
   },
   async refund() {
-    await qa.step("Ask for a refund", () => ask("refund 1.00 of the newest paid order in Shopify, on a card. Don't tell the customer."));
+    await qa.step("Ask for a refund", () => ask("refund one item of the newest paid order in Shopify, on a card. Don't restock it, and don't tell the customer."));
     let url = "";
     await qa.step("Slack shows only that it waits, and a button to Inhouse", async () => {
-      await says(/^A refund is waiting for/, "A refund is waiting", 60000);
+      await says(/^A refund is waiting for/, "A refund is waiting", 90000);
       await qa.check("No Approve in Slack", async () => (await thread.getByRole("button", { name: /^Approve/ }).count()) === 0);
-      const open = thread.getByRole("link", { name: "Review in Inhouse" }).or(thread.getByRole("button", { name: "Review in Inhouse" })).last();
-      url = (await open.getAttribute("href")) ?? (await open.getAttribute("data-qa-url")) ?? "";
+      // Slack opens a button's link in a tab this script can't see: note where it leads, and go there in this one.
+      await pg.evaluate(() => { window.open = (to) => { window.qaOpened = String(to); return null; }; });
+      await qa.click(thread.getByRole("button", { name: "Review in Inhouse" }).last(), "Review in Inhouse");
+      url = await until("The button opens a page", 5000, () => pg.evaluate(() => window.qaOpened ?? null));
       await qa.check("It leads to Inhouse", async () => url.startsWith("__TARGET__/#/"));
     });
     await qa.step("The whole card is in Inhouse, and No ends it there", async () => {
       await pg.goto(url);
-      // Every waiting request is on this page: only our own refund is answered, and none if it can't be told apart.
-      const ours = pg.locator("[data-request]").filter({ has: pg.getByRole("heading", { name: /^Refund \D*1\.00 \(/ }) });
+      // The page is this thread's own task, so a refund that waits on it is ours. Anything but one is left alone.
+      const ours = pg.locator('[data-action-card="waiting"]').filter({ hasText: /Refund \D*[\d.,]+ \(/ });
       await qa.waitFor(ours.first(), "Our refund's card", { timeout: 20000 });
-      if ((await ours.count()) !== 1) throw new Error(`${await ours.count()} refunds of 1.00 wait, not one: nothing is answered`);
+      if (!/#\/chats\//.test(url) || (await ours.count()) !== 1) throw new Error(`${await ours.count()} refunds wait on this page: nothing is answered`);
+      qa.note(`card: ${clean(await ours.innerText()).slice(0, 300)}`);
+      await qa.hold(3000);
       await qa.click(ours.getByRole("button", { name: "No", exact: true }), "No");
       await qa.waitFor(ours, "The card is answered", { state: "hidden", timeout: 15000 });
+      await qa.hold(2000);
+    });
+    await qa.step("The Slack thread says who said no and that nothing changed", async () => {
+      await openThread(asked);
+      await says(/said no\. Nothing changed\./, "Who said no", 30000);
+      await qa.hold(8000);
+      qa.note((await answers()).map((m) => m.text).join(" | ").slice(0, 700));
     });
   },
   async summary() {
     await qa.step("Press Fix this on the morning summary", async () => {
       const fix = pg.getByRole("button", { name: "Fix this" });
+      await inChannel();
+      // Slack keeps only the messages in view on the page, so scroll up to the summary.
+      for (let i = 0; i < 30 && (await fix.count()) === 0; i++) {
+        await pg.evaluate(() => { const list = document.querySelector('[data-qa="message_pane"] [data-qa="slack_kit_scrollbar"]'); if (list) list.scrollTop -= 500; });
+        await qa.hold(500);
+      }
       await qa.waitFor(fix.last(), "A summary line with its button", { timeout: 20000 });
       const summary = pg.locator(message).filter({ has: fix }).last();
       asked = { ts: Date.now() / 1000 - 5 };
       await qa.click(summary.getByRole("button", { name: "Fix this" }).first(), "Fix this");
+      // What comes back is posted under the newest message, which is off the page while scrolled up.
+      await pg.evaluate(() => { const list = document.querySelector('[data-qa="message_pane"] [data-qa="slack_kit_scrollbar"]'); if (list) list.scrollTop = list.scrollHeight; });
     });
     await qa.step("The fix starts in its thread", async () => {
       const started = await until("Someone started this fix", 20000, async () => (await messagesIn(pg)).findLast((m) => /started this fix:/.test(m.text) && m.ts > asked.ts));

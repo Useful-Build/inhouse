@@ -120,8 +120,13 @@ export function chartTable(c: ChartBlock): string {
 }
 
 /** A turn's last words are its answer, as in the app: what it wrote on the way is working notes, but a chart it drew there is kept. */
-export const answerOf = (texts: readonly TextPart[]): TextPart[] =>
-  texts.flatMap((p, i) => (i === texts.length - 1 ? [p] : (p.text.match(FENCE) ?? []).map(chart => ({ ...p, text: chart })).filter(c => piecesOf(c).some(x => 'chart' in x))))
+export function answerOf(texts: readonly TextPart[]): TextPart[] {
+  const last = texts.at(-1)
+  if (last === undefined) return []
+  const drawn = texts.slice(0, -1).flatMap(p => (p.text.match(FENCE) ?? []).map(chart => ({ ...p, text: chart })))
+    .filter(c => !last.text.includes(c.text.trim()) && piecesOf(c).some(x => 'chart' in x))
+  return [...drawn, last]
+}
 
 /** `last` goes under the last message. */
 export function answerMessages(parts: readonly TextPart[], last: unknown[]): AnswerMessage[] {
