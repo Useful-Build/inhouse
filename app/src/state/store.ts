@@ -32,7 +32,7 @@ import { sidebar, navigation } from './store-navigation'
 import { approvalToastKey, approvals } from './store-approvals'
 import { startedChats } from './store-started'
 import { regenerateAction } from './store-regenerate'
-import { sendOrder, shownIds } from './store-sends'
+import { sendOrder, shownIds, takingOut } from './store-sends'
 import { swapDrafts } from './store-drafts'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, ToastTier, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
@@ -117,6 +117,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const uploadAborts = new Map<number, AbortSet>()
   /** The same for a message waiting above the composer, by its id: taking it back ends its upload. */
   const chipUploads = new Map<string, AbortController>()
+  const takeOuts = takingOut(set)
   const ids = shownIds()
   /** Questions shown here whose send hasn't answered yet, by local id: the run's own `turn.queued` may come first (a socket already attached to the chat's run). */
   const pendingLocal = new Map<string, { cid: string; text: string }>()
@@ -171,8 +172,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const r = own(get().runs, chatId)
     if (!r) return
     if (r.sent.length) {
-      const held = r.sent.map(q => ({ ...q, paused: true as const }))
-      set(s => ({ queued: { ...s.queued, [chatId]: [...held, ...(own(s.queued, chatId) ?? [])] } }))
+      const held = r.sent.flatMap(q => (q.sending ? [] : [{ ...q, paused: true as const }]))
+      if (held.length) set(s => ({ queued: { ...s.queued, [chatId]: [...held, ...(own(s.queued, chatId) ?? [])] } }))
     }
     if (note) updateChat(chatId, c => { const last = c.extras.at(-1); return last && isStoppedNote(last) ? c : { ...c, extras: [...c.extras, { id: msgId(), role: 'event', text: STOPPED_NOTE }] } })
     forgetRun(chatId, note)
@@ -232,7 +233,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // already shows in the thread (a send that started nothing live, then waited behind the chat's job).
       const shown = new Set([...next.messages, ...chatAddsOf(s, cid).extras].map(m => m.id))
       const sent = next.queued.filter(q => q.turnId !== next.starting && !shown.has(q.messageId))
-        .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
+        .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null, ...(takeOuts.of(q.turnId) ? { sending: true as const } : {}) }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
     // The stream names a message whose send hasn't answered yet: it waits in the run now, not here as well.
@@ -523,7 +524,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(s => ({
         page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, replyTo: null, modelSel: null, toolOff: without(s.toolOff, ''),
         // The words left in New Task come back with its composer (the swap below), or are still there when it is the open one. Its files don't.
-        atts: [], ...(prefill === '' && composerKey(s) === NEW_TASK ? {} : { chatDraft: prefill }),
+        atts: [], ...(prefill === '' && composerKey(s) === NEW_TASK ? { draftLostFiles: s.chatDraft !== '' && (s.draftLostFiles || s.atts.length > 0) } : { chatDraft: prefill, draftLostFiles: false }),
       }))
     },
     openChat: id => {
@@ -607,10 +608,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (cid === null) return undefined
       // A turn the agent holds in its queue: cancelled there.
       const waiting = own(get().runs, cid)?.sent.find(x => x.id === id)
-      if (waiting) {
-        agent.stop(id).catch(logFailure('could not take the message out of the queue'))
-        return waiting
-      }
+      if (waiting?.sending) return undefined
+      if (waiting) { takeOuts.start(cid, id); return waiting }
       const item = own(get().queued, cid)?.find(x => x.id === id)
       if (!item || item.sending) return undefined
       editQueue(cid, l => l.filter(x => x.id !== id))
@@ -629,7 +628,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // On the model it was queued with; one this tab didn't send, on the composer's pick.
       const model = item.model ?? sentModels.get(id) ?? get().modelSel
       // Send now ends what is running (E) and goes next in the same run, ahead of one still on its way; with neither it is simply asked.
-      void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], lostFiles: item.lostFiles, lostQuote: item.lostQuote, model, priority: own(get().runs, cid) || order.pending(cid) ? 'now' : 'next' })
+      const send = () => void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], lostFiles: item.lostFiles, lostQuote: item.lostQuote, model, priority: own(get().runs, cid) || order.pending(cid) ? 'now' : 'next' })
+      // Only once the agent has let go of the one it held: with both there it would be asked twice.
+      const out = takeOuts.of(id)
+      if (out) void out.then(ok => { if (ok) send() }); else send()
     },
     startEdit: (m, hide) => {
       const s = get()

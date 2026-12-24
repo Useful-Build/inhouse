@@ -457,6 +457,50 @@ describe('files added in New Task and not sent', () => {
     }
   })
 
+  test('are said to be gone beside the words that stay, until those are sent, cleared or given a file again', async () => {
+    const page = await load()
+    const lost = () => page.ui().draftLostFiles
+    const back = () => {
+      page.ui().newChat()
+      page.ui().patch({ chatDraft: 'half typed', atts: [file('new-chat.csv')] })
+      page.ui().openChat(CHAT)
+      expect(lost(), 'the other task lost nothing').toBe(false)
+      page.ui().newChat()
+      expect(page.ui().chatDraft).toBe('half typed')
+      expect(lost()).toBe(true)
+    }
+    back()
+    page.ui().go('today')
+    page.ui().newChat()
+    expect(lost(), 'still so after another look elsewhere').toBe(true)
+    page.ui().patch({ chatDraft: '' })
+    page.ui().patch({ chatDraft: 'other words' })
+    expect(lost()).toBe(false)
+    back()
+    page.ui().patch({ atts: [file('again.csv')] })
+    page.ui().patch({ atts: [] })
+    expect(lost()).toBe(false)
+    back()
+    page.ui().newChat('In Shopify, ')
+    expect(lost(), 'words a button put there').toBe(false)
+    back()
+    void page.ui().ask('half typed', { fromComposer: true })
+    expect(lost()).toBe(false)
+    page.ui().newChat()
+    expect(lost()).toBe(false)
+  })
+
+  test('pressing New Task again says so too, and says nothing when there were no words', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed', atts: [file('new-chat.csv')] })
+    page.ui().newChat()
+    expect(page.ui().draftLostFiles).toBe(true)
+    page.ui().patch({ chatDraft: '', atts: [file('new-chat.csv')] })
+    page.ui().newChat()
+    expect(page.ui().draftLostFiles).toBe(false)
+  })
+
   test('another task keeps its own', async () => {
     const page = await load()
     page.ui().openChat(CHAT)

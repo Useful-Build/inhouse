@@ -114,7 +114,7 @@ export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'vi
 }
 /** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now.
  *  `paused`: its send failed, or Stop or a reload stopped the answer it waited for, so it goes only by Send now (D).
- *  `sending`: the agent is being told (its files are up), too late to take it back.
+ *  `sending`: the agent is being told (its files are up), or is taking it out of its own queue: nothing can be done with it until it answers.
  *  `lostFiles`, `lostQuote`: it had files or a quote that a reload of the product didn't keep. */
 export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true; sending?: true; lostFiles?: true; lostQuote?: true }
 /** Editing a question already sent (M11): it goes in place of the question and its answer. `saved` is what the composer
@@ -205,6 +205,8 @@ export interface UiState {
   todayAbout: AttachedCard | null
   chatDraft: string
   atts: Attachment[]
+  /** New Task's words came back without the files added with them: said over its composer until the words go or a file is added. Not saved. */
+  draftLostFiles: boolean
   /** Chosen model id, or null for the agent data's default. */
   modelSel: string | null
   /**
@@ -385,7 +387,8 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // Each composer keeps its own text and files: Today, and every chat by id. The open one lives in todayDraft,
 // chatDraft and atts (what the screens and ask() read); the others wait in `drafts` until their composer opens again.
 
-export interface ComposerDraft { text: string; atts: Attachment[] }
+/** `lostFiles`: New Task's, whose files don't wait with its words. */
+export interface ComposerDraft { text: string; atts: Attachment[]; lostFiles?: true }
 /** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
 export interface AttachedCard {
   id: string

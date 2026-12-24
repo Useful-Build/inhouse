@@ -143,6 +143,20 @@ describe('the task', () => {
     await account(db, 'mcp:teamslack', 7_000)
   })
 
+  it.each([
+    ['alone', false, '1 thing needs the team today', '• Disputes near their deadline (still open from Sun, May 31, not checked again)\nNot checked: Stripe.'],
+    ['beside a problem found today', true, '2 things need the team today', '• Negative stock: 2 units short\n• Disputes near their deadline (still open from Sun, May 31, not checked again)\nNot checked: Stripe.'],
+  ])("a card kept from yesterday because its tool can't be read, %s: named as that, with no old figure", async (_, beside, title, text) => {
+    await pick(OPS)
+    const slot = await check({ text: 'found 0 things' })
+    await db.prepare("UPDATE routine_slots SET skipped_tools_json = ? WHERE slot_key = ?").bind(JSON.stringify([{ tool: 'stripe', reason: 'login_expired' }]), slot.key).run()
+    await card(slot.key, 'dispute-deadline', 'Jane Doe disputes a charge', '2026-05-31')
+    await db.prepare("UPDATE today_items SET found_claimed_at_ms = ? WHERE key = 'dispute-deadline'").bind(ENDED - 24 * 60 * MIN).run()
+    if (beside) await card(slot.key, 'oversold', 'Trail Shell Jacket is oversold by 2')
+    await run()
+    expect(argsOf((await posts())[0])).toEqual({ channel: OPS, title, text })
+  })
+
   it('posts Today\'s cards to the picked channel, approved by the pick, with the link to Today', async () => {
     await pick(OPS)
     const slot = await check({ text: 'found 1 thing; couldn\'t read refunds', failure: 'incomplete' })

@@ -43,7 +43,7 @@ const note = (): Proposed => ({ operation: 'mcp.tool.call', args: { connection: 
 const tag = (): Proposed => ({ operation: 'shopify.order.tag_add', args: tagArgs(1) })
 const tagTwo = (): Proposed => ({ operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1', 'gid://shopify/Order/2'], tags: ['vip'] } })
 
-const closeFix = () => db.prepare("UPDATE today_fixes SET closed_at_ms = 2, outcome = 'set_aside' WHERE chat_id = ?").bind(FIX).run()
+const closeFix = () => db.prepare("UPDATE today_fixes SET closed_at_ms = 2, outcome = 'done' WHERE chat_id = ?").bind(FIX).run()
 
 beforeEach(async () => {
   mode = 'write'

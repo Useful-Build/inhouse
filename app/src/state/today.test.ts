@@ -17,8 +17,9 @@ import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../age
 import type { Display } from '../lib/format'
 import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
+import { typedLinksOf } from '../../shared/typed-links-text'
 import {
-  approvalsLine, askAboutFinding, ASK_FINDING_PREFIX, checkLine, firstCheckHeld, firstCheckText, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
+  approvalsLine, askAboutFinding, checkLine, firstCheckHeld, firstCheckText, lastFullCheck, MORNING_CHECK, nextText, setupOpen, setupSteps, statusOf, stepsLeft, storeDisconnected, todayCards, todayFindings,
   todayHead, todayKind,
 } from './today'
 import { toolNotices } from './today-day'
@@ -176,10 +177,15 @@ describe('the finding cards', () => {
   })
 
   test("Ask Inhouse quotes the finding's facts, then asks a question for its area", () => {
-    const q = askAboutFinding(problem(), '$1,140')
-    expect(q.startsWith(ASK_FINDING_PREFIX)).toBe(true)
-    expect(q).toBe('About this finding from today\'s check: "Trail Mug 12 oz will sell out in about 4 days. 38 left. $1,140 a week of sales at this pace." Which products are affected, and what should we do first?')
-    expect(askAboutFinding(problem({ area: 'Orders', costNote: '' }), null)).toMatch(/"Trail Mug 12 oz will sell out in about 4 days\. 38 left\." Which orders/)
+    expect(askAboutFinding(problem(), '$1,140')).toEqual(['Which products are affected, and what should we do first?', { quote: 'Trail Mug 12 oz will sell out in about 4 days. 38 left. $1,140 a week of sales at this pace.' }])
+    expect(askAboutFinding(problem({ area: 'Orders', costNote: '', question: 'Why is it late?' }), null)).toEqual(['Why is it late?', { quote: 'Trail Mug 12 oz will sell out in about 4 days. 38 left.' }])
+  })
+
+  test("a finding's title and detail go in the quote, and the message is the person's own words", () => {
+    const [text, { quote }] = askAboutFinding(problem({ title: 'Mug https://shop.example/a runs out Friday', sub: 'See https://shop.example/b.', costNote: '' }), null)
+    expect(typedLinksOf(text)).toEqual([])
+    expect(text).not.toMatch(/Mug|runs out|shop\.example|See/)
+    expect(quote).toBe('Mug https://shop.example/a runs out Friday. See https://shop.example/b.')
   })
 })
 

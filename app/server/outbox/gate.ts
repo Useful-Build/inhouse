@@ -18,6 +18,7 @@ import type { PauseHook } from '../do/brand-agent/ports.ts'
 import { notifyAll } from './notify.ts'
 import type { OutboxNotifier } from './notify.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
+import { withdrawLapsed } from './fix-set-aside.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import type { OutboxGateRow } from './types.ts'
 import { LAPSE_WITHDRAWS_SQL } from './switch.ts'
@@ -89,6 +90,7 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
        WHERE state = 'approved' AND stamp = ?`,
       at.nowMs, at.nowMs, stamp,
     ),
+    withdrawLapsed(stamp, at.nowMs),
   ]
   return { stmts, returning }
 }

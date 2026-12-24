@@ -268,6 +268,69 @@ describe('a question refused because its model was turned off', () => {
   })
 })
 
+// A message the agent holds goes from its queue only once it answers. Ways this fails: a second press in that gap sends it
+// again; Edit gives back words already on their way; or a take-out that failed leaves it stuck, or asked twice.
+describe('a message the agent holds, being taken out of its queue', () => {
+  const NEXT = 'Only the outlet'
+  /** One waiting in the agent's queue; the server answers a take-out when the test says so. */
+  async function held() {
+    const l = await load()
+    void l.ui().ask(Q)
+    await run(1000)
+    const cid = open(l)
+    l.ui().patch({ chatDraft: NEXT })
+    l.ui().queueMessage()
+    await settle()
+    const real = l.mock.stop.bind(l.mock)
+    let answer!: (e?: unknown) => void
+    const stop = vi.spyOn(l.mock, 'stop').mockImplementationOnce(async id => {
+      await new Promise<void>((res, rej) => { answer = e => { if (e) rej(e as Error); else res() } })
+      return real(id)
+    })
+    const send = vi.spyOn(l.mock, 'send')
+    const row = () => l.ui().runs[cid]?.sent.map(q => [q.text, q.sending])
+    return { l, cid, id: l.ui().runs[cid].sent[0]!.id, stop, send, row, answer: (e?: unknown) => answer(e) }
+  }
+
+  test('Send now pressed twice asks it once, and nothing else can be done with it meanwhile', async () => {
+    const { l, cid, id, stop, send, row, answer } = await held()
+    l.ui().sendQueuedNow(id)
+    l.ui().sendQueuedNow(id)
+    expect(row(), 'its buttons are off').toEqual([[NEXT, true]])
+    expect(l.ui().unqueue(id), 'Edit and Remove find nothing to take').toBeUndefined()
+    await run(100)
+    expect(row(), 'still, while the answer above goes on').toEqual([[NEXT, true]])
+    answer()
+    await run(120_000)
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls.map(c => c[1].text)).toEqual([NEXT])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, NEXT])
+    expect(l.ui().queued[cid]).toBeUndefined()
+  })
+
+  test('a take-out that fails sends nothing and leaves it waiting, with its buttons back', async () => {
+    const { l, id, send, row, answer } = await held()
+    const { AgentError: PageError } = await import('../agent/types')
+    l.ui().sendQueuedNow(id)
+    answer(new PageError('offline', 'x'))
+    await settle()
+    expect(send).not.toHaveBeenCalled()
+    expect(row()).toEqual([[NEXT, undefined]])
+    l.ui().sendQueuedNow(id)
+    await run(120_000)
+    expect(send.mock.calls.map(c => c[1].text)).toEqual([NEXT])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, NEXT])
+  })
+
+  test('its chat deleted meanwhile: it is not kept as a second copy to send', async () => {
+    const { l, cid, id } = await held()
+    l.ui().unqueue(id)
+    l.ui().deleteChats([cid])
+    await settle()
+    expect(l.ui().queued[cid]).toBeUndefined()
+  })
+})
+
 describe('a message whose send failed, queued with no model picked', () => {
   test('goes on the model it was queued with, though another was picked since', async () => {
     const l = await load()
