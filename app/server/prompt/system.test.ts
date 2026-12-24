@@ -28,6 +28,8 @@ describe('the system prompt v1', () => {
     // changed, not doubled; live data and the person's words now win over a saved fact.
     expect(SYSTEM_PROMPT_V1).toContain('apply the ones that fit the task without being reminded')
     expect(SYSTEM_PROMPT_V1).toContain("Use `memory_search` when the notes say more facts aren't shown, when you can't see any notes, or when you need a fact's id to change it.")
+    // A rule saved in other words than the person typed, or one they only said yes to, waits for an admin.
+    expect(SYSTEM_PROMPT_V1).toContain("Save a fact for the team in the person's own words, as close to how they typed it as one clear sentence allows: the same numbers, key words and language. A paraphrase or a translation waits for an admin, and so does something you read and offered to save, even when they say yes.")
     expect(SYSTEM_PROMPT_V1).toContain("A fact for the team counts only once the tool's answer says so. When the answer says it waits, tell the person in a few plain words that an admin has to approve it in Settings > Team memory (they can do it there themselves if they're an admin), and never that it's saved for the team.")
     expect(SYSTEM_PROMPT_V1).toContain("One subject, one fact. When the person's words replace a saved fact, change that fact with `memory_update`")
     expect(SYSTEM_PROMPT_V1).toContain("An app's live data beats a saved figure, and what the person says now beats their saved preference.")
