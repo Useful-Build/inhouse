@@ -1,7 +1,7 @@
 // The job rules as tables written from N3's "after each job turn" table and the spike's recover rule (N4,
 // variant A). Ways they can fail: an end in N3's table maps to the wrong verdict; a timeout with no cut is retried
 // (inactivity must fail); a person's stop that raced the cut carries on; the recover rule keeps a mirror error, a
-// non-job turn, a fresh session or a changed checkpoint resumable, or refuses either crash path.
+// fresh session or a changed checkpoint resumable, or refuses either crash path, or a turn outside a job.
 import { describe, expect, it } from 'vitest'
 import { endsWithDoneLine, idle, judge, promotable, recoverable } from './rules.ts'
 import type { TurnEnd } from './rules.ts'
@@ -33,7 +33,8 @@ describe('judge: N3\'s table', () => {
     ['files', { outcome: 'failed', failure: 'files' }, { end: 'failed' }],
     ['cap_reached failed (the monthly cap)', { outcome: 'failed', failure: 'cap_reached' }, { end: 'budget', cause: 'month_cap' }],
     ['job_budget failed (the gate)', { outcome: 'failed', failure: 'job_budget' }, { end: 'budget' }],
-    ['budget_busy (never ran)', { outcome: 'failed', failure: 'budget_busy' }, 'again'],
+    ['budget_busy (never ran)', { outcome: 'failed', failure: 'budget_busy', steps_n: 0, parts_n: 0 }, 'busy'],
+    ['budget_busy (refused mid-run)', { outcome: 'failed', failure: 'budget_busy' }, 'busy'],
     ['cancelled cap_reached (the monthly cap)', { cancel_why: 'cap_reached' }, { end: 'budget', cause: 'month_cap' }],
     ['cancelled job_budget', { cancel_why: 'job_budget' }, { end: 'budget' }],
     ['cancelled pool_full', { cancel_why: 'pool_full' }, 'again'],
@@ -119,7 +120,7 @@ describe('promotable', () => {
 })
 
 describe('recoverable (N4, variant A)', () => {
-  const t = { job_id: 'j_x', session_id: 's1', query_ran: 1, saw_checkpoint: 0, mirror_error: 0, outcome: 'failed', failure: 'session_crashed', cut_cause: null }
+  const t = { session_id: 's1', query_ran: 1, saw_checkpoint: 0, mirror_error: 0, outcome: 'failed', failure: 'session_crashed', cut_cause: null }
   const f = { expect: { mainEntries: 27 }, session: 'resumable', sessionId: 's1', checkpointMainEntries: 27, tokensClosed: true }
   it('either crash path, a release with no terminal event, a timeout after a cut', () => {
     expect(recoverable(t, f)).toBe(true)
@@ -129,7 +130,6 @@ describe('recoverable (N4, variant A)', () => {
   })
   it('damaged otherwise', () => {
     expect(recoverable({ ...t, mirror_error: 1 }, f)).toBe(false)
-    expect(recoverable({ ...t, job_id: null }, f)).toBe(false)
     expect(recoverable({ ...t, saw_checkpoint: 1 }, f)).toBe(false)
     expect(recoverable({ ...t, query_ran: 0 }, f)).toBe(false)
     expect(recoverable(t, { ...f, expect: null })).toBe(false)
