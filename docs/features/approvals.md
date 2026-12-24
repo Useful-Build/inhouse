@@ -228,7 +228,10 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
-            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). A
+            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). That
+            refund's card also says which items haven't shipped, so are cancelled, and which have, so are counted as
+            returned; if that changes before it goes out, nothing is sent and the card says why (a card asked for before
+            cards said so goes out as before). A
             restock of a shipped item, or on a store with several locations, isn't tried on a real store yet (#531); one of an
             unshipped item is.
 
@@ -321,7 +324,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
             order or a refund (whose note says its amount wasn't checked either); a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
-            a restock of a line shipped in part, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
+            a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark),

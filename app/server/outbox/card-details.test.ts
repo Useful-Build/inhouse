@@ -277,6 +277,7 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
     ['more units than are left', { problem: 'quantity', lines: [{ id: LINE(1), found: true, product: 'X', variant: '', sku: null, left: 1 }, { id: LINE(2), found: false }] }, 'line 1 has 1 left to refund, not 2'],
     ['an order in another currency', { problem: 'currency' }, 'wasn’t paid in the shop’s own currency'],
     ['payments that do not fit the amount', { problem: 'transactions' }, 'couldn’t match that amount to the order’s payments'],
+    ['a restock that does not fit what has shipped', { problem: 'shipping_changed' }, 'as a cancel only while none of its units has shipped'],
     ['a part-shipped restock', { problem: 'restock_part_fulfilled' }, 'without a restock'],
     ['an order the store does not have', { problem: 'order' }, 'no such order'],
   ] as const)('%s: no card is made and the agent is told why', async (_what, o, why) => {

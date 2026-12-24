@@ -205,7 +205,7 @@ export const CardFactsRequestSchema = z.strictObject({
   variantIds: z.array(z.string().regex(VARIANT_GID)).max(20).refine(distinct, 'Each variant once'),
   refund: z.strictObject({
     orderId: z.string().regex(ORDER_GID),
-    lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000) })).max(50),
+    lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000), restockAs: z.enum(['cancel', 'return']).optional() })).max(50),
     shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
     amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
     restock: z.boolean(),
@@ -226,7 +226,7 @@ export const CardFactsSchema = z.strictObject({
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
   ])).max(20).nullable(),
   refund: z.strictObject({
-    problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled']).nullable(),
+    problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
     suggestedMinor: z.int().min(0).nullable(),
     lines: z.array(z.discriminatedUnion('found', [
       z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable(), left: z.int().min(0) }),

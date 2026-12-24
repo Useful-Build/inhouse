@@ -182,6 +182,7 @@ describe('a refund about to be asked for', () => {
     ['an order paid in another currency', { orderId: ORDER(9003), lines: [{ lineItemId: LINE(90031), quantity: 1 }], amount: { minor: 1000, currency: 'USD' } }, 'currency'],
     ['more units than are left', { lines: [{ lineItemId: LINE(90011), quantity: 3 }], amount: { minor: 3735, currency: 'USD' } }, 'quantity'],
     ['a restock of a line that shipped in part', { orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 1 }], amount: { minor: 1000, currency: 'USD' }, restock: true }, 'restock_part_fulfilled'],
+    ['a restock as a cancel of a line that has shipped', { lines: [{ lineItemId: LINE(90011), quantity: 1, restockAs: 'cancel' }], restock: true }, 'shipping_changed'],
   ] as const)('%s is said before anyone is asked', async (_what, o, problem) => {
     expect(await refundOf(world(), o as Partial<RefundAsk>)).toMatchObject({ problem })
   })

@@ -58,6 +58,7 @@ describe('failedText', () => {
     expect(failedText('{"already_held":true}')).toBe('It didn’t go out. The order was already on hold in Shopify.')
     expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
     expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
+    expect(failedText('{"shipping_changed":true}')).toBe('It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.')
     expect(failedText(null)).toBe(FAILED_TEXT)
   })
 })

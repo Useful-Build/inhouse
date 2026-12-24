@@ -30,6 +30,7 @@ import {
   SHOPIFY_WRITE_TEST_CLIENT_ID,
   SHOPIFY_WRITE_TEST_CLIENT_SECRET,
 } from '../../test/upstreams/shopify/write/server'
+import { settingRefusalOf } from '../../shared/setting-refusal'
 import { runWriteAction, type WriteGatewayDeps } from './gateway'
 
 const CONNECTED_AT_MS = START_MS
@@ -388,6 +389,24 @@ describe('shopify.refund.create', () => {
     expect(w.fake.writes[2]!.variables).toMatchObject({ input: { refundLineItems: [{ restockType: 'RETURN' }] } })
   })
 
+  it('a restock approved as a cancel is refused once the item has shipped, and one approved as a return while it has not', async () => {
+    const w = world()
+    const toteBack = (restockAs: 'cancel' | 'return') => refund({ lines: [{ lineItemId: LINE(90012), quantity: 3, restockAs }], amount: { minor: 1500, currency: 'USD' }, ...BACK })
+    const tote = w.fake.refundOrders.get(ORDER(9001))!.lines[1]!
+    const refused = { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: shipping_changed' }, sent: 'no' }
+    expect(await w.run(req('shopify.refund.create', toteBack('return')))).toEqual(refused)
+    tote.unfulfilled = 0
+    const shipped = await w.run(req('shopify.refund.create', toteBack('cancel')))
+    expect(shipped).toEqual(refused)
+    if (!shipped.ok) expect(settingRefusalOf(shipped.error.code, shipped.error.message)).toBe('shipping_changed')
+    expect(w.fake.writes).toEqual([])
+    expect(w.fake.refunds).toEqual([])
+    // As approved, it goes out.
+    tote.unfulfilled = 3
+    expect((await w.run(req('shopify.refund.create', toteBack('cancel')))).ok).toBe(true)
+    expect(w.fake.writes[0]!.variables).toMatchObject({ input: { refundLineItems: [{ lineItemId: LINE(90012), quantity: 3, restockType: 'CANCEL', locationId: LOCATION(601) }] } })
+  })
+
   it('a line whose unshipped units were cancelled earlier goes back as a return, and a count that makes no sense refuses the restock', async () => {
     const w = world()
     const line = w.fake.refundOrders.get(ORDER(9004))!.lines[0]!
@@ -455,6 +474,7 @@ describe('shopify.refund.create', () => {
   it('refuses every argument outside the shape before any request', async () => {
     const w = world()
     for (const args of [
+      refund({ lines: [{ lineItemId: LINE(90011), quantity: 2, restockAs: 'return' }] }), refund({ ...BACK, lines: [{ lineItemId: LINE(90011), quantity: 2, restockAs: 'NO_RESTOCK' }] }),
       refund({ restockLocationId: LOCATION(601) }), refund({ ...BACK, restockLocationId: '601' }),
       refund({ amount: { minor: 2490, currency: 'usd' } }),
       refund({ amount: { minor: 0, currency: 'USD' } }),

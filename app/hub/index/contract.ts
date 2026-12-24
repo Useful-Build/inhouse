@@ -557,10 +557,16 @@ export type CardFactsRequest = {
   refund?: RefundAsk
 }
 
+/**
+ * How a restocked line goes back, as the person approves it: a `cancel` of units that haven't shipped, or a `return` of
+ * units that have.
+ */
+export type RestockAs = 'cancel' | 'return'
+
 /** What a refund's check reads of its arguments. */
 export type RefundAsk = {
   orderId: string
-  lines: { lineItemId: string; quantity: number }[]
+  lines: { lineItemId: string; quantity: number; restockAs?: RestockAs | undefined }[]
   shippingMinor?: number | undefined
   amount: { minor: number; currency: string }
   restock: boolean
@@ -600,8 +606,9 @@ export type CardLineFacts =
  * Why the store would refuse a refund as it's asked. `order`: no such order. `currency`: it wasn't paid in the shop's
  * currency. `quantity`: more units than are left. `amount_changed`: another amount than Shopify's own for these lines.
  * `transactions`: no payment to refund it to. `restock_part_fulfilled`: a line to restock has shipped and unshipped units.
+ * `shipping_changed`: a line to restock isn't as its `restockAs` says (it shipped since, or hasn't yet).
  */
-export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled'
+export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled' | 'shipping_changed'
 
 /** `suggestedMinor`: what Shopify would refund for these lines and this shipping, tax and discounts counted, in the asked currency. */
 export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[] }

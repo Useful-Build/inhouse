@@ -3,10 +3,12 @@
 // - a product setting (hub/packs/ecommerce-shopify/write/ops/product.ts): `already` (it has the value asked for) or
 //   `changed` (it is neither that nor the value the write starts from);
 // - an order's hold (ops/order-hold.ts): `already_held`, `nothing_to_hold` (all of it shipped or was cancelled),
-//   `cannot_hold` (Shopify doesn't let the rest be held now) or, for a release, `no_hold` (none that Inhouse placed).
+//   `cannot_hold` (Shopify doesn't let the rest be held now) or, for a release, `no_hold` (none that Inhouse placed);
+// - a refund with a restock (ops/refund-create.ts): `shipping_changed` (a line has shipped, or hasn't, against what was
+//   approved for it).
 // No imports: the server and the hub's own tests (hub/outbox-entry/shopify-product.test.ts and shopify-order-hold.test.ts,
 // which drive the hub's real answers through this) share it.
-export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'nothing_to_hold', 'cannot_hold', 'no_hold'] as const
+export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed'] as const
 export type SettingRefusal = (typeof SETTING_REFUSALS)[number]
 const PREFIX = 'upstream rejected the request: '
 

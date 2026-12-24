@@ -23,7 +23,11 @@ export const REFUND_MINOR_MAX = 1_000_000_000
 
 export const RefundArgsSchema = z.strictObject({
   orderId: z.string().regex(ORDER_ID),
-  lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_ITEM_ID), quantity: z.int().min(1).max(1000) })).max(50)
+  lines: z.array(z.strictObject({
+    lineItemId: z.string().regex(LINE_ITEM_ID), quantity: z.int().min(1).max(1000),
+    /** With a restock: `cancel` for units that haven't shipped, `return` for ones that have. The hub refuses the send if that changed. */
+    restockAs: z.enum(['cancel', 'return']).optional(),
+  })).max(50)
     .refine(ls => new Set(ls.map(l => l.lineItemId)).size === ls.length, 'Each line once'),
   /** Shipping to refund, in the shop's minor units; absent, none. */
   shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
@@ -39,6 +43,7 @@ export const RefundArgsSchema = z.strictObject({
   .refine(a => a.lines.length > 0 || (a.shippingMinor ?? 0) > 0, { path: ['lines'], message: 'Refund at least one line or the shipping' })
   .refine(a => !a.restock || a.lines.length > 0, { path: ['restock'], message: 'Nothing to restock' })
   .refine(a => a.restock === (a.restockLocationId !== undefined), { path: ['restockLocationId'], message: 'A location goes with a restock, and only then' })
+  .refine(a => a.lines.every(l => a.restock === (l.restockAs !== undefined)), { path: ['lines'], message: 'Each line says restockAs with a restock, and only then' })
 export type RefundArgs = z.infer<typeof RefundArgsSchema>
 
 const num = (id: string) => id.slice(id.lastIndexOf('/') + 1)
@@ -59,6 +64,13 @@ const itemCount = (a: RefundArgs) => a.lines.reduce((n, l) => n + l.quantity, 0)
 const itemsWords = (a: RefundArgs) => (itemCount(a) === 1 ? '1 item' : `${itemCount(a)} items`)
 const shippingWords = (a: RefundArgs) => moneyWords({ minor: a.shippingMinor ?? 0, currency: a.amount.currency })
 const restockWords = (a: RefundArgs) => (a.restockLocationId === undefined ? 'no' : `yes, at location ${num(a.restockLocationId)}`)
+/** What the restock does with the items, by whether they have shipped. A card made before lines said so has none. */
+const restockAsWords = (a: RefundArgs): string[] => (['cancel', 'return'] as const).flatMap(as => {
+  const n = a.lines.filter(l => l.restockAs === as).reduce((sum, l) => sum + l.quantity, 0)
+  if (n === 0) return []
+  if (as === 'cancel') return [n === 1 ? '1 item hasn’t shipped, so it’s cancelled.' : `${n} items haven’t shipped, so they’re cancelled.`]
+  return [n === 1 ? '1 item has shipped, so it’s counted as returned.' : `${n} items have shipped, so they’re counted as returned.`]
+})
 const emailWords = (a: RefundArgs) => `The customer gets Shopify’s refund email: ${a.notifyCustomer ? 'yes' : 'no'}.`
 
 const UNCHECKED_NOTE = 'Shopify couldn’t be asked for the items’ names or to check the amount.'
@@ -82,13 +94,14 @@ function refundProblem(a: RefundArgs, f: CardFactsView): string | null {
       : `For exactly these items and this shipping, Shopify refunds ${moneyWords({ minor: r.suggestedMinor, currency: a.amount.currency })} (${r.suggestedMinor} in minor units), with tax and discounts counted, not ${moneyWords(a.amount)}, ${nothing} If that is what the person wants, propose it with that amount, and say it’s different from any amount they named.`
     case 'transactions': return `Inhouse couldn’t match that amount to the order’s payments, ${nothing} It has to be refunded in Shopify.`
     case 'restock_part_fulfilled': return `Some units of a line have shipped and some haven’t, so it isn’t clear which would go back in stock, ${nothing} Propose the refund without a restock, and the stock change on its own.`
+    case 'shipping_changed': return `A line’s restockAs doesn’t fit what has shipped, ${nothing} A line goes back as a cancel only while none of its units has shipped, and as a return only once they all have. Read the order again and tell the person if an item has shipped.`
   }
 }
 
 export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.refund.create' } = {
   key: 'shopify.refund.create',
   tool: 'shopify_refund_create',
-  description: 'Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop\'s currency (minor units, such as cents). An admin approves every refund exactly. The amount has to be Shopify\'s own for those lines, with tax and discounts counted: a different one is answered with the right one before anyone is asked. A restock names the location the items go back to (its id from inventory_levels_get).',
+  description: 'Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop\'s currency (minor units, such as cents). An admin approves every refund exactly. The amount has to be Shopify\'s own for those lines, with tax and discounts counted: a different one is answered with the right one before anyone is asked. A restock names the location the items go back to (its id from inventory_levels_get) and, on each line, restockAs: cancel when its units haven\'t shipped, return when they have (order_get\'s unfulfilledQuantity).',
   promptWords: 'refund items or shipping on an order in the Shopify store',
   pageLine: 'Refund items and shipping on a Shopify order in your store currency. Shopify may email the customer a refund notice.',
   args: RefundArgsSchema,
@@ -108,7 +121,7 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
     const shop = f.accounts.shopify?.shop
     return [
       `Refund ${moneyWords(a.amount)} (${a.amount.currency}) on order ${num(a.orderId)}${shop ? ` (${shop})` : ''}`,
-      ...(a.lines.length > 0 ? [`${a.lines.map(l => `${l.quantity} × line ${num(l.lineItemId)}`).join(', ')}`] : []),
+      ...(a.lines.length > 0 ? [`${a.lines.map(l => `${l.quantity} × line ${num(l.lineItemId)}${l.restockAs === undefined ? '' : ` (${l.restockAs})`}`).join(', ')}`] : []),
       `shipping ${shippingWords(a)}`,
       `restock: ${restockWords(a)}`,
       `refund email: ${a.notifyCustomer ? 'yes' : 'no'}`,
@@ -142,6 +155,7 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
       `${itemsWords(a)}, shipping ${shippingWords(a)}.`,
       ...a.lines.map(l => `${l.quantity} × line ${num(l.lineItemId)}`),
       `Restock the items: ${restockWords(a)}.`,
+      ...restockAsWords(a),
       emailWords(a),
     ],
   }),

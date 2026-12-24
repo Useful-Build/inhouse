@@ -16,6 +16,9 @@
 //      read 2026-11-27), so it can't choose for us. The rule relies on a cancel lowering `unfulfilledQuantity`, as
 //      `refundableQuantity` leaves out refunded units: were cancelled units still counted there, a line whose shipped
 //      units are all that's left could read as all unshipped. Shopify's docs say it only for REST's `cancel`.
+//    - a line to restock isn't as the person approved it (`shipping_changed`): the card said a cancel or a return
+//      (`restockAs`), and which one Shopify is told follows what has shipped by the time of the send. A cancel that went
+//      out as a return would refund a parcel on its way and count units back that have left.
 //    The same check answers for the card before anyone is asked (`refundFacts`), with each line's name.
 // 2. The mutation, carrying each restocked line's location (REST's Refund requires one for a return or a cancel, and
 //    GraphQL doesn't say what happens without it), the amount explicitly in its transactions (each suggested transaction's parent and gateway),
@@ -46,7 +49,7 @@ export const REFUND_MINOR_MAX = 1_000_000_000
 
 export const RefundCreateArgsSchema = z.strictObject({
   orderId: z.string().regex(ORDER_GID),
-  lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_ITEM_GID), quantity: z.int().min(1).max(1000) })).max(50)
+  lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_ITEM_GID), quantity: z.int().min(1).max(1000), restockAs: z.enum(['cancel', 'return']).optional() })).max(50)
     .refine(ls => new Set(ls.map(l => l.lineItemId)).size === ls.length, 'Each line once'),
   shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
   amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(CURRENCY_CODE).refine(isKnownCurrency) }),
@@ -56,8 +59,9 @@ export const RefundCreateArgsSchema = z.strictObject({
 })
   .refine(a => a.lines.length > 0 || (a.shippingMinor ?? 0) > 0, { path: ['lines'], message: 'Refund at least one line or the shipping' })
   .refine(a => !a.restock || a.lines.length > 0, { path: ['restock'], message: 'Nothing to restock' })
-  // A new restock always names its location (the server's schema); one asked for before that may still be waiting, and goes out
-  // as it was approved, for Shopify to take or refuse.
+  .refine(a => a.restock || a.lines.every(l => l.restockAs === undefined), { path: ['lines'], message: 'restockAs goes only with a restock' })
+  // A new restock always names its location and each line's restockAs (the server's schema); one asked for before that may
+  // still be waiting, and goes out as it was approved, for Shopify to take or refuse.
   .refine(a => a.restock || a.restockLocationId === undefined, { path: ['restockLocationId'], message: 'A location goes only with a restock' })
 export type RefundCreateArgs = z.infer<typeof RefundCreateArgsSchema>
 
@@ -213,9 +217,10 @@ function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
       const unfulfilled = count(node?.unfulfilledQuantity)
       const refundable = count(node?.refundableQuantity)
       if (unfulfilled === null || refundable === null) return no('lookup')
-      if (unfulfilled === 0) restockTypes.push('RETURN')
-      else if (unfulfilled === refundable) restockTypes.push('CANCEL')
-      else return no('restock_part_fulfilled')
+      if (unfulfilled !== 0 && unfulfilled !== refundable) return no('restock_part_fulfilled')
+      const now = unfulfilled === 0 ? 'return' : 'cancel'
+      if (l.restockAs !== undefined && l.restockAs !== now) return no('shipping_changed')
+      restockTypes.push(now === 'return' ? 'RETURN' : 'CANCEL')
     }
   }
   return { ok: true, value: { transactions, restockTypes } }

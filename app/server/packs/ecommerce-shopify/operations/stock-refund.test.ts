@@ -34,6 +34,9 @@ const refund = (o: Partial<Record<keyof RefundArgs, unknown>> = {}) => ({
   restock: false, notifyCustomer: false, ...o,
 })
 
+const BACK = { restock: true, restockLocationId: LOCATION }
+const line = (n: number, quantity: number, restockAs?: string) => ({ lineItemId: `gid://shopify/LineItem/${n}`, quantity, ...(restockAs === undefined ? {} : { restockAs }) })
+
 describe('shopify.inventory.restock and .reduce', () => {
   it('take one item, one location, 1 to 1,000,000 whole units and a reason for their direction, nothing else', () => {
     expect(RestockArgsSchema.parse(stock())).toEqual({ ...stock(), reason: 'restock' })
@@ -84,6 +87,8 @@ describe('shopify.refund.create', () => {
       refund({ lines: [{ lineItemId: 'gid://shopify/LineItem/11', quantity: 0 }] }), refund({ amount: { minor: 0, currency: 'USD' } }),
       refund({ amount: { minor: 24.9, currency: 'USD' } }), refund({ amount: { minor: 2490, currency: 'usd' } }), refund({ amount: { minor: 2490 } }),
       refund({ amount: { minor: 1_000_000_001, currency: 'USD' } }), refund({ shippingMinor: -1 }), refund({ restock: undefined }), refund({ restock: true }), refund({ restockLocationId: 'gid://shopify/Location/601' }),
+      // A restock says of each line whether it's a cancel or a return; without one, no line does.
+      refund(BACK), refund({ ...BACK, lines: [line(11, 2, 'cancel'), line(12, 1)] }), refund({ lines: [line(11, 2, 'cancel')] }), refund({ ...BACK, lines: [line(11, 2, 'RETURN')] }),
       refund({ notifyCustomer: 'no' }), { ...refund(), transactions: [] }, { ...refund(), note: 'promised' }, { ...refund(), orderId: 'gid://shopify/Customer/1' },
     ]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
   })
@@ -105,15 +110,27 @@ describe('shopify.refund.create', () => {
       title: 'Refund $24.90 (USD) on order 1042',
       lines: ['2 items, shipping $0.00.', '2 × line 11', 'Restock the items: no.', 'The customer gets Shopify’s refund email: no.'],
     })
-    const b = RefundArgsSchema.parse(refund({ shippingMinor: 500, amount: { minor: 2990, currency: 'USD' }, restock: true, restockLocationId: 'gid://shopify/Location/601', notifyCustomer: true }))
-    expect(e.itemLine(b, facts())).toBe('Refund $29.90 (USD) on order 1042 (store-a); 2 × line 11; shipping $5.00; restock: yes, at location 601; refund email: yes')
+    const b = RefundArgsSchema.parse(refund({ shippingMinor: 500, amount: { minor: 2990, currency: 'USD' }, ...BACK, lines: [line(11, 2, 'return')], notifyCustomer: true }))
+    expect(e.itemLine(b, facts())).toBe('Refund $29.90 (USD) on order 1042 (store-a); 2 × line 11 (return); shipping $5.00; restock: yes, at location 601; refund email: yes')
     expect(e.card(b, facts()).lines).toContain('Restock the items: yes, at location 601.')
+    expect(e.card(b, facts()).lines).toContain('2 items have shipped, so they’re counted as returned.')
     expect(e.amount!(b, facts())).toEqual({ minor: 2990, currency: 'USD' })
     expect(moneyWords({ minor: 2490, currency: 'JPY' })).toBe('¥2,490')
     expect(moneyWords({ minor: 1234, currency: 'KWD' })).toMatch(/^KWD\s1\.234$/)
     // ISO 4217's digits, as the hub sends the amount: HUF has 2 (the runtime's Intl data says 0).
     expect(moneyWords({ minor: 499050, currency: 'HUF' })).toMatch(/^HUF\s4,990\.50$/)
     expect(RefundArgsSchema.safeParse(refund({ amount: { minor: 100, currency: 'ABC' } })).success).toBe(false)
+  })
+
+  it('its card says which restocked items are cancelled before they ship and which are returned', () => {
+    const e = OPERATIONS['shopify.refund.create']
+    const lines = (ls: unknown[]) => e.card(RefundArgsSchema.parse(refund({ ...BACK, lines: ls })), facts()).lines
+    expect(lines([line(11, 1, 'cancel')])).toEqual([
+      '1 item, shipping $0.00.', '1 × line 11', 'Restock the items: yes, at location 601.', '1 item hasn’t shipped, so it’s cancelled.', 'The customer gets Shopify’s refund email: no.',
+    ])
+    const mixed = lines([line(11, 2, 'cancel'), line(12, 1, 'return')])
+    expect(mixed).toContain('2 items haven’t shipped, so they’re cancelled.')
+    expect(mixed).toContain('1 item has shipped, so it’s counted as returned.')
   })
 
   it('is money and the customer, admins only, never collected, no grant, $500 at most in one call', () => {
