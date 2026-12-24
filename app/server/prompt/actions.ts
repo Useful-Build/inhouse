@@ -128,8 +128,8 @@ export const ACTION_TEXTS: ActionTexts = {
     (cardId === null ? UNREADABLE_WORDS : '') +
     "If the task it was part of isn't finished, carry on now with what's left, without asking: nobody may be watching this chat. " +
     'Then tell the person in a few sentences what was done and what was not, in plain words.',
-  result: ({ title, state, result, toolError, answerId, failCode, failReason, part, readable, changeNote, laterWait, order }) =>
-    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${part !== null ? 'was only partly done' : changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null, order) : "didn't go out, and nothing was changed"}. ` +
+  result: ({ title, state, result, toolError, answerId, failCode, failReason, part, readable, changeNote, byAdmin, laterWait, order }) =>
+    `${JOB_NOTE_PREFIX} An action you asked for earlier has a result: "${title}" ${part !== null ? 'was only partly done' : changeNote === null ? outcome(state, result, toolError, failReason === null ? failCode : null, order, byAdmin) : "didn't go out, and nothing was changed"}. ` +
     (failReason !== null ? `${failReason} ` : '') +
     (part !== null ? `${part} ` : '') +
     (changeNote === null ? '' : `${changeAskedWords(changeNote, laterWait)} `) +

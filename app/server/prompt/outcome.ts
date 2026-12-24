@@ -9,16 +9,16 @@ export const ORDER_NEXT = 'Now write the message to the supplier in this task, i
  * What an action's final state means, for the resume turn. Server words only: never the app's own output. A connected
  * tool that answered with an error of its own went out and isn't done, as the waiting turn is told (egress/actions.ts
  * `ACTION_WORDS.sentError`). A failed send with no stored reason says why in the words Activity uses for its closed code, never the tool's.
- * `order`: a purchase order, which is made in Inhouse and never goes out.
+ * `byAdmin`: an admin answers the card, so a No is theirs and not the asker's. `order`: a purchase order, which is made in Inhouse and never goes out.
  */
-export function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null, order = false): string {
+export function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null, order = false, byAdmin = false): string {
   if (order && state === 'sent') return `was made (${result ?? 'its file is in this task'}). ${ORDER_NEXT}`
   if (order && state === 'failed') return "wasn't made, and nothing was saved"
   switch (state) {
     case 'sent':
       if (toolError) return `went out, but it didn't succeed (${result ?? 'the tool answered with an error'}). Don't tell the person it's done`
       return result ? `went out (${result})` : 'went out'
-    case 'denied': return 'was declined: the person said no'
+    case 'denied': return `was declined: ${byAdmin ? 'an admin' : 'the person'} said no`
     case 'failed': return failCode === null ? "didn't go out, and nothing was changed" : `didn't go out (${failedWhy(failCode)}), and nothing was changed`
     case 'undone': return 'was undone before it went out, so nothing was changed'
     case 'withdrawn': return 'was withdrawn, so nothing went out'

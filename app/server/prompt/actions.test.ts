@@ -138,6 +138,7 @@ describe('the resume turn (ACTION_TEXTS)', () => {
     expect(ACTION_TEXTS.result({ ...card, state: 'sent', result: 'order 1042' })).toContain('"Add a tag to order 1042" went out (order 1042).')
     expect(ACTION_TEXTS.result({ ...card, state: 'sent', result: null })).toContain('"Add a tag to order 1042" went out.')
     expect(ACTION_TEXTS.result({ ...card, state: 'denied', result: null })).toContain('was declined: the person said no')
+    expect(ACTION_TEXTS.result({ ...card, state: 'denied', result: null, byAdmin: true })).toContain('was declined: an admin said no')
     expect(ACTION_TEXTS.result({ ...card, state: 'failed', result: 'x' })).toContain("didn't go out, and nothing was changed")
     expect(ACTION_TEXTS.result({ ...card, state: 'failed', result: 'x' })).not.toContain('(x)')
     expect(ACTION_TEXTS.result({ ...card, state: 'expired', result: null })).toContain('no one answered in 7 days')
