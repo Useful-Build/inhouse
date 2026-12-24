@@ -429,7 +429,8 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             never model text; `headline` (what the card leads with: its words, singular and plural, and what the
             number may be are fixed per kind in the same table, `PROBLEM_KINDS[k].headline`; the check gives only
             `number`, and one its kind's rule can't give is dropped and counted, the card kept. A money kind (late,
-            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`. A flow break leads with the
+            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`, in the currency the store or tool
+            gave it in, whatever "Display currency" says (only a code that is no currency is dropped). A flow break leads with the
             store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
             without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
             cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole

@@ -2,8 +2,8 @@
 // routine names as its handler (packs/ecommerce-shopify/routines/routine.ts), so the check reads every tool the brand
 // connected, not the store alone. W2's end handler calls `run` before its batch and commits the returned statements in
 // the same D1 batch as the slot's `ended` mark, its Activity line and its notices, so a retry re-runs the same batch.
-// Pure apart from its reads (the hub's tool and connection lists, the turn's tool calls, the brand's currency, the
-// day's stored figures); every statement is idempotent for the slot. Today never parses prose: a result that isn't a
+// Pure apart from its reads (the hub's tool and connection lists, the turn's tool calls, the day's
+// stored figures); every statement is idempotent for the slot. Today never parses prose: a result that isn't a
 // valid structured result saves nothing, and a failed turn's output is never saved, even when present. A valid run
 // also stores the day's picked questions built from its leads.
 //
@@ -25,7 +25,7 @@ import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import type { FiguresRepick } from './figures-task.ts'
 import { intlZone } from '../routines/slots.ts'
-import { brandCurrency, brandZone, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
+import { brandZone, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
 import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { checkedFixes, clearKinds } from './fix-close.ts'
 import { clockWords, stoppedStepsOf } from './view.ts'
@@ -184,7 +184,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // How near the result came to the cap a turn's result may not pass, by size alone: none of its content is logged.
   console.log({ event: 'store_check_output', jsonBytes: jsonBytes(end.structuredOutput), maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })
   // 2. Normalise cosmetic overruns, then check. A structural error saves nothing.
-  const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
+  const checked = normaliseResult(end.structuredOutput)
   if ('invalid' in checked) return failed("didn't give a valid result", 'invalid_result', true)
   const { counts } = checked.ok
   // Low stock is worked out in code from this check's own stock reads (stock/card.ts), never by the model: one it reports is

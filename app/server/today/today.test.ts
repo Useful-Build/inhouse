@@ -217,9 +217,16 @@ describe('what is never saved', () => {
     await deliver(long, result(['a'], { items: [item('a', { title: 'x'.repeat(130) })] }), at('2026-06-01T11:03:00Z'))
     expect(await titles()).toEqual([`${'x'.repeat(119)}…`])
   })
-  it('a currency that is not the brand\'s saves the item with its cost null (zero in the brand\'s currency, no note)', async () => {
+  it.each(['EUR', 'JPY'])('a cost in %s stands on its card though "Display currency" was never set', async currency => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1, currency: 'GBP' } })] }, at('2026-06-01T10:03:00Z'))
+    await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 124900, currency } })] }, at('2026-06-01T10:03:00Z'))
+    const [it] = (await todayStore({ db }).read(NOW)).items
+    expect([it.cost, it.costNote]).toEqual([{ minor: 124900, currency }, 'at risk'])
+  })
+
+  it('a cost in a code that is no currency saves the item with its cost null (zero in the display currency, no note)', async () => {
+    const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
+    await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1, currency: 'XXX' } })] }, at('2026-06-01T10:03:00Z'))
     expect((await slotRow(s.key))?.failure).toBeNull()
     expect(await titles()).toEqual(['Title of a'])
     const [it] = (await todayStore({ db }).read(NOW)).items
