@@ -67,9 +67,9 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
 import { timing } from '../outbox/timing.ts'
 import type { HubTurnCache } from './hub.ts'
-import { ACTION_WORDS, cardWords, isFinal, itemWords, LEAK_REFUSAL, mcpLeakText, sentResult, sentToolError } from './action-words.ts'
+import { ACTION_WORDS, cardWords, isFinal, itemWords, laterNoteFor, LEAK_REFUSAL, mcpLeakText, sentResult, sentToolError } from './action-words.ts'
 import { FIX_STEPS_TOOL, fixStepsTool, readSteps } from './fix-steps.ts'
-export { ACTION_WORDS, isFinal, itemWords, mcpLeakText, sentResult, wordsFor } from './action-words.ts'
+export { ACTION_WORDS, isFinal, itemWords, laterNoteFor, mcpLeakText, sentResult, wordsFor } from './action-words.ts'
 
 export const ACTIONS_PATH = '/actions/'
 /** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
@@ -531,8 +531,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     const name = await approverName(d.db, batch)
     const state = itemState(r.item, batch)
     const final = isFinal(state)
+    const later = laterNoteFor(batch, admitted.chatId)
     return toolAnswer(
-      `${itemWords(r.item, batch, name, await laterItemsWait(d.db, batch, d.now()))}${final ? '' : ` ${ACTION_WORDS.laterNote}`} (approval_id: ${batch.id}, item ${r.item.n})`,
+      `${itemWords(r.item, batch, name, await laterItemsWait(d.db, batch, d.now()))}${final || later === undefined ? '' : ` ${later}`} (approval_id: ${batch.id}, item ${r.item.n})`,
       { approval_id: batch.id, item: r.item.n, status: state },
     )
   }
@@ -569,7 +570,7 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
     // A job's or a routine's turn never waits: the result comes later.
     await waiterGaveUp(store, actionId, false)
     await d.rpc.actionChanged(actionId)
-    return answerFor(action, ACTION_WORDS.laterNote)
+    return answerFor(action, laterNoteFor(action, admitted.chatId))
   }
   const begun = await d.rpc.beginAskWait(admitted.turnId, actionId)
   if (!begun.wait && begun.why === 'already_waiting') {
@@ -619,7 +620,7 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
 /** Nothing more to wait for: a final state, or a part whose outcome is known and only waits for a person to see it. */
 async function settled(db: D1Database, row: OutboxActionRow): Promise<boolean> {
   if (row.state !== 'needs_check') return isFinal(row.state)
-  return row.group_id === null ? partForAgent(row.result_json) !== null : (await stepsOfOne(db, row.group_id)).every(s => s.unclear === 0)
+  return row.group_id === null ? partForAgent(row.state, row.result_json) !== null : (await stepsOfOne(db, row.group_id)).every(s => s.unclear === 0)
 }
 
 /**

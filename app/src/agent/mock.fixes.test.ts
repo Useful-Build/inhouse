@@ -119,9 +119,9 @@ describe('the demo fixes a problem from Today', () => {
     await approve(a, first!)
     await advance(4 * STEP_SEND_MS)
     const stopped = ActionCardSchema.parse(await a.action(first!.id))
-    expect(stopped).toMatchObject({ state: 'failed', result: '1 of 3 steps is done. 1 failed. 1 didn’t run.' })
+    expect(stopped).toMatchObject({ state: 'failed', result: '1 of 3 steps is done. 1 was only partly done. 1 didn’t run.' })
     expect(stopped.steps!.items.map(x => x.state)).toEqual(['done', 'failed', 'not_run'])
-    expect(stopped.steps!.items[1]).toMatchObject({ result: 'Sent. 3 of 4 went out', batch: { failedCount: 1 } })
+    expect(stopped.steps!.items[1]).toMatchObject({ partDone: true, result: 'Sent. 3 of 4 went out', batch: { failedCount: 1 } })
     expect((await a.actionItems(stopped.steps!.items[1]!.id, 0)).items.map(i => i.state)).toEqual(['sent', 'sent', 'sent', 'failed'])
     await advance(TURN)
     // What's left stands for what didn't go, so the count is of the whole fix.

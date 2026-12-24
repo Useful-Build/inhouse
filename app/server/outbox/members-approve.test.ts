@@ -44,6 +44,7 @@ import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openStores } from '../db/stores.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting, person } from '../permissions/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
+import type { Proposed } from '../permissions/types.ts'
 import { claimStmt, whyRefused } from './claim.ts'
 import { syncGate } from './gate.ts'
 import { sweepOutbox } from './sweep.ts'
@@ -466,6 +467,41 @@ describe('a card made before the mark, and a role change, never strand a card (R
     await roleOf(ADMIN, 'member')
     expect(await rowOf(db, theirs)).toMatchObject({ approver_kind: 'admins' })
     expect(await rowOf(db, other)).toMatchObject({ approver_kind: 'person', approver: ADMIN2, rev: 1 })
+  })
+})
+
+describe('a refund an Admin asked for never waits on someone who can no longer approve it', () => {
+  const REFUND: Proposed = { operation: 'shopify.refund.create', args: { orderId: 'gid://shopify/Order/9001', lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } }
+  const asked = async (proposed: Proposed) => {
+    const r = await port(T0).request(requestCtx({ nowMs: T0, asker: AN_ADMIN }), proposed, { mode: 'tool' })
+    if (r.outcome !== 'waiting') throw new Error(`no card: ${JSON.stringify(r)}`)
+    expect(r.action).toMatchObject({ approver_kind: 'person', approver: ADMIN })
+    return r.action.id
+  }
+  beforeEach(async () => {
+    await ceiling(db, 'shopify.refund.create', { enabled: true, perDayMax: 50_000, loweredRev: 1, unitsMax: 50_000 })
+    await db.prepare("UPDATE connector_accounts SET currency = 'USD' WHERE account_id = 'shopify:store'").run()
+  })
+
+  it('made a Member: the refund goes to the admins with one line, and another Admin approves it; an order tag stays theirs', async () => {
+    const refund = await asked(REFUND)
+    const tag = await asked({ operation: 'shopify.order.tag_add', args: tagArgs(1) })
+    await roleOf(ADMIN, 'member')
+    expect(await rowOf(db, refund)).toMatchObject({ state: 'waiting', approver_kind: 'admins', approver: 'role:admin', rev: 2 })
+    expect(await handedOver(refund)).toEqual([{ actor_id: ADMIN2, args_json: JSON.stringify({ actionId: refund }) }])
+    expect(await port(T0 + 10).answer(ANOTHER_ADMIN, refund, { choice: 'approve', ifRev: 2 })).toMatchObject({ action: { state: 'approved' } })
+    expect(await rowOf(db, tag)).toMatchObject({ approver_kind: 'person', approver: ADMIN, rev: 1 })
+    expect(await port(T0 + 10).answer({ memberId: ADMIN, role: 'member' }, tag, { choice: 'once', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+  })
+
+  it('approved, then made a Member during the hold: it waits again as the admins\', and nothing goes out', async () => {
+    const refund = await asked(REFUND)
+    expect(await port(T0).answer(AN_ADMIN, refund, { choice: 'approve', ifRev: 1 })).toHaveProperty('action')
+    await roleOf(ADMIN, 'member')
+    const hub = fakeHub(db, () => 'ok')
+    await send(refund, HOLD_OVER, hub.gateway)
+    expect(hub.calls).toEqual([])
+    expect(await rowOf(db, refund)).toMatchObject({ state: 'waiting', lapsed_reason: 'approver_not_allowed', approver_kind: 'admins', approver: 'role:admin' })
   })
 })
 

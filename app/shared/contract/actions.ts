@@ -121,6 +121,8 @@ export const ActionBatchSchema = z.object({
    * so a client can keep its card in view without reading the full list). Absent: none failed.
    */
   failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
+  /** How many of a `sent` batch's items never ran because it was stopped first. Never counted in `failedCount`: those were tried and refused. */
+  notRunCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
 
 /** How much of a quote's own text a card keeps, in code points. */
@@ -174,7 +176,8 @@ export const ActionStepSchema = z.object({
   result: z.string().optional(),
   /**
    * Only part of the step was done, and `result` says which: `needs_check` until a person has seen it (`resolve` takes `sent`
-   * alone; for a batch, on each such item), `failed` from then on, never `done`. The steps behind it never run.
+   * alone; for a batch, on each such item), `failed` from then on, never `done`. A batch some of whose items went out and
+   * others didn't is so from its end, with nothing to see first. The steps behind it never run.
    */
   partDone: z.literal(true).optional(),
   /** Why it didn't run, in server words, when it was stopped rather than declined. */
@@ -220,7 +223,8 @@ export const ActionCardSchema = z.object({
   toolError: z.literal(true).optional(),
   /**
    * Only part of the action was done, and `result` says which. While it needs a check the person can only say they've seen
-   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success.
+   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success. A call that also had an
+   * unclear order has it once a person said whether that one went out, `sent` or `failed` as they said.
    */
   partDone: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
