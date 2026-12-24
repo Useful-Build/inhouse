@@ -188,6 +188,14 @@ describe('shopify.inventory.restock and .reduce', () => {
     expect([...w.fake.stock.values()]).toEqual([10, 0, 5])
   })
 
+  it.each([['NON_MUTABLE_INVENTORY_ITEM', 'stock_not_editable'], ['INVALID_LOCATION', null]])('a stock change refused with %s gives the reason %s, never Shopify\'s own words', async (code, why) => {
+    const w = world()
+    w.answerMutationWith({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: null, userErrors: [{ field: ['input'], message: 'Words from Shopify', code }] } })
+    const r = await w.run(req('shopify.inventory.restock', restock()))
+    expect(r).toEqual({ ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request${why ? `: ${why}` : ''}` }, sent: 'no' })
+    if (!r.ok) expect(settingRefusalOf(r.error.code, r.error.message)).toBe(why)
+  })
+
   it('an answer that names another change is unclear, never ok', async () => {
     const w = world()
     w.answerMutationWith({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: { id: 'gid://shopify/InventoryAdjustmentGroup/1', changes: [{ name: 'available', delta: 2 }] }, userErrors: [] } })

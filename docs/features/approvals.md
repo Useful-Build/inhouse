@@ -154,7 +154,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
             says "refund on order #1042: 24.90 USD" with no refund id (one to a manual payment goes on, for the agent too: "Shopify only
             recorded it, so someone has to pay the customer 24.90 USD by hand"), a draft order its store name ("draft order #D12: 3
-            items") and a stock change only its quantity ("stock +20"), none with a location or item number; the
+            items") and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
+            refuses because apps can't change that item's stock says so ("It didn’t go out. Shopify doesn’t let apps change this
+            item’s stock. It may be a bundle."), any other refusal of one only "It didn’t go out."; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
@@ -331,7 +333,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             "Shopify only records this refund. Someone has to pay the customer $24.90 by hand.", or for a part "Shopify only
             records $14.90 of this refund. Someone has to pay the customer that part by hand.", also under a closed step of a
             whole fix and in Slack, and a refund that goes back to several payments has a row for each ("To Gift card",
-            $10.00); a refund Shopify would refuse as it is
+            $10.00), and its line on the customer's email says what is asked ("Shopify is asked to email the customer about the
+            refund: yes"), as whether the order has an address isn't read; a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
             a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")

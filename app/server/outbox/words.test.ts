@@ -61,6 +61,8 @@ describe('failedText', () => {
     expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
     expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
     expect(failedText('{"shipping_changed":true}')).toBe('It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.')
+    expect(failedText('{"stock_not_editable":true}')).toBe('It didn’t go out. Shopify doesn’t let apps change this item’s stock. It may be a bundle.')
+    expect(failedForAgent('{"stock_not_editable":true}')).toContain('the items in it')
     expect(failedText(null)).toBe(FAILED_TEXT)
   })
 
