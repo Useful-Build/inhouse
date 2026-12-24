@@ -103,14 +103,15 @@ export class AgentCoreStart extends AgentCoreState {
     if (cs?.session === 'waiting' && !(extra?.resume !== undefined && this.waitingOf(cs)?.questionId === extra.resume.questionId)) {
       return refuse('conflict', 'waiting_answer')
     }
-    // A resume admitted but not yet running still answers the question first: a send (even `now`) waits for it (r1).
-    if (extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", t.chatId) > 0) {
-      return refuse('conflict', 'waiting_answer')
-    }
+    // An answer's resume not yet running goes first (`advance`): a person's message (even `now`) or their fix queues behind
+    // it. The server's own turns come back by themselves (`RETRY_REFUSALS`, the job engine).
+    const answering = extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", t.chatId) > 0
+    if (answering && extra !== undefined && extra.source !== 'fix') return refuse('conflict', 'waiting_answer')
     if (cs?.provider !== undefined && cs.provider !== null && cs.provider !== 'anthropic') return refuse('conflict', 'provider_changed')
-    if (this.count("chat_id = ? AND state = 'queued'", t.chatId) >= QUEUE_MAX_CHAT
+    // Never an answer's resume (one per waiting chat): what fills the queue may be the messages waiting behind it.
+    if (extra?.resume === undefined && (this.count("chat_id = ? AND state = 'queued'", t.chatId) >= QUEUE_MAX_CHAT
       || this.count("owner_id = ? AND state = 'queued'", member) >= QUEUE_MAX_MEMBER
-      || this.count("state = 'queued'") >= QUEUE_MAX_BRAND) return refuse('rate_limited', 'queue_full')
+      || this.count("state = 'queued'") >= QUEUE_MAX_BRAND)) return refuse('rate_limited', 'queue_full')
 
     const now = this.d.now()
     if (!cs) {
@@ -185,7 +186,8 @@ export class AgentCoreStart extends AgentCoreState {
       const live = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'live' AND interrupt_asked = 0 AND fenced = 0", runId).toArray()[0]
       // A job's live turn interrupted by a person's message carries the job on after the answer (Q4 = B).
       if (live && live.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", live.turn_id)
-      if (live) this.askInterrupt(this.turn(live.turn_id)!)
+      // While an answer waits to run, the live turn is the one that asked: it's ending, and its answer goes first anyway.
+      if (live && !answering) this.askInterrupt(this.turn(live.turn_id)!)
       // A held platform stop is the person's earlier question: `now` ends it `interrupted`, as `interrupt` does,
       // so it isn't placed again after the new answer.
       const held = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'ending' AND outcome IS NULL AND held_json IS NOT NULL", runId).toArray()[0]
@@ -436,7 +438,7 @@ export class AgentCoreStart extends AgentCoreState {
     // answers the same reservation and leaves the queue's last answer alone. Its room plus the hold it answered is the
     // turn's reach (the gate's quarter rule, gate.ts): both are the ledger's own, read together.
     this.sql.exec(
-      `UPDATE turns SET reserved = 2, budget_wait_since_ms = NULL, ledger_reach_micro = ?, ledger_reach_at_ms = ?,
+      `UPDATE turns SET reserved = 2, budget_wait_since_ms = CASE WHEN resume_json IS NULL THEN NULL ELSE budget_wait_since_ms END, ledger_reach_micro = ?, ledger_reach_at_ms = ?,
         ledger_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE ledger_hold_micro END,
         start_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE start_hold_micro END WHERE turn_id = ?`,
       r.roomMicro + r.reservedMicro, this.d.now(), r.reservedMicro, r.reservedMicro, turnId)

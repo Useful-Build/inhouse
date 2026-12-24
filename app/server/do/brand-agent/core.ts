@@ -586,7 +586,7 @@ export class AgentCore extends AgentCoreIngest {
    * model, format and end task), idempotent by `questionId` (a second call answers the first's turn, whatever its
    * decision). Refused `not_found` when the chat doesn't wait on this question. A chat in the trash (or gone) in D1:
    * the wait is abandoned here, its parked end fired `cancelled`/`deleted`, and `not_found`. A refusal it should wait
-   * out (paused, draining, a full queue) is answered as it is and tried again by the `deferred-resume` task.
+   * out (paused, draining) is answered as it is and tried again by the `deferred-resume` task.
    */
   async resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal> {
     if (decision !== 'allow' && decision !== 'deny') return refuse('invalid')

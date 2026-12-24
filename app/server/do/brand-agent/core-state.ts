@@ -22,7 +22,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
-import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs } from './core-shared.ts'
+import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
@@ -335,10 +335,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   /**
    * An answer's resume kept from starting by something that passes. The answer is taken once and the chat no longer
    * waits on its question, so a resume cancelled for good would lose it: the same turn goes back to its run's queue, its
-   * end task still ahead of it. Not a job's on a pause: Pause ends the job, and its turns with it.
+   * end task still ahead of it. For a free runner, like for money (`budgetBusy`), it waits as long as another turn may
+   * run: both count on one clock (`budget_wait_since_ms`), which a pause starts again. Not a job's on a pause: Pause ends
+   * the job, and its turns with it.
    */
   private outwaits(t: TurnRow, why: CancelWhy): boolean {
-    return t.resume_json !== null && (why === 'pool_full' || (why === 'paused' && t.job_id === null))
+    if (t.resume_json === null) return false
+    if (why === 'paused') return t.job_id === null
+    const now = this.d.now()
+    return why === 'pool_full' && now - (t.budget_wait_since_ms ?? now) < TURN_MAX_MS
   }
   /** The brand is resumed: the answers that waited the pause out (`outwaits`) start now. Nothing else starts by itself. */
   protected wakeAnswers() {
@@ -348,7 +353,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   }
   /** A turn that never ran ends here (`cancelled` with a why), unless it's an answer's resume that waits (`outwaits`). */
   protected cancelUnstarted(t: TurnRow, why: CancelWhy) {
-    if (this.outwaits(t, why)) return this.requeue(t, false, false)
+    if (this.outwaits(t, why)) {
+      this.requeue(t, false, false)
+      if (why === 'pool_full') this.sql.exec('UPDATE turns SET budget_wait_since_ms = ? WHERE turn_id = ?', t.budget_wait_since_ms ?? this.d.now(), t.turn_id)
+      return
+    }
     this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why })
     this.closeUnstarted(t, 'cancelled', null, null, why)
   }

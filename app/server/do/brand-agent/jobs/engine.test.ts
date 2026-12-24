@@ -14,7 +14,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setTimings } from '@test-controls'
 import { GRACE_MS } from '../core.ts'
-import { MEMBER, MIN, OTHER, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { AFTER_CUT_OFF, CARRY_ON, allEvents, fakeJobDeps, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
@@ -981,6 +981,34 @@ describe('progress, the stored job and an older object', () => {
 })
 
 describe("Stage 1 M2-Q: a person's question while a job runs", () => {
+  it("an answer that comes while the job's next step is starting goes first: the step is cancelled and the job goes on after it", () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    const cont1 = liveTurn(h)!
+    const mine = await h.submit(CHAT, 'key-mine02')
+    if (!('turnId' in mine)) throw new Error(`refused ${JSON.stringify(mine)}`)
+    h.push(cont1.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    const next = h.turns().find(t => t.job_id === jobId && t.state === 'queued')!
+    const hold = deferred()
+    h.core.beforeStep = async (step, turnId) => { if (step === 'model' && turnId === next.turn_id) await hold.promise }
+    h.push(mine.turnId, ev.started(), ev.deferred(), ev.checkpoint(6, 'u6', 5), ev.success(), ev.released(cp(6)))
+    await settle()
+    expect(h.turn(next.turn_id).state).toBe('starting')
+    const r = await h.core.resumeDeferred(CHAT, 'allow', questionOf(h))
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    expect(r.position).toBe('queued')
+    hold.resolve()
+    await settle()
+    expect(h.turn(next.turn_id)).toMatchObject({ state: 'cancelled', cancel_why: 'session_unusable' })
+    expect(h.turn(r.turnId).state).toBe('live')
+    h.push(r.turnId, ...fullAnswer('answered', 7))
+    await settle()
+    await h.tick(SEC)
+    expect(jobsOf(h)[0]).toMatchObject({ job_id: jobId, state: 'running' })
+    expect(liveTurn(h)).toMatchObject({ job_id: jobId })
+  }))
+
   const questionOf = (h: Harness) => (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
   const jobTurns = (h: Harness, jobId: string) => h.turns().filter(t => t.job_id === jobId)
 

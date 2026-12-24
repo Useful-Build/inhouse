@@ -1664,11 +1664,13 @@ Chat: queue and edit
   Path:     send two messages mid-answer, Edit a question
   Selector: queued message, "Editing" label, Retry
   Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft; Send now
-            ends the answer it replaces even before that one started (still getting its runner, or waiting for the
-            budget), so it is never answered as well; a long job's step it ends that way carries on after the answer;
+            ends the answer it replaces even before that one started (still getting its runner, or back in the
+            queue after a start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step it ends that way carries on after the answer;
             a message queued behind an answer that asks a question waits too: it stays a chip (Remove only, no Send now
             or Edit), the task reads as waiting for the person, and it runs after their answer's turn, or once the
-            question expires or is given up; a task put in the trash meanwhile never runs it
+            question expires or is given up; removing one leaves the others waiting; however many wait, the answer gets
+            in; a message sent after the answer, while its turn still waits to start, queues behind it (Send now too)
+            and the task says Getting started, or what it waits for; a task put in the trash meanwhile never runs it
   Covered:  e2e/conversation-polish.spec.ts, server/do/brand-agent/core.test.ts and
             server/do/brand-agent/jobs/engine.test.ts (a now message before the turn it replaces went live),
             server/questions/questions.test.ts, src/screens/chat/view.test.ts and src/state/chat-run.test.ts (a message
@@ -1946,14 +1948,16 @@ Chat: a turn that can't start or whose runner dies (the product)
   Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
             saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh); a message
             waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
-            ahead of it doesn't count against them; the answer to a question is never lost to a full runner pool, a
-            Pause or a restart: it waits and carries the task on once it can (for a busy budget, up to 45 minutes),
-            and a routine's run stays open until then; a long job's still ends with its job on a Pause
+            ahead of it doesn't count against them, however many wait; the answer to a question isn't lost to a full
+            runner pool, a busy budget, a Pause or a restart: it waits up to 45 minutes (a Pause doesn't count, and
+            starts them again) and carries the task on once it can, and a routine's run stays open until then; past
+            that it ends as busy; a long job's still ends with its job on a Pause
   Covered:  server/do/brand-agent/core.test.ts, server/do/brand-agent/jobs/engine.test.ts,
             server/do/brand-agent/jobs/rules.test.ts, server/do/runner/pool.test.ts,
             server/do/brand-agent/p6-seams.test.ts and server/questions/questions.test.ts (an answer that waits)
-  Gaps:     the fourth message and later behind one slow container start wait for the next pass, on a fresh clock; an
-            answer already being worked on when a Pause comes ends there, as any turn does
+  Gaps:     an answer already being worked on when a Pause comes ends there, as any turn does; one that had reserved its
+            start budget keeps that hold through a Pause: past about 2 hours it trips the `usage_stranded` signal, and
+            past a month's end it counts in the month it was reserved in (the ledger can't take a returned hold again)
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench

@@ -596,6 +596,49 @@ describe("a question's resume always runs before a turn queued behind the asking
     expect([h.turn(r.turnId).state, h.turn(q.turnId).state]).toEqual(['live', 'queued'])
   }))
 
+  it('a queue filled behind questions never blocks their answers: ten in one task, twenty for the person', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    const asked: { chatId: string; p: string; first: string }[] = []
+    for (const chatId of ['c-fill-a', 'c-fill-b']) {
+      await d1Chat(chatId, MEMBER)
+      const p = ok(await h.submit(chatId, `key-${chatId}`))
+      await settle()
+      const behind: string[] = []
+      for (let i = 0; i < 10; i++) behind.push(ok(await h.submit(chatId, `key-${chatId}-${i}`)).turnId)
+      h.push(p.turnId, ev.started(), Q_EVENT(`tu_${chatId}`), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released(cp))
+      await settle()
+      asked.push({ chatId, p: p.turnId, first: behind[0] })
+    }
+    for (const { chatId, p, first } of asked) {
+      const r = ok(await h.core.resumeDeferred(chatId, 'allow', qid(p)))
+      await settle()
+      expect(h.turn(r.turnId).state).toBe('live')
+      h.push(r.turnId, ...fullAnswer('resumed', 4))
+      await settle()
+      expect(h.turn(first).state).toBe('live')
+    }
+  }))
+
+  it('a message sent after the answer, while its turn waits for a runner, queues behind it, a now one too', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-f', 'holdf')
+    h.pool.placeAnswer = { queued: true }
+    const r = ok(await h.core.resumeDeferred('c-hold-f', 'allow', qid(p.turnId)))
+    await settle()
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'starting', pool_queued: 1 })
+    const plain = ok(await h.submit('c-hold-f', 'key-holdf-plain'))
+    const now = ok(await h.submit('c-hold-f', 'key-holdf-now', { priority: 'now' }))
+    expect([plain.position, now.position]).toEqual(['queued', 'queued'])
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'starting', pool_queued: 1, outcome: null })
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.core.retryPlacement(r.turnId)
+    await settle()
+    for (const id of [r.turnId, now.turnId, q.turnId, plain.turnId]) {
+      expect(h.turn(id).state).toBe('live')
+      h.push(id, ...fullAnswer('ok', 4))
+      await settle()
+    }
+  }))
+
   it('nobody answers: the turn queued behind runs once the expired question has closed', () => inAgent(async h => {
     const { p, q } = await asksWithOneQueued(h, 'c-hold-b', 'holdb')
     await h.tick(QUESTION_TTL_MS)

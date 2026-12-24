@@ -291,8 +291,8 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
     const first = ok(await h.core.resumeDeferred('c-twice', 'deny', qid(a.turnId)))
     expect(await h.core.resumeDeferred('c-twice', 'deny', qid(a.turnId))).toEqual(first)
     expect(await h.core.resumeDeferred('c-twice', 'allow', qid(a.turnId))).toEqual(first)
-    // A plain send waits while the resume isn't running yet (r1 item 2).
-    expect(await h.submit('c-twice', 'key-twice2')).toEqual({ refused: { code: 'conflict', reason: 'waiting_answer' } })
+    // A plain send waits behind the resume while it isn't running yet.
+    expect(ok(await h.submit('c-twice', 'key-twice2')).position).toBe('queued')
     expect(h.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM turns WHERE client_key LIKE 'resume_%'").one().n).toBe(1)
   }))
 
@@ -551,6 +551,34 @@ describe('onEnd across a deferral: parked, fired exactly once (A7, A8; failure 5
     h.usage.reserveAnswer = free
     await h.tick(MIN)
     await runsOnce(h, ends, r, 'rc-money', 'key-rmon01')
+  }))
+
+  it('an answer\'s resume that finds no free runner for 45 minutes ends busy, its end fired once', () => inEnds(async (h, ends) => {
+    const { answer } = await answered(h, ends, 'rc-45', 'key-r45001')
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = await answer()
+    for (let i = 0; i < 44; i++) await h.tick(MIN)
+    expect(h.turn(r.turnId).state).toBe('queued')
+    expect(ends).toEqual([])
+    for (let i = 0; i < 3; i++) await h.tick(MIN)
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'cancelled', cancel_why: 'pool_full' })
+    await h.tick(10 * MIN)
+    expect(ends).toEqual([{ id: 'test-end:key-r45001', payload: end(r, 'rc-45', 'cancelled', 'pool_full') }])
+  }))
+
+  it('a pause in the middle of the wait starts its 45 minutes again', () => inEnds(async (h, ends) => {
+    const { answer } = await answered(h, ends, 'rc-45p', 'key-r45002')
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = await answer()
+    for (let i = 0; i < 40; i++) await h.tick(MIN)
+    await h.core.pause(ADMIN)
+    for (let i = 0; i < 60; i++) await h.tick(MIN)
+    await h.core.resume(ADMIN)
+    for (let i = 0; i < 40; i++) await h.tick(MIN)
+    expect(h.turn(r.turnId).state).toBe('queued')
+    h.pool.placeAnswer = { admitted: 'runner-1' }
+    await h.tick(MIN)
+    await runsOnce(h, ends, r, 'rc-45p', 'key-r45002')
   }))
 
   it('a Stop on an answer\'s resume that waits for a runner ends it for good', () => inEnds(async (h, ends) => {
