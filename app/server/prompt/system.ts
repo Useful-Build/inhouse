@@ -122,7 +122,7 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // so the paragraph says to apply them unasked, to save what will matter later, to keep one fact per subject and that an
 // app's live data and the person's words now beat a saved fact. The look-up line and the Data rule name the notes, the
 // Data rule covers a person's preference too, and the turn lines rule names the notes and a chat's restart. An app that is
-// set up but stopped is named with why (connected.ts).
+// set up but stopped is named with why, and actions that couldn't be read are told as unread (connected.ts).
 export const SYSTEM_PROMPT_VERSION = 29
 
 /**
@@ -135,6 +135,12 @@ export const NO_ACTIONS_LINE =
   'email, refund or stock change) and nothing you do goes out to anyone outside the team. If the person asks for such a ' +
   "change, say plainly that you can't make it here yet, offer what you can do instead (the details, a draft they can use " +
   "themselves), and never say or suggest that it was done, sent or asked for."
+
+/** v29: the Actions line when the enabled operations couldn't be read, so a passing error is never told as the brand's setting. */
+export const ACTIONS_UNREAD_LINE =
+  "Actions: they couldn't be checked for this message, so you can't change anything in the brand's apps now. If the person asks for " +
+  'such a change, say that and ask them to send the message again in a moment. Never say that actions are switched off for the brand, or ' +
+  'that the change was done, sent or asked for.'
 
 /**
  * v22: numbers go in a chart block the chat draws (the format shared/chart-block.ts reads), a table or a plain sentence

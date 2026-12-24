@@ -9,7 +9,7 @@
 // v5: every turn's prompt ends with the Actions line (actions.ts), from the operations enabled for the
 // brand (`permission_ceiling`, the same read and the same list as the `actions` server's `tools/list`). The turn's start
 // carries `actions: true` from this same read (TurnPrompt.actions, core.ts), so the prompt says the agent can act exactly
-// when it has the tools to. A failed read names none: the no-actions line, and no `actions` server.
+// when it has the tools to. A failed read names none: the unread line (v29), and no `actions` server.
 //
 // v6: M2-G's team line and its name filter are gone. No name a person typed reaches the system
 // prompt: the agent finds a member id with `member_find`, whose answer is a tool result (data), and v1's People rule
@@ -34,7 +34,7 @@ import { safeError } from '../safe-error.ts'
 import type { AccountSummary, ConnectGateway } from '../../hub/index/contract.ts'
 import { catalogByAccount } from '../api/tools-catalog.ts'
 import { listedChannels } from '../notify-slack/send.ts'
-import { SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, systemPromptV3 } from './system.ts'
+import { ACTIONS_UNREAD_LINE, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, systemPromptV3 } from './system.ts'
 import { actingLine } from './actions.ts'
 import { webLine } from './web.ts'
 import type { TurnWeb } from './web.ts'
@@ -420,13 +420,13 @@ async function readAccounts(deps: TurnPromptDeps, turnId: string, log: Log): Pro
   return null
 }
 
-/** The enabled operations; a failed read names none (the no-actions line, no `actions` server). */
-async function readOperations(deps: TurnPromptDeps, turnId: string, log: Log): Promise<readonly WriteOperationKey[]> {
+/** The enabled operations; null when they couldn't be read (the unread line, no `actions` server). */
+async function readOperations(deps: TurnPromptDeps, turnId: string, log: Log): Promise<readonly WriteOperationKey[] | null> {
   try {
     return [...new Set(await deps.operations())].sort(byCodeUnit)
   } catch (err) {
     log({ event: 'prompt_operations_unread', turnId, error: safeError(err) })
-    return []
+    return null
   }
 }
 
@@ -496,9 +496,10 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     // write is named (the egress enforces the switch either way, this keeps the words true).
     const offConnectors = new Set(Array.isArray(accounts) ? accounts.filter(a => off.has(a.accountId)).map(a => a.connector) : [])
     const offUnknown = !Array.isArray(accounts) && off.size > 0
-    const ops = readOps === 'timeout' || offUnknown ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
+    const opsUnread = readOps === 'timeout' || readOps === null
+    const ops = opsUnread || offUnknown ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
     const conns = readConns === 'timeout' ? [] : readConns.filter(c => !off.has(`mcp:${c.slug}`))
-    const actions = actingLine(ops)
+    const actions = opsUnread ? ACTIONS_UNREAD_LINE : actingLine(ops)
     const fallbackText = systemPromptV3('', actions, webText)
     const fallback: TurnPrompt = { text: fallbackText, version: fallbackText === SYSTEM_PROMPT_V2 ? 2 : SYSTEM_PROMPT_VERSION, apps: null, actions: ops.length > 0 }
     if (accounts === 'timeout') {
@@ -529,7 +530,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
     // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
-    return { text: systemPromptV3(lines, actingLine(ops, writes, scripts), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK

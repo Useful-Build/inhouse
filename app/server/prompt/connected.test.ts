@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, AccountSummary, HubResult, SignInState } from '../../hub/index/contract.ts'
 import { PROMPT_READ_DEADLINE_MS, connectedLines, turnPromptDeps, turnSystemPrompt } from './connected.ts'
 import type { PromptConnection, TurnPromptDeps } from './connected.ts'
-import { SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, fallbackPrompt, systemPromptV3 } from './system.ts'
+import { ACTIONS_UNREAD_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION, fallbackPrompt, systemPromptV3 } from './system.ts'
 import { NO_ACTIONS_LINE, actingLine } from './actions.ts'
 import { teamRoutineTurn } from './routines/common.ts'
 import { HIDDEN_TEXT } from '../mcp/tools/team/member-find.ts'
@@ -564,7 +564,9 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     const p = await turnSystemPrompt(depsFor(h, async () => { throw new Error('d1') }), 't_ops')
     expect(p.actions).toBe(false)
     expect(p.text).not.toMatch(CLAIM)
-    expect(p.text.endsWith(NO_ACTIONS_LINE)).toBe(true)
+    // Not read isn't switched off: the agent never says of the brand what a passing error hid.
+    expect(p.text.endsWith(ACTIONS_UNREAD_LINE)).toBe(true)
+    expect(p.text).not.toContain('none are switched on for this brand')
     expect(errors).toHaveBeenCalledWith(expect.objectContaining({ event: 'prompt_operations_unread', turnId: 't_ops' }))
   })
 
@@ -578,7 +580,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
       await vi.advanceTimersByTimeAsync(PROMPT_READ_DEADLINE_MS)
       const p = await built
       // The accounts were read beside the operations (in parallel); the channels, read after, aren't started past the deadline.
-      expect(p).toEqual({ text: B(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`), version: 29, apps: ['Shopify'], actions: false })
+      expect(p).toEqual({ text: systemPromptV3(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`, ACTIONS_UNREAD_LINE), version: 29, apps: ['Shopify'], actions: false })
       expect(channels).not.toHaveBeenCalled()
       expect(errors).toHaveBeenCalledWith({ event: 'prompt_operations_unread', turnId: 't_ops_slow', code: 'timeout' })
     } finally {
