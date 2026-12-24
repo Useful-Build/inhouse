@@ -74,9 +74,11 @@ export function ConnectTool() {
   // Read once: the card's chat and question stay the same while this page is open (only the slug fills in). Dropped when the
   // card is no longer open, so a card left behind never takes the page over again.
   const [fromChat, setFromChat] = useState(() => chatConnectHere(connectKey))
-  const [chatAnswer, setChatAnswer] = useState<'failed' | null>(null)
+  const [chatAnswer, setChatAnswer] = useState<{ over: true } | { over: false; text: string } | null>(null)
   // The card's way back as it now stands (its slug fills in), kept here so leaving the page can drop it, and a remount restore it.
   const card = useRef(fromChat)
+  // The card's answer is on its way: never sent twice.
+  const answering = useRef(false)
   // Leaving for the tool's sign-in, whose return needs the way back.
   const leaving = useRef(false)
 
@@ -159,8 +161,10 @@ export function ConnectTool() {
       // A tool the server added since is already Needs approval (`added`): no admin has seen it, so the review opens for it too.
       setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true))))
       if (c.state === 'live') {
-        const confirmed = t.tools.filter(x => x.hidden === null)
-        setDone({ ...countModes(confirmed.map(x => x.mode)), atMs: null })
+        const counts = countModes(t.tools.filter(x => x.hidden === null).map(x => x.mode))
+        setDone({ ...counts, atMs: null })
+        // Connected already (an answer that was lost, a connect finished elsewhere): what the card asked for is done.
+        answerCard(c, counts)
       }
       return true
     } catch (e) {
@@ -272,10 +276,11 @@ export function ConnectTool() {
   // questions again and drops it. A failed read keeps it: it was open when last read.
   const questionsChanged = useChanged(['approvals'])
   const recheckChatCard = useEffectEvent(() => {
-    if (!chatChecked.current || card.current === null || fromChat === null) return
+    // Its own answer makes this notice too: that answer settles it.
+    if (!chatChecked.current || card.current === null || fromChat === null || answering.current) return
     const { questionId } = fromChat
     agent.questions().then(
-      open => { if (alive.current && card.current !== null && !open.some(q => q.id === questionId && q.state === 'open')) dropCard() },
+      open => { if (alive.current && card.current !== null && !answering.current && !open.some(q => q.id === questionId && q.state === 'open')) dropCard() },
       (e: unknown) => console.warn('Inhouse: could not read the open questions again.', e),
     )
   })
@@ -327,11 +332,18 @@ export function ConnectTool() {
     }
   }
 
+  /** A chat card's tool that turns out to be connected already: it needs no sign-in, only its card's answer. True when it is. */
+  function cardIsLive(c: ConnectionDetail): boolean {
+    if (c.state !== 'live' || card.current?.slug !== c.slug) return false
+    enter(c)
+    return true
+  }
+
   async function signIn(): Promise<void> {
     if (conn !== null) { if (!(await beginSignIn(conn))) setBusy(null); return }
     if (checked === null) return
     const c = await prepare(checked, name, about, foundOf(checked.detect))
-    if (c === null) return
+    if (c === null || cardIsLive(c)) return
     connRef.current = c
     setConn(c); go('connect', { connectKey: c.slug })
     if (!(await beginSignIn(c))) setBusy(null)
@@ -379,7 +391,7 @@ export function ConnectTool() {
     if (c === null) {
       if (checked === null) return
       c = await prepare(checked, name, about, 'app')
-      if (c === null) return
+      if (c === null || cardIsLive(c)) return
       connRef.current = c
       setConn(c); go('connect', { connectKey: c.slug })
     }
@@ -473,18 +485,32 @@ export function ConnectTool() {
     if (c !== null) enter(c)
   }
 
-  /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn, and back to that chat to see it. */
+  /**
+   * Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn, and back to that chat to see
+   * it. The card is let go only once it's settled (answered here, or found answered, expired or gone): an answer that didn't
+   * arrive keeps it, for Try again.
+   */
   function answerCard(c: ConnectionDetail, counts: ModeCounts): void {
     const at = card.current
-    if (at === null || at.slug !== c.slug) return
-    card.current = null
-    forgetChatConnect()
+    if (at === null || at.slug !== c.slug || answering.current) return
+    answering.current = true
+    setChatAnswer(null)
+    const settle = () => {
+      card.current = null
+      // Another card's way back may have been left since (this dialog closed meanwhile): that one stays.
+      if (readChatConnect()?.questionId === at.questionId) forgetChatConnect()
+    }
     // The page goes straight back to the chat, so the card says what was connected from this.
     rememberConnected({ questionId: at.questionId, id: c.id, name: c.name, counts })
     agent.answerQuestion(at.questionId, 'Connect').then(
-      () => { if (alive.current) openChat(at.chatId) },
-      (e: unknown) => { console.warn('Inhouse: could not answer the chat card.', e); if (alive.current) setChatAnswer('failed') },
-    )
+      () => { settle(); if (alive.current) openChat(at.chatId) },
+      (e: unknown) => {
+        console.warn('Inhouse: could not answer the chat card.', e)
+        const over = e instanceof AgentError && (e.code === 'conflict' || e.code === NOT_FOUND)
+        if (over) settle()
+        if (alive.current) setChatAnswer(over ? { over } : { over, text: noticeOf(e, 'confirm').text })
+      },
+    ).finally(() => { answering.current = false })
   }
 
   async function confirm(): Promise<void> {
@@ -799,7 +825,13 @@ export function ConnectTool() {
                   </>
                 : <p role="status" className="mt-4 text-sm text-muted-foreground">Reading what was confirmed.</p>}
             </>}
-        {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The task isn't waiting for this any more.</p>}
+        {done !== null && chatAnswer?.over === true && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The task isn't waiting for this any more.</p>}
+        {done !== null && conn !== null && chatAnswer?.over === false && (
+          <div role="alert" data-chat-answer className="mt-3.5 flex flex-wrap items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1 text-pretty text-destructive-text">We couldn't tell the task it's connected. {chatAnswer.text}</span>
+            <Button variant="outline" size="sm" onClick={() => answerCard(conn, done)}>Try again</Button>
+          </div>
+        )}
       </View>
     </ConnectWindow>
   )

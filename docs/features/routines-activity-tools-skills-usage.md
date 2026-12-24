@@ -998,8 +998,10 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             address card, which the server can't tie to a connection, says only turned-on tools are listed) and finds
             the tools with tool search. An address card goes to the connect dialog, which says it isn't a tool
             Inhouse knows, signs in, reviews with the defaults, connects untrusted and answers the card at Confirm, then
-            goes back to the chat, where the agent carries on (if the answer can't be sent, the page says the chat isn't
-            waiting any more and keeps "Back to the chat"). The page's back link leads to that chat at every step, so a
+            goes back to the chat, where the agent carries on. A tool found already connected (opened at it, or when
+            Continue sets it up) answers the card at once, with no second sign-in. An answer that doesn't arrive says why
+            with "Try again" (`[data-chat-answer]`) and keeps the card's way back; only a card answered, expired or gone
+            says "The task isn't waiting for this any more." The page's back link leads to that chat at every step, so a
             step that fails never strands the person; the card stays open there (Connect again, or Not now) until the
             connect finishes, and Approvals lists it under "Needs your answer" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
