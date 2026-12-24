@@ -1781,7 +1781,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
-            such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
+            such turns in a row, then the job ends done as before); a job's turn refused because other tasks hold the
+            rest of the month's money waits before its next step (1, 2, 4, 8, then 16 minutes) and, refused a sixth
+            time in a row, ends for the monthly limit; that line never shows: a stored answer draws
             without its final done line in the chat (words still being written keep theirs until the turn is
             final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
             (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job

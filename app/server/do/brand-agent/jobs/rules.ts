@@ -26,10 +26,12 @@ export interface TurnEnd {
  *   at most `MAX_UNFINISHED` times in a row;
  * - `carry`: it carries on (a per-turn limit, or the server's cut), counted by the no-progress guard;
  * - `retry`: an infrastructure end, retried from the last checkpoint, at most 3 in a row;
- * - `again`: the turn never ran for a passing reason (`budget_busy`, `pool_full`): tried again, not counted;
+ * - `again`: the turn never ran for a passing reason (`pool_full`): tried again, not counted;
+ * - `busy`: other turns hold the rest of the month's money (`budget_busy`): refused at its start, or mid-run by the
+ *   gate. Tried again after a wait, at most `MAX_BUSY` times in a row;
  * - `{ end }`: the job ends with that outcome.
  */
-export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | { end: JobOutcome; cause?: EndCause }
+export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | 'busy' | { end: JobOutcome; cause?: EndCause }
 
 /** Why a job ended `budget`: the brand's monthly cap, not the job's own budget (the notice says which to raise). */
 export type EndCause = 'month_cap'
@@ -37,7 +39,6 @@ export type EndCause = 'month_cap'
 const CARRY = new Set(['max_turns', 'turn_budget'])
 const RETRY = new Set(['session_crashed', 'protocol', 'store', 'unknown'])
 const BUDGET = new Set(['cap_reached', 'job_budget'])
-const AGAIN = new Set(['budget_busy', 'pool_full'])
 /** The server's interrupts that carry the job on (a deadline cut ended the job before it asked). */
 const CARRYING_CUTS = new Set<string>(['job_cut', 'message'] satisfies CutCause[])
 
@@ -73,7 +74,8 @@ export function judge(t: TurnEnd, open = false): Verdict {
       if (f === 'timeout') return t.cut_cause !== null ? 'retry' : { end: 'failed' }
       if (RETRY.has(f)) return 'retry'
       if (BUDGET.has(f)) return budgetEnd(f)
-      if (AGAIN.has(f)) return 'again'
+      if (f === 'budget_busy') return 'busy'
+      if (f === 'pool_full') return 'again'
       return { end: 'failed' }
     }
     case 'cancelled': {
@@ -100,6 +102,11 @@ export const idle = (t: Pick<TurnEnd, 'steps_n' | 'parts_n' | 'cut_cause'>): boo
 export const MAX_IDLE = 2
 /** Infrastructure retries in a row before the job ends `failed`. */
 export const MAX_INFRA_RETRIES = 3
+/**
+ * Waits in a row for money other turns hold before the job ends for the monthly cap. Each wait is twice the one before
+ * (engine.ts), so from a minute they add up to 31: longer than another turn runs before the server cuts it.
+ */
+export const MAX_BUSY = 5
 
 /** What `promotable` reads besides the turn. */
 export interface PromoteFacts {

@@ -673,6 +673,52 @@ describe('review round 1', () => {
   }))
 })
 
+describe('a job whose turn is refused because other turns hold the rest of the month\'s money', () => {
+  /** The job's live turn asks for a call past its start hold while the money is held elsewhere: it ends `budget_busy`. */
+  const refusedMidRun = async (h: Harness, entries: number) => {
+    const t = liveTurn(h)!
+    h.push(t.turn_id, ev.started(), ev.tool('Bash'))
+    await h.core.admitModelCall(t.turn_id, `call-${entries}`, { model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro: 400_000 })
+    h.push(t.turn_id, ev.released(cp(entries)))
+    await settle()
+    expect(h.turn(t.turn_id)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'budget_busy' })
+    await h.tick(0)
+  }
+
+  it('waits before the next step, longer each time, and ends for the monthly cap when the money never frees', () => inAgent(async h => {
+    const { deps, jobId } = await startJob(h)
+    h.usage.extendRefusal = 'held'
+    // A minute, doubled each time: 31 minutes in all, longer than any one turn of the others can hold the money.
+    for (const [i, minutes] of [1, 2, 4, 8, 16].entries()) {
+      await refusedMidRun(h, 5 + i)
+      await h.tick(minutes * MIN - SEC)
+      expect(liveTurn(h)).toBeUndefined()
+      expect(jobsOf(h)[0]).toMatchObject({ state: 'running' })
+      await h.tick(SEC)
+      expect(liveTurn(h)).toMatchObject({ job_id: jobId, job_n: 2 + i })
+    }
+    await refusedMidRun(h, 10)
+    await h.tick(0)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'budget' })
+    expect(deps.sent.map(n => [n.outcome, n.cause])).toEqual([['budget', 'month_cap']])
+  }))
+
+  it('a step that gets its money in between starts the count again', () => inAgent(async h => {
+    await startJob(h)
+    h.usage.extendRefusal = 'held'
+    await refusedMidRun(h, 5)
+    await h.tick(MIN)
+    await refusedMidRun(h, 6)
+    await h.tick(2 * MIN)
+    h.push(liveTurn(h)!.turn_id, ...maxTurns(7))
+    await settle()
+    await h.tick(0)
+    await refusedMidRun(h, 8)
+    await h.tick(MIN)
+    expect(liveTurn(h)).toMatchObject({ job_n: 5 })
+  }))
+})
+
 describe('review round 2: a turn ending, a job\'s question', () => {
   const deferredEnd = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.deferred(), ev.checkpoint(n, `u${n}`, n - 1), ev.success(), ev.released(cp(n))]
   /** A person's turn whose terminal event came (`ending` at max_turns), its `released` not yet. */
