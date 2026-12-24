@@ -43,9 +43,10 @@ export function groupCard(group: Group, can: ActionCard['can']): ActionCard {
 /** What the server says came of the whole fix once any of it ran (group/card.ts `stepsResult`). */
 export function groupResult({ items, counts: c }: NonNullable<ActionCard['steps']>): string | undefined {
   if (c.done + c.failed === 0) return undefined
+  const partly = items.filter(s => s.partDone).length, failed = c.failed - partly
   return [
     c.done === items.length ? `All ${items.length} steps are done.` : `${c.done} of ${items.length} steps ${c.done === 1 ? 'is' : 'are'} done.`,
-    ...(c.failed > 0 ? [`${c.failed} failed.`] : []), ...(c.notRun > 0 ? [`${c.notRun} didn’t run.`] : []),
+    ...(partly > 0 ? [`${partly} ${partly === 1 ? 'was' : 'were'} only partly done.`] : []), ...(failed > 0 ? [`${failed} failed.`] : []), ...(c.notRun > 0 ? [`${c.notRun} didn’t run.`] : []),
   ].join(' ')
 }
 
@@ -69,7 +70,7 @@ export function runGroup<I extends ActionItem>(card: ActionCard, group: Group<I>
     const batch = s.card.batch && { ...s.card.batch, ...(stops ? { failedCount: 1 } : {}) }
     return { items, card: { ...s.card, ...(batch ? { batch } : {}), result: batch ? `${words.sent} ${stops ? n - 1 : n} of ${n} went out` : stops ? words.failed : words.sent } }
   })
-  const items = steps.map((s, i) => (i < at ? stepOf(s.card, i, i + 1 === stopAt ? 'failed' : 'done', 4, { result: s.card.result })
+  const items = steps.map((s, i) => (i < at ? stepOf(s.card, i, i + 1 === stopAt ? 'failed' : 'done', 4, { result: s.card.result, ...(i + 1 === stopAt && s.items.length > 1 ? { partDone: true } : {}) })
     : ended ? stepOf(s.card, i, NOT_RUN, 3, { lapsed: words.stepStopped }) : stepOf(s.card, i, i === at ? 'sending' : 'queued', i === at ? 3 : 2)))
   const said = withCounts(items)
   const result = groupResult(said)

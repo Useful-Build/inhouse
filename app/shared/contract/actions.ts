@@ -176,7 +176,8 @@ export const ActionStepSchema = z.object({
   result: z.string().optional(),
   /**
    * Only part of the step was done, and `result` says which: `needs_check` until a person has seen it (`resolve` takes `sent`
-   * alone; for a batch, on each such item), `failed` from then on, never `done`. The steps behind it never run.
+   * alone; for a batch, on each such item), `failed` from then on, never `done`. A batch some of whose items went out and
+   * others didn't is so from its end, with nothing to see first. The steps behind it never run.
    */
   partDone: z.literal(true).optional(),
   /** Why it didn't run, in server words, when it was stopped rather than declined. */
