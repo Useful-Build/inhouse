@@ -105,7 +105,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
       lineItems(first: ${L.orderGet.lines}) {
-        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} discountedUnitPriceAfterAllDiscountsSet ${MONEY} }
         pageInfo { hasNextPage }
       }
       ${fulfillments(L.fulfillments)}

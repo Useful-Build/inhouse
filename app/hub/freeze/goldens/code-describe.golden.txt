@@ -67,7 +67,7 @@ declare const tools: {
       after?: string;
     }) => Promise<unknown>;
     /**
-     * Get one order by its name as shown in results (for example #1001): id, statuses, processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unit price), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
+     * Get one order by its name as shown in results (for example #1001): id, statuses, processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
      */
     readonly order_get: (args: {
       /** The order name as shown in results, for example #1001. */

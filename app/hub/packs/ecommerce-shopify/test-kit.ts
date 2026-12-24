@@ -178,6 +178,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
                 currentQuantity: W.int,
                 unfulfilledQuantity: W.int,
                 originalUnitPriceSet: W.money,
+                discountedUnitPriceAfterAllDiscountsSet: W.money,
               })),
               pageInfo: more,
             },

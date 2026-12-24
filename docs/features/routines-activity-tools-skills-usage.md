@@ -492,7 +492,8 @@ Tools: what Shopify's reads tell the agent
             only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
             not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
-            skip them
+            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            them, rounded, as Shopify shares a discount over the units)
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and search.test.ts, hub/codemode/route.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`)
   Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out

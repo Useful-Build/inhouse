@@ -9,6 +9,7 @@ import { SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
 import { RefundCreateArgsSchema } from './write/ops/refund-create'
 import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset } from './test-kit'
+import type { Dataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 
 // Tests 2, 7 and 8 of the brief's section 9, the connector's registration and scopes, and the tools' behaviour on the
@@ -378,6 +379,16 @@ describe('planted cases on the hand dataset', () => {
 
   it('the order reads say a test order is not a real sale', () => {
     for (const name of ['orders_search', 'order_get', 'refunds_search']) expect(TOOLS[name]!.tool.description, name).toMatch(/test order, not a real sale/)
+  })
+
+  it('order_get gives what a unit cost after all discounts beside its price before them, and says which is which', async () => {
+    const d = structuredClone(handDataset) as Dataset
+    const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
+    Object.assign(d.orders.find(o => o.name === '#1002')!.lineItems.nodes[0]!, { originalUnitPriceSet: usd('50.00'), discountedUnitPriceAfterAllDiscountsSet: usd('40.00') })
+    const { order } = await value<{ order: any }>('order_get', { name: '#1002' }, fakeClient(d))
+    expect(order.lines[0]).toMatchObject({ unitPrice: { minor: 5000, currency: 'USD' }, unitPricePaid: { minor: 4000, currency: 'USD' } })
+    expect(orderGetDescription()).toMatch(/unitPrice before discounts/)
+    expect(orderGetDescription()).toMatch(/unitPricePaid after all of them/)
   })
 
   it('order_get: a refund can name an order and its items by what it returns', async () => {
