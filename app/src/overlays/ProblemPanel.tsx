@@ -231,7 +231,7 @@ export function ProblemPanel() {
           </MenuItem>
         )}
         {!watch && (
-          <MenuItem onSelect={() => void ask(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
+          <MenuItem onSelect={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
             <Icon name="chat_bubble" size={18} /><span className="flex-1">Ask Inhouse</span>
           </MenuItem>
         )}
@@ -305,7 +305,7 @@ export function ProblemPanel() {
       <div className={cn('flex flex-none gap-2 border-t border-divider pt-3.5 pb-4', phone ? 'flex-wrap items-center px-5' : 'items-center pr-6 pl-8')}>
         {/* The decision reads left to right: the main action, then More (Don't send first, then everything else). */}
         {watch && <>
-          <Button variant="primary" size="lg" className={tap} onClick={() => void ask(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>Ask Inhouse</Button>
+          <Button variant="primary" size="lg" className={tap} onClick={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>Ask Inhouse</Button>
           {more}
         </>}
         {dv.mode === 'waiting' && <>

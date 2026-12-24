@@ -480,7 +480,8 @@ Problem panel
             Approvals above; the footer (waiting only) holds only the buttons, left-aligned: the main action with the
             amount it moves and More; who usually approves, when it's someone else, is a quiet note (person icon) under
             the draft sheet, never in the footer; Ask <approver> says it isn't connected; Ask Inhouse (in the window and
-            the card menu) starts a chat holding the question that a reload keeps; no risk tag, memory line, step
+            the card menu) starts a chat holding the card's question, with the finding's facts as its quote (never as part of
+            the person's words), that a reload keeps; no risk tag, memory line, step
             timings or costs show; a purchase order shows its item table and total
   Covered:  e2e/problem-panel.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/page-actions.spec.ts,
             e2e/sample-data.spec.ts, e2e/phone.spec.ts, e2e/ship/needs-you-cards.spec.ts, e2e/ui-round-3.spec.ts,
