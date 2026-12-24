@@ -39,7 +39,7 @@ const waysToPick = (n: number, k: number): number => Array.from({ length: k }, (
  * as many days, would do so at most 1 time in 20. So a slow seller's quiet days aren't taken for days it couldn't sell.
  */
 export function paceMayBeLow(soldOn: readonly boolean[], available: number): boolean {
-  if (available === 0 && soldOn.at(-1) === false) return true
+  if (available <= 0 && soldOn.at(-1) === false) return true
   const sales = soldOn.filter(Boolean).length
   let gap = 0, run = 0
   for (const sold of soldOn) gap = Math.max(gap, run = sold ? 0 : run + 1)

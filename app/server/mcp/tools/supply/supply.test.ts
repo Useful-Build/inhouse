@@ -238,6 +238,13 @@ it('marks a pace that may read low: sold out, new or back in stock inside the 14
   expect(r.message).toContain('it may sell faster than the plan says')
   expect((await call('supply_get', { skus: ['SKU-4'] })).message).not.toContain('it may sell faster')
 })
+it('marks a product oversold below none as one sold out, once its sales stopped', async () => {
+  await readStock(NOW, [{ id: 1, title: 'Oversold', sold: 1, available: -2 }])
+  // Twelve days of sales, then two without: too short a gap to tell from the sales alone.
+  await db.prepare("UPDATE stock_sales_days SET units_json = json_object(?, CASE WHEN local_date < '2026-11-14' THEN 9 END)").bind(variant(1)).run()
+  await db.prepare("UPDATE stock_sales_days SET units_json = '{}' WHERE local_date >= '2026-11-14'").run()
+  expect(await call('supply_get', {})).toMatchObject({ products: [{ title: 'Oversold', pace_may_be_low: true }] })
+})
 it('says how old the stock is when it was read on an earlier day, and never to use the plan as it is (failure 12)', async () => {
   expect((await call('supply_get', {})).message).toContain('use them as they are')
   for (const [days, said] of [[1, '1 day old'], [10, '10 days old']] as const) {
