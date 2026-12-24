@@ -10,13 +10,14 @@
 //  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan;
 // 10. a product the team said not to reorder reads as one to order;
 // 11. a product on the card can't be reached in a plan longer than one answer;
-// 12. a save replaces a value somebody gave without saying which, whose it was or when, or the plan doesn't say who gave a fact.
+// 12. a save replaces a value somebody gave without saying which, whose it was or when, or the plan doesn't say who gave a fact;
+// 13. a saved fact can't be taken back, or taking one back takes another with it.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { heldToStockRules, lowStockCard } from '../../../stock/card.ts'
 import { stockRead } from '../../../stock/plan.ts'
-import { priceOf } from '../../../stock/supply.ts'
+import { priceOf, saveSupply } from '../../../stock/supply.ts'
 import { readStock, variant } from '../../../stock/testing/support.ts'
 import { brandZone } from '../../../today/result.ts'
 import { checkRuleStore, openRules } from '../../../today/rules-store.ts'
@@ -155,6 +156,31 @@ describe('supply_save', () => {
     await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14, min_order: 200, pack_size: 12 }] })
     const now = JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<{ item_json: string }>())!.item_json) as Record<string, unknown>
     expect(now).toMatchObject({ id: 'ti_1', foundAt: { ms: 7 }, sev: '#b23c22', cost: null, found: [['Order by', 'Nov 6, passed'], ['Order', '828 units'], ['Cost', '$31,878']] })
+  })
+})
+
+describe('taking a saved fact back', () => {
+  const by = (memberId = 'm_supply') => ({ memberId, requestId: 'req_clear', toolUseId: `toolu_clear_${++calls}`, nowMs: NOW })
+  const plan = async (sku: string) => ((await call('supply_get', { skus: [sku] })) as { products: Record<string, unknown>[] }).products[0]!
+  it("a cleared unit cost is Shopify's again, a cleared delivery time isn't known, and the product's other facts stay", async () => {
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14, pack_size: 12, unit_cost: { amount: '40.00', currency: 'USD' } }] })
+    expect(await plan('RIDGE-30')).toMatchObject({ unit_cost: { amount: '40.00' }, from_shopify: ['supplier'], order_by: '2026-11-16' })
+    const o = await saveSupply(db, { items: [{ sku: 'RIDGE-30', clear: ['unit_cost', 'delivery_days'] }] }, by('m_other'))
+    expect(o).toMatchObject({ saved: 1 })
+    expect((o as { replaced: { fact: string; was: unknown; by: string }[] }).replaced.map(r => [r.fact, r.was, r.by]).sort()).toEqual([['delivery_days', 14, 'm_supply'], ['unit_cost', { minor: 4000, currency: 'USD' }, 'm_supply']])
+    expect(await plan('RIDGE-30')).toMatchObject({ unit_cost: { amount: '38.50' }, from_shopify: ['supplier', 'unit_cost'], delivery_days: null, missing: ['delivery_days', 'min_order'], order_by: null, pack_size: 12 })
+    expect(await rows()).toEqual([[1, 'pack_size', 12, 'm_supply']])
+    expect((await db.prepare('SELECT actor_id FROM activity_lines ORDER BY rowid').all()).results).toEqual([{ actor_id: 'm_supply' }, { actor_id: 'm_other' }])
+  })
+  it('clears a fact for a whole supplier while it saves another, and leaves other suppliers alone', async () => {
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }, { sku: 'FLEECE', delivery_days: 9 }, { variant_id: variant(3), delivery_days: 5 }] })
+    expect(await saveSupply(db, { supplier: 'Kestrel Supply', facts: { pack_size: 6, clear: ['delivery_days'] } }, by())).toMatchObject({ saved: 2 })
+    expect(await rows()).toEqual([[1, 'pack_size', 6, 'm_supply'], [2, 'pack_size', 6, 'm_supply'], [3, 'delivery_days', 5, 'm_supply']])
+  })
+  it('refuses a fact both given and cleared, and with it the whole call', async () => {
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }] })
+    expect(await saveSupply(db, { items: [{ sku: 'FLEECE', pack_size: 6 }, { sku: 'RIDGE-30', delivery_days: 9, clear: ['delivery_days'] }] }, by())).toEqual({ why: 'Ridge 30L Pack: delivery_days is both given and cleared.' })
+    expect(await rows()).toEqual([[1, 'delivery_days', 14, 'm_supply']])
   })
 })
 

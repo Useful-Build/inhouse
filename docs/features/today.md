@@ -371,7 +371,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
-            not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
+            not cleared by the agent (`saveSupply` can, `supply_save` doesn't take it yet). A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)

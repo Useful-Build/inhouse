@@ -11,12 +11,12 @@ import { rulesOf } from '../today/rules.ts'
 import { brandZone } from '../today/result.ts'
 import { newestStockRead } from './plan.ts'
 
-/** The facts as a caller gives them: only the ones the person said. */
-export interface GivenFacts { supplier?: string | undefined; delivery_days?: number | undefined; min_order?: number | undefined; pack_size?: number | undefined; unit_cost?: { amount: string; currency: string } | undefined }
+/** The facts as a caller gives them: only the ones the person said. `clear` names saved ones to take back, so Shopify's word or "not known" stands again. */
+export interface GivenFacts { clear?: readonly SupplyFact[] | undefined; supplier?: string | undefined; delivery_days?: number | undefined; min_order?: number | undefined; pack_size?: number | undefined; unit_cost?: { amount: string; currency: string } | undefined }
 export interface GivenItem extends GivenFacts { sku?: string | undefined; variant_id?: string | undefined }
 export type SupplyInput = { items: readonly GivenItem[] } | { supplier: string; facts: GivenFacts }
 
-/** A saved value a save took the place of, with whose it was and when. */
+/** A saved value a save took the place of or cleared, with whose it was and when. */
 export interface ReplacedFact { variantId: string; sku: string | null; title: string; fact: SupplyFact; was: unknown; by: string; atMs: number }
 
 interface Known { variant_id: string; sku: string | null; title: string; currency: string; supplier: string | null }
@@ -69,8 +69,12 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
   const r = resolve(input, await knownVariants(db))
   if ('why' in r) return r
   const rows: { v: string; f: SupplyFact; j: string }[] = []
+  const cleared: { v: string; f: SupplyFact }[] = []
   for (const { v, facts } of r.of) {
-    const { unit_cost, supplier, ...counts } = facts
+    const { clear = [], unit_cost, supplier, ...counts } = facts
+    const both = clear.find(f => facts[f] !== undefined)
+    if (both !== undefined) return { why: `${v.title}: ${both} is both given and cleared.` }
+    cleared.push(...clear.map(f => ({ v: v.variant_id, f })))
     const add = (f: SupplyFact, value: unknown) => { rows.push({ v: v.variant_id, f, j: JSON.stringify(value) }) }
     if (supplier !== undefined) add('supplier', supplier)
     for (const [f, n] of Object.entries(counts)) if (n !== undefined) add(f as SupplyFact, n)
@@ -80,19 +84,19 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
       add('unit_cost', price)
     }
   }
-  const given = JSON.stringify(rows)
   const [before] = await db.batch<{ variant_id: string; fact: SupplyFact; value_json: string; set_by: string; set_at_ms: number }>([
     // Read in the write's own transaction: another person's save in between can't be replaced unseen.
     db.prepare(
       `SELECT p.variant_id, p.fact, p.value_json, p.set_by, p.set_at_ms FROM json_each(?) g
-        JOIN product_supply p ON p.variant_id = json_extract(g.value, '$.v') AND p.fact = json_extract(g.value, '$.f') WHERE p.value_json <> json_extract(g.value, '$.j')`,
-    ).bind(given),
+        JOIN product_supply p ON p.variant_id = json_extract(g.value, '$.v') AND p.fact = json_extract(g.value, '$.f') WHERE p.value_json IS NOT json_extract(g.value, '$.j')`,
+    ).bind(JSON.stringify([...rows, ...cleared])),
     // A fact said again as it was keeps who said it first.
     db.prepare(
       `INSERT INTO product_supply (variant_id, fact, value_json, set_by, set_at_ms)
         SELECT json_extract(value, '$.v'), json_extract(value, '$.f'), json_extract(value, '$.j'), ?, ? FROM json_each(?) WHERE true
         ON CONFLICT (variant_id, fact) DO UPDATE SET value_json = excluded.value_json, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms WHERE excluded.value_json <> product_supply.value_json`,
-    ).bind(by.memberId, by.nowMs, given),
+    ).bind(by.memberId, by.nowMs, JSON.stringify(rows)),
+    db.prepare("DELETE FROM product_supply WHERE (variant_id, fact) IN (SELECT json_extract(value, '$.v'), json_extract(value, '$.f') FROM json_each(?))").bind(JSON.stringify(cleared)),
     // By the call: one turn's saves share its request id, and each has its line.
     recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
