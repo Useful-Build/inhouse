@@ -399,7 +399,6 @@ export class AgentCoreStart extends AgentCoreState {
     // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
     // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
     // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
-    // The saved notes fit in what the message leaves of the runner's cap; whether they are sent is settled with the session.
     const { time, slack, notes, othersRead } = await ownLines(turnId, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => this.d.now())
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
