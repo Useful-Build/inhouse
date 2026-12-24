@@ -259,7 +259,7 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later
             run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run
             changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it (a later check, or a
-            supply fact a person saved): then it's back on Today until someone sets the red one aside. The bell rings only for ids not yet stored
+            supply fact a person saved): then it's back on Today while it's red, until someone sets the red one aside. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
             deadline with no run, the card names that time ("The 1:00 PM check hasn't run"); a first time moved later
             after the day's scheduled check already had its turn isn't owed that day. `GET /api/today` adds

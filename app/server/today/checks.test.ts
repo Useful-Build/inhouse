@@ -165,7 +165,7 @@ describe('rules 5 and 6: a failed later run changes nothing; set-asides hold for
 })
 
 describe('a card that turns urgent after it was set aside', () => {
-  it('is back when a later run finds it red; set aside again, it stays away though the next run finds it red once more', async () => {
+  it('is back when a later run finds it red, and still there after the next one does; set aside again, it stays away though the next run finds it red once more', async () => {
     const found = async (time: string, sev: string) => {
       const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
       await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', 0, sev), item('g', 0)] }, s.claimed + 180_000)
@@ -182,6 +182,8 @@ describe('a card that turns urgent after it was set aside', () => {
     await found('10:00', RED)
     const back = await today('11:00')
     expect(back).toEqual({ listed: expect.arrayContaining(['a', 'g']) as unknown, handled: [], rev: 1 })
+    await found('11:30', RED)
+    expect(await today('11:45')).toEqual(back)
     expect(await dismiss('12:00', back.rev)).toHaveProperty('ok')
     await found('13:00', RED)
     expect(await today('14:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 2 })
