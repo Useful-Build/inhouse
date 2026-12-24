@@ -227,7 +227,8 @@ Settings: Team memory
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
             an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
-            Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off
+            Forget removes a line with an Undo toast (an undone line waits under Pending approval again) and the Inhouse
+            agent page's count follows; the switch turns off
             (when off, rules without contact details from an active admin's chat count at once while rules from members'
             chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
             new task holding "Remember that "
@@ -312,7 +313,8 @@ Settings: Memory
             the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
             demo clears them; Team memory is not touched; Forget works on a phone
   Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
-            e2e/support/memory-scenarios.test.ts
+            e2e/support/memory-scenarios.test.ts, src/agent/http/socket-client.test.ts (Undo after the forget's own live
+            notice has read the list again, for a person's line and a team one)
 
 Settings: Inhouse agent
   Path:     Settings -> Inhouse agent

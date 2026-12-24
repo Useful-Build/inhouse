@@ -268,21 +268,40 @@ export class HttpAgentWrites extends HttpAgentReads {
     return this.withForgot({ ...s, memory }, line.key, line.forgotten === true)
   }
 
+  /**
+   * Lines this client forgot, as the server last answered them: a list read after the forget (its own live notice brings one)
+   * no longer holds the line, and its Undo needs the rev.
+   */
+  private forgottenLines = new Map<string, NonNullable<ReturnType<typeof findMemoryLine>>>()
+  /** The line and its scope at the newest rev known: listed, or forgotten here. */
+  private memoryLine(key: string) {
+    const listed = findMemoryLine(this.s.memory, key)
+    const forgotten = this.forgottenLines.get(key) ?? null
+    return listed && forgotten ? (listed.line.rev >= forgotten.line.rev ? listed : forgotten) : listed ?? forgotten
+  }
+
   /** Forgets a line (`true`) or undoes that, at the rev last read: a team line through route 45, a person's own through 44. */
   forgetMemory = this.needs((k, key: string, forgotten: boolean): Promise<void> => {
-    const found = findMemoryLine(this.s.memory, key)
+    const found = this.memoryLine(key)
     if (!found) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    const { scope } = found
+    if (forgotten) this.forgottenLines.set(key, found)
+    const keep = (line: MemoryLine) => { if (this.forgottenLines.has(key)) this.forgottenLines.set(key, { line, scope }) }
     return this.write({
       lane: `memory:${key}`,
       apply: s => this.withForgot(s, key, forgotten),
       // The rev as it is when the write leaves (an earlier write on this line may have moved it).
-      send: () => forgetMemoryLine(this.http, k, findMemoryLine(this.s.memory, key)?.line ?? found.line, found.scope, forgotten),
-      done: (s, line, others) => (others ? s : this.withLine(s, line)),
+      send: () => forgetMemoryLine(this.http, k, (this.memoryLine(key) ?? found).line, scope, forgotten),
+      done: (s, line, others) => { keep(line); return others ? s : this.withLine(s, line) },
       undo: (s, before, others) => (others ? s : this.withForgot(s, key, before.state.forgot[key] === true)),
       onConflict: (s, current, others) => {
         const line = k.ANSWERS.memoryLine.safeParse(current)
-        return line.success && !others ? this.withLine(s, line.data) : s
+        if (!line.success) return s
+        keep(line.data)
+        return others ? s : this.withLine(s, line.data)
       },
+      // A list read since the forget lacks the line: read it again, so the line shows where it now belongs.
+      after: async () => { if (!forgotten && !findMemoryLine(this.s.memory, key)) await this.refreshList('memory', true) },
     })
   })
 
