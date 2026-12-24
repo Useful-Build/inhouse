@@ -483,7 +483,7 @@ export interface BrandAgentRpc {
   /**
    * Answers the question a chat waits on (P6 ask 5): submits the resume turn, idempotent by `questionId`. `not_found`
    * when the chat doesn't wait on it, or is in the trash (its parked end task then fires `cancelled`/`deleted`). A
-   * wait (paused, draining, a full queue) is answered as refused and tried again by P3 itself.
+   * wait (paused, draining) is answered as refused and tried again by P3 itself.
    */
   resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal>
   /** P8 C1: a person's rows in this object's SQLite, counted or deleted (`busy` while any of their turns is live or waiting). */

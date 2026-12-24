@@ -108,6 +108,14 @@ describe('the card (failure 1)', () => {
     expect(fix).toContain('1. Hold order #1042\\n    Reason: address\\n2. Hold order #1043\\n    Reason: address')
   })
 
+  it('says where a split refund goes, with each amount, and what someone has to pay by hand', async () => {
+    const card = (await cardsOf(db, [await waits()], { memberId: ASKER, role: 'admin' }, Date.now()))[0]!
+    const note = 'Shopify only records $14.90 of this refund. Someone has to pay the customer that part by hand.'
+    const detail = { rows: [{ ref: 'Payment 1', product: 'Gift card', amount: '$10.00' }, { ref: 'Payment 2', product: 'Bank Deposit', amount: '$14.90' }], note }
+    const said = JSON.stringify(cardMessage({ card: { ...card, detail }, came: null, appOnly: null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: true }).blocks)
+    expect(said).toContain(`Payment 1: Gift card, $10.00\\nPayment 2: Bank Deposit, $14.90\\n${note}`)
+  })
+
   it('a list too long for a card says how many more there are, with a way to them', async () => {
     for (let k = 1; k <= 5; k++) await waits(k)
     for (let k = 100; k < 112; k++) await waits(k)

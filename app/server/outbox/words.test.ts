@@ -2,7 +2,9 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { FAILED_TEXT, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
+import { ACTION_WORDS } from '../egress/action-words.ts'
+import { failedJson, outcomeOf } from './hub-call.ts'
+import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -58,7 +60,20 @@ describe('failedText', () => {
     expect(failedText('{"already_held":true}')).toBe('It didn’t go out. The order was already on hold in Shopify.')
     expect(failedText('{"nothing_to_hold":true}')).toBe('It didn’t go out. The order has nothing left to ship: it already shipped or was cancelled.')
     expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
+    expect(failedText('{"shipping_changed":true}')).toBe('It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.')
+    expect(failedText('{"stock_not_editable":true}')).toBe('It didn’t go out. Shopify doesn’t let apps change this item’s stock. It may be a bundle.')
+    expect(failedForAgent('{"stock_not_editable":true}')).toContain('the items in it')
     expect(failedText(null)).toBe(FAILED_TEXT)
+  })
+
+  it.each([
+    ['restock_part_fulfilled', 'It didn’t go out. Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', 'without a restock'],
+    ['shipping_changed', 'It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.', 'Read the order again'],
+  ])('a refund the hub refuses as %s says why on its card, and tells the agent what to do next', (why, card, next) => {
+    const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${why}` }, sent: 'no' } })
+    if (refused.kind !== 'failed') throw new Error(refused.kind)
+    expect(failedText(failedJson(refused))).toBe(card)
+    expect(failedForAgent(failedJson(refused))).toContain(next)
   })
 })
 
@@ -83,6 +98,12 @@ describe('order words never carry Shopify\'s internal numbers', () => {
     // The hub's ref carries the draft's store name ("#D12"), the number a store owner knows it by.
     expect(sentText(JSON.stringify({ ref: 'draft order #D12: 2 items' }), names)).toBe('Sent. draft order #D12: 2 items')
     expect(sentText(null, names)).toBe('Sent.')
+  })
+
+  it('a refund someone has to pay by hand says so once sent, to the person and to the agent', () => {
+    const ref = 'refund 77 on order 9001: 24.90 USD. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand'
+    expect(sentText(JSON.stringify({ ref }), names)).toBe('Sent. refund on order #1311: 24.90 USD. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand')
+    expect(ACTION_WORDS.sent(ref)).toBe(`Done. It went out: ${ref}.`)
   })
 
   it('a refund drops its own id and a stock change drops its location and item numbers', () => {

@@ -46,7 +46,7 @@ export const QUEUE_MAX_BRAND = 200
 export const EFFECT_RETRY_MS = 30_000
 /** Where the server's own file effects of a turn start counting (`emitTurnFile`): below every runner event's seq, which start at 0. */
 export const SERVER_EFFECT_SEQ_FROM = -1_000_000_000
-/** A resume refused for a wait (paused, draining, a full queue) is tried again this often, never counted. */
+/** A resume refused for a wait (paused, draining) is tried again this often, never counted. */
 export const RESUME_RETRY_MS = 60_000
 
 /** P6's question id for a turn's deferral (one per turn: a deferred run stops there): `q_` and the turn id's random part. */
@@ -258,15 +258,15 @@ export interface Extra {
 /** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */
 export const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
-  || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
 
 /**
  * A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (cheaper-mode.ts), and
- * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts).
+ * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts). `waits`: it asked a question
+ * the chat now waits on.
  */
-export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming): ChatEvent {
+export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming, waits = false): ChatEvent {
   const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
-  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }) }
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }), ...(waits ? { waits: true as const } : {}) }
 }
 
 export class AgentCoreStatics {

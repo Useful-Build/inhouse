@@ -90,7 +90,7 @@ export interface AgentTasks {
   authoritySweep(): Promise<TaskResult>
   /** A `deferred-hook:<questionId>` task: P6's `onDeferred` (PR 6, core.ts). */
   deferredHook(task: DueTask, ctx: TaskContext): Promise<TaskResult>
-  /** A `deferred-resume:<questionId>` task: a resume that waited out a pause, a drain or a full queue. */
+  /** A `deferred-resume:<questionId>` task: a resume that waited out a pause or a drain. */
   deferredResume(task: DueTask): Promise<TaskResult>
   /** A question was asked (its card in the asking turn, once) or settled: the chat's `question.updated` (core-state.ts). */
   questionAsked(turnId: string, chatId: string, questionId: string): void
