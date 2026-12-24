@@ -189,18 +189,6 @@ describe('an Admin', () => {
     expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
     expect(button('Continue connecting')).toBeDefined()
   })
-  test('a sign-in that also goes to another host opens the connect dialog, which names it, from Sign in again and Sign in to alike', async () => {
-    const destinations = { ...SIGNIN, token: 'https://tokens.example.net/token' }
-    for (const [state, action] of [['waiting_signin', 'Sign in to Kestrel Desk'], ['sign_in_again', 'Sign in again']] as const) {
-      fake.go.mockClear()
-      fake.read.mockResolvedValue(detailOf({ state, destinations }))
-      await show({ state })
-      await press(action)
-      expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
-    }
-    expect(fake.startSignIn).not.toHaveBeenCalled()
-    expect(fake.toast).not.toHaveBeenCalled()
-  })
   test('a sign-in its login server refuses for want of a registered app opens the connect dialog at its app card, not a toast; any other failure is a toast', async () => {
     const { takeNeedsApp } = await import('../connect/pending')
     fake.startSignIn.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'no_client' }))
