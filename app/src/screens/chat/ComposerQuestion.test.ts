@@ -13,7 +13,7 @@
 //  - Skip leaves it in the composer, or answers it;
 //  - a card of several questions sends before its last question, loses an answer on Back, or sends them out of
 //    order; the keyboard is lost between its questions; a reload part way asks its first question again, or keeps the
-//    agent's words with the session.
+//    agent's words with the session; a double click answers the next question too, which the person never read.
 import { createElement, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
 import { act } from 'react'
@@ -385,6 +385,17 @@ describe('ComposerQuestion', () => {
       expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: ['Online only', '4 weeks', 'A post'] })
       expect(panel()).toBeNull()
       expect(fake.toasts).toEqual(['Answer sent. Your Inhouse agent carries on.'])
+    })
+
+    test('a double click answers only the question shown', async () => {
+      const yesNo = ['Yes', 'No']
+      const q = question({ question: 'Pause the ads?', options: yesNo, steps: [{ question: 'Pause the ads?', options: yesNo }, { question: 'Email every customer?', options: yesNo }] })
+      await show([q])
+      const press = async (detail: number) => { await act(async () => { rows()[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })) }); await flush() }
+      await press(1)
+      await press(2)
+      expect(header()).toBe(' · Question 2 of 2')
+      expect(fake.answerQuestion).not.toHaveBeenCalled()
     })
 
     test("own words answer the question they're typed for: the field empties for the next one", async () => {
