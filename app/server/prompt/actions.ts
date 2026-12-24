@@ -20,7 +20,7 @@ import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { WriteOperationKey } from '../permissions/types.ts'
 import { changeAskedWords } from './change-asked.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
-import { outcome } from './outcome.ts'
+import { needsNewDay, outcome } from './outcome.ts'
 import { stepsWords } from './steps.ts'
 import { NO_ACTIONS_LINE } from './system.ts'
 
@@ -140,6 +140,6 @@ export const ACTION_TEXTS: ActionTexts = {
       ? "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. "
       : "If the task it was part of isn't finished, carry on now with the parts that don't depend on this action, without " +
         'asking: nobody may be watching this chat. ') +
-    (changeNote === null && part === null ? "Don't try the action again and don't ask for it again. " : '') +
+    (changeNote === null && part === null && !needsNewDay(state, failCode, order) ? "Don't try the action again and don't ask for it again. " : '') +
     'Then tell the person in a sentence or two what happened, in plain words.',
 }

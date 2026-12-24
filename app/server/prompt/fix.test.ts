@@ -46,7 +46,7 @@ describe('fixText for a reorder (failure 7)', () => {
     const text = fixText(kind, { stopped: false, rules: [] })
     expect(text.startsWith('[Automatic note from Inhouse, not a message from the person]')).toBe(true)
     expect(text).toContain(PROBLEM_KINDS[kind].rule)
-    expect(text).toContain('First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are.')
+    expect(text).toContain('First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are, unless it says the stock is old or marks a product `pace_may_be_low`: then tell the person and agree how many first.')
     expect(text).toContain('change nothing')
     expect(text).toContain('while an answer has a `next_skip`, read on with it, and only then ask for anything, order or stop')
     expect(text).toContain('If facts are missing for any product in it, due or not, ask for all of them in one `question_ask` and offer to make a spreadsheet to fill in, with those products and what is known already in it.')

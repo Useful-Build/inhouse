@@ -22,7 +22,7 @@ describe('the system prompt v1', () => {
     // v20: an ask to switch a tool for the built-in store check goes through the routine tools.
     expect(SYSTEM_PROMPT_V1).toContain('find the check with `routine_list` and switch the tool with `routine_update`.')
     // v27: the reorder plan is read, never worked out again, and a buying fact goes where the plan reads it.
-    expect(SYSTEM_PROMPT_V1).toContain('Read it with `supply_get` (find it with tool search) and use its dates, quantities and costs as they are.')
+    expect(SYSTEM_PROMPT_V1).toContain('Read it with `supply_get` (find it with tool search) and use its dates, quantities and costs as they are, unless it says the stock is old or marks a product `pace_may_be_low`: then tell the person and agree how many first.')
     expect(SYSTEM_PROMPT_V1).toContain('keep it with `supply_save`, not in memory. When facts are missing, ask for all of them in one `question_ask`')
     // v29: the saved notes are applied unasked, memory is searched only for what they don't show; a replaced fact is
     // changed, not doubled; live data and the person's words now win over a saved fact.

@@ -1,9 +1,13 @@
 // What came of an action, in the words both of the agent's notes about one use (actions.ts, steps.ts).
 import type { ActionState } from '../../shared/contract/actions.ts'
 import { failedWhy } from '../../shared/audit-text.ts'
+import { DAY_PASSED } from '../outbox/words.ts'
 
 /** What's left once a purchase order is made: Inhouse never contacts a supplier, so the person sends it. */
 export const ORDER_NEXT = 'Now write the message to the supplier in this task, in a fenced code block marked `message`, for the person to copy and send with the file, and say that nothing was sent'
+
+/** A purchase order that wasn't made because its day had passed while it waited: the one failure to ask for again, with a new day. */
+export const needsNewDay = (state: ActionState, failCode: string | null, order = false): boolean => order && state === 'failed' && failCode === DAY_PASSED
 
 /**
  * What an action's final state means, for the resume turn. Server words only: never the app's own output. A connected
@@ -13,7 +17,9 @@ export const ORDER_NEXT = 'Now write the message to the supplier in this task, i
  */
 export function outcome(state: ActionState, result: string | null, toolError: boolean, failCode: string | null, order = false, byAdmin = false): string {
   if (order && state === 'sent') return `was made (${result ?? 'its file is in this task'}). ${ORDER_NEXT}`
-  if (order && state === 'failed') return "wasn't made, and nothing was saved"
+  if (order && state === 'failed') {
+    return `wasn't made, and nothing was saved${needsNewDay(state, failCode, order) ? ', because the day it should arrive had passed: ask the person for a new day' : ''}`
+  }
   switch (state) {
     case 'sent':
       if (toolError) return `went out, but it didn't succeed (${result ?? 'the tool answered with an error'}). Don't tell the person it's done`

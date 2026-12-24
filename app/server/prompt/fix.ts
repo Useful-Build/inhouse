@@ -18,7 +18,7 @@ const STOP_SENT = "Inhouse's own record says the stop for everything this card l
 /** The kinds a new delivery fixes: their plan is worked out in code, and what goes out is a purchase order per supplier. */
 const REORDERS: ReadonlySet<ProblemKey> = new Set<ProblemKey>(['low-stock', 'out-of-stock'])
 
-const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are. '
+const REORDER_WORK = 'First read the reorder plan with `supply_get` now, and use its dates, quantities and costs as they are, unless it says the stock is old or marks a product `pace_may_be_low`: then tell the person and agree how many first. '
   + 'It comes in pages: while an answer has a `next_skip`, read on with it, and only then ask for anything, order or stop. '
   + 'If facts are missing for any product in it, due or not, ask for all of them in one `question_ask` and offer to make a spreadsheet to fill in, with those products and what is known already in it. Keep the answers with `supply_save`, then read the plan again: a delivery time can bring an order forward. '
   + "If no product's time to order has come, say so plainly and stop there: change nothing.\n\n"
