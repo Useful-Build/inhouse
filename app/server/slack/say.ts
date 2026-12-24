@@ -3,7 +3,7 @@
 import type { SlackBot } from './bot.ts'
 import type { SlackMessage } from './messages.ts'
 import { must, PASSING, TryAgain } from './outcome.ts'
-import { POST_MS } from './store.ts'
+import { POST_MS, WORKING } from './store.ts'
 import type { Post, SlackStore, SlackThread } from './store.ts'
 
 /** By then a message left half sent is free to say again. */
@@ -31,7 +31,7 @@ export async function once(d: SayDeps, p: { key: string; chatId: string; turnId:
 export const say = (d: SayDeps, t: Where, p: { key: string; turnId: string | null }, message: SlackMessage): Promise<void> =>
   once(d, { ...p, chatId: t.chatId }, async () => must(await d.bot('post', { channelId: t.channelId, threadTs: t.threadTs, ...message })).ts)
 
-export const WORKING = 'working:'
+export { WORKING }
 /** Takes back "Working on it" for each of these the caller is done with, and says whether there was one. One already gone from Slack is gone here too. */
 export async function takeBackWorking(d: SayDeps, t: Where, over: (p: Post) => boolean): Promise<boolean> {
   let any = false

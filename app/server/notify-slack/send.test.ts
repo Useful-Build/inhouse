@@ -466,6 +466,36 @@ describe('test 6, since M2-N: a listed channel is a proposal through the outbox,
     }
   })
 
+  describe("a team routine's post that can't go to Slack", () => {
+    /** A run of a team routine: its chat is the system's, and its slot says whose routine it is. */
+    async function routineRun(creator: string): Promise<string> {
+      const id = `rt_${uniq()}`, chatId = await chat(SYSTEM_MEMBER_ID)
+      await db.prepare(`INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms, created_at_ms, updated_at_ms, rev)
+        VALUES (?, 'team', 'agent', 'Stock report', 'Report the stock', 127, 9, 0, 'skip', 0, 1, ?, 1, 1, 1, 1)`).bind(id, creator).run()
+      await db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
+        VALUES (?, ?, 'scheduled', '2026-06-01', '09:00', 'UTC', 1, 2, 'started', ?, ?, 'p', '{}', 1, ?, 1)`).bind(`${id}|2026-06-01|09:00`, id, chatId, `k_${id}`, creator).run()
+      return chatId
+    }
+    const refusing = (reason: string) => fakeLeg(() => ({ kind: 'refused', reason, text: 'outbox words' })).leg
+
+    it.each([['over_ceiling', 'slack_off'], ['account_unavailable', 'slack_unavailable']])("refused as %s, it reaches its creator's bell and no one else's", async (refused, reason) => {
+      const t = await scene()
+      const creator = await member()
+      const text = `report ${uniq()}`
+      const out = await notifyAgent(ctxOf(refusing(refused), t.nowMs), { ...scopeOf(t), memberId: SYSTEM_MEMBER_ID, chatId: await routineRun(creator) }, msg({ text }))
+      expect(out.recipients).toMatchObject([{ kind: 'bell', to: '#ops-alerts', bell: creator, outcome: 'posted', detail: 'channel_to_bell', refusal: { reason } }])
+      expect((await notices('1 = 1')).filter(r => r.body?.includes(text)).map(r => [r.audience, r.audience_member_id])).toEqual([['member', creator]])
+    })
+
+    it('a creator who is no longer here: refused owner_inactive, and no bell gets it', async () => {
+      const t = await scene()
+      const text = `report ${uniq()}`
+      const out = await notifyAgent(ctxOf(refusing('over_ceiling'), t.nowMs), { ...scopeOf(t), memberId: SYSTEM_MEMBER_ID, chatId: await routineRun(await member('person', 'removed')) }, msg({ text }))
+      expect(out.recipients).toMatchObject([{ kind: 'slack', outcome: 'refused', refusal: { reason: 'owner_inactive' } }])
+      expect((await notices('1 = 1')).filter(r => r.body?.includes(text))).toEqual([])
+    })
+  })
+
   it('Slack unavailable or no one to approve it: each also reaches the bell instead, with its own words; a call not admitted is refused', async () => {
     const cases: [string, string, string][] = [
       ['account_unavailable', 'slack_unavailable', 'Slack isn’t connected or is paused right now, so it went to the bell, not Slack.'],

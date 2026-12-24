@@ -15,7 +15,7 @@ import { inboxDeps } from './inbox.ts'
 import { mentioned } from './read.ts'
 import { roomOf } from './room.ts'
 import { readSigned } from './signature.ts'
-import { slackStore } from './store.ts'
+import { messageKey, slackStore } from './store.ts'
 import type { SlackStore } from './store.ts'
 
 const jsonOf = (text: string): Record<string, unknown> | null => {
@@ -44,20 +44,17 @@ export const slackEvents: WebhookHandler = async c => {
     c.ctx.waitUntil(takeLoneMention(c, store, channels, found.ask))
     return apiJson({ ok: true })
   }
-  const key = keyOf(found.ask)
+  const key = messageKey(found.ask.channelId, found.ask.ts)
   if (await store.receive(key, found.ask, c.nowMs)) {
     c.ctx.waitUntil(dealWith(inboxDeps(c.env, c.requestId), key))
   }
   return apiJson({ ok: true })
 }
 
-/** One key a message, so Slack's retry finds it taken. */
-const keyOf = (ask: Ask) => `message:${ask.channelId}:${ask.ts}`
-
 /** A tag in a picked channel that is no longer open, as one made private since: its `message` may never come, so the mention is taken. */
 async function takeLoneMention(c: WebhookContext, store: SlackStore, channels: readonly { id: string }[], ask: Ask): Promise<void> {
   const d = inboxDeps(c.env, c.requestId)
-  const key = keyOf(ask)
+  const key = messageKey(ask.channelId, ask.ts)
   try {
     if (await roomOf(d, channels, ask) === 'open') return
     if (await store.receive(key, ask, c.nowMs)) await dealWith(d, key)

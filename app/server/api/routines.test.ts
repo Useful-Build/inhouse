@@ -543,6 +543,11 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
       expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
       expect(await approvals(person(ADMIN, 'admin'))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', routineRun: fromRun }])
       expect(await approvals(person(SAM))).toEqual([])
+      // It waited for an answer; one that went out on an Always allow says nobody was asked.
+      expect((await approvals(person(ALEX)))[0]).not.toHaveProperty('unasked')
+      await db.prepare("UPDATE outbox_actions SET verdict = 'run', state = 'sent', approved_by = 'grant:pg_1' WHERE id = 'ac_RoutineRunCardAAAAAAAA'").run()
+      expect(await approvals(person(ALEX))).toMatchObject([{ id: 'ac_RoutineRunCardAAAAAAAA', state: 'sent', unasked: true }])
+      await db.prepare("UPDATE outbox_actions SET verdict = 'exact', state = 'waiting', approved_by = NULL WHERE id = 'ac_RoutineRunCardAAAAAAAA'").run()
       // On Approvals: the routine's card names its run, a person's chat card names none.
       const listed = (await send(person(ALEX), 'GET', '/api/actions')).body.items as { id: string; routineRun?: unknown }[]
       expect(listed.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual(fromRun)
@@ -668,6 +673,29 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     const seen = (await list(person(SAM))).routines.find(x => x.id === r.id)!
     expect(seen.last).toMatchObject({ openQuestion: { isSelf: false, admins: true } })
     expect(JSON.stringify(seen)).not.toMatch(/supplier|Northfield|Alder/)
+  })
+
+  it('a routine whose newest run never finished says so beside its last finished run, until a newer one ends', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const listed = async () => (await list(person(SAM))).routines.find(x => x.id === r.id)!
+    const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+    const last = async (over: Parameters<typeof insertSlot>[0]) => {
+      const s = await insertSlot(over)
+      await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(s.slot_key, r.id).run()
+      return s
+    }
+    const never = { creator_id: ALEX, outcome: null, started_at_ms: null, ended_at_ms: null }
+    await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-28', claimed_at_ms: NOW - 6000 * MIN, state: 'refused', reason: 'cap_reached' })
+    expect((await listed()).notRun).toEqual({ at: instant(NOW - 6000 * MIN), result: 'The spending limit was reached' })
+    const ended = await last({ routine_id: r.id, local_date: '2026-05-29', claimed_at_ms: NOW - 4500 * MIN, creator_id: ALEX })
+    expect((await listed()).notRun).toBeUndefined()
+    // One it skipped because it was off isn't a failure to run.
+    await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-30', claimed_at_ms: NOW - 3000 * MIN, state: 'skipped', reason: 'disabled' })
+    expect((await listed()).notRun).toBeUndefined()
+    await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, state: 'missed', reason: 'late' })
+    expect(await listed()).toMatchObject({ notRun: { at: instant(NOW - 1500 * MIN), result: 'It missed its time' }, last: { at: instant(ended.ended_at_ms!) } })
+    await last({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 60 * MIN, creator_id: ALEX })
+    expect((await listed()).notRun).toBeUndefined()
   })
 
   it("a team routine's row carries its last finished run's tools and write, only for a viewer who may read it", async () => {
