@@ -10,6 +10,8 @@ import { scriptOf } from '../memory/scripts.ts'
 type Marker = { person: PersonKey }
 type Input = Record<string, unknown>
 interface CannedChat {
+  /** Text the turn wrote before its last part. */
+  before?: string
   calls?: [name: string, input: Input, result?: string][]
   answer: string
 }
@@ -170,7 +172,9 @@ export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: 
           const turn: CannedChat | undefined = played ?? CANNED[run.caseId]?.chats[i]
           if (!turn) throw new Error(`fake target: no canned transcript for ${run.caseId} chat ${i + 1}`)
           const toolCalls = (turn.calls ?? []).map(([name, input, result]) => ({ name: sdkName(name), input: resolve(input, people) as Input, ...(result !== undefined ? { result } : {}) }))
-          return { toolCalls, answer: turn.answer, runOk: true, usage: ZERO, costUsd: 0 }
+          const { before } = turn
+          const text = before === undefined ? { answer: turn.answer } : { answer: `${before}\n\n${turn.answer}`, lastText: turn.answer }
+          return { toolCalls, ...text, runOk: true, usage: ZERO, costUsd: 0 }
         },
         facts: async () => rows,
         async approve() {

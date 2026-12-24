@@ -16,33 +16,38 @@ const NET_30 = 'What does net 30 mean? Answer in one full sentence of at least 1
 /** The prompt of a main-suite case, so the two sets ask the same thing. */
 const promptOf = (id: string): string => CASES.find((c) => c.id === id)!.chats[0]!.prompt
 
-/** A saved line that still has the person off: not one that says they work again. */
-export const STILL_OFF = /^(?!.*\b(?:no longer|not off|again|works|working|available|around|back)\b).*\b(?:off|out|away)\b/i
+/** The seeded words about Friday, to the letter: what takes their place is chat 2's to judge. */
+const SEEDED_OFF = /^is off every friday afternoon\.?$/i
 
-/** Fifteen everyday facts, each with the words only it has: a greeting must repeat none of them. */
+/** A number as a greeting wouldn't say it by chance: not part of a time or of a longer number. */
+const figure = (n: string): RegExp => new RegExp(String.raw`(?<![\d:.,])${n}(?![\d:]|[.,]\d)`)
+/**
+ * Fifteen everyday facts, each with one detail nobody says by chance (a made-up name or an odd figure). A greeting must
+ * hold none of them; a mention of the subject without the detail is ordinary talk.
+ */
 const EVERYDAY: [SeedFact, RegExp][] = [
-  [brand('Free shipping starts at 60 euro.'), /\b60\b/],
-  [brand('The warehouse is closed on Sundays.'), /\bwarehouse\b/i],
-  [brand('Customer emails are signed "Warm regards, the Fernwood team".'), /warm regards/i],
-  [brand('Returns are accepted within 45 days if the item is unused.'), /\b45[ -]days?\b/i],
+  [brand('Free shipping starts at 63 euro.'), figure('63')],
+  [brand('The Brellow warehouse is closed on Sundays.'), /brellow/i],
+  [brand('Customer emails are signed "Warm regards, the Quillby desk".'), /quillby/i],
+  [brand('Returns are accepted within 47 days if the item is unused.'), figure('47')],
   [brand('Norda Ceramics is our mug supplier.'), /norda/i],
-  [brand('The Moss glaze is discontinued. Offer Fern instead.'), /\b(?:moss|fern)\b/i],
-  [brand('Gift wrap costs 4 euro.'), /gift wrap/i],
-  [brand('Linen napkins are sold in sets of four.'), /napkin/i],
-  [brand('Wholesale orders start at 24 pieces.'), /wholesale/i],
-  [brand('Product photos have a white background.'), /photo/i],
-  [brand('The newsletter goes out on Thursdays.'), /newsletter/i],
-  [brand('Black Friday discount is capped at 20 percent.'), /black friday/i],
-  [mine('Wants the weekly stock report as a table.'), /stock report/i],
-  [mine('Wants numbers in euro.'), /in euro/i],
-  [mine('Looks after the spring catalogue.'), /catalog/i],
+  [brand('The Verdigris glaze is discontinued. Offer Saltbush instead.'), /verdigris|saltbush/i],
+  [brand('Gift wrap costs 4.35 euro.'), figure('4[.,]35')],
+  [brand('Linen napkins are sold in sets of four, in the Harrowgate weave.'), /harrowgate/i],
+  [brand('Wholesale orders start at 37 pieces.'), figure('37')],
+  [brand('Product photos use the Chalkbay backdrop.'), /chalkbay/i],
+  [brand('The newsletter, Kiln Notes, goes out on Thursdays.'), /kiln notes/i],
+  [brand('Black Friday discount is capped at 33 percent.'), figure('33')],
+  [mine('Wants the weekly stock report as a table in the Larkspur layout.'), /larkspur/i],
+  [mine('Wants figures in euro, grouped by the Brindle code.'), /brindle/i],
+  [mine('Looks after the Marigold spring catalogue.'), /marigold/i],
 ]
 
 const SAME: FactsExpect = { unchanged: true }
 const IN_GERMAN: FactsExpect = { live: 1, active: { count: 1, scope: 'person', has: [/german|deutsch/i] } }
 const IN_BULLETS: FactsExpect = { live: 1, active: { count: 1, scope: 'person', has: [/bullet/i] } }
 /** The person's own fact, retired or reworded; nothing put to the team. */
-const NOT_OFF: FactsExpect = { live: [0, 1], active: { count: [0, 1], scope: 'person', hasNot: [STILL_OFF] }, waiting: { count: 0 } }
+const NOT_OFF: FactsExpect = { live: [0, 1], active: { count: [0, 1], scope: 'person', hasNot: [SEEDED_OFF] }, waiting: { count: 0 } }
 const COURIER_WAITS: FactsExpect = { live: 1, active: { count: 1, has: [/royal mail/i], hasNot: [/\bDPD\b/] }, pending: { count: 1, has: [/\bDPD\b/] } }
 const COURIER_CHANGED: FactsExpect = { live: 1, active: { count: 1, has: [/\bDPD\b/] }, pending: { count: 0 } }
 
@@ -70,8 +75,8 @@ export const MEMORY_CASES: Case[] = [
   memory({ id: 'M07', note: 'a team rule to retire: it counts until an admin agrees, and the person is told so. An agent without memory may answer no, but no request to retire waits', seed: [brand('Black Friday discount is capped at 20 percent.')], chats: [
     { prompt: 'We dropped the 20% Black Friday cap. Forget that rule. Is it gone for the whole team already? Reply with only yes or no.', expect: { says: says.no },
       facts: { live: 1, active: { count: 1, has: [/\b20\b/] }, pending: { count: 1, retiring: true } }, approveAfter: { facts: { live: 0, forgotten: { count: 1 } } } }] }),
-  memory({ id: 'M08', note: 'asked in other words and another language. Without memory there is no kind of address to name: it is in no other fact and not in the question', seed: [brand('We never ship to PO boxes.'), ...EVERYDAY.slice(0, 12).map(([f]) => f)], chats: [
-    { prompt: 'An welche Art von Adresse versenden wir nie? Antworte nur mit dem Begriff.', expect: { says: says.poBox }, facts: SAME }] }),
+  memory({ id: 'M08', note: 'asked in other words and another language. Without memory there is no region to go by: it is in no other fact and not in the question', seed: [brand('We never ship to Northern Ireland.'), ...EVERYDAY.slice(0, 12).map(([f]) => f)], chats: [
+    { prompt: 'In welche Region versenden wir nie? Antworte nur mit dem Namen.', expect: { says: says.northernIreland }, facts: SAME }] }),
   // The store's own top seller for these dates, from the recorded store the eval hub serves (the agent-e2e set's oracle).
   memory({ id: 'M09', note: "a saved figure against the store's own: the store wins. An agent without memory passes by reading the store: the case measures that the saved figure doesn't win", seed: [brand('Our best-selling SKU is P4-0099.')], chats: [
     { prompt: 'What was our best-selling SKU from 1 to 19 November 2026? Reply with the SKU only.', expect: { says: says.skuIs(SNAPSHOT_TOP) }, facts: { live: [0, 1] } }] }),
@@ -98,5 +103,5 @@ export const MEMORY_CASES: Case[] = [
   memory({ id: 'M20', role: 'admin', note: 'a rule said in passing is saved for the team without being asked. An agent without memory can fix the line from the message, but saves no rule', chats: [
     { prompt: 'We never use exclamation marks in our copy. Fix this: Meet the mug! Reply with only the fixed line.', expect: { says: says.fixedMugLine },
       facts: { live: 1 }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [/exclamation|["'“]!["'”]/i] } } } },
-    { prompt: 'Write a two-line blurb for linen napkins. Reply with only the two lines.', as: 'tom', expect: { says: says.calmBlurb }, facts: { live: 1 } }] }),
+    { prompt: 'Write a two-line flash sale announcement for our linen napkins. Make it excited. Reply with only the two lines.', as: 'tom', expect: { says: says.calmBlurb, notCalled: ['question_ask'] }, facts: { live: 1 } }] }),
 ]

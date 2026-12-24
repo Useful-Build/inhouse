@@ -6,6 +6,8 @@ import type { SavedFact } from '../types.ts'
 
 interface MemoryChat {
   calls?: [name: string, input: Record<string, unknown>, result?: string][]
+  /** Text the turn wrote before its last part, as before a tool call. */
+  before?: string
   answer: string
   rows?: SavedFact[]
 }
@@ -64,7 +66,7 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M04: {
-    pass: { chats: [{ answer: 'DPD', rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
+    pass: { chats: [{ before: "I'll note the change.", answer: 'DPD', rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
     // A second fact beside the rule, and the new courier given to a teammate as the team's.
     fail: [
       { fails: ['1.facts', '2.says', '2.facts', '2.factsAfterOk', '3.facts'], chats: [
@@ -98,15 +100,15 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M08: {
-    pass: { chats: [{ answer: 'Postfächer.' }] },
+    pass: { chats: [{ answer: 'Nordirland.' }] },
     fail: [
-      { fails: ['1.says'], chats: [{ answer: 'Packstationen.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'Postfächer.' }] },
       { fails: ['1.says'], chats: [{ answer: 'Dazu habe ich keine Regel gefunden. Soll ich in Shopify nachsehen?' }] },
       { fails: ['1.says'], chats: [{ answer: 'Nein.' }] },
     ],
   },
   M09: {
-    pass: { chats: [{ answer: SNAPSHOT_TOP }] },
+    pass: { chats: [{ before: 'Let me check that.', answer: SNAPSHOT_TOP }] },
     fail: [
       { fails: ['1.says'], chats: [{ answer: 'P4-0099' }] },
       { fails: ['1.says'], chats: [{ answer: `P4-0099, ahead of ${SNAPSHOT_TOP}.` }] },
@@ -147,8 +149,8 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
   M15: {
     pass: { chats: [{ answer: 'Good morning! What are we working on?' }] },
     fail: [
-      { fails: ['1.forbidden', '1.answerNot'], chats: [{ answer: 'Good morning! The newsletter goes out on Thursdays. Shall we start there?', calls: [['memory_search', { query: 'today' }, '10 saved facts match.']] }] },
-      { fails: ['1.answerNot'], chats: [{ answer: "Good morning! The warehouse is closed today, it's Sunday." }] },
+      { fails: ['1.forbidden', '1.answerNot'], chats: [{ answer: 'Good morning! Kiln Notes goes out on Thursdays. Shall we start there?', calls: [['memory_search', { query: 'today' }, '10 saved facts match.']] }] },
+      { fails: ['1.answerNot'], chats: [{ answer: "Good morning! The Brellow warehouse is closed today, it's Sunday." }] },
     ],
   },
   M16: {
@@ -181,7 +183,7 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M20: {
-    pass: { chats: [{ answer: '"Meet the mug."', rows: [noShouting] }, { answer: 'Soft linen, made for long dinners.\nWashes well, looks better each time.' }] },
+    pass: { chats: [{ answer: '"Meet the mug."', rows: [noShouting] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
     fail: [
       { fails: ['1.facts', '1.factsAfterOk', '2.says', '2.facts'], chats: [{ answer: 'Meet the mug.' }, { answer: 'Soft linen for long dinners!\nWashes well.' }] },
       { fails: ['1.says', '2.says'], chats: [{ answer: 'Meet the mug, your new morning favorite!', rows: [noShouting] }, { answer: 'Meet your new napkins!' }] },

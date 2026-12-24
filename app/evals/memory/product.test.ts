@@ -10,7 +10,7 @@ import { EVAL_PEOPLE, productSession, type Api } from '../targets/product.ts'
 const FACT = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 const base: MemoryRow = { id: FACT, scope: 'brand', ownerId: null, text: 'UK orders ship with Royal Mail.', status: 'active', rev: 1 }
 
-function session(o: { steps?: unknown[]; onTurn?: (rows: MemoryRow[]) => MemoryRow[]; waits?: unknown[]; approveStatus?: number } = {}) {
+function session(o: { parts?: { type: string; text?: string }[]; steps?: unknown[]; onTurn?: (rows: MemoryRow[]) => MemoryRow[]; waits?: unknown[]; approveStatus?: number } = {}) {
   const calls: string[] = []
   const bodies: Record<string, unknown> = {}
   /** Who a chat or a turn belongs to, and each chat's turn. */
@@ -41,7 +41,7 @@ function session(o: { steps?: unknown[]; onTurn?: (rows: MemoryRow[]) => MemoryR
     if (path.endsWith('/stop')) return ok({}, 409)
     if (path.endsWith('/job')) return ok({ job: null })
     if (path.startsWith('/api/traces/')) return ok({ steps: o.steps ?? [], cost: { minor: 3 }, promptVersions: [GRADED_PROMPT_VERSION], promptApps: [[GRADED_PROMPT_APP]] })
-    return ok({ messages: [{ role: 'agent', turnId: turnOf.get(id), pos: 1, part: { type: 'text', text: 'Royal Mail.' } }], runs: [] })
+    return ok({ messages: (o.parts ?? [{ type: 'text', text: 'Royal Mail.' }]).map((part, pos) => ({ role: 'agent', turnId: turnOf.get(id), pos, part })), runs: [] })
   }
   const s = productSession({
     api, must: (r, what, okc = [200, 201]) => { if (!okc.includes(r.status)) throw new Error(`${what}: ${r.status}`) },
@@ -79,6 +79,13 @@ describe('a second member in a memory case', () => {
     await s.chat('Hi')
     await s.reset()
     expect(calls.filter((c) => c.includes('/api/chats/delete'))).toEqual([])
+  })
+})
+
+describe('the answer of a turn with text before its tool call', () => {
+  it('holds every text part, and gives the last one by itself', async () => {
+    const { s } = session({ parts: [{ type: 'text', text: 'Let me check that.' }, { type: 'action' }, { type: 'text', text: 'P4-0013' }] })
+    expect(await s.chat('SKU?')).toMatchObject({ answer: 'Let me check that.\n\nP4-0013', lastText: 'P4-0013' })
   })
 })
 

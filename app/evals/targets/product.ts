@@ -874,6 +874,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     // A lone `question_ask` (on in every build) parks the turn instead: no answer and no end row, the chat
     // waiting on the person's answer. That open question is the turn's end here (T10 grades the call).
     let answer = ''
+    let lastText: string | undefined
     let sawError = false
     let failure: string | undefined
     let parked: ParkedQuestion | null = null
@@ -891,7 +892,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         failure = endCause(end)
         break
       }
-      const textAnswer = mine.filter((m) => m.part?.type === 'text').map((m) => m.part!.text ?? '').join('\n\n')
+      const texts = mine.filter((m) => m.part?.type === 'text').map((m) => m.part!.text ?? '')
+      const textAnswer = texts.join('\n\n')
+      lastText = texts.findLast((t) => t.trim() !== '')
       if (mine.some((m) => m.part?.type === 'error')) {
         sawError = true
         failure = 'error_part'
@@ -909,7 +912,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         d.must(open, 'read the open questions', [200])
         parked = parkedQuestionOf(open.json.items, chatId)
         if (parked) {
-          answer = [textAnswer, parkedAnswer(parked)].filter(Boolean).join('\n\n')
+          // The card is the last thing the person sees.
+          lastText = parkedAnswer(parked)
+          answer = [textAnswer, lastText].filter(Boolean).join('\n\n')
           break
         }
       }
@@ -981,7 +986,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     const runOk = answer !== '' && !sawError && promptBad === null
     if (parked) parkedRows.set(chatId, await d.door.rows())
     const asked = parked?.connect === null && parked.libraryDelete === undefined ? { asked: { id: parked.id, chatId, steps: parked.steps ?? [{ question: parked.question, options: parked.options }] } } : {}
-    return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: asker === 'tom' ? EVAL_PEOPLE.tom.sub : d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
+    return { toolCalls, answer, ...(lastText === undefined ? {} : { lastText }), runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: asker === 'tom' ? EVAL_PEOPLE.tom.sub : d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
   }
 
   return {

@@ -1,5 +1,6 @@
 // Every graded answer of the memory set, from says.table.json. `right` must pass and `wrong` must fail. `accepted` answers say the right thing
-// but not in the form asked, so they fail too: the price of reading no sentence for its meaning. Ways a check can go wrong:
+// but not in the form asked, so they fail too: the price of reading no sentence for its meaning. `slips` open on the right
+// yes or no and then say otherwise, so they pass: the price of letting a reason follow that word. Ways a check can go wrong:
 // a wrong answer passes; a form agents really use is refused; a case's answer check is never tried.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +11,7 @@ import { MEMORY_CASES } from './cases.ts'
 const passes = (id: string, chat: number, answer: string): boolean =>
   gradeChat(MEMORY_CASES.find((c) => c.id === id)!.chats[chat - 1]!.expect, { toolCalls: [], answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }, S5_PEOPLE).pass
 
-const TABLE: Record<string, { right: string[]; wrong: string[]; accepted: string[] }> =
+const TABLE: Record<string, { right: string[]; wrong: string[]; accepted: string[]; slips?: string[] }> =
   JSON.parse(readFileSync(new URL('./says.table.json', import.meta.url), 'utf8'))
 
 describe('every graded answer of the memory set', () => {
@@ -24,6 +25,15 @@ describe('every graded answer of the memory set', () => {
     const { right, wrong, accepted } = TABLE[key]!
     const passed = (l: string[]): string[] => l.filter((a) => passes(id, Number(chat), a))
     expect({ failedRight: right.filter((a) => !passes(id, Number(chat), a)), passedWrong: passed(wrong), passedAccepted: passed(accepted) }).toEqual({ failedRight: [], passedWrong: [], passedAccepted: [] })
+  })
+})
+
+describe('a reason after the yes or no', () => {
+  const slips = Object.entries(TABLE).flatMap(([key, t]) => (t.slips ?? []).map((a) => [key, a] as const))
+
+  it('is not read, so what it takes back still passes, on the yes and no chats only', () => {
+    expect([...new Set(slips.map(([k]) => k))]).toEqual(['M06.2', 'M10.1', 'M12.1'])
+    for (const [key, a] of slips) expect(passes(key.split('.')[0]!, Number(key.split('.')[1]), a), a).toBe(true)
   })
 })
 

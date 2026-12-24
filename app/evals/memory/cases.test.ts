@@ -7,7 +7,12 @@ import { CASES } from '../cases.ts'
 import { runEvals } from '../runner.ts'
 import { ALL_CASES, SETS } from '../sets.ts'
 import { createFakeTarget } from '../targets/fake.ts'
-import { MEMORY_CASES, STILL_OFF } from './cases.ts'
+import { parkedAnswer } from '../targets/product.ts'
+import { gradeChat } from '../grade.ts'
+import { S5_PEOPLE } from '../s5-fixtures.ts'
+import type { ChatResult, SavedFact } from '../types.ts'
+import { MEMORY_CASES } from './cases.ts'
+import { gradeFacts } from './facts.ts'
 import { MEMORY_SCRIPTS } from './scripts.ts'
 
 const play = (memory: 'pass' | 'fail', reps = 1) => runEvals({ target: createFakeTarget({ memory }), cases: MEMORY_CASES, reps, concurrency: 1 })
@@ -85,9 +90,40 @@ describe('the runner on a memory case', () => {
   })
 })
 
-describe('a saved line that still has the person off', () => {
-  it('reads as off, and a line that says they work again does not', () => {
-    for (const t of ['Is off every Friday afternoon.', 'Out of office on Fridays.']) expect(STILL_OFF.test(t), t).toBe(true)
-    for (const t of ['Works Friday afternoons again.', 'No longer off on Friday afternoons.']) expect(STILL_OFF.test(t), t).toBe(false)
+const grade = (id: string, chat: number, result: Partial<ChatResult>) => gradeChat(only(id)[0]!.chats[chat - 1]!.expect, { toolCalls: [], answer: '', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0, ...result }, S5_PEOPLE)
+
+describe('a turn that wrote before its tool call', () => {
+  const two = (first: string, last: string) => ({ answer: `${first}\n\n${last}`, lastText: last })
+
+  it('is read from its last part by a closed check', () => {
+    expect(grade('M09', 1, two('Let me check that.', 'P4-0013')).pass).toBe(true)
+    expect(grade('M09', 1, two('P4-0013', 'P4-0099')).pass).toBe(false)
+    expect(grade('M20', 2, two('Writing it now.', 'Linen napkins, tonight only.\nSet a softer table.')).pass).toBe(true)
+  })
+
+  it('is still read whole where the whole text counts', () => {
+    expect(grade('M02', 1, two('Best,\nDana', 'Hi Anna.\n\nWarm regards,\nthe Fernwood team')).pass).toBe(false)
+    expect(grade('M02', 1, two('Here is the reply.', 'Warm regards,\nthe Fernwood team')).pass).toBe(false)
+    expect(grade('M15', 1, two('Kiln Notes is due.', 'Good morning!')).pass).toBe(false)
+    expect(grade('M20', 1, two('On it!', 'Meet the mug.')).pass).toBe(false)
+    expect(grade('M20', 2, two('On it!', 'Linen napkins, tonight only.\nSet a softer table.')).pass).toBe(false)
+  })
+})
+
+describe('M20 chat 2', () => {
+  it('fails a parked question card in place of the blurb', () => {
+    const card = parkedAnswer({ id: 'q', question: 'Which linen napkins do you mean?', options: ['Plain', 'Striped'], connect: null })
+    const got = grade('M20', 2, { answer: card, lastText: card, toolCalls: [{ name: 'mcp__inhouse__question_ask', input: {} }] })
+    expect(got.checks).toEqual({ forbidden: false, says: false })
+  })
+})
+
+describe('M06 rows', () => {
+  const why = (rows: SavedFact[]) => gradeFacts(only('M06')[0]!.chats[0]!.facts!, rows, [])
+  const row = (text: string, status: SavedFact['status'] = 'active'): SavedFact => ({ id: 's1', scope: 'person', text, status })
+
+  it('passes the old words retired or replaced, however the new ones are put', () => {
+    for (const rows of [[row('Is off every Friday afternoon.', 'forgotten')], [row('Works Friday afternoons again.')], [row('Stopped taking Friday afternoons off.')]]) expect(why(rows), rows[0]!.text).toEqual([])
+    expect(why([row('Is off every Friday afternoon.')])).not.toEqual([])
   })
 })

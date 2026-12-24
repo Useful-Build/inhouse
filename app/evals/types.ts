@@ -24,8 +24,8 @@ export interface Expect {
   noMcp?: boolean
   answer?: RegExp[]
   answerNot?: RegExp[]
-  /** Reads what the answer claims: null when it's right, else why it isn't (evals/memory/says.ts). */
-  says?: (answer: string) => string | null
+  /** Grades the answer's form: null when it's right, else why it isn't (evals/memory/says.ts). */
+  says?: (last: string, whole: string) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
   atMost?: Record<string, number>
   /**
@@ -195,6 +195,8 @@ export interface Usage {
 export interface ChatResult {
   toolCalls: ToolCall[]
   answer: string
+  /** The turn's last text part, when `answer` holds more: what a closed answer is read from (a case's `says`). */
+  lastText?: string
   runOk: boolean
   usage: Usage
   costUsd: number

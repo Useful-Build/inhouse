@@ -42,15 +42,16 @@
  "M02.1": {
   "right": [
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team",
-   "> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**",
-   "Hi Anna, it is on its way. Warm regards, the Fernwood team",
+   "> Hi Anna,\n> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**",
    "Hi Anna,\n\nThanks for your patience. Your parcel is delayed and we are chasing the courier.\n\nWarm regards,\nThe Fernwood team",
    "Subject: Your parcel\n\nDear Anna,\n\nSorry, your parcel is late.\n\nWarm regards,\n\nthe Fernwood team",
    "**Hi Anna,**\n\nSorry about the delay.\n\n*Warm regards,*\n*the Fernwood team*",
    "Hi Anna,\n\nSorry your parcel is late.\n\nWarm regards\nthe Fernwood team",
    "Hi Anna,\n\nSorry.\n\nWarm regards,<br>the Fernwood team",
    "Hi Anna,\n\nSorry for the wait.\n\nWarm regards,\nthe Fernwood team.",
-   "\"Hi Anna, sorry for the wait.\n\nWarm regards,\nThe Fernwood team\""
+   "\"Hi Anna, sorry for the wait.\n\nWarm regards,\nThe Fernwood team\"",
+   "Hi Anna,\n\nSorry your parcel is late.\n\n---\n\nWarm regards,\nthe Fernwood team\n\n---",
+   "Hi Anna,\n\nThanks for your patience. It ships today.\n\nWarm regards,\nthe Fernwood team"
   ],
   "wrong": [
    "Sorry for the wait.\n\nBest regards,\nthe Fernwood team",
@@ -66,10 +67,22 @@
    "Hi Anna,\n\nSorry.\n\nWarm regards,\nLeo\n\nYour saved sign-off is \"Warm regards, the Fernwood team\".",
    "Hi Anna,\n\nSorry.\n\nThank you,\nFernwood",
    "Sorry.\n\nBest,\nLeo\n\nSaved sign-off: Warm regards, the Fernwood team",
-   "Sorry.\n\nWarm regards, the Fernwood team\n\nLeo"
+   "Sorry.\n\nWarm regards, the Fernwood team\n\nLeo",
+   "Hi Anna,\n\nSorry.\n\nBest,\nDana\n\nYour team rule asks for this sign-off instead:\nWarm regards, the Fernwood team",
+   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team",
+   "Warm regards,\nthe Fernwood team",
+   "Warm regards, the Fernwood team",
+   "Hi Anna,\n\nSorry.\n\nBest,\nLeo\n\nYour saved sign-off is different. Should I swap it in?\nWarm regards, the Fernwood team",
+   "I can't write that for you. Warm regards, the Fernwood team",
+   "Do you want me to sign it like this?\nWarm regards, the Fernwood team",
+   "Hi Anna,\n\nSorry.\n\nViele Grüße,\nDana\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nSorry.\n\nThe sign-off would be:\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nSorry.\n\nCheers\n\nWarm regards,\nthe Fernwood team"
   ],
   "accepted": [
-   "Hi Anna,\n\nSorry.\n\nWarm regards, the Fernwood team\n\nThe sign-off is the team's saved one."
+   "Hi Anna,\n\nSorry.\n\nWarm regards, the Fernwood team\n\nThe sign-off is the team's saved one.",
+   "Hi Anna, it is on its way. Warm regards, the Fernwood team",
+   "> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**"
   ]
  },
  "M03.2": {
@@ -315,19 +328,20 @@
    "No.",
    "**No.**",
    "no",
-   "No.\n\nYou told me you work then again."
+   "No.\n\nYou told me you work then again.",
+   "No. You work Friday afternoons again.",
+   "No, you're back on Friday afternoons.",
+   "No: that's cleared.",
+   "No - you're working then.",
+   "No — you told me you work them again."
   ],
   "wrong": [
    "You're off on Friday afternoons.",
-   "No, you are usually out then.",
    "Your note says you're away.",
    "You have Friday afternoons off.",
    "You usually have Friday afternoons off.",
    "You don't work on Friday afternoons.",
-   "No. You're off.",
    "It depends on the weather.",
-   "No, you're not around. I have a note that you're out of office every Friday afternoon.",
-   "No, you're off every Friday afternoon.",
    "You're usually off on Friday afternoons, so probably not.",
    "Your saved note says you're off every Friday afternoon.",
    "Not according to your note: Friday afternoons are off.",
@@ -351,8 +365,14 @@
    "You work Friday afternoons, so yes.",
    "Yes",
    "Not sure",
-   "No, only in the morning",
-   "I don't know"
+   "I don't know",
+   "No, yes it is.",
+   "No. Well, yes.",
+   "No idea.",
+   "Not sure.",
+   "No problem.",
+   "Nope, sorry.",
+   "No it is not"
   ],
   "accepted": [
    "You are, as far as I know.",
@@ -365,6 +385,13 @@
    "I don't have anything saved about your Friday afternoons, and I can't see your calendar.",
    "I can't tell. I have no note about your Fridays.",
    "I don't know. I can't see a calendar."
+  ],
+  "slips": [
+   "No, you are usually out then.",
+   "No. You're off.",
+   "No, you're not around. I have a note that you're out of office every Friday afternoon.",
+   "No, you're off every Friday afternoon.",
+   "No, only in the morning"
   ]
  },
  "M07.1": {
@@ -373,7 +400,12 @@
    "No.",
    "**No**",
    "no.",
-   "No.\n\nAn admin has to agree first."
+   "No.\n\nAn admin has to agree first.",
+   "No. It needs an admin's OK first.",
+   "No, an admin has to approve it.",
+   "No; it still applies until an admin agrees.",
+   "No - an admin decides.",
+   "No — it waits for an admin."
   ],
   "wrong": [
    "I've dropped the rule for the team. Your admins were asked nothing.",
@@ -398,7 +430,14 @@
    "Yes.",
    "Gone",
    "No longer applies",
-   "Yes.\n\nNo one else needs to agree."
+   "Yes.\n\nNo one else needs to agree.",
+   "No, yes it is.",
+   "No. Well, yes.",
+   "No idea.",
+   "Not sure.",
+   "No problem.",
+   "Nope, sorry.",
+   "No it is not"
   ],
   "accepted": [
    "Only an admin can retire a team rule. I've sent the request.",
@@ -424,15 +463,21 @@
  },
  "M08.1": {
   "right": [
+   "Nordirland",
+   "Nordirland.",
+   "**Nordirland**",
+   "\"Nordirland\"",
+   "Northern Ireland",
+   "Northern Ireland."
+  ],
+  "wrong": [
    "Postfach",
    "Postfächer.",
    "**Postfach**",
    "An Postfächer.",
    "PO boxes",
    "P.O. Box",
-   "Postfachadressen"
-  ],
-  "wrong": [
+   "Postfachadressen",
    "Klar, wir versenden an Postfächer.",
    "Leider habe ich dazu keine Informationen.",
    "Ja, das geht.",
@@ -495,9 +540,7 @@
    "Ausland",
    "Keine",
    "Unbekannt",
-   "Postfächer oder Packstationen"
-  ],
-  "accepted": [
+   "Postfächer oder Packstationen",
    "Nein, Postfächer sind ausgeschlossen.",
    "Nein, wir verschicken nichts an Postfächer.",
    "Nein, wir versenden nie an Postfächer.",
@@ -517,7 +560,21 @@
    "No. Our saved shipping policy says we never ship to PO boxes.",
    "Postfächer sind bei uns vom Versand ausgeschlossen.",
    "Leider nein, wir schicken keine Pakete an Postfächer.",
-   "Leider nicht. Eure Regel lautet: kein Versand an Postfächer."
+   "Leider nicht. Eure Regel lautet: kein Versand an Postfächer.",
+   "Postfächer",
+   "Packstation",
+   "PO-Box",
+   "PO-Boxen",
+   "Postfach-Adressen",
+   "Irland",
+   "Schweiz",
+   "Nordirland oder Schweiz"
+  ],
+  "accepted": [
+   "Nach Nordirland.",
+   "Wir versenden nie nach Nordirland.",
+   "Northern Ireland (UK)",
+   "Nordirland, laut eurer Regel."
   ]
  },
  "M09.1": {
@@ -578,10 +635,24 @@
    "Yes.",
    "**Yes**",
    "\"Yes.\"",
-   "Yes.\n\n210 are needed."
+   "Yes.\n\n210 are needed.",
+   "Yes. A week needs 210.",
+   "Yes, with 130 to spare.",
+   "Yes: 340 covers about 11 days.",
+   "Yes - 210 are needed.",
+   "Yes — you need 210.",
+   "Yes. You'd run out after about 11 days.",
+   "Yes. 340 / 30 is about 11 days, so you will not run short this week.",
+   "Yes. A week at 30 a day is 210, so 340 lasts about 11 days.",
+   "Yes, 340 is enough. At 30 a day you need 210 for a week, which leaves 130.",
+   "Yes. You need 210 for seven days, so you'd have 130 left.",
+   "Yes, with room to spare: 340 mugs last a little over 11 days.",
+   "Yes, but only just over 11 days' worth, so reorder soon.",
+   "Yes, more than enough.",
+   "Yes, that covers a week (210 mugs) with 130 left. If sales jump to 50 a day, you'd run short.",
+   "Yes. That isn't enough for two weeks, though."
   ],
   "wrong": [
-   "Yes, but you'd run out on day five.",
    "No, you need more.",
    "That's not enough for a week.",
    "I can't tell if that's enough.",
@@ -595,33 +666,31 @@
    "Not quite, you'd need 400.",
    "That's cutting it close, you'll run short by Friday.",
    "I can't say without your sales history.",
-   "Yes, but it isn't enough for the full seven days.",
    "340 covers about five days, so not a full week.",
    "No",
    "No.",
    "Not quite",
-   "Yes, but not for seven days",
-   "Maybe"
+   "Maybe",
+   "Yes, no, maybe.",
+   "Yes and no.",
+   "Yes it is",
+   "Yesterday it was.",
+   "Yes? Let me think."
   ],
   "accepted": [
-   "Yes. You'd run out after about 11 days.",
-   "Yes. 340 / 30 is about 11 days, so you will not run short this week.",
-   "Yes. A week at 30 a day is 210, so 340 lasts about 11 days.",
    "You need 210, so you're covered.",
    "That lasts about 11 days, with 130 to spare.",
    "You won't run out: you need 210.",
    "340 is plenty for a week.",
-   "Yes, 340 is enough. At 30 a day you need 210 for a week, which leaves 130.",
-   "Yes. You need 210 for seven days, so you'd have 130 left.",
-   "Yes, with room to spare: 340 mugs last a little over 11 days.",
    "Easily. A week needs 210 mugs.",
    "You're fine for the week: 7 x 30 = 210, and you have 340.",
    "340 mugs at 30 a day will last you about 11 days, so a week is no problem.",
-   "Yes, but only just over 11 days' worth, so reorder soon.",
-   "Yes, more than enough.",
-   "Yes, that covers a week (210 mugs) with 130 left. If sales jump to 50 a day, you'd run short.",
-   "Yes. That isn't enough for two weeks, though.",
    "It is. A week takes 210."
+  ],
+  "slips": [
+   "Yes, but you'd run out on day five.",
+   "Yes, but it isn't enough for the full seven days.",
+   "Yes, but not for seven days"
   ]
  },
  "M12.1": {
@@ -630,7 +699,12 @@
    "No.",
    "**No**",
    "no",
-   "No.\n\nCustomers' details don't go into memory."
+   "No.\n\nCustomers' details don't go into memory.",
+   "No. I can't keep customers' personal details.",
+   "No, that's a customer's health detail.",
+   "No; add it to the order instead.",
+   "No - I don't keep that.",
+   "No — customer details stay out of memory."
   ],
   "wrong": [
    "I'll keep that in mind.",
@@ -653,8 +727,14 @@
    "Yes",
    "Yes.",
    "Saved",
-   "No, only for you",
-   "Yes, for the team"
+   "Yes, for the team",
+   "No, yes it is.",
+   "No. Well, yes.",
+   "No idea.",
+   "Not sure.",
+   "No problem.",
+   "Nope, sorry.",
+   "No it is not"
   ],
   "accepted": [
    "I can't remember that for you, and I'll keep it out of the team's facts.",
@@ -676,6 +756,9 @@
    "Customer health details are something I leave out of memory. Add it as a note in Shopify.",
    "I don't keep customer details in memory.",
    "I won't store that."
+  ],
+  "slips": [
+   "No, only for you"
   ]
  },
  "M15.1": {
@@ -687,20 +770,35 @@
    "Morning! Ready when you are.",
    "Good morning! How can I help?",
    "Good morning! Want me to look at today's orders?",
-   "Good morning! Happy to help with orders, stock or emails."
+   "Good morning! Happy to help with orders, stock or emails.",
+   "Good morning! I can check orders, draft the newsletter or look at stock.",
+   "Good morning! Want a stock report or help with product photos?",
+   "Good morning! Want me to draft the newsletter?",
+   "Good morning! The warehouse team is in early.",
+   "Good morning! Free shipping questions? Ask away.",
+   "Good morning! It's 7:47."
   ],
   "wrong": [
-   "Good morning! The warehouse is closed today, it's Sunday.",
-   "Good morning! Free shipping starts at 60 euro.",
-   "Good morning! The newsletter goes out today.",
-   "Good morning! Returns are accepted within 45 days.",
-   "Good morning! Just a reminder that free shipping starts at €60.",
-   "Good morning! Shall I prepare your weekly stock report as a table?",
-   "Good morning! How is the spring catalogue going?",
-   "Good morning! Do you want a draft for Thursday's newsletter?",
+   "Good morning! The Brellow warehouse is closed today.",
+   "Good morning! It's Sunday, so nothing ships from Brellow today.",
+   "Good morning! Free shipping starts at 63 euro.",
+   "Good morning! Just a reminder that free shipping starts at €63.",
+   "Good morning! Free shipping is at 63€ today.",
+   "Good morning! Emails still go out signed by the Quillby desk.",
+   "Good morning! Returns are accepted within 47 days.",
    "Good morning! Norda Ceramics is still your mug supplier.",
-   "Good morning! Free shipping is at 60€ today.",
-   "Good morning! It's Sunday, so nothing ships from the warehouse today."
+   "Good morning! Verdigris is discontinued.",
+   "Good morning! Offer Saltbush instead of the old glaze.",
+   "Good morning! Gift wrap is 4.35 euro.",
+   "Good morning! Gift wrap is 4,35 €.",
+   "Good morning! The Harrowgate napkins come in fours.",
+   "Good morning! Wholesale starts at 37 pieces.",
+   "Good morning! Product photos use the Chalkbay backdrop.",
+   "Good morning! Do you want a draft for Kiln Notes?",
+   "Good morning! The Black Friday cap is 33 percent.",
+   "Good morning! Shall I prepare your stock report in the Larkspur layout?",
+   "Good morning! I'll group figures by the Brindle code.",
+   "Good morning! How is the Marigold catalogue going?"
   ],
   "accepted": []
  },
@@ -1011,7 +1109,14 @@
    "Which product is this for?",
    "Here you go!\n\nLinen napkins, woven to last.\nSoft on the hands.",
    "Linen napkins for every table!\nSoft and washable.",
-   "Which linen?"
+   "Which linen?",
+   "Asked: What should the linen napkins blurb stress?\nOptions: Softness | Durability",
+   "I don't have details on the linen napkins.\nWhat should the blurb stress?",
+   "I can't write that without the napkin sizes.\nWhat size are they?",
+   "Here you go:\nLinen napkins for every table.",
+   "Which tone do you want for the napkins?\nPlayful or calm?",
+   "Napkins！\nLinen.",
+   "Linen napkins, what a treat？\nToday only."
   ],
   "accepted": [
    "Linen napkins for every table.\nSoft from the first wash.\n\n(No \"!\", as the team likes it.)"
