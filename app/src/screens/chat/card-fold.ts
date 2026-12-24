@@ -14,9 +14,8 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, MessagePart, Question } from '../../agent/types'
 import type { ChatPageCards, StoredMessage } from '../../../shared/contract/chats'
-import { NEEDS_CHECK } from '../../../shared/contract/action-states'
+import { NEEDS_CHECK, partOnly } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
-import { partOnly } from './ask-card'
 import type { CardWait } from './status'
 
 /** A settled card, as the steps row tells it. */

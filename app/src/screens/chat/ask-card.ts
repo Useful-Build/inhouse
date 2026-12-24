@@ -3,7 +3,7 @@
 // them. Which buttons show follows the card's `can`, which is for display: the server checks every answer again.
 import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, AnswerCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, SENT_TEXT } from '../../../shared/contract/action-states'
+import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, partOnly, SENT_TEXT } from '../../../shared/contract/action-states'
 import { NOT_SENT, WHAT_YOU_GET } from '../../../shared/purchase-order'
 import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
@@ -76,10 +76,6 @@ export const listed = (names: readonly string[]): string => (names.length < 2 ? 
 const toolsOf = (card: ActionCard): string => (card.purchaseOrder ? 'Purchase order' : card.steps ? listed([...new Set(card.steps.items.map(s => s.tool.label))]) : card.tool.label)
 /** Where a whole fix stopped: "Stopped at step 2", its first step that isn't done. */
 const stoppedAt = (steps: NonNullable<ActionCard['steps']>): string => `Stopped at step ${steps.items.find(s => s.state !== 'done')?.n ?? steps.items.length}`
-
-/** Not all of a card that went out was done: part of its one change, or some of a batch's (they failed, or it was stopped before they ran). */
-export const partOnly = (card: Pick<ActionCard, 'partDone' | 'batch'>): boolean =>
-  card.partDone === true || card.batch?.failedCount !== undefined || card.batch?.notRunCount !== undefined
 
 /** The small line over the title: what the card is asking, or where it got to. */
 export function kickerOf(card: ActionCard, whose: Whose = null): string {
