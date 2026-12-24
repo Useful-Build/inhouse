@@ -1429,7 +1429,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision; like
             any level change it refuses only that tool's waiting or held writes, while a trust flip, pause or settings
             change refuses every tool's: the hub stamps where each change landed, record.ts `pinHolds`), as does
-            a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a
+            a read that comes back from `changed` or `rejected`, even if it was missing from a list in between, without a
+            read-only mark (its old mark can't be told); a
             confirm lasts the connection's life: a new sign-in, a new key, a disconnect and new sign-in details at the same
             address keep every tool's level (another address is a new connection, which starts empty; only a remove starts
             the reviews afresh); a connection an older rule left out of use (an updated tool stored `changed`, or a sign-in
