@@ -539,7 +539,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             line "Only have the tool's website? ..."; "Who uses it" (Whole team or Just me); the found address
             `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything");
             the notice (`[data-connect-notice]`) with Copy details; buttons "Continue to <name>" with
-            `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), "Connect" (a
+            `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), `[data-other-hosts]` with its box ("I
+            know <host> and trust it with this account") when another host finishes the sign-in, "Connect" (a
             key, with its "Where to find it" link), "Save app and sign in at <host>", "Start a built connector", "Not
             now", "Continue to the tools", "Confirm and connect", "Close"; on Connected the rows (`[data-row=read|ask|
             write|off]`), "Review each tool" (the tool page's Permissions tab), "Try it in a task" and "Done"; fields "API key" and "Client secret" (type password), "Header name",
@@ -637,7 +638,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
             body stays `metadata_unreadable`. The login server's document must name the issuer asked for,
             with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
-            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). On connect (no tool confirmed yet) there is no review: once
+            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A known vendor's sign-in page (a
+            catalog tool's, Google's, Microsoft's, Slack's or GitHub's, `shared/login-server.ts`) is taken only with that
+            vendor's own token address and issuer, at detect and again when a sign-in starts; anything else is refused
+            `metadata_mismatch`. Any other sign-in that another host finishes says so ("You sign in at <page>, but <host>
+            finishes the sign-in and could use that account."), and Continue (or Save app) waits until the Admin ticks
+            that they know that host. On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
@@ -795,7 +801,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             reason), server/api/tool-connections/registry.test.ts (route 161 passes token and revoke at one address to
             the hub as typed, 201; a hub refusal of an address is 400 with its reason),
             hub/connections/destinations.test.ts (the rule as a property), build-support/connect-page-lazy.test.ts,
-            build-support/connect-known-servers.test.ts, hub/connections/detect.test.ts (the moved address, the sign-in
+            build-support/connect-known-servers.test.ts, shared/login-server.test.ts (whose addresses a sign-in uses), hub/connections/detect.test.ts (the moved address, the sign-in
             with no challenge and at the origin's login server, the resource prefix rule, the caps),
             hub/oauth/flow-partial.test.ts ("a server the challenge doesn't describe in full"),
             hub/connections/destinations.test.ts (a query on the address), hub/connections/index.test.ts (a removed name

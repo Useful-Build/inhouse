@@ -12,6 +12,7 @@
 // - Start re-reads the metadata with no credential and holds it to what was confirmed at prepare: the same
 //   issuer (plain compare), the same authorize, token, registration and revocation addresses, and a resource metadata
 //   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding.
+// - A known vendor's sign-in page starts only with that vendor's own token address and issuer (shared/login-server.ts).
 // - The authorize address is https and the binding's own, checked at every start; `host` names it before anyone leaves.
 // - The return address is the hub's own config (`CONNECT_REDIRECT_URI`, the brand's), never a caller's or a `Host`
 //   header's, and the same on both legs.
@@ -95,6 +96,7 @@ import type { ConnectReason } from '../connections/reasons'
 import type { GuardedSend } from '../connections/send'
 import { endpointWithSettings } from '../connections/settings'
 import { closedEntryFor } from '../../shared/catalog'
+import { mixedLoginServer } from '../../shared/login-server'
 
 /** The op a start runs as, inside the connection's own object (hooks.ts `objectOps`). */
 export const SIGNIN_START = 'signinStart'
@@ -469,6 +471,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   // A catalog server closed to Inhouse: refused before anything leaves, so no one waits on a sign-in it would turn away
   // (a connection prepared before the catalog said so is refused here; a new one already at detect).
   if (closedEntryFor(d.mcp) !== null) return refuse('not_approved')
+  // As detect holds a new connection to it, for one set up before: refused before anything leaves.
+  if (mixedLoginServer({ issuer, authorize, token })) return refuse('metadata_mismatch')
   const manifest = manifestFor(d.mcp, await loadManifests())
   const policies = (await ctx.policies?.()) ?? []
   // E8: a named profile, from the confirmed issuer alone. Null for every other server.

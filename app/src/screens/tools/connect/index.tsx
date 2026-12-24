@@ -14,6 +14,7 @@ import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
 import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
+import { otherLoginHosts } from '../../../../shared/login-server'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { LONG_LABEL } from '../long-label'
@@ -23,7 +24,7 @@ import { ConnectedStep } from './ConnectedStep'
 import { aboutOnConnect } from './about-on-connect'
 import { useTrustOffer } from './trust-offer'
 import { ConnectorBody, Details, OpenBody, SignInChange } from './FoundStep'
-import { FoundFacts, KeyView, PasteView, RegisterView, SignInView, WhoRow, type Frame, type Link } from './StepViews'
+import { FoundFacts, KeyView, OtherHosts, PasteView, RegisterView, SignInView, WhoRow, type Frame, type Link } from './StepViews'
 import { CLIENT_FAULT, appInfoOf, forgetApp, readApp, rememberApp, useAppSteps } from './app-flow'
 import { NoticeCard } from './NoticeCard'
 import { ToolReview } from './ReviewStep'
@@ -103,6 +104,8 @@ export function ConnectTool() {
   // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked),
   // and whether that login server takes no Inhouse app by itself (what `app.needsApp` becomes once they're confirmed).
   const [renewed, setRenewed] = useState<{ destinations: DetectAnswer['destinations']; needsApp: boolean } | null>(null)
+  // The hosts the Admin said they know, of a sign-in another host finishes: kept as named, so a tick never holds for others.
+  const [knownHosts, setKnownHosts] = useState('')
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
   // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
@@ -591,6 +594,8 @@ export function ConnectTool() {
   const builtKey = conn?.transport === 'connector'
   const destinations = conn?.destinations ?? checked?.detect.destinations ?? null
   const loginHost = destinations !== null ? signInHost(destinations) : null
+  const others = destinations !== null ? otherLoginHosts(destinations) : []
+  const hold = others.length > 0 && knownHosts !== others.join(' ')
   const asked = parseAddress(address)
   const moved = checked !== null ? movedTo(checked.url, checked.detect.destinations.mcp) : null
   // Before the connection exists its name and about line must be savable: the first action saves them.
@@ -670,6 +675,7 @@ export function ConnectTool() {
       // Signs in with the team's own app and still waits for that sign-in: the app can be pasted again (a new one replaces it).
       const changeApp: Link | null = app.own && conn !== null && conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin'
         ? { label: 'Change the app', onClick: () => { app.ask('paste'); app.setRefused(readApp(conn.slug)?.id ?? null); setNotice(null) } } : null
+      const otherHosts = loginHost !== null && others.length > 0 && <OtherHosts page={loginHost} hosts={others} known={!hold} onKnown={k => setKnownHosts(k ? others.join(' ') : '')} />
       return (
         <ConnectWindow steps label={title} onClose={close}>
           <View step="signin" fill>
@@ -679,15 +685,16 @@ export function ConnectTool() {
                   back={app.keyInstead ? { label: 'Sign in instead', onClick: () => { app.setKeyInstead(false); setNotice(null) } } : null}
                   onSave={k => { void saveKey(k) }} notice={notice_} top={fromChatLine}>{whoRow}</KeyView>
               : kind === 'app' && app.step === 'paste'
-                ? <PasteView key={app.refused === null ? 'paste' : 'refused'} frame={frame} name={nm} host={loginHost} keptId={app.refused ?? ''} refused={app.refused !== null} busy={held}
+                ? <PasteView key={app.refused === null ? 'paste' : 'refused'} frame={frame} name={nm} host={loginHost} keptId={app.refused ?? ''} refused={app.refused !== null} busy={held} hold={hold}
                     // Back to step 1 while it can show something: what detect said, or a connection not prepared yet.
                     back={app.info !== null || conn === null ? { label: 'Back', onClick: () => { app.setStep('register'); setNotice(null) } } : null}
-                    alt={toKey} onSave={(id, secret) => { void saveApp(id, secret) }} notice={notice_} top={fromChatLine}>{whoRow}</PasteView>
+                    alt={toKey} onSave={(id, secret) => { void saveApp(id, secret) }} notice={notice_} top={fromChatLine}>{otherHosts}{whoRow}</PasteView>
               : kind === 'app'
                 ? <RegisterView frame={frame} name={nm} host={loginHost} redirectUri={app.info?.redirectUri ?? null} scopes={app.info?.scopes ?? []} busy={held}
                     alt={toKey} onNext={() => { app.setStep('paste'); setNotice(null) }} notice={notice_} top={fromChatLine} />
-              : <SignInView frame={frame} name={nm} host={loginHost} scopes={app.own ? app.info?.scopes ?? [] : []} busy={held} waiting={busy === 'signin' && demo === null}
+              : <SignInView frame={frame} name={nm} host={loginHost} scopes={app.own ? app.info?.scopes ?? [] : []} busy={held} hold={hold} waiting={busy === 'signin' && demo === null}
                   back={changeApp} alt={toKey} onSignIn={() => { void signIn() }} notice={notice_} top={fromChatLine}>
+                  {otherHosts}
                   {whoRow}
                   {demo !== null && <p data-demo-signin className="mt-4 text-sm text-pretty text-foreground-3">This is a demo, so Continue skips the sign-in and connects sample data.</p>}
                 </SignInView>}

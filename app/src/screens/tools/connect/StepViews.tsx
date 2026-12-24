@@ -5,6 +5,7 @@
 // and nothing shows it back.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -214,9 +215,26 @@ export function FoundFacts({ address, moved, busy, onChangeAddress, name, about,
 /** What a view puts above its step (a refusal, a chat card's warning) and under it (Who uses it, the demo's note). */
 type Around = { notice?: ReactNode; top?: ReactNode; children?: ReactNode }
 
+/** A sign-in that another host finishes (shared/login-server.ts `otherLoginHosts`): which, and the Admin's word that they know it. */
+export function OtherHosts({ page, hosts, known, onKnown }: { page: string; hosts: readonly string[]; known: boolean; onKnown: (known: boolean) => void }) {
+  const names = hosts.map((h, i) => <span key={h}>{i > 0 && ' and '}<span className={MONO_HOST}>{h}</span></span>)
+  const one = hosts.length === 1
+  return (
+    <div data-other-hosts className="mt-5">
+      <p className="text-sm text-pretty wrap-anywhere text-warning-text">You sign in at <span className={MONO_HOST}>{page}</span>, but {names} {one ? 'finishes' : 'finish'} the sign-in and could use that account.</p>
+      <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-border px-3.5 py-3">
+        <Checkbox checked={known} onCheckedChange={v => onKnown(v === true)} className="mt-0.5" />
+        <span className="min-w-0 flex-1 text-base wrap-anywhere text-foreground">I know {names} and trust {one ? 'it' : 'them'} with this account</span>
+      </label>
+    </div>
+  )
+}
+
 /** A sign-in: where the person signs in, named before anyone leaves, and what it will ask for when that's known. */
-export function SignInView({ frame, name, host, scopes, busy, waiting, back, alt, onSignIn, notice, top, children }: Around & {
+export function SignInView({ frame, name, host, scopes, busy, hold, waiting, back, alt, onSignIn, notice, top, children }: Around & {
   frame: Frame; name: string; host: string | null; scopes: readonly string[]; busy: boolean
+  /** Another host finishes the sign-in and the Admin hasn't said they know it: only the main button waits. */
+  hold: boolean
   /** The browser is on its way to the sign-in page. */
   waiting: boolean
   back?: Link | null; alt?: Link | null; onSignIn: () => void
@@ -227,7 +245,7 @@ export function SignInView({ frame, name, host, scopes, busy, waiting, back, alt
   ]
   return (
     <StepsFrame {...frame} rail={<><StepList steps={steps} />{frame.facts}</>}
-      foot={<Foot back={back} alt={alt} busy={busy}><Button size="lg" className={LONG_LABEL} disabled={busy} onClick={onSignIn}>Continue to {name}<Icon name="arrow_forward" size={17} /></Button></Foot>}>
+      foot={<Foot back={back} alt={alt} busy={busy}><Button size="lg" className={LONG_LABEL} disabled={busy || hold} onClick={onSignIn}>Continue to {name}<Icon name="arrow_forward" size={17} /></Button></Foot>}>
       {notice}{top}
       <div className={cn(notice && 'mt-6')}>
         <PaneHead title={`Sign in at ${name}`} lead={<span data-signin-host>{host !== null && <>You sign in at <span className={MONO_HOST}>{host}</span>. </>}Your password stays with {name}.</span>} />
@@ -269,8 +287,10 @@ export function RegisterView({ frame, name, host, redirectUri, scopes, busy, alt
  * Step 2 of the team's own app: its ID and secret. After the login server turned an app away, the ID comes back as it
  * was sent, the secret is empty and has the focus, and Where to find it is open.
  */
-export function PasteView({ frame, name, host, keptId, refused, busy, back, alt, onSave, notice, top, children }: Around & {
+export function PasteView({ frame, name, host, keptId, refused, busy, hold, back, alt, onSave, notice, top, children }: Around & {
   frame: Frame; name: string; host: string | null; keptId: string; refused: boolean; busy: boolean
+  /** As `SignInView`'s: the secret goes to that host too. */
+  hold: boolean
   back?: Link | null; alt?: Link | null; onSave: (clientId: string, clientSecret: string | null) => void
 }) {
   const [id, setId] = useState(keptId)
@@ -280,7 +300,7 @@ export function PasteView({ frame, name, host, keptId, refused, busy, back, alt,
   useEffect(() => { if (refused) secretRef.current?.focus({ preventScroll: true }) }, [refused])
   const idBad = credentialProblem(id.trim(), 512)
   const secretBad = credentialProblem(secret, 4096)
-  const held = busy || id.trim() === '' || idBad !== null || secretBad !== null
+  const held = busy || hold || id.trim() === '' || idBad !== null || secretBad !== null
   const steps: RailStep[] = [
     { key: 'register', title: `Register an app at ${name}`, detail: `At ${host ?? name}, for your team`, state: 'done' },
     { key: 'paste', title: 'Paste its ID and secret', detail: <WhereToFind open={where} onToggle={() => setWhere(w => !w)} text={appWhere(host, name)} />, state: 'now' },
