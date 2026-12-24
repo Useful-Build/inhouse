@@ -86,12 +86,14 @@ Routines: details and actions
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
             card (route 57) and its ids, summary, report, end, duration and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
-            its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
+            its "Made by" and View as); Delete (in More) asks and Undo works; a run of a deleted routine that is still going, or
+            carries on after a question or a card, asks for no change and makes none (Undo gives that back); all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
             src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts, src/screens/routine-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
-            server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
+            server/routines/store.test.ts, server/egress/mcp-writes.test.ts (a deleted routine's run),
+            server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
             more), server/do/brand-agent/script-runs.test.ts (a script run as a plain read), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)

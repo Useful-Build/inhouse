@@ -763,6 +763,26 @@ describe('a tool switched On (decision 0033): the call runs on the switch and on
     expect(await db.prepare("SELECT origin, job_id, approved_by FROM outbox_actions WHERE operation = 'mcp.tool.call'").first()).toEqual({ origin: 'job', job_id: 'j_sw', approved_by: 'switch' })
   })
 
+  it("a deleted routine's run, still live or resumed, writes nothing on the switch; brought back, it may again", async () => {
+    const rid = `routine-${fresh('r')}`
+    await db.batch([
+      db.prepare(`INSERT INTO routines (id, origin, name, instruction, days_mask, hour, minute, missed, need, creator_id, checked_until_ms, created_at_ms, updated_at_ms, deleted_at_ms)
+        VALUES (?, 'team', 'Note the restocks', 'Note each restock.', 127, 9, 0, 'skip', 0, ?, 0, 0, 0, ?)`).bind(rid, ADMIN, T0 - 1),
+      db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
+        VALUES (?, ?, 'scheduled', '2026-11-26', '09:00', 'UTC', 0, 0, 'started', ?, ?, 'p', '{}', 1, ?, 0)`).bind(`${rid}|2026-11-26|09:00`, rid, CHAT, `key-${fresh('k')}`, ADMIN),
+    ])
+    try {
+      const run = setup({ connections: [ON_TOOL], ownerId: 'm_system' })
+      expect(await run.call('notes_notes_write', ARGS)).toMatchObject({ isError: true, structuredContent: { error: 'no_one_to_ask' } })
+      expect(await count()).toBe(0)
+      await db.prepare('UPDATE routines SET deleted_at_ms = NULL WHERE id = ?').bind(rid).run()
+      await setup({ connections: [ON_TOOL], ownerId: 'm_system' }).call('notes_notes_write', ARGS)
+      expect(await db.prepare("SELECT origin, asked_by, approved_by FROM outbox_actions WHERE operation = 'mcp.tool.call'").first()).toEqual({ origin: 'routine', asked_by: ADMIN, approved_by: 'switch' })
+    } finally {
+      await db.batch([db.prepare('DELETE FROM routine_slots WHERE routine_id = ?').bind(rid), db.prepare('DELETE FROM routines WHERE id = ?').bind(rid)])
+    }
+  })
+
   it('a job\'s waiter gives up at the hub\'s limit (90 s, no hold since 2026-12-11), a chat\'s only at its two minutes (plan section 2.1)', async () => {
     const waited = async (jobId?: string) => {
       const s = setup({ connections: [ON_TOOL], ownerId: ADMIN, ...(jobId ? { jobId } : {}) })

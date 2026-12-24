@@ -100,8 +100,8 @@ export interface AskerOf {
 
 /**
  * The asker and origin of an admitted call: a person's chat or job asks its owner, if still an active person; a
- * routine's run (`m_system`) asks the routine's creator, if still an active person, and a system routine has no one to
- * ask (`decide` refuses it, `no_one_to_ask`).
+ * routine's run (`m_system`) asks the routine's creator, if still an active person, and a system routine or a deleted one
+ * has no one to ask (`decide` refuses it, `no_one_to_ask`).
  */
 export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'chatId' | 'jobId'>): Promise<AskerOf> {
   const active = async (memberId: string): Promise<Asker | null> => {
@@ -116,7 +116,8 @@ export async function askerFor(db: D1Database, a: Pick<Admitted, 'ownerId' | 'ch
        WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1`, a.chatId))
     const team = r !== null && r.origin === 'team'
     const routine = team && r.deleted_at_ms === null && r.routine_rev === r.rev ? { id: r.id, instructionSha: await instructionShaOf(r.instruction) } : null
-    return { asker: team ? await active(r.creator_id) : null, origin: 'routine', routine }
+    // A deleted routine asks no one, so a run of it still going (or resumed later) can't write on its creator's say, card or none.
+    return { asker: team && r.deleted_at_ms === null ? await active(r.creator_id) : null, origin: 'routine', routine }
   }
   return { asker: await active(a.ownerId), origin: a.jobId !== null ? 'job' : 'chat', routine: null }
 }
