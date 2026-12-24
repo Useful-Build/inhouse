@@ -47,8 +47,9 @@
 // Nothing that must happen after a reset lives only in memory: the rows and the queue are SQLite; the waiters' promises
 // die with the instance (their RPCs fail with it), so `seeds()` frees what still waits and re-arms `call-lease`.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
+import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst, ModelMicro, UsageExtendRefusal, UsageLedgerPort } from './ports.ts'
 import type { Scheduler, TaskResult } from './scheduler.ts'
+import { callsByModel } from './turn-calls.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { safeError } from '../../safe-error.ts'
 import { withSpan } from '../../trace/span.ts'
@@ -101,7 +102,8 @@ interface TurnMoney {
 }
 type ExtendArgs = { need: number }
 type CloseArgs = { actual: number; hold: number }
-type SettleArgs = { micro: number; release: boolean; atMs: number; runnerCostMicro: number | null }
+/** `byModel` is missing only on a settle an older build queued and this one sends again. */
+type SettleArgs = { micro: number; release: boolean; atMs: number; runnerCostMicro: number | null; byModel?: ModelMicro }
 type ExtendAnswer = Awaited<ReturnType<UsageLedgerPort['extend']>>
 
 export interface GateDeps {
@@ -611,7 +613,7 @@ export class ModelGate {
         return { actual: c.micro ?? 0, hold: Math.max(this.tally(turnId) + this.openWorst(turnId), t.start_hold_micro) }
       }
       case 'settle':
-        return { micro: this.tally(turnId), release: this.count('turn_id = ?', turnId) === 0, atMs: this.d.now(), runnerCostMicro: t.runner_cost_micro }
+        return { micro: this.tally(turnId), release: this.count('turn_id = ?', turnId) === 0, atMs: this.d.now(), runnerCostMicro: t.runner_cost_micro, byModel: callsByModel(this.sql, turnId) }
     }
   }
 
@@ -623,7 +625,7 @@ export class ModelGate {
       case 'settle': {
         const s = args as SettleArgs
         if (s.release) await u.release(q.turn_id, s.atMs)
-        else await u.settle(q.turn_id, s.micro, s.atMs, s.runnerCostMicro)
+        else await u.settle(q.turn_id, s.micro, s.atMs, s.runnerCostMicro, s.byModel ?? null)
         return null
       }
     }

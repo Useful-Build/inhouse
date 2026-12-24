@@ -451,7 +451,7 @@ function monthLength(monthKey?: string): number {
  * month closed. A finished month never says that nothing was paused: its cap may have been raised after a pause.
  * Uses the real length of `monthKey` when present, defaulting to 30 for demo months with no key.
  */
-export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; alertAt: number; daily: Money[] }, thisMonth: boolean, reached: boolean): { hint: string; capNote: string } {
+export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; alertAt: number; daily: Money[]; alertsChannel?: boolean }, thisMonth: boolean, reached: boolean): { hint: string; capNote: string } {
   const d0 = display()
   const total = majorOf(m.total), cap = majorOf(m.cap), days = m.daily.length
   const monthLen = monthLength(m.monthKey)
@@ -471,7 +471,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
     ? `Closed at ${pctNum}% of the limit.`
     : reached
       ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
-      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
+      : `Admins get a notification at ${m.alertAt}%${m.alertsChannel ? ', and your alerts channel gets a post' : ''}. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
 

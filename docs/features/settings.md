@@ -187,8 +187,8 @@ Settings: Slack notifications
             didn't go to Slack; a brand Admin marking a channel for alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope
             and daily limit; moving the mark off takes it back; a mark while the operation is off or Slack isn't
             connected gives none), and the server's own fixed notices (an approval is waiting: a new card; a routine
-            failed) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
-            a card's lines; once per card or run slot; nothing without an alerts channel or Slack). Stage 1 M3-C (N27):
+            failed; monthly spending reached the alert level) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
+            a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack). Stage 1 M3-C (N27):
             the list says whether posting is on (`posting`, with the daily limit a mark would give: the smaller of the
             grant's own 50 and the ceiling's daily maximum); in the product, while posting is on, the Alerts channel
             dropdown says "Marking this channel lets the agent post here without asking, up to N posts a day. Approvals,
@@ -343,15 +343,18 @@ Settings: Spending limits
             its toast and the top bar agree (the top bar's status pill, shown while paused, reads "Paused", named
             "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting;
             only an Admin gets the button (a Member can't pause: the server refuses it); a cap and alert level show on
-            Usage; a wrong amount says why and isn't saved; a cap below spend shows the cap banner and the capped state,
-            and the spend bar shows the reached state also when the usage read says the cap is reached (its start hold
-            can pause runs a little before spend alone reaches it); the currency pick saves; values survive a reload; on
+            Usage; when the month's spend reaches the alert level, or work pauses a little short of the limit, every Admin
+            gets a bell notice and the alerts channel (when one is set, and the row says so only then) a post, once per
+            month, limit and level, so a raised limit is told again (no email); a wrong amount says why and isn't saved;
+            a cap below spend shows the cap banner and the capped state, and the spend bar shows the reached state also
+            when the usage read says the cap is reached (its start hold can pause runs a little before spend alone reaches it); the currency pick saves; values survive a reload; on
             a phone it reads as text; a model call that may search the web makes at most 1 search and holds it at its
             fee plus 25,000 tokens of results (house's 8 measured search calls read 11,713 to 16,079 input tokens in
             all), and is refused before it runs (the turn ends `cap_reached`) when that hold doesn't fit under the
             monthly limit, so a search never settles past it unless its results pass that allowance (logged as
             `egress_model_over_bound` on the production route)
-  Covered:  server/egress/search-cap.test.ts (the search hold and the cap), e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
+  Covered:  server/egress/search-cap.test.ts (the search hold and the cap), server/usage/spend-alert.test.ts (the alert),
+            e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
             e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts
             and e2e/state.spec.ts (Pause and its Undo), src/agent/mock.asking.test.ts (Pause in a card's hold),
             src/screens/settings/web-and-spend.test.ts, e2e/api/web-switches.spec.ts, e2e/real/product-settings.spec.ts,
