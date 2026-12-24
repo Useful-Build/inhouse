@@ -74,7 +74,7 @@ test('Runs: two chats answer at once, each answer in its own chat, and Stop in o
   await openSide(page, PAYOUT)
   await ask(page, REFUNDS_Q)
   await stop(page).click()
-  await expect(log(page).getByText(STOPPED)).toBeVisible()
+  await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
   await page.clock.runFor(5000)
   // Stopped here: no answer came after the note.
   await expect(log(page).getByText(REFUNDS_A)).toHaveCount(0)
@@ -130,7 +130,7 @@ test('Runs: deleting a chat that answers in the background stops it, and Undo br
   await page.clock.runFor(5000)
 
   await openSide(page, REFUNDS)
-  await expect(log(page).getByText(STOPPED)).toBeVisible()
+  await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
   // The answer stopped with the delete: nothing after the note.
   const texts = await log(page).locator('[data-chat-msg]').allInnerTexts()
   expect(texts.at(-1)).toContain(STOPPED)

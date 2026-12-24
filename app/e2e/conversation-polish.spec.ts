@@ -149,7 +149,7 @@ test.describe('desktop', () => {
     // away, before the refunds answer could end on its own; the shot comes after.
     await expect(stop(page)).toBeVisible()
     await queued(page).nth(0).getByRole('button', { name: /^Send now: Give me the query/ }).click()
-    await expect(log(page).getByText(STOPPED)).toBeVisible()
+    await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
     // Focus moves to the chip that took its place.
     await expect(chip(page, STUCK_Q).getByRole('button', { name: /^Send now: Which orders/ })).toBeFocused()
     await shot(page, 'queued-sent-now')
@@ -454,7 +454,7 @@ test.describe('desktop', () => {
     // Undo: back in the chat, the answer stopped and says so, and the message waits, paused. Nothing goes on its own.
     await toast.getByRole('button', { name: 'Undo', exact: true }).click()
     await expect.poll(() => page.evaluate(() => location.hash)).toBe(mine)
-    await expect(log(page).getByText(STOPPED)).toBeVisible()
+    await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
     await expect(queued(page)).toHaveCount(1)
     await expect(chip(page, MD_Q)).toContainText('Paused')
     await page.clock.runFor(3500)
@@ -508,7 +508,7 @@ test.describe('desktop', () => {
 
     // Stop ends that answer only (plan S4): the first queued message goes on and is answered, the other still waits.
     await stop(page).click()
-    await expect(log(page).getByText(STOPPED)).toBeVisible()
+    await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
     await expect(msg(page, MD_Q)).toHaveCount(1)
     await expect(queued(page)).toHaveCount(1)
     await expect(chip(page, STUCK_Q)).toContainText('Queued')
@@ -610,7 +610,7 @@ test.describe('desktop', () => {
     await page.reload()
 
     // The reload stopped the answer: the note says so, and both messages wait above the box, paused, in order.
-    await expect(log(page).getByText(RELOADED)).toBeVisible()
+    await expect(log(page).getByText(RELOADED, { exact: true })).toBeVisible()
     await expect(queued(page)).toHaveCount(2)
     await expect(queued(page).nth(0)).toContainText(MD_Q)
     await expect(queued(page).nth(1)).toContainText(STUCK_Q)

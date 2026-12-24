@@ -244,7 +244,7 @@ test('S4: Stop mid-answer stops that turn only, and a follow-up sent while it ru
   await ask(page, 'scenario:hello after the stop', true)
   await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('after the stop')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
-  await expect(page.getByText(STOPPED_NOTE)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(STOPPED_NOTE, { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(log(page).getByText(HELLO, { exact: true })).toBeVisible({ timeout: 150_000 })
   await expect(log(page).getByText(DONE_WAITING, { exact: true })).toHaveCount(0)
   await shot(page, 'S4-stopped-and-followed-up')

@@ -149,7 +149,7 @@ test('Stop while the words come ends the answer there: the stopped note, no word
   const live = await askAndAdvanceToWords(page, QUESTION)
   await advanceUntil(page, async () => (await live.count()) > 0, 10, 'the first words show')
   await page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true }).click()
-  await advanceUntil(page, async () => (await page.getByText('You stopped your Inhouse agent.').count()) > 0, 50, 'the stopped note shows')
+  await advanceUntil(page, async () => (await page.getByText('You stopped your Inhouse agent.', { exact: true }).count()) > 0, 50, 'the stopped note shows')
   await expect(live).toHaveCount(0)
   // Well past the time the whole answer would have come on (the demo's words, then its stored part).
   await page.clock.runFor(10_000)

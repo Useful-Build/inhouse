@@ -12,7 +12,11 @@ Chat: ask a question
             "You stopped your Inhouse agent.", as no end of an answer claims that nothing was changed (it may have made
             a change, or have one going out); a change the stopped answer asked for keeps its card, which says how it
             went, and never starts a turn that carries the task on, whether it settled before the Stop or after it (an
-            answer that failed still gets that one turn); Retry on the note keeps those cards; a file the stop kept from
+            answer that failed still gets that one turn). The agent hears how such a change came out at the start of the
+            next turn that runs in the chat, once (one on its way out is told as that meanwhile), and the same after a
+            job's Cancel. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
+            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. A
+            card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
@@ -22,7 +26,8 @@ Chat: ask a question
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and history.test.ts (the words of each
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
-            damaged session), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
+            damaged session; a Stop on a turn that carries a task on; a shared card; what the next turn is told),
+            src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
   Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept
 
 Chat: its title in the top bar
@@ -1976,7 +1981,8 @@ Chat: a turn that can't start or whose runner dies (the product)
   Path:     a chat -> send while every runner is busy, during a restart, or as the runner's container dies
   Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
             saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh, which
-            also tells the agent, once, how any change that settled meanwhile came out); a message
+            also tells the agent, once, how any change that settled meanwhile came out, when it was asked for in the
+            last 8 days: past that only its card says so); a message
             waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
             ahead of it doesn't count against them, however many wait; the answer to a question isn't lost to a full
             runner pool, a busy budget, a Pause or a restart: it waits up to 45 minutes (a Pause doesn't count, and

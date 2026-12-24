@@ -106,7 +106,7 @@ test('Chat: Stop ends a run and says nothing was changed', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Why did refunds jump this week?')
   await page.keyboard.press('Enter')
   await page.locator('[data-composer]').getByRole('button', { name: 'Stop' }).click()
-  await expect(page.getByText('You stopped your Inhouse agent.')).toBeVisible()
+  await expect(page.getByText('You stopped your Inhouse agent.', { exact: true })).toBeVisible()
   await page.clock.runFor(30_000)
   await expect(page.getByText(/Refund requests rose from 14/)).toHaveCount(0)
 })

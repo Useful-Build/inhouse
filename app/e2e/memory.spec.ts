@@ -97,13 +97,13 @@ test('Memory: a chat answering when the page reloads keeps its question and says
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
   await page.reload()
   await expect(log(page).locator('[data-chat-msg]').filter({ hasText: Q })).toHaveCount(1)
-  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.')).toBeVisible()
+  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.', { exact: true })).toBeVisible()
   // Longer than the answer takes: nothing arrives, because no run survives a reload.
   await page.clock.runFor(4000)
   await expect(log(page).getByText(A)).toHaveCount(0)
   // Said once: a second reload doesn't add it again.
   await page.reload()
-  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.')).toHaveCount(1)
+  await expect(log(page).getByText('Your Inhouse agent stopped when the page reloaded.', { exact: true })).toHaveCount(1)
   await shot(page, 'memory-reload-mid-answer')
 })
 
