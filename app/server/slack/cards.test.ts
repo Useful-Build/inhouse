@@ -18,8 +18,10 @@ import { ADMIN, ASKER, OTHER, outbox, requestCtx, rowOf, sendNow, tagArgs, world
 import type { OutboxActionRow } from '../outbox/types.ts'
 import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { cardsOf } from '../outbox/card.ts'
+import { cardRow } from '../outbox/group/read.ts'
+import { cardWith, drain, fixWorld, stepHub, tag } from '../outbox/group/test-support.ts'
 import { inboxDeps } from './inbox.ts'
-import { cardMessage, showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
+import { cardMessage, outcomeText, showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
 
 const db = env.DB
@@ -225,6 +227,16 @@ describe('a yes (failures 2 and 6)', () => {
       const got = await ended(state, [...states])
       expect([got.text, got.link?.text.text]).toEqual([text, link])
     })
+  })
+
+  it('a fix whose bulk step mostly went out never says that step failed', async () => {
+    await fixWorld(db)
+    const now = Date.now()
+    const card = await cardWith(db, () => now, [tag([1, 2, 3, 4]), tag([9])])
+    expect(await outbox(db, () => now).answer({ memberId: ASKER, role: 'member' }, card.id, { choice: 'approve', ifRev: card.rev, steps: 2 })).toHaveProperty('action')
+    await drain(db, card.id, stepHub(db, r => (r.item?.n === 2 ? 'no' : 'ok')).gateway, () => now)
+    const [ended] = await cardsOf(db, [(await cardRow(db, card.id))!], { memberId: ASKER, role: 'member' }, now)
+    expect(outcomeText(ended!, 'Ada', null)).toBe('Approved by Ada. 0 of 2 steps are done. 1 was only partly done. 1 didn’t run.')
   })
 
   it('a change done only in part says which part', async () => {

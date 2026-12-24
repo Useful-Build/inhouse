@@ -30,7 +30,7 @@ import type { NewRow } from '../insert.ts'
 import { operationEntry } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
 import { spendsOf } from '../spend.ts'
-import { actionLine, newActionId, stamped, type Exists } from '../sql.ts'
+import { actionLine, newActionId, stamped, waitingWith, type Exists } from '../sql.ts'
 import type { OutboxActionRow, OutboxRefuseReason, OutboxRequestCtx } from '../types.ts'
 import { REFUSAL_TEXT } from '../words.ts'
 import { cardRow, stepsOfOne } from './read.ts'
@@ -83,10 +83,6 @@ export const unclearIn = (chatId: string, payloads: readonly string[]): Exists =
   sql: `SELECT 1 FROM (SELECT payload_hash AS h FROM outbox_actions WHERE chat_id = ? AND state = 'needs_check'
       UNION ALL SELECT payload_hash FROM outbox_items WHERE chat_id = ? AND state = 'needs_check') WHERE h IN (SELECT value FROM json_each(?))`,
   params: [chatId, chatId, JSON.stringify(payloads)],
-})
-const waitingIn = (chatId: string, payloads: readonly string[], nowMs: number): Exists => ({
-  sql: "SELECT 1 FROM outbox_actions WHERE chat_id = ? AND state = 'waiting' AND expires_at_ms > ? AND payload_hash IN (SELECT value FROM json_each(?))",
-  params: [chatId, nowMs, JSON.stringify(payloads)],
 })
 const not = (e: Exists): Exists => ({ sql: `SELECT 1 WHERE NOT EXISTS (${e.sql})`, params: e.params })
 
@@ -154,7 +150,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   const room = roomForCard(ctx.chatId, steps.filter(s => s.items.length === 0).map(s => s.r.operation), nowMs)
   const allPayloads = steps.flatMap(s => s.payloads)
   const conditions = [
-    not(waitingIn(ctx.chatId, hashes, nowMs)), not(unclearIn(ctx.chatId, allPayloads)), room,
+    not(waitingWith(ctx, hashes, nowMs)), not(unclearIn(ctx.chatId, allPayloads)), room,
     ...steps.filter(s => s.items.length > 0).map(s => fitsBatchMax(s.r.operation, s.items.length)),
   ]
   const ids = steps.map(() => newActionId())
@@ -187,7 +183,8 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   // Nothing went in: why.
   if (await existsNow(db, { sql: 'SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', params: [ctx.chatId] })) return refusedStep('chat_deleted')
   for (const [i, s] of steps.entries()) {
-    const waiting = await first<{ id: string }>(db, stmt(`SELECT id FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ? LIMIT 1`, ctx.chatId, s.r.payloadHash, nowMs))
+    const held = waitingWith(ctx, [s.r.payloadHash], nowMs)
+    const waiting = await first<{ id: string }>(db, stmt(`${held.sql} LIMIT 1`, ...held.params))
     if (waiting) {
       const card = await cardRow(db, waiting.id)
       if (card && card.group_id !== null && sameSteps(await stepsOfOne(db, card.id), hashes)) return { outcome: 'waiting', action: card, existing: true }
