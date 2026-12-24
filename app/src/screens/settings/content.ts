@@ -207,7 +207,7 @@ function alertsChannelDesc(c: NotifyChannel, posting: NotifyPosting): string {
 }
 
 /** What picking the morning summary's channel does, said before anyone picks one. */
-const SUMMARY_DISCLOSURE = "After the day's first store check, how many problems need the team and a line for each, with a link to Today. It posts once a day without asking, under the name of whoever connected Slack."
+const SUMMARY_DISCLOSURE = "After the day's first store check, how many problems need the team and a line for each, with a link to Today. It posts once a day without asking, as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there."
 
 function summaryDesc(picked: NotifyChannel | undefined, posting: NotifyPosting | null): string {
   if (!posting?.on) return `${SUMMARY_DISCLOSURE} It can't post until Slack posting is turned on.`

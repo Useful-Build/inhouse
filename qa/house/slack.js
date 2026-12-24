@@ -190,11 +190,12 @@ const stages = {
     });
     await qa.step("The whole card is in Inhouse, and No ends it there", async () => {
       await pg.goto(url);
-      const no = pg.getByRole("button", { name: "No", exact: true }).first();
-      await qa.waitFor(no, "The card", { timeout: 20000 });
-      await qa.check("It's the refund", async () => /refund/i.test(await pg.getByRole("main").innerText()));
-      await qa.click(no, "No");
-      await qa.waitFor(no, "The card is answered", { state: "hidden", timeout: 15000 });
+      // Every waiting request is on this page: only our own refund is answered, and none if it can't be told apart.
+      const ours = pg.locator("[data-request]").filter({ has: pg.getByRole("heading", { name: /^Refund \D*1\.00 \(/ }) });
+      await qa.waitFor(ours.first(), "Our refund's card", { timeout: 20000 });
+      if ((await ours.count()) !== 1) throw new Error(`${await ours.count()} refunds of 1.00 wait, not one: nothing is answered`);
+      await qa.click(ours.getByRole("button", { name: "No", exact: true }), "No");
+      await qa.waitFor(ours, "The card is answered", { state: "hidden", timeout: 15000 });
     });
   },
   async summary() {

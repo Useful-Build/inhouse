@@ -99,8 +99,8 @@ describe('the morning summary', () => {
   it('says when it posts and under whose name before a channel is picked, and asks first', () => {
     const r = row(list(ON))
     expect([r.value, r.options]).toEqual(['None', ['None', '#ops-alerts', '#general']])
-    expect(r.desc).toContain('once a day without asking, under the name of whoever connected Slack')
-    expect(r.confirm!('#general')).toMatchObject({ title: 'Post the morning summary in #general?', text: expect.stringContaining('under the name of whoever connected Slack'), gives: true })
+    expect(r.desc).toContain("once a day without asking, as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there")
+    expect(r.confirm!('#general')).toMatchObject({ title: 'Post the morning summary in #general?', text: expect.stringContaining("as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there"), gives: true })
     expect(r.confirm!('None')).toBeNull()
   })
   it("says when it can't post: its permission ended, or Slack posting is off (then only None is offered)", () => {
