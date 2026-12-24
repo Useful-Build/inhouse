@@ -202,6 +202,7 @@ describe('orders_search returns exactly the asked window', () => {
       name: `#${n}`,
       processedAt: at,
       cancelledAt: null,
+      test: false,
       displayFinancialStatus: 'PAID',
       displayFulfillmentStatus: 'FULFILLED',
       returnStatus: 'NO_RETURN',

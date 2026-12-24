@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'vitest'
 import { CATALOG } from '../../../shared/catalog'
 import type { CatalogEntry } from '../../../shared/catalog'
+import { SUPPORT_LINE } from '../../../shared/support-contact'
 import type { ToolDetail, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import type { State } from './page/states'
@@ -20,7 +21,7 @@ const empty: Tools = { connected: [], beingConnected: [], catalog: [], channels:
 
 function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & { states?: Record<string, ToolState>; failed?: Record<string, string> } = {}) {
   return toolsList({
-    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, slack: opts.slack ?? null, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
+    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], read: opts.read ?? true, signsInBuiltIns: opts.signsInBuiltIns ?? true, slack: opts.slack ?? null, hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
     tools: { ...empty, ...tools },
     view: k => ({ state: opts.states?.[k] ?? 'connected', listLine: `line of ${k}` }),
     failedAt: k => opts.failed?.[k] ?? null,
@@ -101,6 +102,12 @@ describe('a built-in tool, a channel and the catalog', () => {
       { kind: 'catalog', key: 'zendesk', name: 'Zendesk', status: "Didn't connect", reason: 'Its login failed at 5:41 AM.', action: { label: 'Try again', does: 'signin' }, remove: false, offered: false },
       { kind: 'catalog', key: 'quickbooks', name: 'QuickBooks', status: null, reason: null, action: { label: 'Connect', does: 'signin' }, remove: false, offered: true },
     ])
+  })
+
+  test("where this client can't sign in a built-in tool, a failed first login offers no button and says who can fix it", () => {
+    const catalog = [{ k: 'shopify', name: 'Shopify', desc: 'Store', accountId: 'shopify:store' }]
+    const [row] = list({ catalog }, { signsInBuiltIns: false, failed: { shopify: '5:41 AM' } }).notConnected
+    expect(row).toMatchObject({ status: "Didn't connect", action: null, reason: `Its login failed at 5:41 AM. Inhouse sets up this login. ${SUPPORT_LINE}` })
   })
 
   test('a Member gets no button on a failed or offered tool, and a tool with no account to connect gets none either', () => {

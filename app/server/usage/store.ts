@@ -42,6 +42,8 @@ export interface UsageMonthView {
   models: UsageGroupRow[]
   /** Months with a ledger row, newest first, the current one first. */
   months: string[]
+  /** Whether the brand has an alerts channel now (the spending alert posts there too). */
+  alertsChannel: boolean
 }
 
 /** What the `usage` store offers. */
@@ -67,16 +69,21 @@ export async function capReached(db: D1Database, tz: string, nowMs: number): Pro
   return row.reached === 1
 }
 
+/** The brand's zone, cap and alert level as Settings holds them now. */
+export async function spendSettings(db: D1Database): Promise<{ tz: string; capMicro: number; alertPct: number }> {
+  const [r] = await runBatch(db, [stmt(
+    `SELECT (SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz' AND json_valid(value_json)) AS tz,
+            ${CAP_MICRO_SQL} AS cap, ${ALERT_PCT_SQL} AS alert`,
+  )])
+  const s = r.results[0] as { tz: string | null; cap: number; alert: number }
+  return { tz: zoneOf(s.tz === null ? null : JSON.parse(s.tz)), capMicro: s.cap, alertPct: s.alert }
+}
+
 export function usageStore(deps: { db: D1Database }): UsageStore {
   const { db } = deps
   return {
     async month({ month: asked, nowMs }) {
-      const [settings] = await runBatch(db, [stmt(
-        `SELECT (SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz' AND json_valid(value_json)) AS tz,
-                ${CAP_MICRO_SQL} AS cap, ${ALERT_PCT_SQL} AS alert`,
-      )])
-      const s = (settings.results[0] ?? {}) as { tz: string | null; cap: number; alert: number }
-      const tz = zoneOf(s.tz === null || s.tz === undefined ? null : JSON.parse(s.tz))
+      const { tz, capMicro, alertPct } = await spendSettings(db)
       const thisMonth = monthOf(nowMs, tz)
       const month = asked ?? thisMonth
       if (month > thisMonth) return null
@@ -90,9 +97,15 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
         stmt(`SELECT t.member_id AS key, m.name AS name, SUM(t.settled_micro) AS micro, COUNT(DISTINCT t.chat_id) AS conversations, COUNT(*) AS questions
               FROM usage_turns t LEFT JOIN members m ON m.id = t.member_id WHERE t.month = ? AND t.final = 1 AND t.member_id <> ?
               GROUP BY t.member_id ORDER BY micro DESC, t.member_id`, month, SYSTEM_MEMBER_ID),
-        stmt(`SELECT model AS key, NULL AS name, SUM(settled_micro) AS micro, COUNT(DISTINCT chat_id) AS conversations,
+        // Each model's own part of its turns (a helper runs on another model than its turn); a turn with no parts kept is
+        // all its own model's.
+        stmt(`SELECT key, NULL AS name, SUM(micro) AS micro, COUNT(DISTINCT chat_id) AS conversations,
               COUNT(CASE WHEN member_id <> ? THEN 1 END) AS questions
-              ${settled} GROUP BY model ORDER BY micro DESC, model`, SYSTEM_MEMBER_ID, month),
+              FROM (SELECT p.key AS key, p.value AS micro, t.chat_id, t.member_id FROM usage_turns t, json_each(t.model_micro_json) p
+                    WHERE t.month = ? AND t.final = 1 AND t.model_micro_json IS NOT NULL
+                    UNION ALL
+                    SELECT model, settled_micro, chat_id, member_id ${settled} AND model_micro_json IS NULL)
+              GROUP BY key ORDER BY micro DESC, key`, SYSTEM_MEMBER_ID, month, month),
         // A refused reserve leaves an empty month row: only months with a turn or spend are offered.
         stmt(`SELECT month FROM usage_months m WHERE spent_micro > 0 OR EXISTS (SELECT 1 FROM usage_turns t WHERE t.month = m.month)
               ORDER BY month DESC LIMIT 24`),
@@ -109,6 +122,7 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
               LEFT JOIN routines r ON r.id = c.routine_id
               WHERE t.month = ? AND t.final = 1 AND t.member_id = ?
               GROUP BY COALESCE(r.id, '') ORDER BY micro DESC, key`, month, SYSTEM_MEMBER_ID, month, SYSTEM_MEMBER_ID),
+        stmt('SELECT EXISTS (SELECT 1 FROM notify_channels WHERE alerts = 1 AND removed_at_ms IS NULL) AS yes'),
       ])
       const row = r[0].results[0] as { cap_micro: number; spent_micro: number } | undefined
       const counts = r[1].results[0] as { conversations: number; questions: number; jobs: number }
@@ -122,8 +136,8 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
       return {
         month, current,
         // This month: the cap as Settings holds it now. A finished month: the cap its ledger last recorded.
-        capMicro: current ? s.cap : row?.cap_micro ?? 0,
-        alertPct: s.alert,
+        capMicro: current ? capMicro : row?.cap_micro ?? 0,
+        alertPct,
         spentMicro: row?.spent_micro ?? 0,
         conversations: counts.conversations,
         questions: counts.questions,
@@ -133,6 +147,7 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
         jobs: r[6].results as unknown as UsageGroupRow[],
         models: r[4].results as unknown as UsageGroupRow[],
         months,
+        alertsChannel: (r[7].results[0] as { yes: 0 | 1 }).yes === 1,
       }
     },
 

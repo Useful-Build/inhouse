@@ -906,13 +906,16 @@ Chat: the tools menu's tools that need attention
             "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
             its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
             its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
-            refusal or failed start says "We couldn't start the sign-in. Try again."). A Member's row is text only and
+            refusal or failed start says "We couldn't start the sign-in. Try again."; a key that stopped working opens the
+            connect dialog where a new one goes). Where the client can't sign in a built-in tool (the product:
+            `signsInBuiltIns`), a lost built-in login has no action for anyone and its row says "Inhouse sets up this
+            login. Write to Inhouse support at …" (`LOGIN_BY_US`). A Member's row is text only and
             names the team's active Admins by first name, "Ask Sam or Dana to reconnect it." or "... to resume it."
             ("Ask an admin" when no Admin is known), with nothing to press. A tool that isn't answering has no action
             for anyone. While any tool needs attention the trigger's label (and its name) reads "1 needs attention" or
             "N need attention" instead of "5 of 6 tools connected"
   Covered:  src/components/tools-attention.test.ts (which tools and why, who paused it and when, both roles' rows,
-            Resume and Reconnect), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
+            Resume and Reconnect, a new key, a built-in login the product can't start), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
             reconnects Gorgias through its own start, a Member is told which Admin can), e2e/data-states.spec.ts (a
             paused tool's trigger and "Paused by Sam on Nov 16")
   Gaps:     the demo has no sign-in to start, so Reconnect there says it isn't connected in the demo; a tool paused

@@ -357,6 +357,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * No built-in tool signs in from the page since open-tools T3b: Shopify is the deployment's config, and Slack signs in
    * as a connection by address (its own page). So a connect here is always not found.
    */
+  signsInBuiltIns = (): boolean => false
   connectTool = async (_key: string): Promise<{ authorizeUrl: string }> => {
     throw this.fail(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND]))
   }

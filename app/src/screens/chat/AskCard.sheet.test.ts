@@ -73,7 +73,7 @@ test('an answer from the full list leaves the card drawing the answers it was op
 })
 
 test('a refund shows every item and every line beside its Approve, with nothing behind Show more', async () => {
-  const lines = ['3 items, shipping $5.00.', '2 × line 90011', '1 × line 90012', 'Restock the items: no.', 'The customer gets Shopify’s refund email: yes.']
+  const lines = ['3 items, shipping $5.00.', '2 × line 90011', '1 × line 90012', 'Restock the items: no.', 'Shopify is asked to email the customer about the refund: yes.']
   const refund: ActionCard = {
     ...batch(1), batch: undefined, guardrail: 'money', title: 'Refund $42.00 (USD) on order 9001', lines, approverKind: 'admins', reversible: false,
     detail: { rows: [{ ref: 'Order 9001', order: 'KES-3901', customer: 'Alex Moore', amount: '$42.00', currency: 'USD' }, { ref: 'Line 90011', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }, { ref: 'Line 90012', product: 'Canvas tote', quantity: 1 }] },

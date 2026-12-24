@@ -31,6 +31,8 @@ export const UsageDataSchema = z.object({
   capReached: z.boolean().optional(),
   /** Spend is at or past the alert level of the cap, computed the same way. */
   alertCrossed: z.boolean().optional(),
+  /** Whether an alerts channel is set, so the spending alert also posts there. */
+  alertsChannel: z.boolean().optional(),
   /** The months with usage, as `YYYY-MM`, newest first, this month always first: what the month picker offers. */
   months: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).optional(),
 })
