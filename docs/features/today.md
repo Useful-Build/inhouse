@@ -282,7 +282,9 @@ Today: the morning summary in Slack (product)
             line "Nothing needs the team today. Open Today". A check that failed, had no store or left something unread
             never reads as quiet: it says the store wasn't checked, or "Not checked: refunds, Klaviyo.". A line is the
             card's kind in fixed words with its number ("Negative stock: 2 units short"), never its title, so no
-            product, customer or order is named. A card on Today only because its fix from an earlier day is still open
+            product, customer or order is named. A card Today kept because its tool couldn't be read is a line and in the count,
+            with its age and no number ("Disputes near their deadline (still open from Mon, Jun 1, not checked again)"), so
+            the post never says no problems were found while one is open. A card on Today only because its fix from an earlier day is still open
             isn't counted: one line at the end says "1 fix from an earlier day is still open.". It goes through the outbox under the
             permission the pick gave. Once a day: a retry, a restart, a later check, or a send that failed or is unclear
             never posts a second. While the brand or Slack is paused it tries again every 10 minutes, for up to 2 hours after
