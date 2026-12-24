@@ -532,6 +532,85 @@ describe('toasts follow the write (U-17)', () => {
   })
 })
 
+// A send whose file is still uploading, and what is typed after it. Ways it fails: the follow-up overtakes the message
+// before it; the first one's failure takes the follow-up's run off the screen; Stop on the upload stops the follow-up too.
+describe('a message sent while the one before it is still uploading a file', () => {
+  /** A question with a file in a new chat, its upload held; `sent`: the texts the agent was sent, in order. */
+  async function uploading() {
+    const l = await load()
+    const { keepFile } = await import('./pending-files')
+    vi.spyOn(l.mock, 'uploadsFiles').mockReturnValue(true)
+    let land!: (v: { fileId: string; name: string }) => void, fail!: (e: unknown) => void
+    vi.spyOn(l.mock, 'uploadFile').mockImplementationOnce(((_chat: string, _file: File, signal?: AbortSignal) => new Promise((res, rej) => {
+      land = res; fail = rej
+      void import('../agent/http/transport').then(({ UploadCancelled }) => signal?.addEventListener('abort', () => rej(new UploadCancelled())))
+    })) as never)
+    const sent: string[] = []
+    const real = l.mock.send.bind(l.mock)
+    vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => { sent.push(input.text); return real(chatId, input) })
+    l.ui().newChat()
+    l.ui().patch({ atts: [{ name: 'stock.csv', meta: '2 KB', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }] })
+    void l.ui().ask(Q, { fromComposer: true })
+    await settle()
+    const queue = async (text: string) => { l.ui().patch({ chatDraft: text }); l.ui().queueMessage(); await settle() }
+    return { l, sent, queue, land: () => land({ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'stock.csv' }), fail: (e: unknown) => fail(e) }
+  }
+  /** Nothing is answering, and the last question in the thread has its answer under it. */
+  const expectAnswered = (l: Loaded, question: string) => {
+    const at = l.ui().extras.findIndex(m => m.role === 'user' && m.text === question)
+    expect(at, 'the question shows').toBeGreaterThanOrEqual(0)
+    expect(l.ui().extras.slice(at + 1).some(m => m.role === 'agent' && m.part.type === 'text'), 'and its answer').toBe(true)
+    expect(Object.keys(l.ui().runs)).toEqual([])
+  }
+
+  test('a queued follow-up waits for it: the agent gets the two in the order they were typed', async () => {
+    const { l, sent, queue, land } = await uploading()
+    await queue('Only the outlet')
+    await run(5000)
+    expect(sent, 'nothing goes before the file is in').toEqual([])
+    land()
+    await settle()
+    expect(sent).toEqual([Q, 'Only the outlet'])
+    await run(60_000)
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, 'Only the outlet'])
+    expectAnswered(l, 'Only the outlet')
+  })
+
+  test.each([['the upload fails', new AgentError('offline', 'x')], ['the file is refused', new AgentError('invalid', 'x')]])('%s: the follow-up is still sent, followed and answered', async (_name, error) => {
+    const { l, sent, queue, fail } = await uploading()
+    await queue('Only the outlet')
+    fail(error)
+    await settle()
+    expect(sent).toEqual(['Only the outlet'])
+    expect(l.ui().runs[open(l)]?.runId, 'its run is followed').toMatch(/^r_/)
+    await run(60_000)
+    expectAnswered(l, 'Only the outlet')
+  })
+
+  test('Stop ends the upload, not the follow-up behind it', async () => {
+    const { l, sent, queue } = await uploading()
+    await queue('Only the outlet')
+    l.ui().stopRun()
+    await run(60_000)
+    expect(sent).toEqual(['Only the outlet'])
+    expect(texts(l)).toContain('Stopped before it was sent. Try again to send it.')
+    expectAnswered(l, 'Only the outlet')
+  })
+
+  test("a message that goes at once is the run's own: the upload failing after it leaves that run on screen", async () => {
+    const { l, sent, fail } = await uploading()
+    void l.ui().ask('Any refunds today?')
+    await settle()
+    expect(sent, 'asked now, it waits for nothing').toEqual(['Any refunds today?'])
+    const runId = l.ui().runs[open(l)]!.runId
+    fail(new AgentError('invalid', 'x'))
+    await settle()
+    expect(l.ui().runs[open(l)]?.runId).toBe(runId)
+    await run(60_000)
+    expectAnswered(l, 'Any refunds today?')
+  })
+})
+
 describe('Send now', () => {
   test('sends the queued message on the model it was queued with', async () => {
     const l = await load()

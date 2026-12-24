@@ -324,9 +324,23 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
   const readActive = startLive(followRuns, id => openChatKey(get(), agent.read()) === id, () => staleThreads(() => true))
 
+  /** The sends of each chat still on their way (a file uploading, the agent not answering yet), as one promise: done once all are. */
+  const sendTails = new Map<string, Promise<void>>()
+  /** How many sends are on their way for a run, by its token: a run no send is left for, and that the agent never made, is dropped. */
+  const onWay = new Map<number, number>()
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
-  const runAsk = async (cid: string, q: string, o: SendOpts & { key?: string; failedLine?: string }) => {
+  const runAsk = (cid: string, q: string, o: SendOpts & { key?: string; failedLine?: string }): Promise<void> => {
+    const before = sendTails.get(cid)
+    const sent = postAsk(cid, q, o, before)
+    const settled = () => undefined
+    const tail = Promise.all([before, sent.then(settled, settled)]).then(settled)
+    sendTails.set(cid, tail)
+    void tail.then(() => { if (sendTails.get(cid) === tail) sendTails.delete(cid) })
+    return sent
+  }
+  /** One send. `before`: the chat's sends made earlier; this one goes after them (one sent to go now waits for nothing). */
+  const postAsk = async (cid: string, q: string, o: SendOpts & { key?: string; failedLine?: string }, before: Promise<void> | undefined) => {
     begin('send', ['send-ack', 'first-frame', 'badge-live', 'first-words', 'last-word'], cid)
     dropEdit(cid)
     const existing = own(get().runs, cid)
@@ -357,17 +371,26 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     if (existing && !busy) sending(1)
     let counted = existing !== undefined && !busy
     const uncount = () => { if (counted) { counted = false; sending(-1) } }
-    /** After a send that didn't go: its run is dropped when it was this send's (a new run), or when it ended meanwhile and nothing else is on its way, so nothing stays "answering". */
+    onWay.set(token, (onWay.get(token) ?? 0) + 1)
+    /** After a send that didn't go: its run is dropped when the agent has none (never made, or ended meanwhile) and no other send is on its way for it, so nothing stays "answering". */
     const dropUnsent = () => {
       uncount()
       pendingLocal.delete(local)
       const cur = own(get().runs, cid)
-      if (cur?.token === token && (!existing || (cur.runId === null && cur.sends === 0))) { forgetRun(cid); cancelledSends.delete(token) }
+      if (cur?.token !== token) return
+      if (cur.runId === null && onWay.get(token) === 1) { forgetRun(cid); cancelledSends.delete(token) }
+      // A Stop pressed while this send was on its way was meant for it, not for the one waiting behind it.
+      else if (cur.stopAsked && priority !== 'now') set(s => ({ runs: { ...s.runs, [cid]: { ...cur, stopAsked: undefined } } }))
     }
     // The real client keeps a file on the server before the message names it (route 39, which needs the chat to exist: its save
     // goes first). The demo names a made-up id and keeps nothing.
     const showAtts = (list: Attachment[]) => { if (!busy) updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local && m.role === 'user' ? { ...m, atts: list.length ? list : undefined } : m)) })) }
     try {
+      if (before && priority !== 'now') {
+        await before
+        // Its chat was deleted meanwhile, or what it followed was taken back: nobody would follow its answer.
+        if (own(get().runs, cid)?.token !== token && !ended.has(token)) { dropUnsent(); return }
+      }
       createAgain(cid)
       const lib0 = await loadChat()
       const { refOf, rememberAttachments } = lib0
@@ -432,8 +455,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       }
       if (run.token !== token) { return }
       rename()
-      const asked = busy ? {} : { asked: result.turnId }
-      if (!existing || run.runId === null || run.runId !== result.runId) {
+      const asked = busy && run.runId !== null ? {} : { asked: result.turnId }
+      if (run.runId !== result.runId) {
         set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, runId: result.runId, ...asked } } } : {} })
         follow(cid, token, result.runId)
       } else if (!busy) set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, ...asked } } } : {} })
@@ -449,6 +472,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       dropUnsent()
       failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED,
         !(e instanceof AgentError && chat && !chat.sendRetryable(e)))
+    } finally {
+      const left = onWay.get(token)! - 1
+      if (left > 0) onWay.set(token, left); else onWay.delete(token)
     }
   }
 
