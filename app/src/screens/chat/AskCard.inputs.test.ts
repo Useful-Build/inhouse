@@ -125,6 +125,9 @@ const REVIEWED: readonly Case[] = [
   // Many records.
   ['cancel_order', { order_ids: [1, 2, 3], notify_customer: true }], ['close_ticket', { ids: '1,2', notify_customer: true }], ['cancel_order', { order_numbers: [1001, 1002, 1003], notify_customer: true }],
   ['cancel_order', { data: { order_ids: [1, 2] }, notify_customer: true }], ['cancel_order', { orders: '1,2,3' }], ['archive_product', { id: 7, skus: ['a', 'b'] }],
+  // A request inside a list is still a request.
+  ['run_batch', { note: 'x', label: 'y', requests: [{ method: 'PUT', path: '/items/1' }] }, ['PUT', '/items/1']],
+  ['run_batch', { note: 'x', label: 'y', operations: [{ method: 'PATCH', url: '/items/2' }] }, ['PATCH', '/items/2']],
   ['delete_customer', { customer_id: 7, customer_list: [8, 9] }], ['create_catalog_variants', { variants: Array.from({ length: 14 }, (_, i) => ({ sku: `SKU-${i}` })) }],
 ]
 

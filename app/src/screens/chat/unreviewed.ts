@@ -126,7 +126,7 @@ function rank(line: string): 0 | 1 | 2 | 3 {
   const p = readPath(line)
   if (!p) return 3
   const name = wordsOf(p.path), value = line.slice(p.end + 2)
-  const own = p.path.includes('[') ? undefined : name.at(-1)
+  const own = name.at(-1)
   if (own !== undefined && METHOD_NAMES.has(own)) return 0
   if (own !== undefined && PATH_NAMES.has(own)) return 1
   const money = /\d/.test(value) && (name.some(w => MONEY_NAMES.has(w))
