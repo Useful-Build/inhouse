@@ -121,6 +121,8 @@ export const ActionBatchSchema = z.object({
    * so a client can keep its card in view without reading the full list). Absent: none failed.
    */
   failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
+  /** How many of a `sent` batch's items never ran because it was stopped first. Never counted in `failedCount`: those were tried and refused. */
+  notRunCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
 
 /** How much of a quote's own text a card keeps, in code points. */

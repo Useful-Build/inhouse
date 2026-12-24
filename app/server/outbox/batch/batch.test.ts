@@ -284,6 +284,7 @@ describe('sending (failure 3)', () => {
     expect(await rowOf(db, b.id)).toMatchObject({ state: 'sent', result_json: JSON.stringify({ ref: '25 of 25 went out' }) })
     const sent = await db.prepare("SELECT args_json FROM audit_log WHERE action = 'action.sent' AND target_id = ?").bind(b.id).first<{ args_json: string }>()
     expect(JSON.parse(sent!.args_json)).toEqual({ actionId: b.id, attempt: 1, items: { sent: 25, failed: 0 } })
+    expect((await cardsOf(db, [(await rowOf(db, b.id))!], ME, now))[0]!.batch).not.toHaveProperty('notRunCount')
     expect((await cardsOf(db, [(await rowOf(db, b.id))!], ME, now))[0]!.batch).not.toHaveProperty('failedCount')
     // A finished batch's items take its end (retention's age).
     expect((await itemsOf(db, b.id)).every(i => i.final_at_ms !== null && i.state === 'sent')).toBe(true)
@@ -365,6 +366,24 @@ describe('sending (failure 3)', () => {
     expect(withdrawn.action).toMatchObject({ state: 'withdrawn', lapsed_reason: 'over_ceiling', items_n: 3 })
     const [card] = await cardsOf(db, [withdrawn.action], ME, now)
     expect(card!.lapsed).toBeUndefined()
+  })
+
+  it('a batch stopped by its asker leaving says on its card how many changes never ran, apart from any the store refused', async () => {
+    const b = await approve(await collecting(5))
+    now += HOLD
+    const hub = itemHub(db, req => (req.item!.n === 2 ? 'no' : 'ok'))
+    let calls = 0
+    const gateway = {
+      async runAction(req: Parameters<typeof hub.gateway.runAction>[0]) {
+        const r = await hub.gateway.runAction(req)
+        if (++calls === 2) await db.prepare("UPDATE members SET status = 'removed' WHERE id = ?").bind(ASKER).run()
+        return r
+      },
+    }
+    await pass(db, b.id, { nowMs: now, hub: gateway })
+    expect((await itemsOf(db, b.id)).map(i => i.state)).toEqual(['sent', 'failed', 'withdrawn', 'withdrawn', 'withdrawn'])
+    const [card] = await cardsOf(db, [(await rowOf(db, b.id))!], ME, now)
+    expect(card).toMatchObject({ state: 'sent', result: 'Sent. 1 of 5 went out', batch: { failedCount: 1, notRunCount: 3 } })
   })
 
   it('a deleted chat mid-batch withdraws what is left, with no notice', async () => {

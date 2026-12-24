@@ -245,6 +245,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
           itemCount: row.items_n, firstLines: batch.firstLines, firstRows: batch.firstRows, ...(entry.rowHeads ? { heads: entry.rowHeads } : {}),
           totals: { records: row.records, units: row.units, unitsLabel: entry.unitsLabel },
           ...(batch.failed > 0 ? { failedCount: batch.failed } : {}),
+          // A batch declined or taken back ran none of its items, which its state says already.
+          ...(row.state === 'sent' && batch.notRun > 0 ? { notRunCount: batch.notRun } : {}),
           ...(batch.firstDetails.some(x => x !== null) ? { firstDetails: batch.firstDetails } : {}),
         },
       }

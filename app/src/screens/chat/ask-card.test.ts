@@ -30,6 +30,16 @@ describe('outcomeOf a sent batch', () => {
   })
 })
 
+describe('a sent batch stopped before all of it ran', () => {
+  const stopped = (over: object) => { const c = sentBatch(undefined, 'Sent. 3 of 12 went out'); return { ...c, batch: { ...c.batch!, ...over } } }
+  it('is partly done, and says how many never ran apart from those that failed', () => {
+    expect(kickerOf(stopped({ notRunCount: 9 }))).toBe('Partly done')
+    expect(kickerTone(stopped({ notRunCount: 9 }))).toBe('part')
+    expect(outcomeOf(stopped({ notRunCount: 9 }))).toBe('Sent. 3 of 12 went out. 9 didn’t run.')
+    expect(outcomeOf(stopped({ failedCount: 1, notRunCount: 8 }))).toBe('Sent. 3 of 12 went out. 1 didn’t go out. 8 didn’t run.')
+  })
+})
+
 describe('itemOutcome, an item of a batch', () => {
   it('says the outcome once when that is all the server\'s result says', () => {
     expect(itemOutcome({ state: 'sent', result: 'Sent.' })).toBe('Sent')

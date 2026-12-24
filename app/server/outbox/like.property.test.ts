@@ -57,7 +57,7 @@ function card(d: Drawn, id: string): ActionCard {
     send_at_ms: null, approved_at_ms: null, final_at_ms: null, created_at_ms: NOW, expires_at_ms: NOW + 1000,
     card_json: JSON.stringify({ title: 'A change', lines: [], label: 'Shopify', nudge: false, always: { what: 'changing it' }, ...(d.spend || d.money ? { spend: { makes: 'image', ...(d.money ? { money: true } : {}) } } : {}) }),
   } as unknown as OutboxActionRow
-  return cardOf(row, { memberId: ME, role: 'member' }, NOW, d.batch ? { firstLines: ['x'], firstRows: [{ ref: '', change: 'x' }], firstDetails: [null], same: null, failed: 0, inPart: 0 } : undefined)
+  return cardOf(row, { memberId: ME, role: 'member' }, NOW, d.batch ? { firstLines: ['x'], firstRows: [{ ref: '', change: 'x' }], firstDetails: [null], same: null, failed: 0, inPart: 0, notRun: 0 } : undefined)
 }
 
 const mayGroup = (d: Drawn): boolean => d.op in RECORD && d.guardrail === null && d.mine && d.open && !d.batch && !d.spend && !d.money

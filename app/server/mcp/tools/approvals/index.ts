@@ -148,6 +148,7 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     ...(card.batch !== undefined && (row.state === 'sent' || row.state === 'failed') && card.result !== undefined ? { outcome: card.result } : {}),
     ...(why !== null ? { why } : {}),
     ...(card.batch?.failedCount !== undefined ? { failed: card.batch.failedCount } : {}),
+    ...(card.batch?.notRunCount !== undefined ? { not_run: card.batch.notRunCount } : {}),
     ...(card.steps !== undefined
       ? {
         steps: card.steps.items.map(s => ({
