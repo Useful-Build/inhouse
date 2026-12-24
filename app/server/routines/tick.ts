@@ -481,7 +481,10 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1.
     if (s.chat_deleted_at_ms !== null) return closeTo('skipped', 'chat_deleted')
     // The first check waits for its routine instead of ending unrun.
-    if (isFirstCheck(s.slot_key) && (s.r_deleted_at_ms !== null || s.r_enabled !== 1)) return release()
+    if (isFirstCheck(s.slot_key) && (s.r_deleted_at_ms !== null || s.r_enabled !== 1)) {
+      // Unless a pass that died right after the submit left its turn running: the claim is that turn's, and its end lands on it.
+      return ctx.chats.status(s.chat_id).liveRunId === null ? release() : tryLater(db, k.slot_key, now).run().then(() => 0)
+    }
     if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
     if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
     // Its newer slot is the run its maker hears of.
