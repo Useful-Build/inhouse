@@ -18,7 +18,7 @@ import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { notSavedLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import type { JobSubmit } from './jobs/engine.ts'
-import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
+import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
@@ -636,11 +636,14 @@ export class AgentCoreStart extends AgentCoreState {
     })
   }
 
-  /** `budget_busy`: back to `queued`, tried again in 15 s, failed after 2 minutes of waiting (4.4 step 2). */
+  /**
+   * `budget_busy`: back to `queued`, tried again in 15 s, failed after 2 minutes of waiting (4.4 step 2). An answer's
+   * resume waits as long as another turn may hold the money: its answer can't be sent again.
+   */
   private budgetBusy(t: TurnRow) {
     const now = this.d.now()
     const since = t.budget_wait_since_ms ?? now
-    if (now - since >= BUDGET_WAIT_MAX_MS) return this.failUnstarted(t, { outcome: 'failed', reason: 'budget_busy' })
+    if (now - since >= (t.resume_json === null ? BUDGET_WAIT_MAX_MS : TURN_MAX_MS)) return this.failUnstarted(t, { outcome: 'failed', reason: 'budget_busy' })
     if (t.budget_wait_since_ms === null) this.emit(t.run_id, null, { type: 'notice', code: 'budget_busy' })
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, budget_wait_since_ms = ?, placed = 0, starting_deadline_ms = NULL
@@ -662,7 +665,8 @@ export class AgentCoreStart extends AgentCoreState {
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
         watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
-        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, budget_wait_since_ms = NULL,
+        requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
     this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
     if (advanceNow) this.advance(t.run_id)
     else this.d.scheduler.schedule({ id: `run-advance:${t.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + BUDGET_RETRY_MS })
@@ -678,7 +682,7 @@ export class AgentCoreStart extends AgentCoreState {
     await this.mintAndPlace(turnId, t.gen)
   }
 
-  /** The turn waited 60 s in the placement queue: it fails `pool_full`. */
+  /** The turn waited 60 s in the placement queue: it fails `pool_full` (an answer's resume goes back to its run's queue). */
   placementExpired(turnId: string): void {
     const t = this.turn(turnId)
     if (!t || t.state !== 'starting' || t.pool_queued !== 1) return

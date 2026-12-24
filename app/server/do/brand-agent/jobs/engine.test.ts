@@ -644,6 +644,27 @@ describe('review round 1', () => {
     expect(liveTurn(h)).toMatchObject({ client_key: 'key-behind01' })
   }))
 
+  it('the answer to a job\'s question waits for a free runner; a Pause meanwhile still ends the job and its resume', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    const parked = liveTurn(h)!
+    h.push(parked.turn_id, ...deferredEnd(5))
+    await settle()
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = await h.core.resumeDeferred(CHAT, 'allow', `q_${parked.turn_id.slice(2)}`)
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    await settle()
+    await h.tick(5 * MIN)
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'queued', job_id: jobId })
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running', last_turn_id: r.turnId })
+    await h.core.pause(by)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'cancelled' })
+    expect(h.turn(r.turnId).state).toBe('cancelled')
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.core.resume(by)
+    await h.tick(5 * MIN)
+    expect(liveTurn(h)).toBeUndefined()
+  }))
+
   it('Pause while a person\'s turn is ending at max_turns, then Resume: no job', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     wireJobs(h)

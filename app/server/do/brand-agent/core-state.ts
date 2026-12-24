@@ -35,6 +35,7 @@ export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
+  protected abstract requeue(t: TurnRow, counts: boolean, advanceNow?: boolean): void
   protected readonly d: CoreDeps
   protected readonly sql: SqlStorage
   /** Turns whose effects queue is being drained by this instance (one drain per turn at a time). */
@@ -331,8 +332,17 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   // ---------- endings ----------
 
-  /** A turn that never ran ends here (`cancelled` with a why). */
+  /**
+   * An answer's resume kept from starting by something that passes. The answer is taken once and the chat no longer
+   * waits on its question, so a resume cancelled for good would lose it: the same turn goes back to its run's queue, its
+   * end task still ahead of it. Not a job's on a pause: Pause ends the job, and its turns with it.
+   */
+  private outwaits(t: TurnRow, why: CancelWhy): boolean {
+    return t.resume_json !== null && (why === 'pool_full' || (why === 'paused' && t.job_id === null))
+  }
+  /** A turn that never ran ends here (`cancelled` with a why), unless it's an answer's resume that waits (`outwaits`). */
   protected cancelUnstarted(t: TurnRow, why: CancelWhy) {
+    if (this.outwaits(t, why)) return this.requeue(t, false, false)
     this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why })
     this.closeUnstarted(t, 'cancelled', null, null, why)
   }
@@ -466,6 +476,12 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       return this.failUnstarted(t, end, by)
     }
     if (t.state === 'ended' || t.state === 'cancelled') return
+    // Its placement is still out: the attempt's token goes, so a runner that took it can do nothing, and it's told to stop.
+    if (t.state === 'starting' && 'cancel' in end && this.outwaits(t, end.cancel)) {
+      this.requeue(t, false, false)
+      this.stopOnRunner(t)
+      return
+    }
     if (t.fenced === 1) {
       // Fenced already (the gate's `turn_budget`, say): a later pause, removal or delete still says so, so the turn's
       // end never reads as a clean limit (M1-B: a job never starts from it). The outcome stays the first fence's.
@@ -487,10 +503,10 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'fenced')
     this.gate.stopWaiters(t.turn_id)
     this.watchTask(t.turn_id, now + GRACE_MS)
-    if (t.runner !== null) {
-      const runner = t.runner
-      void this.d.ports.pool.stop(runner, t.turn_id).catch(err => console.error({ event: 'turn_stop_failed', error: safeError(err) }))
-    }
+    this.stopOnRunner(t)
+  }
+  private stopOnRunner(t: TurnRow) {
+    if (t.runner !== null) void this.d.ports.pool.stop(t.runner, t.turn_id).catch(err => console.error({ event: 'turn_stop_failed', error: safeError(err) }))
   }
 
   /**

@@ -584,6 +584,18 @@ describe("a question's resume always runs before a turn queued behind the asking
     expect(h.events(p.runId).filter(e => e.type === 'turn.finished').at(-1)).not.toHaveProperty('waits')
   }))
 
+  it('the answer waiting for a free runner still goes before the turn queued behind', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-e', 'holde')
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = ok(await h.core.resumeDeferred('c-hold-e', 'allow', qid(p.turnId)))
+    await settle()
+    await h.tick(10 * 60 * SEC)
+    expect([h.turn(r.turnId).state, h.turn(q.turnId).state]).toEqual(['queued', 'queued'])
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.tick(60 * SEC)
+    expect([h.turn(r.turnId).state, h.turn(q.turnId).state]).toEqual(['live', 'queued'])
+  }))
+
   it('nobody answers: the turn queued behind runs once the expired question has closed', () => inAgent(async h => {
     const { p, q } = await asksWithOneQueued(h, 'c-hold-b', 'holdb')
     await h.tick(QUESTION_TTL_MS)

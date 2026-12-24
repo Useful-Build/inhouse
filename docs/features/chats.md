@@ -1939,10 +1939,14 @@ Chat: a turn that can't start or whose runner dies (the product)
   Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
             saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh); a message
             waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
-            ahead of it doesn't count against them
+            ahead of it doesn't count against them; the answer to a question is never lost to a full runner pool, a
+            Pause or a restart: it waits and carries the task on once it can (for a busy budget, up to 45 minutes),
+            and a routine's run stays open until then; a long job's still ends with its job on a Pause
   Covered:  server/do/brand-agent/core.test.ts, server/do/brand-agent/jobs/engine.test.ts,
-            server/do/brand-agent/jobs/rules.test.ts, server/do/runner/pool.test.ts
-  Gaps:     the fourth message and later behind one slow container start wait for the next pass, on a fresh clock
+            server/do/brand-agent/jobs/rules.test.ts, server/do/runner/pool.test.ts,
+            server/do/brand-agent/p6-seams.test.ts and server/questions/questions.test.ts (an answer that waits)
+  Gaps:     the fourth message and later behind one slow container start wait for the next pass, on a fresh clock; an
+            answer already being worked on when a Pause comes ends there, as any turn does
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench

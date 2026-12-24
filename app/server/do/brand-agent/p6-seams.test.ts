@@ -469,6 +469,103 @@ describe('onEnd across a deferral: parked, fired exactly once (A7, A8; failure 5
     await h.tick(SEC)
     expect(ends).toEqual([{ id: 'test-end:key-rwai01', payload: { turnId: resumed.turn_id, runId: resumed.run_id, chatId: 'rc-wait', outcome: 'done', failure: null, structuredOutput: null } }])
   }))
+
+  // The person's answer is taken once, so its turn must outlive whatever only keeps it from starting: it stays the same
+  // turn, waiting in its run, until it runs.
+  const answered = async (h: Harness, ends: unknown[], chatId: string, key: string) => {
+    await d1Chat(chatId, 'm_system')
+    const a = ok(await routine(h, chatId, key)); await settle()
+    defer(h, a.turnId)
+    return { a, answer: async () => { const r = ok(await h.core.resumeDeferred(chatId, 'allow', qid(a.turnId))); await settle(); expect(ends).toEqual([]); return r } }
+  }
+  /** The resume is live, the only one of its question; it ends, and so does the parked turn's end task, once. */
+  const runsOnce = async (h: Harness, ends: unknown[], r: SendTurnResult, chatId: string, key: string) => {
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'live', cancel_why: null })
+    expect(h.turns().filter(t => t.chat_id === chatId)).toHaveLength(2)
+    expect(h.events(r.runId).filter(e => e.type === 'turn.cancelled')).toEqual([])
+    expect(ends).toEqual([])
+    h.push(r.turnId, ...fullAnswer('ok', 4))
+    await h.tick(SEC)
+    await h.tick(10 * MIN)
+    expect(ends).toEqual([{ id: `test-end:${key}`, payload: end(r, chatId, 'done', null) }])
+  }
+
+  it('an answer\'s resume that finds no free runner waits for one: its end fires once, at its true end', () => inEnds(async (h, ends) => {
+    const { answer } = await answered(h, ends, 'rc-full', 'key-rful01')
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = await answer()
+    for (let i = 0; i < 5; i++) await h.tick(MIN)
+    expect(ends).toEqual([])
+    h.pool.placeAnswer = { admitted: 'runner-1' }
+    await h.tick(MIN)
+    await runsOnce(h, ends, r, 'rc-full', 'key-rful01')
+  }))
+
+  it('an answer\'s resume whose 60 seconds in the placement queue ran out waits on, and a restart there changes nothing', () => inEnds(async (h, ends) => {
+    const { answer } = await answered(h, ends, 'rc-exp60', 'key-re6001')
+    h.pool.placeAnswer = { queued: true }
+    const r = await answer()
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'starting', pool_queued: 1 })
+    h.core.placementExpired(r.turnId)
+    await h.tick(SEC)
+    expect(ends).toEqual([])
+    await h.tick(MIN)
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'starting', pool_queued: 1 })
+    h.sql.exec('UPDATE turns SET starting_deadline_ms = 0 WHERE turn_id = ?', r.turnId)
+    h.sched.schedule({ id: `turn-watch:${r.turnId}`, kind: 'turn-watch', dueAtMs: h.clock.now, payload: { turnId: r.turnId } })
+    await h.tick(SEC)
+    expect(ends).toEqual([])
+    h.pool.placeAnswer = { admitted: 'runner-1' }
+    await h.tick(MIN)
+    await runsOnce(h, ends, r, 'rc-exp60', 'key-re6001')
+  }))
+
+  it('an answer\'s resume waits out a pause: in the placement queue, or with its placement still out', async () => {
+    for (const [i, place] of ([{ queued: true }, () => new Promise(() => {}), { ambiguous: 'runner-1' }] as const).entries()) {
+      await inEnds(async (h, ends) => {
+        const chatId = `rc-pz${i}`
+        const key = `key-rpz00${i}`
+        const { answer } = await answered(h, ends, chatId, key)
+        h.pool.placeAnswer = place as Harness['pool']['placeAnswer']
+        const r = await answer()
+        expect(h.turn(r.turnId).state).toBe('starting')
+        await h.core.pause(ADMIN)
+        for (let m = 0; m < 5; m++) await h.tick(MIN)
+        expect(h.turn(r.turnId).state).toBe('queued')
+        expect(ends).toEqual([])
+        h.pool.placeAnswer = { admitted: 'runner-1' }
+        await h.core.resume(ADMIN)
+        await h.tick(SEC)
+        await runsOnce(h, ends, r, chatId, key)
+      })
+    }
+  })
+
+  it('an answer\'s resume waits for money other turns hold, past the two minutes a question waits', () => inEnds(async (h, ends) => {
+    const { answer } = await answered(h, ends, 'rc-money', 'key-rmon01')
+    const free = h.usage.reserveAnswer
+    h.usage.reserveAnswer = { refused: 'budget_busy' }
+    const r = await answer()
+    for (let i = 0; i < 20; i++) await h.tick(MIN)
+    expect(h.turn(r.turnId).state).toBe('queued')
+    h.usage.reserveAnswer = free
+    await h.tick(MIN)
+    await runsOnce(h, ends, r, 'rc-money', 'key-rmon01')
+  }))
+
+  it('a Stop on an answer\'s resume that waits for a runner ends it for good', () => inEnds(async (h, ends) => {
+    const { answer } = await answered(h, ends, 'rc-stopw', 'key-rstw01')
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = await answer()
+    expect(h.turn(r.turnId).state).toBe('queued')
+    expect(h.core.stop(r.turnId, SYSTEM)).toEqual({ ok: true })
+    await h.tick(SEC)
+    expect(ends).toHaveLength(1)
+    h.pool.placeAnswer = { admitted: 'runner-1' }
+    await h.tick(10 * MIN)
+    expect(h.turn(r.turnId).state).toBe('ended')
+    expect(ends).toHaveLength(1)
+  }))
 })
 
 describe('TaskContext.chats.status (P4, B2; failure 6)', () => {
