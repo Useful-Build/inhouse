@@ -9,7 +9,7 @@ import type { ActionCard } from '../../agent/types'
 import { cn } from '@/lib/utils'
 import { Kbd } from '../../ui'
 import { alwaysCoversOf, captionOf } from './ask-card'
-import type { Answer, CardButton } from './ask-card'
+import type { Answer, CardButton, Hides } from './ask-card'
 
 /** Leaving an answer only counts after this long, so moving across the row goes straight from one to the next. */
 const LEAVE_GRACE_MS = 60
@@ -18,8 +18,8 @@ export interface CardAnswersProps {
   /** The card whose words the captions use: the card the answers belong to (as it waited, after a press guessed on screen). Null for answers of no one card, which bring their own `captions`. */
   card: ActionCard | null
   captions?: Readonly<Record<string, string>>
-  /** The card keeps some of what goes out behind Show more (ask-card.ts `captionOf`). */
-  hides?: boolean
+  /** Where some of what goes out waits, if any does (ask-card.ts `captionOf`). */
+  hides?: Hides
   /** Each answer's key is shown on it (Approvals, once a key was used). */
   hints?: boolean
   answers: readonly Answer[]

@@ -141,7 +141,7 @@ describe('a tool nobody has reviewed, which may move money', () => {
   })
 
   test('Approve says "exactly as shown" only where every input is: in the panel, and on a card with none hidden', async () => {
-    await show(refund({ says: 'Close ticket 4821 in Acme.', lines: ['ticket_id: 4821', 'status: "solved"'] }))
+    await show(refund({ title: 'Close ticket in Acme', says: 'Close ticket 4821 in Acme.', lines: ['ticket_id: 4821', 'status: "solved"'] }))
     expect(args()).toEqual([])
     expect(caption()).toBe(REST)
     vi.useRealTimers()
@@ -149,8 +149,41 @@ describe('a tool nobody has reviewed, which may move money', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-card-sheet] [data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.'), { timeout: 10_000 })
     act(() => root.unmount())
     root = createRoot(host)
-    await show(refund({ lines: ['ticket_id: 4821', 'status: "solved"'] }))
+    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', 'status: "solved"'] }))
     expect(caption()).toBe('It goes out now, exactly as shown.')
+  })
+
+  const FOLDED = 'It goes out now. Press Show all to see the rest.'
+  test('a value folded behind Show all is said under Approve until it is opened', async () => {
+    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', `body: ${JSON.stringify('x'.repeat(700))}`] }))
+    expect(caption()).toBe(FOLDED)
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
+    expect(caption()).toBe('It goes out now, exactly as shown.')
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
+    expect(caption()).toBe(FOLDED)
+  })
+
+  test('the panel says "exactly as shown" only once its long list, and every long value in it, is open', async () => {
+    const lines = [...Array.from({ length: 44 }, (_, i) => `field_${i}: "v${i}"`), `body: ${JSON.stringify('x'.repeat(700))}`]
+    await show(refund({ title: 'Close ticket in Acme', lines }))
+    vi.useRealTimers()
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
+    const said = () => document.querySelector('[data-card-sheet] [data-card-caption]')?.textContent
+    await vi.waitFor(() => expect(said()).toBe(FOLDED), { timeout: 10_000 })
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-card-sheet] [data-args-show-all]')!.click() })
+    expect(said()).toBe(FOLDED)
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-card-sheet] [data-arg-show-all]')!.click() })
+    expect(said()).toBe('It goes out now, exactly as shown.')
+  })
+
+  test('a call about money whose amount no input names keeps every input on the card', async () => {
+    const lines = ['order_id: 1001', 'value: 500', 'reason: "late"', 'note: "x"']
+    await show(refund({ says: 'Refund order 1001 in Acme.', lines }))
+    expect(args()).toHaveLength(4)
+    act(() => root.unmount())
+    root = createRoot(host)
+    await show(refund({ title: 'Api request in Acme', says: 'Change order 1001 in Acme.', lines: ['path: "/orders/1001/refunds"', ...lines] }))
+    expect(args()).toHaveLength(5)
   })
 })
 

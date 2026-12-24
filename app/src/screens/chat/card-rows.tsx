@@ -18,14 +18,14 @@ function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] |
 export const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
 
 /** A single action in full, under its title: its sentence, every row, and their notes. */
-export function SheetDetails({ card, unreviewed, args, className }: { card: ActionCard; unreviewed: boolean; args: ArgRow[] | null; className: string }) {
+export function SheetDetails({ card, unreviewed, args, onFolded, className }: { card: ActionCard; unreviewed: boolean; args: ArgRow[] | null; onFolded?: (folded: boolean) => void; className: string }) {
   return (
     <div className={cn('flex flex-col', className)}>
       {card.says && <p className="m-0 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
       <SpendRows card={card} />
       {spendSource(card) !== null && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{spendSource(card)}</p>}
       {unreviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
-      {card.purchaseOrder ? <OrderRows order={card.purchaseOrder} /> : <SingleRows card={card} args={args} />}
+      {card.purchaseOrder ? <OrderRows order={card.purchaseOrder} /> : <SingleRows card={card} args={args} onFolded={onFolded} />}
       {unreviewed && hasJoiners(card.lines) && <p className="m-0 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
       {card.detail?.note && <p className="m-0 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
     </div>
@@ -40,7 +40,7 @@ export function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: numb
   return { takeFacts, takeMain }
 }
 
-export function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
+export function SingleRows({ card, args, limit, onFolded }: { card: ActionCard; args: ArgRow[] | null; limit?: number; onFolded?: (folded: boolean) => void }) {
   const { main, facts } = singleRows(card, args)
   const { takeFacts, takeMain } = singleTake(card, args, limit)
   // The facts and the rows read as one list: under the facts the rows start on a divider, not a gap.
@@ -52,7 +52,7 @@ export function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgR
           {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
         </ul>
       )}
-      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} money={card.movesMoney} className={under} />)
+      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} money={card.movesMoney} onFolded={onFolded} className={under} />)
         : takeMain > 0 && (
           <ul className={cn('m-0 list-none p-0 text-approval-row text-foreground-2', under)} data-card-rows>
             {(main as string[]).slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}

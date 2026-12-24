@@ -48,7 +48,7 @@ import { SheetDetails, singleCount, SingleRows, singleTake } from './card-rows'
 import { ORDER_ROWS, OrderLine, OrderRows } from './OrderRows'
 import { FixSteps, StepsLogos } from './FixSteps'
 import { stepsRisk } from './fix-steps'
-import { amountFirst, pricedNow, saysAmount } from './spend-words'
+import { amountFirst, amountUnread, pricedNow, saysAmount } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { argRows, ARGS_SHOWN, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
@@ -223,6 +223,9 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const pressedOn = useRef<{ key: string; card: ActionCard } | null>(null)
   // The full list is open, with the card as it was when it opened: its answer covers that card's items and totals.
   const [sheet, setSheet] = useState<ActionCard | null>(null)
+  // Whether a value on the card, or a row or a value in its panel, is still folded behind Show all.
+  const [cardFolded, setCardFolded] = useState(false)
+  const [sheetFolded, setSheetFolded] = useState(false)
   // The most items seen on this batch while it waited (its reads, the full list's pages), and how many the answer left
   // for their own card.
   const tipSeen = useRef(first?.batch?.itemCount ?? 0)
@@ -574,8 +577,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
   // On a tool nobody has reviewed, how much stays on the card, whatever the sentence leaves out.
   const amounts = unreviewed ? Math.min(ARGS_SHOWN, card.lines.filter(saysAmount).length) : 0
-  const folds = said && amounts === 0
-  const rowCap = said ? amounts : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : Math.max(CARD_ROWS, amounts)
+  // A call about money that names no amount we can read: any input may be how much, so none waits behind Show more.
+  const amountLost = unreviewed && !card.spend && amountUnread(card)
+  const folds = said && !amountLost && amounts === 0
+  const rowCap = amountLost ? ARGS_SHOWN : said ? amounts : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : Math.max(CARD_ROWS, amounts)
   // A purchase order's products are a table while it's open, and one line once it's answered.
   const order = gone ? undefined : card.purchaseOrder
   const singleHidden = batch || steps ? 0 : order ? (phase === 'done' ? 0 : Math.max(0, order.lines.length - ORDER_ROWS)) : Math.max(0, singleCount(card, args) - rowCap)
@@ -670,7 +675,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
           onResolve={(step, outcome, item) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'step' }, card, { step, item })} />
       )}
       {order && (phase === 'done' ? <OrderLine order={order} /> : <OrderRows order={order} limit={ORDER_ROWS} />)}
-      {!batch && !steps && !card.purchaseOrder && <SingleRows card={card} args={args} limit={rowCap} />}
+      {!batch && !steps && !card.purchaseOrder && <SingleRows card={card} args={args} limit={rowCap} onFolded={setCardFolded} />}
       {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
         <MoreLine text={folds ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
@@ -722,7 +727,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
                 onCancel={() => { flushSync(() => setChange(c => ({ ...c, open: false }))); focusChange(foldRef.current) }} />
             ) : <>
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
-            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hides={singleHidden > 0} hints={hints} busy={busy && phase !== 'going'} unread={unread}
+            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hides={singleHidden > 0 ? 'more' : cardFolded && 'all'} hints={hints} busy={busy && phase !== 'going'} unread={unread}
               kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}
               onPress={pressAnswer} pressStart={pressStart} labelOf={labelOf} />
             </>}
@@ -733,7 +738,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          <CardSheet {...cardSheetProps}><SheetDetails card={priced} unreviewed={unreviewed} args={args} className="px-5" /></CardSheet>
+          <CardSheet {...cardSheetProps} hides={sheetFolded && 'all'}><SheetDetails card={priced} unreviewed={unreviewed} args={args} onFolded={setSheetFolded} className="px-5" /></CardSheet>
         </Suspense>
       )}
     </div>
