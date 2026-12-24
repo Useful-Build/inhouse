@@ -27,7 +27,7 @@ import { hashRunToken } from './tokens.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { utcTimeLine } from '../../prompt/turn-context.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
-import { MEMBER, MIN, OTHER, SEC, deferred, ev, fullAnswer, inAgent, settle, typesOf } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle, typesOf } from '../../testing/brand-agent/core-harness.ts'
 import { checkTimeBoxed } from '../../testing/time-boxed.ts'
 
 // The harness's clock (core-harness.ts T0) is Friday 2100-01-01 00:00 UTC: an hour after the seeded store check's Thursday
@@ -753,6 +753,35 @@ describe('a now message sent before the turn it replaces went live', () => {
     await settle()
     expect(h.turn(b.turnId).state).toBe('live')
     expect(h.events(b.runId).filter(e => e.type === 'turn.started').map(e => 'turnId' in e && e.turnId)).toEqual([b.turnId])
+  }))
+
+  it("a fix started from Today is replaced too, while it's still starting", () => inAgent(async h => {
+    await d1Chat('c1', MEMBER)
+    h.pool.placeAnswer = { queued: true }
+    const a = await h.core.submitTurn({
+      chatId: 'c1', by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25,
+      webFetchDomains: null, input: { clientTurnKey: 'key-nwf01', text: 'fix it', priority: 'next', model: 'sonnet', attachments: [] },
+    }, { source: 'fix' })
+    if ('refused' in a) throw new Error(`refused ${JSON.stringify(a)}`)
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'starting', source: 'fix' })
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    const b = ok(await h.submit('c1', 'key-nwf02', { priority: 'now' }))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'interrupted' })
+    expect(h.turn(b.turnId).state).toBe('live')
+  }))
+
+  it('a turn put back in the queue by a runner that would not take it is not asked after the new one', () => inAgent(async h => {
+    h.pool.placeAnswer = { refused: 'draining' }
+    const a = ok(await h.submit('c1', 'key-nwr01'))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'queued', budget_wait_since_ms: null })
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    const b = ok(await h.submit('c1', 'key-nwr02', { priority: 'now' }))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'interrupted' })
+    expect(h.turn(b.turnId).state).toBe('live')
   }))
 
   it('a turn waiting in the placement queue leaves it', () => inAgent(async h => {

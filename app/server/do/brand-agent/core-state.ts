@@ -512,14 +512,16 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.stopOnRunner(t)
   }
   /**
-   * A `now` message takes the place of the run's turn that isn't live yet: still starting, or the person's own put back
-   * to wait for the budget. Left alone it would be answered in full, before that message or after it. The run is held
-   * meanwhile, so the caller's `advance` claims the message. Only a person's or a job's: an action's result or a
-   * check-back was never what the message takes the place of.
+   * A `now` message takes the place of the run's turn that isn't live yet: still starting, or the person's own (their
+   * message, or a fix they started) put back in the queue after a start (for the budget, a drain, a lost placement). Left
+   * alone it would be answered in full, before that message or after it. The run is held meanwhile, so the caller's
+   * `advance` claims the message. Never an answer's resume, an action's result or a check-back: the message doesn't take
+   * their place, and ending one would lose what it tells the agent. A job's step put back stays too: it's how the job
+   * carries on after the message.
    */
   protected endReplaced(runId: string) {
     const unstarted = this.sql.exec<TurnRow>(
-      "SELECT * FROM turns WHERE run_id = ? AND (state = 'starting' AND source IN ('person', 'job') OR state = 'queued' AND source = 'person' AND budget_wait_since_ms IS NOT NULL)", runId).toArray()
+      "SELECT * FROM turns WHERE run_id = ? AND (state = 'starting' AND source IN ('person', 'fix', 'job') OR state = 'queued' AND source IN ('person', 'fix') AND claimed_at_ms IS NOT NULL)", runId).toArray()
     this.holding.add(runId)
     try {
       for (const u of unstarted) {
