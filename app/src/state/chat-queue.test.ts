@@ -564,3 +564,36 @@ describe('Stop before the send has left', () => {
     expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual(['Any refunds today?', Q])
   })
 })
+
+// Undo takes the question back while its send is still on its way; the agent has already said that a run started.
+describe('Undo of Regenerate before its send has answered, the run already announced', () => {
+  test.each([['before', true], ['after', false]] as const)('the run announced %s Undo: its turn is stopped, and nothing of it shows', async (_name, first) => {
+    const l = await load()
+    void l.ui().ask(Q)
+    await run(60_000)
+    const cid = open(l), old = ids(l)
+    const real = l.mock.send.bind(l.mock)
+    let answer!: () => void
+    let turnId = ''
+    vi.spyOn(l.mock, 'send').mockImplementationOnce(async (chatId, input) => { const r = await real(chatId, input); turnId = r.turnId; await new Promise<void>(res => { answer = res }); return r })
+    const stop = vi.spyOn(l.mock, 'stop')
+    l.ui().regenerate(old, { text: Q })
+    await settle()
+    if (first) { l.ui().followActiveRuns(); await settle() }
+    l.ui().runToastUndo(l.ui().toasts.find(t => t.text === 'Asking again')!.id)
+    if (!first) l.ui().followActiveRuns()
+    await settle()
+    expect(l.ui().runs[cid]?.runId, 'its run is followed').toMatch(/^r_/)
+    answer()
+    await settle()
+    expect(stop.mock.calls.map(c => c[0])).toEqual([turnId])
+    await run(60_000)
+    expect(ids(l)).toEqual(old)
+    expect(Object.keys(l.ui().runs)).toEqual([])
+    // The same question, asked again later, is a new one: it shows with its answer.
+    void l.ui().ask(Q)
+    await run(60_000)
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, Q])
+    expect(l.ui().extras.at(-1)?.role).toBe('agent')
+  })
+})

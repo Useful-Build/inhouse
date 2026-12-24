@@ -438,10 +438,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         unsentModels.delete(local)
         updateChat(cid, c => ({ ...c, extras: c.extras.some(m => m.id === result.messageId) ? c.extras.filter(m => m.id !== local) : c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) }))
       }
+      // The chat or the run was dropped while the send was on its way: what it started is stopped, though the chat may follow
+      // that run by now (the agent said it started). Named all the same, so what was taken back stays off the screen.
+      if (cancelledSends.delete(token)) { rename(); agent.stop(result.turnId).catch(logFailure('could not stop the answer')); return }
       const run = own(get().runs, cid)
       if (!run) {
-        // The chat or the run was dropped while the send was on its way: what it started is stopped, as nobody follows it.
-        if (cancelledSends.delete(token)) { agent.stop(result.turnId).catch(logFailure('could not stop the answer')); return }
         if (!ended.has(token)) return
         // The run ended before the send came back, so the agent started a new run for it: follow that one from its first event.
         rename()
