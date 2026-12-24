@@ -202,6 +202,12 @@ describe('what is asked and made (failures 2, 3)', () => {
     })
     expect([outcome.kind, called, HUB_FACTS.some(h => h.accountId === a.account_id)]).toEqual(['sent', 0, false])
   })
+  it('asks for a large total in a currency with small units, as for any other', async () => {
+    await readStock(NOW, [{ ...PACK, cost: 15_000_000 }], 'IDR')
+    const a = await ask(input(100))
+    expect([a.state, a.units]).toEqual(['waiting', 1_500_000_000])
+    expect(cardOf(a, { memberId: ASKER, role: 'member' }, NOW).purchaseOrder).toMatchObject({ currency: 'IDR', lines: [{ quantity: 100, unitCost: 15_000_000 }] })
+  })
   it('sums the money it stands for', () => {
     const args = { supplier: 'S', currency: 'USD', expectedOn: TODAY, lines: [{ variantId: variant(1), sku: null, title: 'A', quantity: 3, unitCost: 250 }, { variantId: variant(2), sku: null, title: 'B', quantity: 1, unitCost: 1 }] }
     expect(purchaseOrderCreate.amount!(args, {} as never)).toEqual({ minor: 751, currency: 'USD' })

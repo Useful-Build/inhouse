@@ -8,7 +8,7 @@ import { ActionApproverKindSchema, ActionChoiceSchema, ActionIdSchema, ActionRes
 import { CeilingValuesSchema, LIMIT_MAX } from './ceiling.ts'
 import { GuardrailSchema, PermissionIdSchema } from './permissions.ts'
 import { QuestionIdSchema } from './questions.ts'
-import { WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
+import { OWN_OPERATION, WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
 import { CheckRuleIdSchema } from './check-rules.ts'
@@ -217,8 +217,8 @@ export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
  */
 export const NeedsCheckWhySchema = z.enum(['timeout', 'unknown', 'thrown', 'bad_result', 'stale', 'restore', 'part'])
 const ACTION_RECORDS = z.number().int().min(1).max(1_000_000)
-/** An action's units, which for money are the shop's minor currency units (ceiling.ts `LIMIT_MAX`). */
-const ACTION_UNITS = z.number().int().min(1).max(LIMIT_MAX)
+/** An action's units, which for money are the shop's minor currency units: at most ceiling.ts `LIMIT_MAX`, but for a purchase order (below). */
+const ACTION_UNITS = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
 const ACTION_ATTEMPT = z.number().int().min(1).max(1000)
 
 const line = <A extends AuditAction, S extends z.ZodRawShape>(action: A, shape: S) => z.object({ action: z.literal(action), ...shape }).strict()
@@ -360,7 +360,8 @@ const otherLines = [
     actionId: ActionIdSchema, operation: WriteOperationArgSchema, verdict: z.enum(['run', 'ask', 'exact']), guardrail: GuardrailSchema.optional(),
     origin: z.enum(['chat', 'job', 'routine']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
     authority: z.literal('switch').optional(),
-  }),
+    // A purchase order has no ceiling, and a currency with small units takes an ordinary one past the ceilings' top.
+  }).refine(a => a.operation === OWN_OPERATION || a.units <= LIMIT_MAX, { path: ['units'], message: 'More units than any limit allows' }),
   /** `permissionId`: the permission an "Always allow" made or found, whose use this action reserved. */
   /**
    * `approverKind`: who could answer it; `admins` when any admin could (the answering admin is the
