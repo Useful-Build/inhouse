@@ -14,8 +14,9 @@ const firstWords = (text: string): string => {
 }
 
 /** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  Paused, only Send now sends it (D). Edit waits while another is edited (F), all three while it is on its way to the agent. */
-export function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
+ *  Paused, only Send now sends it (D). Edit waits while another is edited (F), all three while it is on its way to the agent.
+ *  While the chat waits for an answer (`waiting`) it can only be removed. */
+export function QueuedChip({ q, editing, waiting, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; waiting: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
   const phone = useUi(s => s.phone)
   const words = firstWords(q.text)
   const lost = lostText(q)
@@ -28,8 +29,8 @@ export function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: Que
         <span className="ellipsis text-foreground-2">{q.text}</span>
         {lost !== null && <span id={lostId} data-queued-lost className="text-xs text-muted-foreground">{lost}</span>}
       </span>
-      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing || q.sending} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
-      <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} aria-describedby={lost === null ? undefined : lostId} disabled={q.sending} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>
+      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing || waiting || q.sending} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
+      {!waiting && <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} aria-describedby={lost === null ? undefined : lostId} disabled={q.sending} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>}
       <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" disabled={q.sending} onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
     </div>
   )

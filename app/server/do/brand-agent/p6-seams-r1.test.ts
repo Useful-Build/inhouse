@@ -128,12 +128,20 @@ describe('item 2: the resume never interrupts the parked turn, and runs before a
     expect(ends).toEqual([{ id: 'test-end:key-rlive1', payload: end(r, 'rc-live', 'done', null) }])
   }))
 
-  it("a person's now-send into a chat whose resume is queued waits (waiting_answer)", () => inAgent(async h => {
+  it("a person's now-send into a chat whose resume is queued goes behind it, and leaves the asking turn to end by itself", () => inAgent(async h => {
     await d1Chat('c-nowq', MEMBER)
     const a = ok(await h.submit('c-nowq', 'key-nowq01')); await settle()
     h.push(a.turnId, ev.started(), ev.text('asking'), ev.deferred(), ev.checkpoint(2, 'u2', 1))
-    expect(ok(await h.core.resumeDeferred('c-nowq', 'allow', qid(a.turnId))).position).toBe('queued')
-    expect(await h.submit('c-nowq', 'key-nowq02', { priority: 'now' })).toEqual({ refused: { code: 'conflict', reason: 'waiting_answer' } })
+    const r = ok(await h.core.resumeDeferred('c-nowq', 'allow', qid(a.turnId)))
+    expect(r.position).toBe('queued')
+    const b = ok(await h.submit('c-nowq', 'key-nowq02', { priority: 'now' }))
+    expect([b.position, h.turn(a.turnId).interrupt_asked, h.pool.calls.filter(c => c.method === 'interrupt')]).toEqual(['queued', 0, []])
+    h.push(a.turnId, ev.success(), ev.released(CP))
+    await settle()
+    expect([h.turn(a.turnId).outcome, h.turn(r.turnId).state, h.turn(b.turnId).state]).toEqual(['done', 'live', 'queued'])
+    h.push(r.turnId, ...fullAnswer('fine', 4))
+    await settle()
+    expect(h.turn(b.turnId).state).toBe('live')
   }))
 })
 
@@ -297,7 +305,7 @@ describe('item 7: resume waits for draining and a full queue without counting; t
     expect(chatRow(h, 'c-dr').session).toBe('waiting')
   }))
 
-  it('a full queue (20 queued for the member): refused queue_full, retried with attempts 0; runs once there is room', () => inAgent(async h => {
+  it('a full queue (20 queued for the member) never holds an answer up: its resume runs at once', () => inAgent(async h => {
     await d1Chat('rc-qf', 'm_system')
     const a = ok(await routine(h, 'rc-qf', 'key-qf0000', { onEnd: undefined })); await settle()
     h.push(a.turnId, ev.started(), ev.text('x'), ev.deferred(), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released(CP))
@@ -307,12 +315,10 @@ describe('item 7: resume waits for draining and a full queue without counting; t
       h.push(live.turnId, ev.started(), ev.text('busy'))
       for (let i = 0; i < 10; i++) expect(ok(await routine(h, c, `key_${c}_${i}`.replace(/-/g, '_'), { onEnd: undefined })).position).toBe('queued')
     }
-    expect(await h.core.resumeDeferred('rc-qf', 'allow', qid(a.turnId))).toEqual({ refused: { code: 'rate_limited', reason: 'queue_full' } })
-    // Two retries while the live turns still hold the queue full (the fake runner's silence ends them after ~3 min).
-    for (let i = 0; i < 2; i++) await h.tick(MIN)
-    expect(taskRow(h, `deferred-resume:${qid(a.turnId)}`)).toEqual({ state: 'ready', attempts: 0 })
-    h.core.stop(h.turns().find(t => t.client_key === 'key_rc_qf1_0')!.turn_id, SYSTEM)
-    await h.tick(MIN)
+    expect(await routine(h, 'rc-qf1', 'key_rc_qf1_10', { onEnd: undefined })).toEqual({ refused: { code: 'rate_limited', reason: 'queue_full' } })
+    const r = ok(await h.core.resumeDeferred('rc-qf', 'allow', qid(a.turnId)))
+    await settle()
+    expect(h.turn(r.turnId).state).toBe('live')
     expect(taskRow(h, `deferred-resume:${qid(a.turnId)}`)).toBeNull()
     expect(h.turns().filter(t => t.client_key === `resume_${qid(a.turnId)}`)).toHaveLength(1)
   }))

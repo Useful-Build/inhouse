@@ -359,7 +359,7 @@ function Thread() {
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms, folds).answer[0] : undefined
-  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
+  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking || !!view?.starting } : null
 
   /**
    * The live turn's blocks with words, each a note as its stored part's (same element, same key, same list), after the
@@ -612,7 +612,7 @@ function Thread() {
                     </ThreadRow>
                   )
                 }
-                const streaming = thinking && b.at + b.ms.length === msgs.length
+                const streaming = thinking && !view?.starting && b.at + b.ms.length === msgs.length // the turn before one still to start is over
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
@@ -742,7 +742,7 @@ function Thread() {
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
                 <div key={q.id} role="listitem" className="min-w-0">
-                  <QueuedChip q={q} editing={editingId !== undefined} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
+                  <QueuedChip q={q} editing={editingId !== undefined} waiting={view?.waiting === true} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
                 </div>
               ))}
             </div>

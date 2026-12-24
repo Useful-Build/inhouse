@@ -8,8 +8,8 @@ vi.mock('../../state/store', () => ({ useUi: (pick: (s: { phone: boolean }) => u
 
 const { QueuedChip } = await import('./QueuedChip')
 const nothing = () => undefined
-const chip = (over: Partial<QueuedMsg>) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(QueuedChip, {
-  q: { id: 'q1', text: 'Only the outlet', model: null, paused: true, ...over }, editing: false, onEdit: nothing, onSendNow: nothing, onRemove: nothing,
+const chip = (over: Partial<QueuedMsg>, waiting = false) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(QueuedChip, {
+  q: { id: 'q1', text: 'Only the outlet', model: null, paused: true, ...over }, editing: false, waiting, onEdit: nothing, onSendNow: nothing, onRemove: nothing,
 })))
 
 // A waiting message that came back from a reload without its file or quote: Send now sends the words alone.
@@ -24,6 +24,14 @@ describe('a waiting message that lost what it carried', () => {
     const id = /id="([^"]+)" data-queued-lost/.exec(html)?.[1]
     expect(id, 'the line has an id').toBeTruthy()
     expect(/<button[^>]*data-queued-send[^>]*>/.exec(html)?.[0], 'and Send now is described by it').toContain(`aria-describedby="${id}"`)
+  })
+
+  test('says so while the chat waits for an answer too, when it can only be removed', () => {
+    const html = chip({ lostFiles: true }, true)
+    expect(html).toContain('data-queued-lost')
+    expect(html).not.toContain('data-queued-send')
+    expect(/<button[^>]*aria-label="Edit queued message[^>]*>/.exec(html)?.[0]).toContain('disabled=""')
+    expect(/<button[^>]*data-queued-remove[^>]*>/.exec(html)?.[0]).not.toContain('disabled=')
   })
 
   test('says nothing when nothing was lost', () => {
