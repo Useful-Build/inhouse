@@ -1,9 +1,9 @@
 // The history tools (agent-tools "5. History"): search and read the run's person's own past
-// chats. It searches chats only (routine runs aren't searchable yet).
+// chats. A routine's run reads past runs instead: those the person it acts for may read (store.ts).
 import { z } from 'zod'
 import { ChatIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
-import type { InhouseToolName, ToolDeps, ToolHandler } from '../../server/tool.ts'
+import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 import { historyStore } from './store.ts'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -17,7 +17,7 @@ const cut = (s: string) => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}… (c
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const who = (role: 'user' | 'agent') => (role === 'user' ? 'Person' : 'Agent')
 
-const storeOf = (deps: ToolDeps) => historyStore({ db: deps.db })
+const storeOf = (deps: ToolDeps, scope: ToolScope) => historyStore({ db: deps.db, chatId: scope.chatId })
 
 /** The history area's handlers (composed in ../index.ts). */
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
@@ -33,7 +33,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const beforeMs = before === undefined ? null : dayMs(before)
       if (afterMs === null && after !== undefined) return refusal('invalid_date', `"${after}" isn't a day. Write it as YYYY-MM-DD, like "2026-11-03".`)
       if (beforeMs === null && before !== undefined) return refusal('invalid_date', `"${before}" isn't a day. Write it as YYYY-MM-DD, like "2026-11-03".`)
-      const hits = await storeOf(deps).search(scope.memberId, query, { afterMs, beforeMs, limit })
+      const hits = await storeOf(deps, scope).search(scope.memberId, query, { afterMs, beforeMs, limit })
       if (hits.length === 0) return answer(`No past chat matches "${query}". Try other words or a wider date range.`, { matches: [] })
       const lines = hits.map(h => `- ${day(h.atMs)}, "${h.chatTitle}" (chat_id: ${h.chatId}), ${who(h.role)}: ${h.snippet}`)
       return answer(`${hits.length} ${hits.length === 1 ? 'match' : 'matches'}. Read a chat in full with history_read:\n${lines.join('\n')}`, {
@@ -49,7 +49,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       limit: z.number().int().min(1).max(50).default(20).describe('At most this many messages (1 to 50).'),
     }).strict(),
     async call({ chat_id, from_position, limit }, scope, deps) {
-      const chat = await storeOf(deps).read(scope.memberId, chat_id, { fromPos: from_position, limit })
+      const chat = await storeOf(deps, scope).read(scope.memberId, chat_id, { fromPos: from_position, limit })
       if (!chat) return refusal('not_found', `No past chat of this person has chat_id "${chat_id}". Use history_search to find it.`)
       const lines = chat.messages.map(m => `${who(m.role)} (${day(m.atMs)}): ${cut(m.text)}`)
       const head = `"${chat.title}", started ${day(chat.createdAtMs)}, last ${day(chat.lastAtMs)}.`

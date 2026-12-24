@@ -11,6 +11,12 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
  */
 export const CREATOR_PERSONAL = `(s.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = s.creator_id OR t.owner_known = 0))`
 
+/**
+ * The chats of the runs a member may read, as `mayReadRunChat` decides, for a read across many: a subquery of chat ids
+ * with one `?`, the member's id. NULL (no one) reads only the runs of creators who hold no personal connection.
+ */
+export const READABLE_RUN_CHATS = `(SELECT s.chat_id FROM routine_slots s WHERE s.turn_id IS NOT NULL AND (s.creator_id = ? OR NOT ${CREATOR_PERSONAL}))`
+
 /** A run as the check reads it: whether it started, its creator, and `CREATOR_PERSONAL` for it. */
 export interface RunAccess { turn_id: string | null; creator_id: string; creator_personal: 0 | 1 }
 
