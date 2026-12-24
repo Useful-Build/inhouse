@@ -31,6 +31,10 @@ export const attachmentNameTooLong = (name: string): boolean => {
 export const ATTACHMENT_NAME_TOO_LONG = 'The name is too long. Keep it under 200 letters or numbers, or about 76 characters in Chinese, Japanese or Korean.'
 export const NO_MODEL_NOTE = 'No model yet. An Admin turns one on in Settings.'
 
+/** What a reload took from a message that hadn't reached the agent: sent now, its words go alone. Null when it is whole. */
+export const lostText = (q: { lostFiles?: true; lostQuote?: true }): string | null => (!q.lostFiles && !q.lostQuote ? null
+  : `${q.lostFiles && q.lostQuote ? "Its files and quote weren't" : q.lostFiles ? "Its files weren't" : "Its quote wasn't"} kept. Only the words will be sent.`)
+
 /** What a turn says when its model was switched off: the failed turn and the refused send (turn-text.ts). The failed line offers "Pick another model" when its text is one of these. */
 export const MODEL_OFF_FAILED = "The model for this answer is switched off, so it didn't run. Pick another model and ask again."
 export const MODEL_OFF_REFUSED = 'Your team turned this model off. Pick another and ask again.'

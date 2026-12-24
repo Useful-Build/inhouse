@@ -5,7 +5,7 @@ import { agent, demo as demoControls } from '../agent'
 import type { Attachment, ChatMessage, RunFrame } from '../agent/types'
 import { AgentError } from '../agent/types'
 import { REASON } from '../../shared/contract/error-codes'
-import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, emptyView, upsert } from '../screens/chat/notes'
+import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, emptyView, lostText, upsert } from '../screens/chat/notes'
 import { heldFile, dropFile } from './pending-files'
 import type { AbortSet } from '../screens/chat/upload'
 import { instantOf } from '../lib/format'
@@ -26,7 +26,7 @@ import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, drop
 import type { UiState, UiActions, ChatAdds, ChatRun, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, demoSetupHidden, demoSwitches, loadDemo, saveDemo } from './store-demo'
 import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds } from './store-helpers'
-import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, unsentModels } from './store-session'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, unsentSends } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvalToastKey, approvals } from './store-approvals'
@@ -202,7 +202,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const lib = () => { if (!chat) throw new Error('The chat code is not loaded: a run starts only after loadChat().'); return chat }
 
   /** What one send carries. */
-  interface SendOpts { quote?: string; atts: Attachment[]; model: string | null; replacesRun?: string; priority?: 'now' | 'next' | 'later'; connectionsOff?: string[] }
+  interface SendOpts extends Pick<QueuedMsg, 'lostFiles' | 'lostQuote'> { quote?: string; atts: Attachment[]; model: string | null; replacesRun?: string; priority?: 'now' | 'next' | 'later'; connectionsOff?: string[] }
 
   /** What a frame changes in the store: the chat's view, its messages and the run's line above the composer. */
   const takeFrame = (cid: string, token: number, f: RunFrame) => {
@@ -321,9 +321,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const local = `${LOCAL}${key}`
     // A question tried again takes its failed line's place, and when it has to wait its own too.
     if (o.key) updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== o.failedLine && !(busy && m.id === local)) }))
+    // What a reload took from it goes with it: a send that fails still says so.
+    const lost = { ...(o.lostFiles ? { lostFiles: o.lostFiles } : {}), ...(o.lostQuote ? { lostQuote: o.lostQuote } : {}) }
     // Over a running answer the message waits above the composer, and is saved, until the agent has it: its words are never
     // only in a send on its way. Named by the send's key, so sent again after a failure it is the same send.
-    const chip = (as: Pick<QueuedMsg, 'paused' | 'sending'>): QueuedMsg => ({ id: local, text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, model, ...as })
+    const chip = (as: Pick<QueuedMsg, 'paused' | 'sending'>): QueuedMsg => ({ id: local, text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, model, ...lost, ...as })
     const setChip = (as: Pick<QueuedMsg, 'paused' | 'sending'>) => editQueue(cid, l => l.map(x => (x.id === local ? chip(as) : x)))
     const dropChip = () => editQueue(cid, l => l.filter(x => x.id !== local))
     const hasChip = () => own(get().queued, cid)?.some(x => x.id === local) === true
@@ -332,15 +334,15 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
     const failed = (text: string, retry = true, modelOff = false) => {
       // Its model was turned off: sent again, it goes on the one the composer has then.
-      if (modelOff) { model = null; unsentModels.set(local, null) }
+      if (modelOff) { model = null; unsentSends.set(local, { model, ...lost }) }
       if (ids.isTakenBack(local)) return
       if (busy) {
         // The run's stream named it meanwhile (`takeFrame`): the agent has the message, only the send's answer was lost.
         if (!hasChip()) return
         setChip({ paused: true })
       }
-      failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
-      const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } }
+      failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model, replacesRun: o.replacesRun, priority, connectionsOff: off, ...lost } })
+      const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text: busy ? text : [text, lostText(lost)].filter(Boolean).join(' '), retryQuestion: retry ? q : '' } }
       // Right under its question: a message that was waiting may already show below it.
       updateChat(cid, c => { const i = c.extras.findIndex(m => m.id === local); return { ...c, extras: i < 0 ? upsert(c.extras, line) : [...c.extras.slice(0, i + 1), line, ...c.extras.slice(i + 1).filter(m => m.id !== line.id)] } })
     }
@@ -348,7 +350,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // With nothing answering a waiting message starts no run: its token counts as one that ended, so its send's answer says what to follow.
     if (!existing && busy) ended.add(token)
     else if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
-    if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }); unsentModels.set(local, mode.id) }
+    if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }); unsentSends.set(local, { model: mode.id, ...lost }) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
     const sending = (d: 1 | -1) => set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, sends: Math.max(0, cur.sends + d) } } } : {} })
     if (existing && !busy) sending(1)
@@ -435,7 +437,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         pendingLocal.delete(local)
         if (busy) return
         ids.rename(local, result.messageId)
-        unsentModels.delete(local)
+        unsentSends.delete(local)
         updateChat(cid, c => ({ ...c, extras: c.extras.some(m => m.id === result.messageId) ? c.extras.filter(m => m.id !== local) : c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) }))
       }
       // The chat or the run was dropped while the send was on its way: what it started is stopped, though the chat may follow
@@ -627,7 +629,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // On the model it was queued with; one this tab didn't send, on the composer's pick.
       const model = item.model ?? sentModels.get(id) ?? get().modelSel
       // Send now ends what is running (E) and goes next in the same run, ahead of one still on its way; with neither it is simply asked.
-      void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], model, priority: own(get().runs, cid) || order.pending(cid) ? 'now' : 'next' })
+      void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], lostFiles: item.lostFiles, lostQuote: item.lostQuote, model, priority: own(get().runs, cid) || order.pending(cid) ? 'now' : 'next' })
     },
     startEdit: (m, hide) => {
       const s = get()

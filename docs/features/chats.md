@@ -1682,12 +1682,14 @@ Chat: queue and edit
             keeps it unsent, with Try again. A send that failed, or a reload before the agent had it, leaves it Paused
             with Edit, Send now and Remove, and Send now never asks it twice; a reload keeps its words, not its files
             (product). A question in the thread that failed, or whose send hadn't answered, comes back from a reload
-            the same way, each of several, whatever the composer holds, but never one that was edited or deleted (product); one that had files or a quote says
-            under its words that they weren't kept (`[data-queued-lost]`). Stop ends that answer only and the queue
-            carries on, and so does Undo of a Regenerate with a message queued behind it. Send now keeps the model the
-            message was queued with, after a reload too; one refused because that model was turned off goes on the one
-            picked since. Escape in an edit restores the draft. Asked again after a reload (Regenerate, Edit, Retry,
-            Try again), a question keeps its quote and files
+            the same way, each of several, whatever the composer holds, but never one that was edited or deleted
+            (product); one that had files or a quote says under its words that they weren't kept
+            (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was
+            answering). Stop ends that answer only and the queue carries on, and so does Undo of a Regenerate with a
+            message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
+            refused because that model was turned off goes on the one picked since. Escape in an edit restores the
+            draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and
+            files
   Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
             src/state/chat-queue.test.ts (the order behind an upload, also once the answer above has ended, a message
             taken back, Stop before a send, a failed send, the queue's model, Try again from the stored thread),

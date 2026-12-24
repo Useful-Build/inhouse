@@ -597,3 +597,34 @@ describe('Undo of Regenerate before its send has answered, the run already annou
     expect(l.ui().extras.at(-1)?.role).toBe('agent')
   })
 })
+
+describe('Send now fails on a message a reload left without its files', () => {
+  const GONE = "Its files weren't kept. Only the words will be sent."
+  async function failing(answering: boolean) {
+    const l = await load()
+    void l.ui().ask(Q)
+    await run(answering ? 1000 : 60_000)
+    const { AgentError: PageError } = await import('../agent/types')
+    vi.spyOn(l.mock, 'send').mockRejectedValue(new PageError('offline', 'x'))
+    l.store.useUi.setState({ queued: { [open(l)]: [{ id: 'local-kx1', text: 'Only the outlet', model: null, paused: true, lostFiles: true }] } })
+    l.ui().sendQueuedNow('local-kx1')
+    await settle()
+    return l
+  }
+
+  test('over a running answer: it waits paused again and still says so', async () => {
+    const l = await failing(true)
+    expect(l.ui().queued[open(l)]?.map(q => [q.paused, q.lostFiles])).toEqual([[true, true]])
+    l.ui().sendQueuedNow('local-kx1')
+    await settle()
+    expect(l.ui().queued[open(l)]?.map(q => [q.paused, q.lostFiles]), 'and after a second try').toEqual([[true, true]])
+  })
+
+  test('with nothing answering: the line under the question says so, and after Try again', async () => {
+    const l = await failing(false)
+    expect(texts(l).at(-1)).toContain(GONE)
+    l.ui().retryAnswer(l.ui().extras.at(-1)!.id, '', 'Only the outlet')
+    await settle()
+    expect(texts(l).at(-1)).toContain(GONE)
+  })
+})

@@ -5,16 +5,13 @@ import { useUi } from '../../state/store'
 import type { QueuedMsg } from '../../state/store'
 import { TAP } from '../../ui/fields'
 import { Button, Icon, IconButton } from '../../ui'
+import { lostText } from './notes'
 
 /** A message's first words, to tell its buttons apart from the next message's. */
 const firstWords = (text: string): string => {
   const t = text.trim().replace(/\s+/g, ' ')
   return t.length <= 40 ? t : t.slice(0, 40).replace(/\s+\S*$/, '') + '…'
 }
-
-/** What a reload took from the message: Send now sends its words alone. Null when it is whole. */
-const lostText = (q: QueuedMsg): string | null => (!q.lostFiles && !q.lostQuote ? null
-  : `${q.lostFiles && q.lostQuote ? "Its files and quote weren't" : q.lostFiles ? "Its files weren't" : "Its quote wasn't"} kept. Only the words will be sent.`)
 
 /** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
  *  Paused, only Send now sends it (D). Edit waits while another is edited (F), all three while it is on its way to the agent. */

@@ -416,12 +416,12 @@ export function restoreSession(saved: SavedSession | null): { ui: Partial<UiStat
 const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'todayAbout', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued', 'questionSteps'] as const
 /** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
 const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
-/** The model each question whose send hasn't answered was asked on, by its id: the message in the thread doesn't say. */
-export const unsentModels = new Map<string, string | null>()
+/** What the message in the thread doesn't say of each question whose send hasn't answered, by its id: the model it was asked on, and what a reload took from it. */
+export const unsentSends = new Map<string, Pick<QueuedMsg, 'model' | 'lostFiles' | 'lostQuote'>>()
 /** The questions of these messages the agent doesn't have, as far as this tab knows: their send hasn't answered, or it failed.
  *  Not one that is hidden: the person edited it into another question, or deleted it. */
 const unsentOf = ({ extras, hidden }: ChatAdds): QueuedMsg[] => extras.flatMap(m => (m.role === 'user' && m.id.startsWith(LOCAL) && !hidden[m.id]
-  ? [{ id: m.id, text: m.text, quote: m.quote, atts: m.atts, model: unsentModels.get(m.id) ?? null }] : []))
+  ? [{ id: m.id, text: m.text, quote: m.quote, atts: m.atts, ...(unsentSends.get(m.id) ?? { model: null }) }] : []))
 const unsentKey = (s: ChatAdds) => unsentOf(s).map(m => m.id).join()
 /** The product saves no message: the open chat's live parts schedule no save, only a question's send answering does. */
 const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'extras')

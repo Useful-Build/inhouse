@@ -429,6 +429,17 @@ describe('a question the agent does not have yet', () => {
     expect(waiting(again)).toEqual([['Which orders are stuck?', true]])
   })
 
+  test('says its files are gone after the next reload too, when Send now failed', async () => {
+    const page = await load()
+    openChat(page)
+    page.store.useUi.setState({ queued: { [CHAT]: [{ id: 'local-kx1', text: 'Only the outlet', model: null, paused: true, lostFiles: true }] } })
+    const { AgentError } = await import('../agent/types')
+    vi.spyOn((await import('../agent')).agent, 'send').mockRejectedValue(new AgentError('offline', 'x'))
+    page.ui().sendQueuedNow('local-kx1')
+    await page.until(u => u.extras.some(m => m.role === 'agent' && m.part.type === 'error'))
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.lostFiles])).toEqual([['Only the outlet', true]])
+  })
 })
 
 describe('words typed in New Task and not sent', () => {
