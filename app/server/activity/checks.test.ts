@@ -79,10 +79,10 @@ describe('the tables (failure 2)', () => {
       const allowed = new Set([...Object.keys(t.fields), 'person'])
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
-    for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_one_tool_changed', 'connection_tools_changed', 'connection_admin_step', 'connection_login_given', 'routine_ready', 'routine_incomplete', 'routine_missed', 'routine_lost', 'routine_refused', 'routine_over_limit']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
+    for (const id of ['morning_check_found', 'check_found_later', 'memory_waiting', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_one_tool_changed', 'connection_tools_changed', 'connection_admin_step', 'connection_login_given', 'routine_ready', 'routine_incomplete', 'routine_missed', 'routine_lost', 'routine_refused', 'routine_over_limit']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
     // The eleven rows that carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
-      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_login_given', 'connection_one_tool_changed', 'connection_tool_changed', 'connection_tools_changed', 'job_finished', 'job_stopped', 'morning_check_found',
+      'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_login_given', 'connection_one_tool_changed', 'connection_tool_changed', 'connection_tools_changed', 'job_finished', 'job_stopped', 'memory_decided', 'memory_waiting', 'morning_check_found',
       'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed', 'routine_incomplete', 'routine_lost', 'routine_missed', 'routine_over_limit', 'routine_ready', 'routine_refused',
     ])
   })
@@ -127,12 +127,14 @@ describe('checkNotice (failures 3 and 4)', () => {
   ]
   // A stopped job's notice always says why (its own row's body, required).
   const M1B: [string, number][] = [['job_stopped', 300]]
+  // An admin's decision on a team fact always says what was decided.
+  const MEMORY: [string, number][] = [['memory_decided', 2400]]
   const table: Record<string, NoticeTemplate> = { ...NOTICE_TEMPLATES, ...Object.fromEntries(P5.map(([k, max]) => [k, body(max)])) }
   const base: NoticeInput = { id: 'n1', audience: 'team', template: 'morning_check_found', fields: { items: 2 }, icon: 'x', link: { to: 'page', page: 'today' }, atMs: 1 }
 
   it('accepts a body exactly on the eleven kinds, at the maximum, and refuses it everywhere else', () => {
     for (const template of Object.keys(table)) {
-      const p5 = [...P5, ...M1B].find(([k]) => k === template)
+      const p5 = [...P5, ...M1B, ...MEMORY].find(([k]) => k === template)
       // Each declared field at a valid value: a count of 1, a fixed code `x`, a routine's id.
       const fields = Object.fromEntries(Object.entries(table[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : type === 'routine' ? 'rt_a' : 'x']))
       const n: NoticeInput = { ...base, template, fields }

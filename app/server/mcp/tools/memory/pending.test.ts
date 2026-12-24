@@ -267,7 +267,7 @@ describe('who reads what (failure 9)', () => {
   })
 
   const act = fc.record({ who: fc.constantFrom(LEO, TOM, DANA, SYSTEM_MEMBER_ID), op: fc.constantFrom('save' as const, 'own' as const, 'update' as const, 'forget' as const, 'approve' as const, 'reject' as const), pick: fc.nat(8) })
-  test.prop([fc.array(act, { minLength: 3, maxLength: 20 })], { numRuns: 30 })('whatever is saved, proposed and decided, a reader gets only their own facts and approved words', async acts => {
+  test.prop([fc.array(act, { minLength: 3, maxLength: 20 })])('whatever is saved, proposed and decided, a reader gets only their own facts and approved words', async acts => {
     await db.prepare('DELETE FROM memories').run()
     let k = 0
     const ids: string[] = []
@@ -399,14 +399,16 @@ describe('only the proposer and the admins see a proposal (failure 13)', () => {
   })
 
   const step = fc.record({ who: fc.constantFrom('leo' as const, 'tom' as const, 'routine' as const, 'shared' as const), op: fc.constantFrom('change' as const, 'again' as const, 'back' as const, 'retire' as const, 'search' as const, 'list' as const, 'save' as const) })
-  test.prop([fc.array(step, { minLength: 3, maxLength: 16 })], { numRuns: 40 })('whatever two members, a routine and a shared channel propose, no answer holds words only somebody else proposed', async steps => {
+  test.prop([fc.array(step, { minLength: 3, maxLength: 16 })])('whatever two members, a routine and a shared channel propose, no answer holds words only somebody else proposed', async steps => {
     await db.prepare('DELETE FROM memories').run()
     const AS = { leo: [LEO, OWN], tom: [TOM, OWN], routine: [SYSTEM_MEMBER_ID, {}], shared: [LEO, SHARED] } as const satisfies Record<string, readonly [string, Turn]>
     const id = await approved('Parcels leave from the north dock')
     // Every proposal's words are its own, and hold a mark of who proposed them.
     const mark = { leo: 'quince', tom: 'walnut', routine: 'saffron', shared: 'juniper' }
-    let k = 0
+    let k = 9
     let last = 'Parcels leave from the north dock'
+    // Who has said each proposal's words: repeating somebody's words makes them the caller's too. The approved words are everyone's.
+    const said = new Map<string, Set<string>>()
     for (const s of steps) {
       const [who, turn] = AS[s.who]
       const mine = `Parcels leave from the ${mark[s.who]} dock ${++k}`
@@ -417,10 +419,12 @@ describe('only the proposer and the admins see a proposal (failure 13)', () => {
               : s.op === 'search' ? await call(who, 'memory_search', { query: 'parcels dock' }, turn)
                 : s.op === 'list' ? await call(who, 'memory_list', {}, turn)
                   : await call(who, 'memory_save', { scope: 'brand', text: mine }, turn)
+      const words = s.op === 'change' || s.op === 'save' ? mine : s.op === 'again' ? last : null
+      if (words !== null && words !== 'Parcels leave from the north dock') said.set(words, (said.get(words) ?? new Set()).add(s.who))
       if (s.op === 'change') last = mine
       const got = JSON.stringify(r)
       // What Leo proposed in the shared channel is Leo's own in a chat only Leo reads; never the other way round.
-      for (const [other, word] of Object.entries(mark)) if (other !== s.who && !(s.who === 'leo' && other === 'shared') && !(s.op === 'again' && last.includes(word))) expect(got, `${s.who} ${s.op}`).not.toContain(word)
+      for (const [w, by] of said) if (!by.has(s.who) && !(s.who === 'leo' && by.has('shared'))) expect(got, `${s.who} ${s.op}`).not.toContain(w)
     }
     expect(await store.byId(id)).toMatchObject({ status: 'active', text: 'Parcels leave from the north dock' })
   })
