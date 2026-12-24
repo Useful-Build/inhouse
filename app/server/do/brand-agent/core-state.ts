@@ -585,10 +585,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     })
   }
 
-  /** Gives up a chat's wait: the parked end fired (`fireParked`), the session fresh, in one synchronous step. */
+  /**
+   * Gives up a chat's wait: the parked end fired (`fireParked`), the session fresh and the run advanced to a turn the
+   * wait held back, in one synchronous step.
+   */
   protected abandonWait(cs: ChatStateRow, failure: string) {
     this.fireParked(cs, failure)
     this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
       checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, cs.chat_id)
+    const run = this.liveRun(cs.chat_id)
+    if (run !== null) this.advance(run)
   }
 }

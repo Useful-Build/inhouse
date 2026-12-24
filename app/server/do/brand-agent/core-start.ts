@@ -219,8 +219,8 @@ export class AgentCoreStart extends AgentCoreState {
   // ---------- advance (1.3.4) ----------
 
   /**
-   * If the run has no turn in `starting|live|ending`, start its next queued turn (unless paused or draining), or end it
-   * when nothing is queued and no file confirm is pending. Idempotent. The turn it claimed, or null.
+   * If the run has no turn in `starting|live|ending`, start its next queued turn (unless paused or draining, or the chat
+   * waits on a question), or end it when nothing is queued and no file confirm is pending. Idempotent. The turn it claimed, or null.
    */
   advance(runId: string): string | null {
     const run = this.sql.exec<{ state: string; chat_id: string; owner_id: string; started_at_ms: number }>('SELECT state, chat_id, owner_id, started_at_ms FROM runs WHERE run_id = ?', runId).toArray()[0]
@@ -231,6 +231,11 @@ export class AgentCoreStart extends AgentCoreState {
     const next = this.sql.exec<TurnRow>(`SELECT * FROM turns WHERE run_id = ? AND state = 'queued' ORDER BY (resume_json IS NULL), ${PRIORITY_ORDER}, ord LIMIT 1`, runId).toArray()[0]
     if (next) {
       if (this.paused()) return null
+      // The chat waits on a question: only its resume may run on the parked session, so a message queued behind the
+      // asking turn stays queued, the run live. The resume's end advances the run to it, and so does a wait given up
+      // (`abandonWait`). A job's continuation isn't held: its start is refused and the engine waits the question out
+      // (jobs/rules.ts), so it never keeps its place ahead of a message.
+      if (next.resume_json === null && next.job_id === null && this.chatState(run.chat_id)?.session === 'waiting') return null
       if (this.draining_()) {
         // Comes back at the drain's expiry, whatever re-armed this run's advance earlier (a budget retry, a file
         // confirm's retry), so the expiry's advance is never overwritten into nothing (L5).
@@ -452,8 +457,8 @@ export class AgentCoreStart extends AgentCoreState {
 
     // The session (sync).
     const cs = this.chatState(t.chat_id)
-    // A turn claimed while the chat waited on a question, whose resume was admitted during this start's awaits:
-    // the resume answers first (as `admit()` holds a send while a resume is queued or starting), so this one ends here.
+    // A resume admitted during this start's awaits answers first (as `admit()` holds a send while a resume is queued or
+    // starting), so this one ends here. `advance` holds all but a job's continuation while the chat waits.
     if (t.resume_json === null && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting') AND turn_id != ?", t.chat_id, t.turn_id) > 0) {
       return this.cancelUnstarted(t, 'session_unusable')
     }

@@ -614,6 +614,8 @@ export class AgentCore extends AgentCoreIngest {
     // after the await, so a delete that landed meanwhile counts).
     const gone = goneInD1 || this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', chatId).toArray().length > 0
     if (gone) {
+      // What the wait held back goes with the chat: a turn never runs in one that's in the trash.
+      for (const q of this.sql.exec<TurnRow>("SELECT * FROM turns WHERE chat_id = ? AND state = 'queued'", chatId).toArray()) this.fence(q, { cancel: 'deleted' })
       this.abandonWait(cs, 'deleted')
       return refuse('not_found')
     }

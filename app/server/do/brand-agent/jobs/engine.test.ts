@@ -631,6 +631,19 @@ describe('review round 1', () => {
     expect(await h.submit(CHAT, 'key-afterq1')).toMatchObject({ position: 'starting' })
   }))
 
+  it('Cancel on a waiting job lets a message queued behind its question run', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    const parked = liveTurn(h)!
+    await h.submit(CHAT, 'key-behind01')
+    h.push(parked.turn_id, ...deferredEnd(5))
+    await settle()
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    expect(h.turns().find(t => t.client_key === 'key-behind01')).toMatchObject({ state: 'queued' })
+    h.core.cancelJob(jobId, by)
+    await settle()
+    expect(liveTurn(h)).toMatchObject({ client_key: 'key-behind01' })
+  }))
+
   it('Pause while a person\'s turn is ending at max_turns, then Resume: no job', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     wireJobs(h)

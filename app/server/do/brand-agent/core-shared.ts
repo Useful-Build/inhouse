@@ -260,11 +260,12 @@ export const waitRefusal = (r: Refusal) =>
 
 /**
  * A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (cheaper-mode.ts), and
- * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts).
+ * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts). `waits`: it asked a question
+ * the chat now waits on.
  */
-export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming): ChatEvent {
+export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming, waits = false): ChatEvent {
   const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
-  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }) }
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }), ...(waits ? { waits: true as const } : {}) }
 }
 
 export class AgentCoreStatics {

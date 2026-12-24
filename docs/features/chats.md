@@ -1665,10 +1665,17 @@ Chat: queue and edit
   Selector: queued message, "Editing" label, Retry
   Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft; Send now
             ends the answer it replaces even before that one started (still getting its runner, or waiting for the
-            budget), so it is never answered as well; a long job's step it ends that way carries on after the answer
+            budget), so it is never answered as well; a long job's step it ends that way carries on after the answer;
+            a message queued behind an answer that asks a question waits too: it stays a chip (Remove only, no Send now
+            or Edit), the task reads as waiting for the person, and it runs after their answer's turn, or once the
+            question expires or is given up; a task put in the trash meanwhile never runs it
   Covered:  e2e/conversation-polish.spec.ts, server/do/brand-agent/core.test.ts and
-            server/do/brand-agent/jobs/engine.test.ts (a now message before the turn it replaces went live)
-  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own
+            server/do/brand-agent/jobs/engine.test.ts (a now message before the turn it replaces went live),
+            server/questions/questions.test.ts, src/screens/chat/view.test.ts and src/state/chat-run.test.ts (a message
+            queued behind a question)
+  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own;
+            the chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
+            after the question instead of holding it
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back

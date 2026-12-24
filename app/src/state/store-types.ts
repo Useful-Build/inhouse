@@ -94,15 +94,16 @@ export interface ChatRun {
 /**
  * Whether a chat is answering (U-01): from its view, not from the run's life. A run lives on after its turn ended (the
  * runner's release), and in that window Stop, Enter and the sidebar dot must already be back to normal. Answering: a send
- * on its way, a turn starting, live or waiting in the run, a held end not yet settled, or the chat's job running.
+ * on its way, a turn starting, live or waiting in the run, a held end not yet settled, or the chat's job running. A
+ * message queued behind a question the chat waits on doesn't count: the person is the one to go on.
  */
 export function isAnswering(r: ChatRun | undefined, v: ChatView | undefined): boolean {
   if (!r) return false
   if (r.runId === null || r.sends > 0 || !v) return true
-  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.queued.length > 0 || v.job?.state === 'running') return true
+  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || (v.queued.length > 0 && !v.waiting) || v.job?.state === 'running') return true
   if (r.asked === null) return false
   const t = Object.hasOwn(v.turns, r.asked) ? v.turns[r.asked] : undefined
-  return t === undefined || t.state === 'queued' || t.state === 'live'
+  return t === undefined || (t.state === 'queued' && !v.waiting) || t.state === 'live'
 }
 /** Whether chat `chatId` is answering (its sidebar and list dot). */
 export const chatAnswering = (s: Pick<UiState, 'runs' | 'views'>, chatId: string): boolean => isAnswering(own(s.runs, chatId), own(s.views, chatId))

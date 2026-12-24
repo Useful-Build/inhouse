@@ -456,7 +456,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.gate.stopWaiters(t.turn_id)
     if (!hold) {
       this.toolTimes(t.turn_id, ev.timing)
-      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing)))
+      // It asked a question, not answered already: what's queued behind it waits with the chat (`advance`), and an open tab says so.
+      const waits = t.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionIdOf(t.turn_id))) === null
+      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing), waits))
     }
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
   }

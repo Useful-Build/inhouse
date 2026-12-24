@@ -67,8 +67,10 @@ export interface ChatView {
   turns: Record<string, TurnInfo>
   /** The turn being answered now. */
   live: string | null
+  /** The last turn asked a question the chat waits on: what's queued behind it waits for the answer, so it isn't starting. */
+  waiting: boolean
   /**
-   * The person's turn that starts next, or the fix they just started from Today: queued while nothing is live and nothing waits ahead of it (the run's first turn,
+   * The person's turn that starts next, or the fix they just started from Today, or their answer to a question: queued while nothing is live and nothing waits ahead of it (the run's first turn,
    * or the head of the queue once the live turn ends). It isn't waiting behind anything, so it is never a queued chip, and
    * its question is in the thread already. Replay-safe: a reload or a second tab agrees.
    */
@@ -185,10 +187,14 @@ const RANK = { now: 0, next: 1, later: 2 } as const
 /**
  * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
  * arrival) is `starting`: no chip, and its question shows in the thread at once. Not while a held end waits
- * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then.
+ * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then. Not
+ * while the chat waits for an answer either, and the answer goes before any message.
  */
 function nextStarting(v: ChatView): ChatView {
-  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.queued.length === 0) return v
+  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.waiting) return v
+  const answer = Object.values(v.turns).find(t => t.source === 'question' && t.state === 'queued')
+  if (answer) return { ...v, starting: answer.turnId }
+  if (v.queued.length === 0) return v
   const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
   const t = v.turns[head.turnId]
   if (!t) return v
@@ -229,6 +235,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       // Only the person's own messages wait as queued chips: a server-written turn is never shown as something they sent.
       if (source !== undefined) {
         const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
+        if (source === 'question') return nextStarting({ ...next, waiting: false })
         // A fix the person just pressed for opens its task: its line shows at once, and it is starting until the runner takes it.
         const starts = source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null
         return starts ? { ...next, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
@@ -240,7 +247,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const t = v.turns[ev.turnId]
       if (!t) return v
       return {
-        ...v, live: ev.turnId, starting: null, thinking: t.source === 'job' ? JOB_THINKING : null, writing: false, liveSteps: [], notice: null, budgetWait: false,
+        ...v, live: ev.turnId, starting: null, waiting: false, thinking: t.source === 'job' ? JOB_THINKING : null, writing: false, liveSteps: [], notice: null, budgetWait: false,
         turns: setTurn(v, ev.turnId, { state: 'live', model: ev.model }), queued: withoutTurn(v.queued, ev.turnId), messages: withAsked(v.messages, t),
       }
     }
@@ -315,7 +322,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       if (end !== null) messages = upsert(messages, end)
       const wasLive = v.live === ev.turnId
       return nextStarting({
-        ...v, messages, pendingEnd, queued: withoutTurn(v.queued, ev.turnId),
+        ...v, messages, pendingEnd, queued: withoutTurn(v.queued, ev.turnId), waiting: ev.waits === true,
         live: wasLive ? null : v.live,
         starting: v.starting === ev.turnId ? null : v.starting,
         thinking: wasLive ? null : v.thinking,
@@ -350,7 +357,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return { ...v, notice, budgetWait: ev.code === NOTICE.budgetBusy ? true : v.budgetWait, damaged: v.damaged || damaged }
     }
     case 'run.finished':
-      return { ...v, openRuns: v.openRuns.filter(r => r !== ev.runId), thinking: null, writing: false, live: null, starting: null, liveSteps: [], notice: v.damaged ? v.notice : null, budgetWait: false }
+      return { ...v, openRuns: v.openRuns.filter(r => r !== ev.runId), thinking: null, writing: false, live: null, starting: null, waiting: false, liveSteps: [], notice: v.damaged ? v.notice : null, budgetWait: false }
     // Stage 1 M1-D (N3): the job's life, for its progress row and result card (JobStatus.tsx).
     case 'job.started':
       return {
