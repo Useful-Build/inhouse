@@ -2,7 +2,8 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { FAILED_TEXT, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
+import { failedJson, outcomeOf } from './hub-call.ts'
+import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -60,6 +61,16 @@ describe('failedText', () => {
     expect(failedText('{"no_hold":true}')).toMatch(/Inhouse has no hold on this order/)
     expect(failedText('{"shipping_changed":true}')).toBe('It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.')
     expect(failedText(null)).toBe(FAILED_TEXT)
+  })
+
+  it.each([
+    ['restock_part_fulfilled', 'It didn’t go out. Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', 'without a restock'],
+    ['shipping_changed', 'It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.', 'Read the order again'],
+  ])('a refund the hub refuses as %s says why on its card, and tells the agent what to do next', (why, card, next) => {
+    const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${why}` }, sent: 'no' } })
+    if (refused.kind !== 'failed') throw new Error(refused.kind)
+    expect(failedText(failedJson(refused))).toBe(card)
+    expect(failedForAgent(failedJson(refused))).toContain(next)
   })
 })
 

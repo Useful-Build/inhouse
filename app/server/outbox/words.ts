@@ -248,6 +248,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
   no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },
   shipping_changed: { why: 'What has shipped on this order in Shopify isn’t what this restock was approved for.', agent: 'Read the order again, tell the person what has shipped now, and propose the refund again only if they still want it.' },
+  restock_part_fulfilled: { why: 'Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', agent: 'Tell the person. If they still want the refund, propose it without a restock, and the stock change on its own.' },
 }
 
 /**

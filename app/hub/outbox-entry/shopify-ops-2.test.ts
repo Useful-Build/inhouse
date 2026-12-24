@@ -401,6 +401,12 @@ describe('shopify.refund.create', () => {
     if (!shipped.ok) expect(settingRefusalOf(shipped.error.code, shipped.error.message)).toBe('shipping_changed')
     expect(w.fake.writes).toEqual([])
     expect(w.fake.refunds).toEqual([])
+    // One of the three shipped before the send.
+    tote.unfulfilled = 2
+    const part = await w.run(req('shopify.refund.create', toteBack('cancel')))
+    expect(part).toEqual({ ...refused, error: { ...refused.error, message: 'upstream rejected the request: restock_part_fulfilled' } })
+    if (!part.ok) expect(settingRefusalOf(part.error.code, part.error.message)).toBe('restock_part_fulfilled')
+    expect(w.fake.writes).toEqual([])
     // As approved, it goes out.
     tote.unfulfilled = 3
     expect((await w.run(req('shopify.refund.create', toteBack('cancel')))).ok).toBe(true)
