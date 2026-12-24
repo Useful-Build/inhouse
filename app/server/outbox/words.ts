@@ -240,7 +240,7 @@ function missingScopeIn(resultJson: string | null): string | null {
 const missingScopeText = (scope: string): string =>
   `Shopify hasn’t given Inhouse the ${scope} permission. An Admin needs to add it to Inhouse’s write app in Shopify and approve it for the store.`
 
-/** Why a failed setting's or hold's write wasn't sent (hub-call.ts `failedJson`), or null. */
+/** Why a failed setting's, hold's, refund's or stock change's write wasn't sent (hub-call.ts `failedJson`), or null. */
 function settingRefusalIn(resultJson: string | null): SettingRefusal | null {
   const r = resultJson ? JSON.parse(resultJson) as Partial<Record<SettingRefusal, unknown>> : {}
   return SETTING_REFUSALS.find(s => r[s] === true) ?? null
@@ -255,6 +255,9 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   nothing_to_hold: { why: 'The order has nothing left to ship: it already shipped or was cancelled.', agent: 'Tell the person: a hold can’t stop it now.' },
   cannot_hold: { why: 'Shopify doesn’t let what’s left of this order be held now. It may already be on its way out.', agent: 'Tell the person, so they can reach whoever ships it.' },
   no_hold: { why: 'Inhouse has no hold on this order. A hold from a person or another app has to be released in Shopify.', agent: 'Tell the person that.' },
+  shipping_changed: { why: 'What has shipped on this order in Shopify isn’t what this restock was approved for.', agent: 'Read the order again, tell the person what has shipped now, and propose the refund again only if they still want it.' },
+  restock_part_fulfilled: { why: 'Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', agent: 'Tell the person. If they still want the refund, propose it without a restock, and the stock change on its own.' },
+  stock_not_editable: { why: 'Shopify doesn’t let apps change this item’s stock. It may be a bundle.', agent: 'Tell the person, and don’t try it again. A bundle’s stock follows the items in it, so ask whether to change one of those instead.' },
 }
 
 /**

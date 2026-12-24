@@ -6,6 +6,7 @@
 //  - three cards ask about the same thing, or one question shows twice.
 import { describe, expect, test } from 'vitest'
 import { fc, test as prop } from '@fast-check/vitest'
+import { LEADS, STARTERS } from '../../shared/picks'
 import { dayIndexOf, FIGURE_QUESTIONS, NO_TOOLS, sampleQuestions, SHOPIFY_POOL, SLACK_QUESTION, WEEKLY_ROUTINE, type FindingArea } from './sample-questions'
 
 const OTHER_TOOLS = ['slack', 'gorgias', 'shipbob', 'klaviyo', 'xero', 'meta-ads'] as const
@@ -85,4 +86,19 @@ describe("a topic with a card today", () => {
 test("the quiet day's figures ask the pool's own questions", () => {
   const texts = SHOPIFY_POOL.map(q => q.text)
   for (const q of Object.values(FIGURE_QUESTIONS)) expect(texts).toContain(q)
+})
+
+/** The days a question's own words ask for ("the last six months"), 0 when it names no window. */
+const DAYS = { day: 1, week: 7, month: 30.4, quarter: 91, year: 365 }
+const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+function daysAsked(text: string): number {
+  const windows = [...text.toLowerCase().matchAll(/\b(?:(\d+|[a-z]+) )?(day|week|month|quarter|year)s?\b/g)]
+  return Math.max(0, ...windows.map(([, n, unit]) => (Number(n) || COUNTS.indexOf(n ?? '') + 1 || 1) * DAYS[unit as keyof typeof DAYS]))
+}
+
+test('no store question asks for more than the 60 days of orders the connection can read', () => {
+  expect(daysAsked('over the last six months')).toBeGreaterThan(60)
+  for (const text of [...SHOPIFY_POOL.map(q => q.text), WEEKLY_ROUTINE]) expect(daysAsked(text), text).toBeLessThanOrEqual(60)
+  const picks = [...Object.values(LEADS).filter(l => l.tool === 'shopify').map(l => l.plain), ...STARTERS.shopify.map(q => q.question)]
+  for (const text of picks) expect(daysAsked(text), text).toBeLessThanOrEqual(60)
 })

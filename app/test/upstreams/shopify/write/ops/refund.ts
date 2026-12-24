@@ -28,6 +28,16 @@ function refundOf(order: FakeRefundOrder, ask: Ask): number | null {
   return total + ask.shippingMinor
 }
 
+/** The amount over the order's payments, each up to what it has left, in order; the last one takes any rest. */
+function splitOf(order: FakeRefundOrder, amount: number) {
+  let rest = amount
+  return order.transactions.flatMap((tx, i) => {
+    const minor = i === order.transactions.length - 1 ? rest : Math.min(rest, tx.amountMinor - (tx.refundedMinor ?? 0))
+    rest -= minor
+    return minor > 0 ? [{ tx, minor }] : []
+  })
+}
+
 const asLines = (v: unknown): Ask['lines'] => (Array.isArray(v) ? v.map(obj).map(l => ({ lineItemId: String(l.lineItemId), quantity: Number(l.quantity) })) : [])
 
 export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
@@ -41,7 +51,7 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
         amountSet { shopMoney { amount currencyCode } presentmentMoney { amount currencyCode } }
         suggestedTransactions {
           amountSet { shopMoney { amount currencyCode } presentmentMoney { amount currencyCode } }
-          gateway kind parentTransaction { id }
+          gateway formattedGateway kind parentTransaction { id manualPaymentGateway }
         }
       }
     }
@@ -64,7 +74,6 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
     // Shopify's suggestion of lines past what's left refunds what's left; the fake answers nothing to refund instead.
     const total = shipping === null ? null : refundOf(order, { lines: asLines(variables.refundLineItems), shippingMinor: shipping })
     const amount = total ?? 0
-    const tx = order.transactions[0]
     const shopMoney = money(amount, fake.currency)
     const presentmentMoney = money(amount, order.presentmentCurrency)
     return {
@@ -74,9 +83,11 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
         presentmentCurrencyCode: order.presentmentCurrency,
         suggestedRefund: {
           amountSet: { shopMoney, presentmentMoney },
-          suggestedTransactions: amount > 0 && tx
-            ? [{ amountSet: { shopMoney, presentmentMoney }, gateway: tx.gateway, kind: 'SUGGESTED_REFUND', parentTransaction: { id: tx.id } }]
-            : [],
+          suggestedTransactions: splitOf(order, amount).map(({ tx, minor }) => ({
+            amountSet: { shopMoney: money(minor, fake.currency), presentmentMoney: money(minor, order.presentmentCurrency) },
+            gateway: tx.gateway, formattedGateway: tx.formattedGateway ?? tx.gateway, kind: 'SUGGESTED_REFUND',
+            parentTransaction: { id: tx.id, manualPaymentGateway: tx.manual ?? false },
+          })),
         },
       },
       lineItems,
@@ -144,6 +155,10 @@ export const fakeRefundCreate: FakeWriteOp<'shopify.refund.create'> = {
       else line.unfulfilled = Math.min(line.unfulfilled, line.quantity - line.refunded)
     }
     order.shippingRefunded += shippingIn ?? 0
+    for (const t of txs) {
+      const parent = order.transactions.find(x => x.id === t.parentId)!
+      parent.refundedMinor = (parent.refundedMinor ?? 0) + parseCents(t.amount)!
+    }
     const id = `gid://shopify/Refund/${5001 + fake.refunds.length}`
     fake.refunds.push({ id, orderId: order.id, amountMinor: total, notify: input.notify })
     return { refundCreate: { refund: { id, totalRefundedSet: { shopMoney: money(total, fake.currency) } }, userErrors: [] } }

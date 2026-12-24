@@ -11,6 +11,12 @@ export const SHOPIFY_API_VERSION = '2026-10'
 export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'] as const
 
 /**
+ * Said by every tool that reads orders. Without `read_all_orders` Shopify leaves out orders older than 60 days with no
+ * sign of it, so a longer period would otherwise read as complete.
+ */
+export const ORDER_WINDOW_NOTE = 'Only orders from the last 60 days can be read: anything older is unread, not zero, so say so.'
+
+/**
  * Nested limits per tool. Every result list is capped by one of these, so each tool's worst-case JSON stays under
  * 24 KiB (shape.test.ts computes it). A list without pageInfo (Order.refunds) is requested longer than its cap, so the
  * mapper can tell "more" from "exactly full".
@@ -80,7 +86,7 @@ const RETURN_LINE = '... on ReturnLineItem { quantity unprocessedQuantity return
 export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $query: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT, reverse: true) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
@@ -95,12 +101,12 @@ export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $
 export const ORDER_GET = `query OrderGet($query: String!) {
   orders(first: ${L.orderGet.first}, query: $query) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
       lineItems(first: ${L.orderGet.lines}) {
-        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} discountedUnitPriceAfterAllDiscountsSet ${MONEY} }
         pageInfo { hasNextPage }
       }
       ${fulfillments(L.fulfillments)}
@@ -123,7 +129,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
 export const REFUNDS_SEARCH = `query RefundsSearch($first: Int!, $after: String, $query: String!) {
   orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
     nodes {
-      id name
+      id name test
       refunds(first: ${L.refundsSearch.scan + 1}) {
         createdAt note
         totalRefundedSet ${MONEY}
