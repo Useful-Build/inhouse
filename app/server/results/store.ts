@@ -69,13 +69,15 @@ const whatOf = (operation: string): string =>
 /**
  * The changes a person said yes to in the period, one row per single change or item the yes covered. A standing
  * permission's and a switch's are no one's yes. A step that never ran because the fix stopped halfway lost its approval
- * (outbox/group/stop.ts), so the yes its card got is read from the steps beside it that kept theirs.
+ * (outbox/group/stop.ts), so the yes its card got is read from the steps beside it that kept theirs. A connected tool's
+ * read can ask first too (its card says `reads`): a yes to it changed nothing, so it's left out.
  */
 const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: number): Promise<ChangeRow[]> => {
   const yes = "approved_at_ms >= ? AND approved_at_ms < ? AND approved_by LIKE 'm\\_%' ESCAPE '\\' AND state <> 'waiting'"
   const card = `COALESCE(a.group_id, a.id) AS card, a.group_step AS step, json_extract(a.card_json, '$.label') AS label, json_extract(a.card_json, '$.title') AS title,
     a.operation, a.asked_by, a.approver, y.by AS approved_by, y.at AS approved_at_ms,
     (SELECT c.id FROM chats c WHERE c.id = a.chat_id AND c.owner_id = ? AND c.deleted_at_ms IS NULL) AS task`
+  const changes = "json_extract(a.card_json, '$.reads') IS NOT 1"
   // A purchase order's units are its total (outbox/operations/purchase-order-create.ts); a refund names its amount.
   const amount = `CASE a.operation WHEN '${OWN_OPERATION}' THEN a.units ELSE json_extract(a.args_json, '$.amount.minor') END AS minor,
     json_extract(a.args_json, CASE a.operation WHEN '${OWN_OPERATION}' THEN '$.currency' ELSE '$.amount.currency' END) AS currency`
@@ -87,10 +89,10 @@ const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: numb
          JOIN (SELECT group_id, MIN(approved_by) AS by, MIN(approved_at_ms) AS at FROM outbox_actions WHERE group_id IS NOT NULL AND ${yes} GROUP BY group_id) g ON g.group_id = r.group_id
         WHERE r.state = 'withdrawn' AND r.approved_at_ms IS NULL)
      SELECT ${card}, a.state, a.records, ${stepFlags('a.result_json')}, ${amount}, 0 AS n
-       FROM y JOIN outbox_actions a ON a.id = y.id WHERE a.kind = 'single'
+       FROM y JOIN outbox_actions a ON a.id = y.id WHERE a.kind = 'single' AND ${changes}
      UNION ALL
      SELECT ${card}, CASE WHEN i.state <> 'pending' THEN i.state WHEN a.state IN ('approved', 'sending') THEN 'approved' ELSE 'withdrawn' END, i.records, ${stepFlags('i.result_json')}, NULL, NULL, i.n
-       FROM y JOIN outbox_actions a ON a.id = y.id JOIN outbox_items i ON i.action_id = a.id AND i.n <= a.approved_upto WHERE a.kind = 'batch'
+       FROM y JOIN outbox_actions a ON a.id = y.id JOIN outbox_items i ON i.action_id = a.id AND i.n <= a.approved_upto WHERE a.kind = 'batch' AND ${changes}
      ORDER BY approved_at_ms DESC, card, step, n`, fromMs, toMs, fromMs, toMs, viewer, viewer))
 }
 

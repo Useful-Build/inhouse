@@ -2,7 +2,7 @@
 //  1. a problem counted twice because it stayed for days, or once when a check found it gone in between;
 //  2. a check that couldn't read an area, or that a team's rule had leave something out, read as having found nothing there;
 //  3. a change counted that no person approved (a standing permission's, a switch's, one still waiting), or an item that
-//     joined its card after the yes;
+//     joined its card after the yes, or a connected tool's read that asked first;
 //  4. approved and what became of it not adding up, a step a halfway stop left lost or read as done, or money counted for a
 //     refund that didn't go out or missed inside a whole fix;
 //  5. a fix said to hold with no check that looked once its 7 days were over, or when its record was found again; or said to come
@@ -50,16 +50,17 @@ const saw: fc.Arbitrary<Saw> = fc.oneof(
   { weight: 1, arbitrary: fc.constant({ how: 'unread' as const }) },
   { weight: 1, arbitrary: fc.constant({ how: 'leftOut' as const }) },
 )
-/** One step of a whole fix: how it ended (`lapsed`: a halfway stop took its approval back), and its refund's amount. */
-interface Stepped { state: 'sent' | 'failed' | 'needs_check' | 'approved' | 'lapsed'; refund: number | null }
-interface Action { asked: string; approver: string; by: string | null; state: string; refund: number | null; items: string[] | null; upto: number; toolError: boolean; steps: Stepped[] | null; ended: 'withdrawn' | 'undone' | 'failed' | null }
-const stepped = (...states: Stepped['state'][]): fc.Arbitrary<Stepped> => fc.record({ state: fc.constantFrom(...states), refund: fc.option(fc.integer({ min: 1, max: 90_000 }), { nil: null }) })
+/** One step of a whole fix: how it ended (`lapsed`: a halfway stop took its approval back), its refund's amount, and whether it only reads. */
+interface Stepped { state: 'sent' | 'failed' | 'needs_check' | 'approved' | 'lapsed'; refund: number | null; reads: boolean }
+interface Action { asked: string; approver: string; by: string | null; state: string; refund: number | null; items: string[] | null; upto: number; toolError: boolean; steps: Stepped[] | null; ended: 'withdrawn' | 'undone' | 'failed' | null; reads: boolean }
+const reads = fc.integer({ min: 0, max: 3 }).map(i => i === 0)
+const stepped = (...states: Stepped['state'][]): fc.Arbitrary<Stepped> => fc.record({ state: fc.constantFrom(...states), refund: fc.option(fc.integer({ min: 1, max: 90_000 }), { nil: null }), reads })
 const action: fc.Arbitrary<Action> = fc.record({
   asked: fc.constantFrom(ANA, BO), approver: fc.constantFrom(ANA, BO), by: fc.constantFrom(ANA, BO, BO, 'grant:pg_1', 'switch', null),
   state: fc.constantFrom('sent', 'sent', 'failed', 'needs_check', 'approved', 'withdrawn'),
   refund: fc.option(fc.integer({ min: 1, max: 90_000 }), { nil: null }),
   items: fc.option(fc.array(fc.constantFrom('sent', 'sent', 'failed', 'needs_check', 'pending', 'withdrawn'), { minLength: 1, maxLength: 5 }), { nil: null }),
-  upto: fc.integer({ min: 1, max: 5 }), toolError: fc.boolean(),
+  upto: fc.integer({ min: 1, max: 5 }), toolError: fc.boolean(), reads,
   // A batch stopped on its own row: the items it never ran stay pending.
   ended: fc.option(fc.constantFrom('withdrawn' as const, 'undone' as const, 'failed' as const), { nil: null, freq: 3 }),
   // The first step always keeps its approval: with none sent, a stopped fix goes back to waiting.
@@ -96,7 +97,7 @@ async function addSteps(a: Action, at: number): Promise<string> {
           records, units, card_json, approved_by, approved_at_ms, lapsed_reason, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, group_id, group_step)
         VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, 'single', 0, ?, ?)`,
     ).bind(ids[i], a.by === null ? 'waiting' : lapsed ? 'withdrawn' : s.state, a.asked, a.approver, TASK_OF[a.asked]!, s.refund === null ? 'shopify.order.tag_add' : 'shopify.refund.create',
-      JSON.stringify(s.refund === null ? {} : { amount: { minor: s.refund, currency: 'USD' } }), JSON.stringify({ title: `Secret ${ids[i]}`, lines: [], label: 'Shopify' }),
+      JSON.stringify(s.refund === null ? {} : { amount: { minor: s.refund, currency: 'USD' } }), JSON.stringify({ title: `Secret ${ids[i]}`, lines: [], label: 'Shopify', ...(s.reads ? { reads: true } : {}) }),
       lapsed ? null : a.by, lapsed || a.by === null ? null : at, lapsed ? 'paused' : null, at, at, ids[0], i + 1).run()
   }
   return ids[0]!
@@ -111,7 +112,7 @@ async function addAction(a: Action, at: number): Promise<string> {
     `INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
         records, units, card_json, approved_by, approved_at_ms, result_json, expires_at_ms, created_at_ms, updated_at_ms, kind, items_n, approved_upto)
       VALUES (?, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, 'h', 1, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?, ?)`,
-  ).bind(id, a.by === null ? 'waiting' : batch ? batchState(a) : a.state, a.asked, a.approver, TASK_OF[a.asked]!, operation, args, JSON.stringify({ title: `Secret ${id}`, lines: [], label: 'Shopify' }), a.by, a.by === null ? null : at,
+  ).bind(id, a.by === null ? 'waiting' : batch ? batchState(a) : a.state, a.asked, a.approver, TASK_OF[a.asked]!, operation, args, JSON.stringify({ title: `Secret ${id}`, lines: [], label: 'Shopify', ...(a.reads ? { reads: true } : {}) }), a.by, a.by === null ? null : at,
     a.toolError && a.state === 'sent' ? '{"toolError":true}' : null, at, at, batch ? 'batch' : 'single', a.items?.length ?? 0, batch ? Math.min(a.upto, a.items!.length) : null).run()
   for (const [i, state] of (a.items ?? []).entries()) {
     await db.prepare(
@@ -123,11 +124,12 @@ async function addAction(a: Action, at: number): Promise<string> {
 
 const BECAME: Record<string, 'done' | 'notDone' | 'unclear' | 'open'> = { sent: 'done', failed: 'notDone', withdrawn: 'notDone', needs_check: 'unclear', approved: 'open', pending: 'open', lapsed: 'notDone' }
 const batchState = (a: Action) => a.ended ?? 'approved'
-/** What became of each change the card's yes covered. */
-const outcomesOf = (a: Action): string[] => (a.steps !== null ? a.steps.map(s => s.state)
+/** What became of each change the card's yes covered: none for a read. */
+const outcomesOf = (a: Action): string[] => (a.steps !== null ? a.steps.filter(s => !s.reads).map(s => s.state)
+  : a.reads ? []
   : a.items === null ? [a.state === 'sent' && a.toolError ? 'failed' : a.state] : a.items.slice(0, Math.min(a.upto, a.items.length)).map(s => (s === 'pending' && batchState(a) !== 'approved' ? 'withdrawn' : s)))
-const refundsOf = (a: Action): number[] => (a.steps !== null ? a.steps.flatMap(s => (s.state === 'sent' && s.refund !== null ? [s.refund] : []))
-  : a.items === null && a.refund !== null && a.state === 'sent' && !a.toolError ? [a.refund] : [])
+const refundsOf = (a: Action): number[] => (a.steps !== null ? a.steps.flatMap(s => (s.state === 'sent' && s.refund !== null && !s.reads ? [s.refund] : []))
+  : !a.reads && a.items === null && a.refund !== null && a.state === 'sent' && !a.toolError ? [a.refund] : [])
 
 describe('Results', () => {
   test.prop([story, fc.constantFrom(...ZONES)], { numRuns: runs('default') })('every number is a recount of the records, in any period', async (steps, tz) => {
@@ -202,7 +204,7 @@ describe('Results', () => {
       expect(r.found.every(f => f.title === `${f.kind} ${f.first}`)).toBe(true)
       expect(r.found.map(f => ({ kind: f.kind, first: f.first, last: f.last, open: f.open })).sort(byText)).toEqual(want.sort(byText))
 
-      const yes = actions.filter(x => x.a.by?.startsWith('m_') === true && inside(x.at))
+      const yes = actions.filter(x => x.a.by?.startsWith('m_') === true && inside(x.at) && outcomesOf(x.a).length > 0)
       const outcomes = yes.flatMap(({ a }) => outcomesOf(a)).map(s => BECAME[s]!)
       const of = (what: string) => outcomes.filter(o => o === what).length
       const { rows, ...counts } = r.changes
@@ -211,7 +213,7 @@ describe('Results', () => {
       for (const row of rows) {
         const { a } = yes.find(x => x.id === row.id)!
         const own = [a.asked, a.approver, a.by].includes(ANA)
-        expect({ named: row.what.startsWith('Secret'), task: row.taskId }).toEqual({ named: own && a.steps === null, task: a.asked === ANA ? ANA_TASK : null })
+        expect({ named: row.what.startsWith('Secret'), task: row.taskId }).toEqual({ named: own && (a.steps === null || outcomesOf(a).length === 1), task: a.asked === ANA ? ANA_TASK : null })
         const refunds = refundsOf(a)
         const total = { minor: refunds.reduce((t, x) => t + x, 0), currency: 'USD' }
         expect(row.money).toEqual(refunds.length === 0 ? [] : [{ what: 'refunds', currency: 'USD', count: refunds.length, ...(own ? { total } : {}) }])
