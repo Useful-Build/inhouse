@@ -347,6 +347,19 @@ describe('a bar chart', () => {
     expect(all('[data-chart-x]').map(l => l.textContent)).toEqual(['Bags', 'Shoes', 'Hats'])
   })
 
+  test('a negative sideways bar\'s value keeps clear of its category name', () => {
+    for (const px of [640, 320]) {
+      cardWidth = px
+      draw(barModel({ horizontal: true, x: { kind: 'category', values: ['Trail Shell jacket', 'Summit beanie'] }, series: [{ name: 'Change', values: [120, -98], color: 'var(--s1)' }] }))
+      const value = all('[data-chart-label]').find(l => l.textContent === '$-98')!
+      const name = all('[data-chart-x]')[1]!
+      expect(num(value, 'x') - value.textContent!.length * CHAR_W).toBeGreaterThanOrEqual(num(name, 'x'))
+      // The name still starts inside the svg.
+      expect(plotLeft() + num(name, 'x') - name.textContent!.length * CHAR_W).toBeGreaterThanOrEqual(0)
+      act(() => root.render(null))
+    }
+  })
+
   test('a long sideways ranking keeps every other label it can fit, each inside the svg, on a narrow card', () => {
     cardWidth = 320
     const products = Array.from({ length: 30 }, (_, i) => `Organic cotton crew-neck tee ${i + 1}`)
