@@ -76,7 +76,7 @@ describe('#487: the groups of a partly-sent call', () => {
   ]
   const UNTRUE = /Nothing was changed|and nothing was changed|It went out|" went out|didn't go out/
 
-  it('a 3-order call with one refused order: the card and the notice say which went out, and the person only marks it as seen', async () => {
+  it('a 3-order call with one refused order: the card and the notice name which went out', async () => {
     const { row, note } = await sentAs('sent 9001,9002; refused 424242')
     // The store's facts weren't read here: the groups are counted, never named by Shopify's internal numbers.
     const words = '2 orders went out. 1 order didn’t.'
@@ -112,7 +112,7 @@ describe('#487: the groups of a partly-sent call', () => {
     }
   })
 
-  it('a collected item that went out in part says so in the full list and can only be marked as seen; its card and the agent never count it as whole', async () => {
+  it('a collected item that went out in part says so in the full list', async () => {
     for (let k = 1; k <= 5; k++) expect((await outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: tagArgs(k) }, { mode: 'tool' })).outcome).toBe('waiting')
     const c = await three()
     if (c.outcome !== 'collected') throw new Error(`expected a collected call, got ${c.outcome}`)
