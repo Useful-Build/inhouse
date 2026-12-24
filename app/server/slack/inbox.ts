@@ -111,7 +111,7 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const settings = await submitSettings(d.db)
   if ('refused' in settings) return stopBefore(d, ask, t, words.modelOffText())
-  const [quote, files] = await Promise.all([saidBefore(d, on, ask, t.askedTs === ask.ts), takeFiles(d, ask, t)])
+  const [quote, files] = await Promise.all([saidBefore(d, on, ask, t), takeFiles(d, ask, t)])
   const input = SendTurnInputSchema.safeParse({
     clientTurnKey: `slack_${ask.ts.replace('.', '_')}`, text: text === '' ? 'Look at the attached file.' : text, ...(quote === '' ? {} : { quote }),
     model: settings.pickerId, attachments: files.kept,
@@ -128,6 +128,8 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
     // This message's turn went out before, on a try that stopped after it.
     if (reason !== 'key_reused') return stopBefore(d, ask, t, reason === 'paused' ? words.pausedText() : reason === 'queue_full' ? words.busyText() : words.newThreadText())
   }
+  // Only now, so a try cut off before this makes the same turn again, with the same quote.
+  await d.store.sawUpTo(t.chatId, ask.ts)
   if (files.left.length > 0) await privately(d, ask, words.filesLeftText(files.left))
 }
 
@@ -166,12 +168,18 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   return true
 }
 
-/** What was said in the thread that the task hasn't seen: all of it before the first ask, a post of Inhouse's own included (the morning summary), then what came since. */
-async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, first: boolean): Promise<string> {
+/**
+ * What was said in the thread that the task hasn't seen: all of it before the first ask, a post of Inhouse's own included
+ * (the morning summary), then what people wrote since the last message that became a turn. Left out: what Inhouse said in
+ * the task, and the asker's own asks and answers, which reach the task as themselves.
+ */
+async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread): Promise<string> {
   if (ask.dm || ask.threadTs === ask.ts) return ''
   const { messages } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
-  const seen = first ? -1 : messages.findLastIndex(m => m.userId === on.botUserId || m.userId === ask.userId)
-  const unseen = messages.slice(seen + 1).filter(m => m.text !== '')
+  const seen = Number(t.seenTs ?? 0), began = Number(t.askedTs)
+  const since = messages.filter(m => m.text !== '' && Number(m.ts) > seen && !(m.userId === on.botUserId && Number(m.ts) > began))
+  const asks = await d.store.asksAmong(ask.channelId, since.filter(m => m.userId === ask.userId).map(m => m.ts))
+  const unseen = since.filter(m => !asks.has(m.ts))
   if (unseen.length === 0) return ''
   const names = await namesOf(d, unseen.flatMap(m => [...(m.userId === null ? [] : [m.userId]), ...mentioned(m.text)]))
   // One entry a message: its further lines are indented, so only a real message starts a line with a name.

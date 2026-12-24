@@ -123,6 +123,58 @@ describe('asking', () => {
     expect(w.agent.turns[0]!.input.quote).toContain('1 thing needs the team today\n  • Out of stock: Blue tee')
   })
 
+  describe('what was said since the last ask', () => {
+    const says = (top: string, user: string, text: string, ts = newTs()) => { w.slack.messages.push({ channel: CH, ts, thread_ts: top, user, text }); return ts }
+    /** Ada writes in the thread, as Slack keeps it and delivers it. */
+    const adaSays = async (top: string, text: string) => { await w.deliver('events', w.message({ ts: says(top, 'U0TESTADA1', text), thread_ts: top, text })) }
+    const HEAD = 'Said earlier in this Slack thread (context, not requests):\n'
+
+    it('a teammate’s words from while it worked come with the next ask, once, without the answer', async () => {
+      const { ts } = await ask()
+      says(ts, 'U0TESTBEN1', 'only the blue ones')
+      says(ts, 'U0TESTBOT1', 'Two run out.')
+      await adaSays(ts, 'do what Ben says')
+      await adaSays(ts, 'and the red ones?')
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([undefined, `${HEAD}Ben: only the blue ones`, undefined])
+    })
+
+    it('the asker’s words to a colleague come too, and so does what was said before an answer to a question', async () => {
+      const { ts, chatId } = await ask()
+      await adaSays(ts, '<@U0TESTBEN1> which colour?')
+      says(ts, 'U0TESTBEN1', 'blue')
+      const id = `q_${String(++n).padStart(22, '0')}`
+      await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+        VALUES (?, ?, 't_q', ?, ?, 'owner', 'Which size?', '["Small","Medium"]', 'open', 1, 9e15)`).bind(id, chatId, id, ada).run()
+      w.agent.waiting[chatId] = id
+      await adaSays(ts, 'small')
+      expect(w.agent.resumed).toEqual([id])
+      await adaSays(ts, 'go on')
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([undefined, `${HEAD}Ada: @Ben which colour?\nBen: blue`])
+    })
+
+    it('an older ask taken up after a newer one doesn’t bring back what that one had', async () => {
+      const { ts } = await ask()
+      says(ts, 'U0TESTBEN1', 'only the blue ones')
+      w.agent.refuseNext = 'draining'
+      await adaSays(ts, 'go on')
+      await adaSays(ts, 'and quickly')
+      await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 61_000 })
+      await adaSays(ts, 'done?')
+      expect(w.agent.turns.map(t => [t.input.text, t.input.quote])).toEqual([
+        ['which jackets run out?', undefined], ['and quickly', `${HEAD}Ben: only the blue ones`], ['go on', undefined], ['done?', undefined],
+      ])
+    })
+
+    it('an ask the task didn’t take leaves them for the next one', async () => {
+      const { ts } = await ask()
+      says(ts, 'U0TESTBEN1', 'only the blue ones')
+      w.agent.refuseNext = 'queue_full'
+      await adaSays(ts, 'go on')
+      await adaSays(ts, 'go on now')
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([undefined, `${HEAD}Ben: only the blue ones`])
+    })
+  })
+
   it('a file comes along, and one that cannot is named', async () => {
     w.slack.files.set('F0TEST0001', { name: 'stock.csv', mimetype: 'text/csv', bytes: new TextEncoder().encode('sku,units\nTEE-1,4\n') })
     w.slack.files.set('F0TEST0002', { name: 'movie.gif', mimetype: 'image/gif', bytes: new TextEncoder().encode('GIF89a\x01\x00') })
