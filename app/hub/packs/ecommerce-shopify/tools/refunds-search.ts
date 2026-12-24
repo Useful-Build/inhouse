@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, REFUNDS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, ORDER_WINDOW_NOTE, REFUNDS_SEARCH, type Clause } from '../documents'
 import { buildQuery, rangeClause } from '../search'
 import { cap, capNullable, instant, money, nextCursor, runQuery, within, zCursor, zId, zInstantInput, zPage, zSku, type Cut } from '../shape'
 import { mapRefundLines, zRefund } from './order-get'
@@ -18,7 +18,7 @@ type Input = z.infer<typeof input>
 
 const parser = z.object({
   orders: z.object({
-    nodes: z.array(z.object({ id: zId, name: z.string(), refunds: z.array(zRefund(L.refundLines)).max(L.scan + 1) })),
+    nodes: z.array(z.object({ id: zId, name: z.string(), test: z.boolean(), refunds: z.array(zRefund(L.refundLines)).max(L.scan + 1) })),
     pageInfo: zPage,
   }),
 })
@@ -78,6 +78,7 @@ function map(d: Data, i: Input, first: number) {
       items.push({
         orderId: o.id,
         orderName: cap(cut, o.name, CAPS.orderName),
+        test: o.test,
         createdAt,
         note: capNullable(cut, r.note, CAPS.refundNoteSearch),
         amount: money(r.totalRefundedSet.shopMoney.amount, r.totalRefundedSet.shopMoney.currencyCode),
@@ -94,15 +95,15 @@ function map(d: Data, i: Input, first: number) {
 export const refundsSearch: ToolDef<Input> = {
   name: 'refunds_search',
   description:
-    'List refunds created in a time window, optionally only those on orders with a sku. createdFrom (required) and ' +
+    `List refunds created in a time window, optionally only on orders with one sku. ${ORDER_WINDOW_NOTE} ` +
+    'createdFrom (required) and ' +
     `createdTo are ISO 8601 instants. Scans up to \`first\` refunded orders per call (1 to ${L.maxFirst}, default ${L.defaultFirst}), most ` +
-    `recently updated first, and returns their refunds in the window, up to ${L.refunds} per order: order name, date, note (up to ` +
+    `recently updated first, and returns their refunds in the window, up to ${L.refunds} per order: order name, test (a test order, not a real sale), date, note (up to ` +
     `${CAPS.refundNoteSearch} characters), amount in minor units and up to ${L.refundLines} refunded lines (sku, quantity, restock type). ` +
     `moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to ${L.scan} of an order's ` +
     `refunds. These tools read only an order's first ${L.scan} refunds: an order named in ordersWithUnreadRefunds has refunds ` +
-    "they can't show (truncated: true means one such order's name was too long to list). Pass nextCursor as `after` with the " +
-    'same filters for more. A page can hold few refunds, even none; keep paging while nextCursor is set. Use it for refund ' +
-    'spikes by product and reason.',
+    "they can't show (truncated: true means one such order's name was too long to list). A page can hold few refunds, " +
+    'even none: while nextCursor is set, pass it as `after` with the same filters. Use it for refund spikes by product and reason.',
   mode: 'read',
   input,
   run: (ctx, i) => {

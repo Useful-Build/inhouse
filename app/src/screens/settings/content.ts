@@ -343,7 +343,8 @@ export function settingsPage(tab: string, env: Env): Page {
   const now = nowOf()
   const forgetRows = (lines: MemoryLine[]) =>
     lines.filter(l => !agent.forgot[l.key]).map(l => R(l.text, memorySource(l, now), 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key)))
-  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines) }))
+  // A team rule is an Admin's to forget (route 45), as it is to approve; a person's own is always theirs.
+  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines).map(r => ({ ...r, can: 'approveMemory' as const })) }))
   // What waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.
   const w = env.me?.can.approveMemory ? env.waiting : undefined
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
@@ -463,7 +464,7 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'team-spend': { title: 'Spending limits', sections: [
       { label: 'This month', rows: [], spend: spendInfo() },
-      { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', 'Emails admins when monthly spend reaches this percentage of your limit.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
+      { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', `Notifies admins under the bell${usage.alertsChannel ? ' and posts to your alerts channel' : ''} when monthly spend reaches this percentage of your limit.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
       // The one stop for everything at once, next to the cap that stops it by itself.
       // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.

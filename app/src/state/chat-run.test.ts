@@ -447,6 +447,22 @@ describe('isAnswering: from the view, not the run (U-01)', () => {
     expect(isAnswering(runOf({ asked: T }), views[4]), 'its turn ended').toBe(false)
     expect(isAnswering(undefined, views[2])).toBe(false)
   })
+  test('a chat waiting for an answer is not busy, whatever is queued behind its question', async () => {
+    const { isAnswering } = await import('./store')
+    const { emptyView, reduce } = await import('../screens/chat/view')
+    const B = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+    const events: ChatEvent[] = [
+      { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'turn.started', turnId: T, model: 'sonnet' },
+      { type: 'turn.queued', turnId: B, messageId: `${B}.u`, text: 'And last week?', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'turn.finished', turnId: T, outcome: 'done', waits: true },
+    ]
+    const v = events.reduce((x, e) => reduce(x, e, AT), emptyView())
+    expect(isAnswering(runOf({ asked: B }), v)).toBe(false)
+    expect(isAnswering(runOf({ asked: B, sends: 1 }), v), 'a send on its way').toBe(true)
+    const answered = reduce(v, { type: 'turn.queued', turnId: 't_Rrrrrrrrrrrrrrrrrrrrrr', messageId: 't_Rrrrrrrrrrrrrrrrrrrrrr.u', text: '', attachments: [], priority: 'next', by: 'm_sam' }, AT)
+    expect(isAnswering(runOf({ asked: B }), answered), 'the answer is on its way to the agent').toBe(true)
+  })
 })
 
 // A demo answer can show a table between its progress notes (the visual baselines' "chat-bubbles-table" state).

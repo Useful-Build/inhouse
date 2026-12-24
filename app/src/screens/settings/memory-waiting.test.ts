@@ -1,12 +1,14 @@
 // The Team memory page's waiting facts. Ways it can fail, written first: the section shows for someone without
 // `approveMemory`, or with nothing waiting (an empty section); it sits below the team's rules instead of above; a row
 // loses its fact's text, who saved it or when; Approve or Reject runs the other decision or the wrong fact; a fact's text
-// is read as anything but plain text; the demo (no waiting facts) changes.
+// is read as anything but plain text; the demo (no waiting facts) changes; a Member gets a Forget on a team rule, which only an
+// Admin may forget, or loses it on their own.
 import { expect, it, vi } from 'vitest'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
+const { allowance } = await import('./allowance')
 type Env = Parameters<typeof settingsPage>[1]
 
 const at = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10) }
@@ -17,7 +19,7 @@ const list = (facts: typeof WAITING, o: { status?: W['state']['status']; decidin
   state: { status: o.status ?? 'ready', facts, deciding: new Set(o.deciding ?? []), reading: o.reading ?? false }, decide: o.decide ?? (() => {}), retry: o.retry ?? (() => {}),
 })
 
-function page(o: Partial<Env> = {}, approve = true) {
+function page(o: Partial<Env> = {}, approve = true, tab = 'team-memory') {
   const data = agent.read()
   const noop = () => {}
   const me = agent.me()
@@ -29,7 +31,7 @@ function page(o: Partial<Env> = {}, approve = true) {
     me: me && { ...me, can: { ...me.can, approveMemory: approve } }, invite: noop, removeMember: noop, product: false,
     loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null, notify, ...o,
   }
-  return settingsPage('team-memory', env)
+  return settingsPage(tab, env)
 }
 
 it('an approver sees "Pending approval" first, one row per fact with its text, who and when, Approve and Reject', () => {
@@ -110,4 +112,16 @@ it('the switch is off until an admin turns it on, and its help says what always 
 
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {
   expect(page().sections.map(s => s.label)).toEqual([...agent.read().memory.team.map(g => g.group), 'How team rules are saved'])
+})
+
+it("Forget on a team rule is an Admin's; a person's own is always theirs", () => {
+  const forgets = (tab: string, approve: boolean) => {
+    const can = { ...agent.me()!.can, approveMemory: approve }
+    const rows = page({}, approve, tab).sections.flatMap(s => s.rows).filter(r => r.value === 'Forget')
+    expect(rows.length).toBeGreaterThan(0)
+    return [...new Set(rows.map(r => allowance(r, can, true).control))]
+  }
+  expect(forgets('team-memory', false)).toEqual([false])
+  expect(forgets('team-memory', true)).toEqual([true])
+  expect(forgets('you-memory', false)).toEqual([true])
 })

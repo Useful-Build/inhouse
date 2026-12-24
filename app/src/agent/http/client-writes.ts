@@ -364,7 +364,10 @@ export class HttpAgentWrites extends HttpAgentReads {
   saveNotifyChannels = async (input: PutNotifyChannels): Promise<NotifyChannelList> => {
     const k = this.k ?? await this.http.contract()
     try {
-      return await (await import('./notifications')).putNotifyChannels(this.http, k, input)
+      const list = await (await import('./notifications')).putNotifyChannels(this.http, k, input)
+      // Usage and Settings say whether the spending alert posts to an alerts channel.
+      void this.refreshList('usage', true)
+      return list
     } catch (e) {
       // A stale save's `current` is passed on only when it is a channel list; else the page reads the list again.
       if (!(e instanceof AgentError) || e.code !== 'conflict' || e.reason || !e.current) throw e

@@ -585,15 +585,17 @@ Old tab after a deploy
   Path:     a lazy page whose chunk fails to load
   Selector: the composer draft, alert "Something went wrong.", Reload
   Expected: the tab reloads once into the page and keeps the draft, without showing the crash screen; a second failure
-            within 30 s shows the error screen with Reload instead of looping; offline it shows the error screen and
-            doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
+            within 30 s shows the error screen with Reload instead of looping; offline, or while a file is attached or still
+            uploading (only this page holds it, `src/shell/chunk-reload.ts`), it shows the error screen and doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
             focus there) that fails keeps the tab as it is, unsaved edits included, and going to that page then reloads
             as above (`src/shell/page-chunks.ts` `onlyReadAhead`); a page that is already open across a deploy is not covered by that reload: its API answers
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
   Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
-            e2e/route-title-focus.spec.ts, src/shell/page-chunks.test.ts (which failures count as only read ahead)
+            e2e/route-title-focus.spec.ts, src/shell/page-chunks.test.ts (which failures count as only read ahead),
+            src/shell/chunk-reload.test.ts (a held file, one reload)
+  Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)
 
 Content Security Policy
   Path:     every page any spec opens

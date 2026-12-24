@@ -18,7 +18,7 @@
 // (the start hold if it fits under the cap, an extend rounded up to `unitMicro` under the cap and the model's ceiling;
 // a refusal says `cap_reached`, `turn_budget`, `held` or `budget_busy` by W4's rules). Jobs have their own budget in both modes.
 import { DEFAULT_JOB_BUDGET_USD } from '../../../../shared/contract/settings-table.ts'
-import type { OpenJobInput, ReserveInput, UsageExtendRefusal, UsageLedgerPort } from '../ports.ts'
+import type { ModelMicro, OpenJobInput, ReserveInput, UsageExtendRefusal, UsageLedgerPort } from '../ports.ts'
 
 type ReserveAnswer = Awaited<ReturnType<UsageLedgerPort['reserve']>>
 type Job = { budget: number; reserved: number; spent: number; closed: boolean }
@@ -180,8 +180,8 @@ export class FakeUsageLedger implements UsageLedgerPort {
     if (job) job.spent += micro
     this.setHold(turnId, 0)
   }
-  async settle(turnId: string, micro: number, nowMs: number, runnerCostMicro: number | null = null) {
-    this.calls.push({ method: 'settle', args: [turnId, micro, nowMs, runnerCostMicro] })
+  async settle(turnId: string, micro: number, nowMs: number, runnerCostMicro: number | null = null, byModel: ModelMicro | null = null) {
+    this.calls.push({ method: 'settle', args: [turnId, micro, nowMs, runnerCostMicro, byModel] })
     if (!this.known(turnId)) {
       if (micro > 0) throw new Error('usage: settle with a cost for a turn that holds nothing')
       return

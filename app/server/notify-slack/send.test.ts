@@ -688,7 +688,7 @@ describe('test 11: sendSystemNotice', () => {
     expect((await lines(since)).length).toBe(2)
   })
 
-  it('an alerts copy of any kind but approval_waiting or routine_failed is invalid_args, with no row and no hub call', async () => {
+  it('an alerts copy of any kind but approval_waiting, routine_failed or spend_alert is invalid_args, with no row and no hub call', async () => {
     const s = await scene()
     const { delivery, calls } = fakeDelivery()
     const before = (await sends('1 = 1')).length
@@ -698,7 +698,7 @@ describe('test 11: sendSystemNotice', () => {
     }
     expect(calls).toEqual([])
     expect((await sends('1 = 1')).length).toBe(before)
-    // routine_failed is the other one allowed.
+    // routine_failed is allowed too, as is spend_alert (its post: usage/spend-alert.test.ts).
     const ok = await sendSystemNotice(env1(delivery), { key: `k:${uniq()}`, source: 'routines', kind: 'routine_failed', to: { alertsChannel: true }, link: { kind: 'today' } }, { nowMs: s.nowMs })
     expect(ok).toEqual({ ok: true, recipients: [{ kind: 'slack', to: 'alerts', outcome: 'posted' }] })
     expect(calls.map(c => c.req.title)).toEqual(['A routine failed'])
@@ -722,7 +722,7 @@ describe('test 11: sendSystemNotice', () => {
       ['approval_waiting', 'Approval waiting'], ['approval_lapsed', 'Approval sent back'], ['approval_sent', 'Approved action sent'],
       ['approval_failed', "An approved action didn't go out"], ['needs_check', 'A send needs a check'], ['approval_expired', 'An approval expired'],
       ['restore_reconciled', 'Sends checked after a restore'], ['question_waiting', 'A question is waiting'], ['question_closed', 'A question was closed'],
-      ['question_asked', 'A question is waiting'],
+      ['question_asked', 'A question is waiting'], ['spend_alert', 'Monthly spending reached your alert level'],
     ]
     for (const [kind, title] of TITLES) {
       const p = await member()
@@ -787,6 +787,7 @@ describe("the eleven template rows in P4's table (revision 3.3)", () => {
       ['approval_failed', "An approved action didn't go out", 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
       ['restore_reconciled', 'Sends checked after a restore', 300], ['question_waiting', 'A question is waiting', 300], ['question_closed', 'A question was closed', 300],
       ['memory_decided', 'An admin decided on your team memory', 2400],
+      ['spend_alert', 'Monthly spending reached your alert level', 300],
     ]
     for (const [template, title, max] of ROWS) expect([NOTICE_TEMPLATES[template]?.text, NOTICE_TEMPLATES[template]?.body?.max], template).toEqual([title, max])
     // Team memory's notice to the admins is its title alone.

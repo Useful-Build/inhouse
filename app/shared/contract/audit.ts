@@ -147,7 +147,7 @@ export const NotifySourceSchema = z.enum(['agent', 'approvals', 'questions', 'ro
 /** The server's own notice kinds; `question_asked` is stored as `question_waiting`. */
 export const SystemNoticeKindSchema = z.enum([
   'approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired',
-  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed',
+  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed', 'spend_alert',
 ])
 /** A public Slack channel id (never `U…`, `D…` or `G…`). */
 export const SlackChannelIdSchema = z.string().regex(/^C[A-Z0-9]{8,}$/)

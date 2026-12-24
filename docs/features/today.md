@@ -32,7 +32,7 @@ Today: the page frame and header (Today and New Task redesign)
             Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
-            clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
+            clear day's receipt (a passed check with no figure says its limit under its name: "Over 3 days", then "None") lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
             `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
             live cards that lead with money, so it can be checked against the cards: one that leads with a count is never in it, even with
             an amount; "at stake" when it covers every card, else "at stake in 3 of 6", with "plus N in another
@@ -54,7 +54,8 @@ Today: the page frame and header (Today and New Task redesign)
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
-            "View routine", "Open Tools"), and the headline says "Your store wasn't checked today."; the phone keeps its
+            "View routine", "Open Tools"), beside a skipped tool's own row too (that row stands in for the line only when
+            the check missed nothing but the tools the rows name, `toolRowsSayIt`), and the headline says "Your store wasn't checked today."; the phone keeps its
             stacked list and its old header (decision 0031).
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
@@ -213,7 +214,8 @@ Today and New Task: sample questions
   Expected: one table for the product and the demo (src/state/sample-questions.ts): no store gives the three no-tools
             questions and no routine; Shopify gives three questions from its pool, turning by the brand's local date
             (never random), skipping a topic that has a card today, and Slack takes the last place; a helpdesk or 3PL
-            adds nothing yet; the weekly routine opens as an editable draft in a new chat, never a scheduled job;
+            adds nothing yet; no store question asks past the 60 days of orders the connection can read; the weekly
+            routine opens as an editable draft in a new chat, never a scheduled job;
             Today's composer reads "Ask about orders, stock, refunds or sales" with Shopify connected and "Message
             Inhouse" with none. Tool pages keep their own example questions
   Covered:  e2e/today-redesign.spec.ts, src/state/sample-questions.test.ts

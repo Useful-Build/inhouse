@@ -6,6 +6,7 @@ export const usageTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'usage_months', retention: 'account', personKeys: [], export: true },
   // Internal accounting state. Settled costs are already exported through usage_turns.
   { kind: 'd1', name: 'usage_jobs', retention: 'account', personKeys: [], export: false },
+  // `model_micro_json` splits the settled cost by model: model ids and amounts, nobody's data.
   { kind: 'd1', name: 'usage_turns', retention: 'account', personKeys: ['member_id'], export: true },
   // A call's hold and cost, keyed by its turn: kept with the turn it belongs to.
   { kind: 'd1', name: 'usage_extends', retention: 'account', personKeys: [], export: false },

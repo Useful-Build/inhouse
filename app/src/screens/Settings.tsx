@@ -88,7 +88,8 @@ function TextField({ row, disabled }: { row: Row; disabled: boolean }) {
 function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
   const [draft, setDraft] = useState(row.value)
   const [saved, setSaved] = useState(row.value)
-  if (saved !== row.value) { setSaved(row.value); setDraft(row.value) }
+  // The field's own save comes back trimmed: that is no change made elsewhere, so the space being typed after stays.
+  if (saved !== row.value) { setSaved(row.value); if (row.value !== draft.trim()) setDraft(row.value) }
   const error = !draft.trim() ? "This can't be empty." : draft.length > 80 ? 'Use 80 characters or fewer.' : null
   const errorId = `field-error-${row.key}`
   return (
@@ -246,8 +247,9 @@ export function Settings() {
     theme, setTheme,
     toast: (text, opts) => ui.showToast(text, opts),
     forget: key => {
-      agent.forgetMemory(key, true)
-      ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
+      // Said once it is saved; a refusal has the agent's own notice instead.
+      const refused = (e: unknown) => console.warn('Inhouse: the change was not saved.', e)
+      agent.forgetMemory(key, true).then(() => ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false).catch(refused); ui.clearToast() } }), refused)
     },
     download,
     setRole: (id, role) => { tell(agent.setMemberRole(id, role)) },

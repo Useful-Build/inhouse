@@ -46,7 +46,7 @@
 //   names each column); on `turns`: `job_id` and `job_n` (the job a turn belongs to and its place, 0 for the root),
 //   `cut_cause` (`job_cut`, `job_deadline` or `message`: the server's own interrupt, written in the step that asks it),
 //   `person_stop` (a person's stop or interrupt, so a race with the cut never carries a job on), `recovered` (N4: a
-//   killed job turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
+//   killed turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
 //   `question` for a resume, `task` for any other in-object submit; NULL on a turn stored before M1-B).
 // - Stage 1 M1-P: `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's
 //   `pickSubagentModel`); set, the turn's start carries both helpers and its run grant lets the model through. NULL (a
