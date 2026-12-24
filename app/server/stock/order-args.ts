@@ -1,7 +1,7 @@
 // A purchase order filled in from what's known about each product, before anyone is asked to approve it. Apart from making
 // one (orders.ts), so the egress, which only asks, never loads the spreadsheet library.
 import { OWN_OPERATION } from '../../shared/packs/installed.ts'
-import { daysBetween, plusDays } from '../../shared/reorder.ts'
+import { daysBetween, orderName, plusDays } from '../../shared/reorder.ts'
 import { invalidArgsText } from '../outbox/invalid-args-words.ts'
 import { PurchaseOrderArgsSchema, PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
 import type { PurchaseOrderArgs } from '../outbox/operations/purchase-order-create.ts'
@@ -46,6 +46,24 @@ async function alreadyAsked(db: D1Database, args: PurchaseOrderArgs, from: Asked
     : `Nothing was asked: an order for ${listed(own.titles)} already waits for an answer in this task (approval_id: ${own.id}). To change it, take it back with approval_withdraw, then make the order again with the change.`
 }
 
+/**
+ * Why `args` can't be asked for from a plan read before an open order with one of its products was made: the plan doesn't
+ * count that order, so it asks for the same need again. The plan's time is the chat's last supply_get, or with none the
+ * turn's first tool call. A top-up goes through from a plan read since. The call that made the order gets its own card.
+ */
+async function madeSincePlan(db: D1Database, args: PurchaseOrderArgs, from: AskedFrom): Promise<string | null> {
+  const { results } = await db.prepare(
+    `SELECT o.number, l.variant_id FROM purchase_orders o JOIN purchase_order_lines l ON l.order_number = o.number LEFT JOIN outbox_actions a ON a.id = o.action_id
+      WHERE o.closed_at_ms IS NULL AND l.variant_id IN (SELECT value FROM json_each(?1)) AND (a.id IS NULL OR a.chat_id <> ?2 OR a.tool_use_id IS NOT ?3)
+        AND o.created_at_ms >= COALESCE((SELECT MAX(at_ms) FROM tool_calls WHERE chat_id = ?2 AND tool = 'mcp__inhouse__supply_get' AND hook = 'PreToolUse' AND decision = 'allow'), (SELECT MIN(at_ms) FROM tool_calls WHERE turn_id = ?4))
+      ORDER BY o.number`,
+  ).bind(JSON.stringify(args.lines.map(l => l.variantId)), from.chatId, from.toolUseId, from.turnId).all<{ number: number; variant_id: string }>()
+  if (results.length === 0) return null
+  const made = [...new Set(results.map(r => orderName(r.number)))]
+  const titles = args.lines.filter(l => results.some(r => r.variant_id === l.variantId)).map(l => l.title)
+  return `Nothing was asked: ${listed(made)} for ${listed(titles)} ${made.length === 1 ? 'was' : 'were'} made after this plan was read, so ${made.length === 1 ? 'it' : 'they'} may cover the same need. Read supply_get again and order only what is still short.`
+}
+
 /** The whole order for the products and quantities the agent gave, or what is missing to make it. Nothing is guessed. */
 export async function orderArgs(db: D1Database, raw: Record<string, unknown>, nowMs: number, from: AskedFrom | null = null): Promise<{ args: PurchaseOrderArgs } | { why: string }> {
   const input = PurchaseOrderInputSchema.safeParse(raw)
@@ -83,6 +101,6 @@ export async function orderArgs(db: D1Database, raw: Record<string, unknown>, no
     lines: known.map(({ quantity, v }) => ({ variantId: v.variantId, sku: v.sku, title: v.title, quantity, unitCost: v.supply.unitCost!.minor })),
   })
   if (!args.success) return { why: invalidArgsText(args.error.issues) ?? 'That order can’t be made as it is, so nothing was asked.' }
-  const why = await alreadyAsked(db, args.data, from, nowMs)
+  const why = await alreadyAsked(db, args.data, from, nowMs) ?? (from === null ? null : await madeSincePlan(db, args.data, from))
   return why === null ? { args: args.data } : { why }
 }

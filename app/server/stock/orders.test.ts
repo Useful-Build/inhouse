@@ -261,6 +261,34 @@ describe('what is asked and made (failures 2, 3)', () => {
     expect(await outbox(db, () => NOW).withdraw({ kind: 'agent', chatId: CHAT, turnId: 't_later' }, first.id, { ifRev: first.rev })).not.toHaveProperty('refused')
     expect(await change()).toMatchObject({ args: { lines: [{ quantity: 500 }] } })
   })
+  it('refuses a product on an order made since the plan was read, and takes a top-up asked for from a newer plan', async () => {
+    const used = (chatId: string, turnId: string, n: number, tool: string, atMs: number) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)").bind(turnId, n, chatId, tool, atMs).run()
+    await db.prepare('DELETE FROM tool_calls').run()
+    const PLAN = 'mcp__inhouse__supply_get'
+    await used('c_b', 't_b', 0, PLAN, NOW - 2_000)
+    // No plan of its own: its turn began before the order.
+    await used('c_c', 't_c', 0, 'mcp__inhouse__memory_search', NOW - 1_000)
+    const made = (await rowOf(db, await order(996)))!
+    const at = NOW + 60_000
+    const stale = { why: 'Nothing was asked: PO-1 for Ridge 30L Pack was made after this plan was read, so it may cover the same need. Read supply_get again and order only what is still short.' }
+    expect(await orderArgs(db, input(996), at, from('c_b', 'tu_b', 't_b'))).toEqual(stale)
+    // The person answered in between: the plan is still the one read before.
+    expect(await orderArgs(db, input(996), at, from('c_b', 'tu_b2', 't_b2'))).toEqual(stale)
+    expect(await orderArgs(db, input(996), at, from('c_c', 'tu_c', 't_c'))).toEqual(stale)
+    // The call that made it, sent again, gets its own order.
+    await used(CHAT, 't_po', 0, PLAN, NOW - 1_000)
+    expect(await orderArgs(db, input(996), at, from(CHAT, made.tool_use_id!, 't_po'))).toHaveProperty('args')
+    // A plan read since, and a turn that began since.
+    await used('c_b', 't_b2', 0, PLAN, NOW + 30_000)
+    expect(await orderArgs(db, input(50), at, from('c_b', 'tu_b3', 't_b2'))).toHaveProperty('args')
+    await used('c_d', 't_d', 0, 'mcp__actions__purchase_order_create', at)
+    expect(await orderArgs(db, input(50), at, from('c_d', 'tu_d', 't_d'))).toHaveProperty('args')
+    // Another product, and an order that is closed.
+    await save(variant(2), 'delivery_days', 14)
+    expect(await orderArgs(db, input(5, 2), at, from('c_c', 'tu_c', 't_c'))).toHaveProperty('args')
+    await closeOrder(db, 1, 'cancelled', { memberId: ASKER, nowMs: at })
+    expect(await orderArgs(db, input(996), at, from('c_c', 'tu_c', 't_c'))).toHaveProperty('args')
+  })
   it('needs no connected tool, and never goes to the hub', async () => {
     await db.prepare('DELETE FROM connector_accounts').run()
     const a = await ask(input(12))

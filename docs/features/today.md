@@ -381,8 +381,10 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
             a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
-            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. The pace of a product sold out or new for some of the 14 days is marked, not corrected,
-            so its card can come late: Inhouse keeps no record of the days it could sell. The Normal scenario's low stock card keeps its older words
+            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A pace that may read low is marked, not corrected, so the
+            product's card can come late: Inhouse keeps no record of the days it could sell. It isn't marked for a sell-out of a
+            day or two that is back in stock, or for a product with one selling day, and the card's back says it of its lead
+            product only. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"
@@ -395,7 +397,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             asked, an order with a fact missing, two suppliers or two currencies, saying which. It also refuses a product on
             another order that waits for its answer or is being made, in any task (low stock and sold out are fixed in tasks
             of their own), without saying whose. For this task's own waiting order it has the agent take that one back first, to
-            ask again with the change. The tool is there once the
+            ask again with the change. A product on an open order made since the agent last read the plan is refused too, naming
+            the order: it reads the plan again and orders only what is still short, so a later top-up goes through. The tool is there once the
             store's stock was read. The card is always an exact approval ("Approve" or "No", never "Always allow"), the
             asker's own to answer, and says each line, the total, the expected day and "Nothing is sent to the supplier.
             You get the file and a message to send."
@@ -433,7 +436,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
   Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
             last tenth of an order the count closed, landing after its day, can count as a small new order's. So can stock
-            that lands on the order's own day, after that day's stock read. A closed order can't be opened again
+            that lands on the order's own day, after that day's stock read. Two orders for one
+            product asked for at the same instant can both get a card. A closed order can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios
