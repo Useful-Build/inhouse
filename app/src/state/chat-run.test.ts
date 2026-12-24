@@ -531,3 +531,22 @@ describe('toasts follow the write (U-17)', () => {
     expect(l.ui().toasts.map(t => t.text)).toContain('Your Inhouse agent is paused. Tasks, routines and jobs are stopped.')
   })
 })
+
+describe('Try again on a failed answer read from the history', () => {
+  test('asks with the quote and files of the stored question', async () => {
+    const l = await load()
+    const cid = l.mock.allChatIds()[0]!
+    const T = 't_AAAAAAAAAAAAAAAAAAAAAA', AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10) }
+    l.ui().openChat(cid)
+    const stored = { name: 'stock.csv', meta: '', icon: 'description', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA' }
+    l.ui().patch({ history: { [cid]: { state: 'ready', files: [], next: null, messages: [
+      { id: `${T}.u`, role: 'user', text: Q, quote: 'a quoted line', atts: [stored], at: AT },
+      { id: `${T}.f`, role: 'agent', trace: T, at: AT, part: { type: 'error', text: 'x', retryQuestion: Q } },
+    ] } } })
+    vi.spyOn(l.mock, 'uploadsFiles').mockReturnValue(true)
+    const send = vi.spyOn(l.mock, 'send')
+    l.ui().retryAnswer(`${T}.f`, T, Q)
+    await settle()
+    expect(send.mock.calls[0]?.[1]).toMatchObject({ text: Q, quote: 'a quoted line', attachments: [{ fileId: stored.fileId, name: stored.name }] })
+  })
+})

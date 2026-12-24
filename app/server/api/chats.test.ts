@@ -166,7 +166,7 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(two.body.nextCursor).toBeNull()
     expect(two.body.messages).toEqual([
       { id: `${t0}.0`, role: 'agent', part: { type: 'text', text: 'a1' }, trace: t0, model: 'sonnet', turnId: t0, runId: RUN, pos: 1, at: instant(10_001) },
-      { id: `${t0}.u`, role: 'user', text: 'q0', quote: 'earlier', atts: [{ name: 'a.pdf', meta: '', icon: 'description' }], turnId: t0, runId: RUN, pos: 0, at: instant(10_000) },
+      { id: `${t0}.u`, role: 'user', text: 'q0', quote: 'earlier', atts: [{ name: 'a.pdf', meta: '', icon: 'description', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA' }], turnId: t0, runId: RUN, pos: 0, at: instant(10_000) },
     ])
   })
 

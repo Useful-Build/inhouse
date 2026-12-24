@@ -128,12 +128,13 @@ const SHOWN = `NOT (role = 'user' AND extra_json IS NOT NULL AND COALESCE(json_e
 
 /**
  * A stored row as the contract's message (`extra_json`: a user message's quote and attachments, an agent part's
- * trace). An attachment shows by its name, with the generic file icon (as the demo engine projects it).
+ * trace). An attachment shows by its name, with the generic file icon (as the demo engine projects it), and keeps its
+ * file id, so the question can be asked again with it.
  */
 function message(r: MessageRow): StoredMessage {
   const where = { turnId: r.turn_id, runId: r.run_id, pos: r.pos, at: instant(r.at_ms) }
   const extra = (r.extra_json === null ? {} : JSON.parse(r.extra_json)) as {
-    quote?: string; attachments?: { name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
+    quote?: string; attachments?: { fileId: string; name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
     outcome?: 'stopped' | 'interrupted'; source?: string; refused?: { name: string; reason: FileRefusalReason }; leftOut?: string[]
   }
   // A turn the server wrote (a job continuation, an action resume): the server's own note, never the
@@ -146,7 +147,7 @@ function message(r: MessageRow): StoredMessage {
   if (r.role === 'user') {
     return {
       id: r.id, role: 'user', text: r.text, ...(extra.quote === undefined ? {} : { quote: extra.quote }),
-      ...(extra.attachments?.length ? { atts: extra.attachments.map(a => ({ name: a.name, meta: '', icon: 'description' })) } : {}), ...where,
+      ...(extra.attachments?.length ? { atts: extra.attachments.map(a => ({ name: a.name, meta: '', icon: 'description', fileId: a.fileId })) } : {}), ...where,
     }
   }
   if (r.role === 'agent') {

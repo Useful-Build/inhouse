@@ -512,7 +512,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const failed = failedSends.get(lineId)
       if (failed) { void runAsk(cid, failed.q, { ...failed.o, key: failed.key, failedLine: lineId }); return }
       const t = own(own(get().views, cid)?.turns ?? {}, trace)
-      void get().ask(question, { replacesRun: t?.runId || undefined, quote: t?.quote, atts: t?.atts })
+      // A turn this page never saw (a reload since): its question's quote and files are in the stored thread.
+      const stored = own(get().history, cid)?.messages.find(m => m.id === `${trace}.u`)
+      const asked = t ?? (stored?.role === 'user' ? stored : undefined)
+      void get().ask(question, { replacesRun: t?.runId || undefined, quote: asked?.quote, atts: asked?.atts })
     },
     stopRun: chatId => {
       const id = chatId ?? openChatKey(get(), agent.read())
