@@ -26,7 +26,7 @@ import { readTools } from './tools'
 import { readUsage, readUsageMonths } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, mergeChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -62,7 +62,8 @@ export class HttpAgentReads extends HttpAgentBase {
   private afterFirst = new Set<RefreshList>()
   /** The retries under way, by resource. */
   private readonly retrying = new Map<ResourceKey, Promise<void>>()
-  private paging = new Set<'audit' | 'members'>()
+  /** The next page on its way, by list. */
+  private paging = new Map<'audit' | 'members' | 'chats', Promise<void>>()
   /**
    * The last value the server confirmed for a record: what a refused write goes back to. `setting:<key>`, `member:<id>`
    * and `photo:<id>` for the signed-in person's photo (it is on `me` and on their row, and the client may hold no
@@ -158,7 +159,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'memory', 'chats', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'membersNext', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build()
     this.dataCache.set(this.s, data)
     this.lastBuilt = { s: this.s, data }
@@ -188,7 +189,7 @@ export class HttpAgentReads extends HttpAgentBase {
       defaultModel: this.s.served?.default ?? '',
       chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
       library: { places: PLACES },
-      more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null },
+      more: { audit: this.s.auditNext !== null, members: this.s.membersNext !== null, chats: this.s.chatsNext !== null },
       resources: this.s.res,
     }
   }
@@ -432,7 +433,7 @@ export class HttpAgentReads extends HttpAgentBase {
     }
   }
 
-  /** Route 22, the first page. */
+  /** Route 22, the first page, with the pinned chats older than it. */
   private async loadChats(refresh = false) {
     try {
       // What the server had confirmed of each held chat when this read began: only those can this read judge gone.
@@ -440,7 +441,7 @@ export class HttpAgentReads extends HttpAgentBase {
       const page = await readChats(this.http, { limit: CHAT_PAGE })
       // A refresh keeps the paging where it is: the pages already read stay merged in.
       const gone = refresh ? { before, complete: page.nextCursor === null } : undefined
-      this.patch({ chats: this.mergeChats(page.items, gone), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
+      this.patch({ chats: this.mergeChats(page.items, { gone, pinned: page.pinned }), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'the chats')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
@@ -453,12 +454,15 @@ export class HttpAgentReads extends HttpAgentBase {
    * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
    * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
    * not yet saved or saved during the read, and one that is only on a later page.
+   *
+   * `pinned`: every pinned chat older than that page. They join the list but never say how far the page reaches; on a
+   * refresh, a chat the server had confirmed as pinned that is in neither was unpinned (or deleted) elsewhere, so its pin goes.
    */
-  protected mergeChats(items: ChatSummary[], gone?: { before: Map<string, unknown>; complete: boolean }): ChatSummary[] {
+  protected mergeChats(items: ChatSummary[], { gone, pinned }: { gone?: { before: Map<string, unknown>; complete: boolean }; pinned?: ChatSummary[] } = {}): ChatSummary[] {
     let list = this.s.chats
-    for (const c of items) list = mergeChat(list, this.confirmed, c)
+    for (const c of [...items, ...(pinned ?? [])]) list = mergeChat(list, this.confirmed, c)
     if (gone) {
-      const listed = new Set(items.map(c => c.id))
+      const listed = new Set([...items, ...(pinned ?? [])].map(c => c.id))
       const oldest = items.at(-1)
       list = list.filter(h => {
         // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
@@ -466,6 +470,12 @@ export class HttpAgentReads extends HttpAgentBase {
         const was = gone.before.get(h.id)
         if (was === undefined || this.confirmed.get(`chat:${h.id}`) !== was) return true
         return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
+      })
+      if (pinned) list = list.map(h => {
+        const was = gone.before.get(h.id) as ChatSummary | undefined
+        if (listed.has(h.id) || h.deleted || !was?.pinned || this.confirmed.get(`chat:${h.id}`) !== was) return h
+        this.confirmed.set(`chat:${h.id}`, { ...was, pinned: false })
+        return { ...h, pinned: false }
       })
     }
     return [...list].sort(byRecent)
@@ -660,11 +670,28 @@ export class HttpAgentReads extends HttpAgentBase {
   }
   private reloadMeta() { return this.loadFirst() }
 
-  /** The next page of a list. A second call while one is in flight for the same list does nothing. */
-  loadMore = async (list: 'audit' | 'members'): Promise<void> => {
-    const cursor = list === 'audit' ? this.s.auditNext : this.s.membersNext
-    if (cursor === null || this.paging.has(list)) return
-    this.paging.add(list)
+  /** The next page of a list. A call while one is on its way for the same list waits for that one. */
+  loadMore = (list: 'audit' | 'members' | 'chats'): Promise<void> => {
+    const running = this.paging.get(list)
+    if (running) return running
+    const p = this.nextPage(list).finally(() => { this.paging.delete(list) })
+    this.paging.set(list, p)
+    return p
+  }
+  private async nextPage(list: 'audit' | 'members' | 'chats'): Promise<void> {
+    const cursor = { audit: this.s.auditNext, members: this.s.membersNext, chats: this.s.chatsNext }[list]
+    if (cursor === null) return
+    if (list === 'chats') {
+      try {
+        const page = await readChats(this.http, { cursor, limit: CHAT_MORE_PAGE })
+        this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor })
+      } catch (e) {
+        // Read without the person asking for it: the list says so in place, so no notice.
+        if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
+        throw e
+      }
+      return
+    }
     try {
       const q = `?cursor=${encodeURIComponent(cursor)}`
       if (list === 'audit') {
@@ -678,7 +705,7 @@ export class HttpAgentReads extends HttpAgentBase {
       }
     } catch (e) {
       throw this.fail(e)
-    } finally { this.paging.delete(list) }
+    }
   }
 
   /** The member list's first page again, merged in (a write changed a record the server also stamps: the rev). */

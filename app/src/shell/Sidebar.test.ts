@@ -59,6 +59,18 @@ const frame = (cid: string, ev: Parameters<typeof reduce>[1]) =>
   act(() => useUi.setState(s => ({ views: { ...s.views, [cid]: reduce(s.views[cid] ?? emptyView(), ev, at(5000), 'r_live') } })))
 
 describe('rows', () => {
+  test("a list read past its first page adds no rows here: the newest 50, the pinned ones and the open task, with the rest under See all", async () => {
+    const d = agent.read()
+    const chats = Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, title: `Task ${i}`, at: at(1_000_000 - i), openedAt: at(1_000_000), turns: [] }))
+    vi.spyOn(agent, 'read').mockReturnValue({ ...d, chat: { ...d.chat, chats } })
+    const st = agent.getSnapshot()
+    vi.spyOn(agent, 'getSnapshot').mockReturnValue({ ...st, chatPinned: { c100: true } })
+    act(() => useUi.setState({ page: 'chats', chatList: false, fresh: false, chatId: 'c110', started: [] }))
+    await mount()
+    const shown = [...host.querySelectorAll('[data-chat-row]')].map(r => r.getAttribute('data-chat-row'))
+    expect(shown).toEqual(['c100', ...Array.from({ length: 50 }, (_, i) => `c${i}`), 'c110'])
+  })
+
   test('50 live frames in one chat redraw no other row, nor does a change to the agent state; the chat that changes does', async () => {
     await mount()
     const [live, ...others] = listed()

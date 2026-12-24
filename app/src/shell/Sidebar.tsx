@@ -136,7 +136,8 @@ export function Sidebar() {
   const saved = useMemo(() => (listLoading && demo === null && member ? paintedChats(member) : []), [listLoading, member])
   const chats = listLoading ? saved : chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
-  const recent = chats.filter(c => !c.pinned)
+  // All tasks and a search read the pages past the first into the same list; here it stays the newest ones, and the open task.
+  const recent = chats.filter(c => !c.pinned).filter((c, i) => i < SNAPSHOT_MAX || c.id === openChatId)
   // The count is "member|pins" in one key, never a title; another member's holds none, and the frame (member unknown) trusts it.
   // Only a list that was read counts: one that failed (offline) shows no pins, and saving that would drop the next hold.
   const [who, pinCount] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
@@ -250,7 +251,7 @@ export function Sidebar() {
         {(chats.length > 0 || listLoading) && <>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
         {listLoading && saved.length === 0 && <ChatRowsLoading />}
-        {/* At the list's end, on the titles' line: the Tasks page, with search and every task past what the app has read. */}
+        {/* At the list's end, on the titles' line: the Tasks page, with search and every task past these. */}
         {!listLoading && <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>}
         </>}
         </div>

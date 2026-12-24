@@ -60,8 +60,10 @@ export interface HttpAgentOptions extends TransportOptions {
 export const SOCKET_VERSION = 2
 /** The first socket version whose server reads `prepare` (the contract's `PREPARE_VERSION`). */
 export const PREPARE_SOCKET_VERSION = 2
-/** The list's page size. */
+/** The list's first page. */
 export const CHAT_PAGE = 50
+/** Each page after it (the most route 22 takes): they are read one after another, until there are none. */
+export const CHAT_MORE_PAGE = 100
 /** A window that gets focus again reads every list at most this often (`catchUp`). */
 export const CATCH_UP_EVERY_MS = 30_000
 
@@ -93,7 +95,7 @@ export const EMPTY_DATA: AgentData = {
   defaultModel: '',
   chat: { chats: [] },
   library: { places: [] },
-  more: { audit: false, members: false },
+  more: { audit: false, members: false, chats: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>,
   help: [],
 }

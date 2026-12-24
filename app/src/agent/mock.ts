@@ -91,7 +91,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   }
 
   /** The demo pages nothing: every list comes whole. */
-  loadMore(_list: 'audit' | 'members'): Promise<void> { return Promise.resolve() }
+  loadMore(_list: 'audit' | 'members' | 'chats'): Promise<void> { return Promise.resolve() }
 
   retry(resource: ResourceKey): Promise<void> {
     if (this.failed[resource]) this.failRead(resource, null)

@@ -1179,7 +1179,7 @@ describe('paging', () => {
     const slow: typeof fetch = async (i, init) => { if (String(i).includes('cursor=abc')) await gate; return s.fetch(i, init) }
     const agent = new HttpAgent({ fetch: slow })
     await agent.whenLoaded()
-    expect(agent.read().more).toEqual({ audit: true, members: false })
+    expect(agent.read().more).toEqual({ audit: true, members: false, chats: false })
     const first = agent.loadMore('audit')
     const second = agent.loadMore('audit')
     release!()
