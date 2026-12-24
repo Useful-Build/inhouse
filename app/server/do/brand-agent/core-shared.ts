@@ -231,9 +231,10 @@ export function submitterRefusal(by: Actor): Refusal | null {
  * The `onEnd` task's payload (ask B), read from the turn row as stored final. `failure` follows the outcome: a failed
  * turn's code, a cancelled turn's reason, else null. A fence that lands after the terminal event keeps the outcome but
  * still writes its own reason on the row (e.g. `done` then a pause), which must not read as a failure (#168 r1).
- * `apiError`: what its `turn.finished` recorded of the API error its query ended on.
+ * `apiError`: what its `turn.finished` recorded of the API error its query ended on. `failedReads`: the app tools whose
+ * reads failed for good (`TurnEndPayload`), said only of a turn that ended well.
  */
-export function endPayload(t: TurnRow, apiError: Pick<TurnEndPayload, 'apiStatus' | 'ownLimit'>): TurnEndPayload {
+export function endPayload(t: TurnRow, apiError: Pick<TurnEndPayload, 'apiStatus' | 'ownLimit'>, failedReads: number): TurnEndPayload {
   // A deferred turn whose wait was given up (PR 6 r1): its question was closed, so its result is never delivered.
   if (t.abandoned !== null) return { turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome: 'cancelled', failure: t.abandoned, structuredOutput: null }
   const outcome = (t.outcome ?? 'cancelled') as TurnEndPayload['outcome']
@@ -242,6 +243,7 @@ export function endPayload(t: TurnRow, apiError: Pick<TurnEndPayload, 'apiStatus
     turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome, failure,
     structuredOutput: t.structured_output_json === null ? null : JSON.parse(t.structured_output_json),
     ...(outcome === 'failed' ? apiError : {}),
+    ...(outcome === 'done' && failedReads > 0 ? { failedReads } : {}),
   }
 }
 

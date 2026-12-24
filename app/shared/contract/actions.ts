@@ -263,6 +263,8 @@ export const ActionCardSchema = z.object({
    * route 175), the run's chat to open it. Absent on every other card.
    */
   routineRun: z.object({ routineId: z.string().min(1), routineName: z.string(), runChatId: z.string().min(1).optional(), runAt: InstantSchema.optional() }).optional(),
+  /** A routine's change that went ahead with nobody asked (its Always allow, or a tool set to On): it was never a drafted approval. */
+  unasked: z.literal(true).optional(),
   /** Set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /**

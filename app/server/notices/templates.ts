@@ -31,6 +31,16 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   routine_ready: {
     source: 'routine-slot', text: '{routine} is ready', who: 'Your Inhouse agent', fields: { routine: 'routine' },
   },
+  // In place of `routine_ready` for a run that did nothing and couldn't read a connected tool, to the routine's maker only.
+  routine_incomplete: {
+    source: 'routine-slot', text: "{routine} couldn't read everything it needed", who: 'Your Inhouse agent', fields: { routine: 'routine' },
+  },
+  // A team routine's run that never finished, to the routine's maker only: its time passed, it stopped with no end, it
+  // couldn't start, or the brand's spending limit was reached (routines/rows.ts `notRunNotice`).
+  routine_missed: { source: 'routine-slot', text: '{routine} missed its time', who: 'Your Inhouse agent', fields: { routine: 'routine' } },
+  routine_lost: { source: 'routine-slot', text: '{routine} stopped before it finished', who: 'Your Inhouse agent', fields: { routine: 'routine' } },
+  routine_refused: { source: 'routine-slot', text: "{routine} couldn't start", who: 'Your Inhouse agent', fields: { routine: 'routine' } },
+  routine_over_limit: { source: 'routine-slot', text: "{routine} didn't run: the spending limit was reached", who: 'Your Inhouse agent', fields: { routine: 'routine' } },
   // The store check's first find of the day (the template id is from before the rename), then a later check's new finds
   // only (Today build 2, dedupe rule 7): `items` counts the ids not yet stored for the date.
   morning_check_found: {

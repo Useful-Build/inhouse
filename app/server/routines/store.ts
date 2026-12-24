@@ -379,7 +379,19 @@ export interface ListedRoutine extends RoutineRow {
   connection_slugs_json: string
   /** Whether a run of it ever drafted an action for approval. */
   drafted: 0 | 1
+  /** Its newest run that never finished, when it is newer than the last ended slot, as JSON (`notRunOf`). */
+  not_run_json: string | null
 }
+
+/** A run that never finished: when it started (else was due), and how its slot closed. */
+export type NotRun = Pick<SlotRow, 'state' | 'reason'> & { at_ms: number }
+/** A listed routine's newest run, when that one never finished. */
+export const notRunOf = (r: Pick<ListedRoutine, 'not_run_json'>): { atMs: number; result: string } | null => {
+  if (r.not_run_json === null) return null
+  const n = JSON.parse(r.not_run_json) as NotRun
+  return { atMs: n.at_ms, result: resultWords({ state: n.state, reason: n.reason, result_text: null, failure: null, outcome: null }) }
+}
+
 
 /** The last ended run's called tools, distinct in call order, by its chat (`s.chat_id`). */
 const LAST_TOOLS = `(SELECT COALESCE(json_group_array(tool), '[]') FROM (
@@ -397,13 +409,18 @@ const LAST_COLUMNS = `s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, 
 /**
  * A routine `r`'s own facts as the page shows them: its creator's name, whether the creator holds a personal connection
  * (as `CREATOR_PERSONAL` reads a slot's, so the routine's line agrees with its runs) and the names of their own live
- * connections, and whether a run of it drafted an action (a routine card sits in its run's chat).
+ * connections, whether a run of it drafted an action (a routine card sits in its run's chat), and its newest run that
+ * was missed, refused or lost since the last one that ended.
  */
 const EXTRA_COLUMNS = `${memberName('r.creator_id')} AS creator_name,
     CASE WHEN r.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = r.creator_id OR t.owner_known = 0) THEN 1 ELSE 0 END AS creator_personal_now,
     (SELECT json_group_array(name) FROM (SELECT t.name FROM tool_connections t WHERE t.owner = r.creator_id AND t.removed IS NULL ORDER BY t.name)) AS personal_tools_json,
     COALESCE((SELECT json_group_array(slug) FROM tool_connections WHERE removed IS NULL), '[]') AS connection_slugs_json,
-    CASE WHEN EXISTS (SELECT 1 FROM routine_slots d JOIN outbox_actions o ON o.chat_id = d.chat_id AND o.origin = 'routine' WHERE d.routine_id = r.id) THEN 1 ELSE 0 END AS drafted`
+    CASE WHEN EXISTS (SELECT 1 FROM routine_slots d JOIN outbox_actions o ON o.chat_id = d.chat_id AND o.origin = 'routine' WHERE d.routine_id = r.id) THEN 1 ELSE 0 END AS drafted,
+    (SELECT json_object('state', n.state, 'reason', n.reason, 'at_ms', COALESCE(n.started_at_ms, n.due_at_ms)) FROM routine_slots n
+      WHERE n.routine_id = r.id AND n.state IN ('missed', 'refused', 'lost')
+        AND NOT EXISTS (SELECT 1 FROM routine_slots l WHERE l.slot_key = r.last_slot_key AND (l.local_date, l.claimed_at_ms) >= (n.local_date, n.claimed_at_ms))
+      ORDER BY n.local_date DESC, n.claimed_at_ms DESC, n.slot_key DESC LIMIT 1) AS not_run_json`
 
 /** Routines not deleted, newest first, `limit` a page after `after` (`created_at_ms`, `id`). */
 export async function listRoutines(db: D1Database, after: { ms: number; id: string } | null, limit: number): Promise<ListedRoutine[]> {
@@ -448,7 +465,7 @@ export const mayReadRoutineTrace = (creatorId: string, reader: { memberId: strin
 
 type LastFields = Pick<ListedRoutine, 'last_state' | 'last_ended_at_ms' | 'last_result_text' | 'last_failure' | 'last_outcome' | 'last_reason'
   | 'last_summary_text' | 'last_turn_id' | 'last_creator_id' | 'last_creator_personal' | 'last_ask_of' | 'last_ask_name' | 'last_tools_json' | 'last_slack_post'>
-type ExtraFields = Pick<ListedRoutine, 'creator_name' | 'creator_personal_now' | 'personal_tools_json' | 'connection_slugs_json' | 'drafted'>
+type ExtraFields = Pick<ListedRoutine, 'creator_name' | 'creator_personal_now' | 'personal_tools_json' | 'connection_slugs_json' | 'drafted' | 'not_run_json'>
 const NO_LAST: LastFields = {
   last_state: null, last_ended_at_ms: null, last_result_text: null, last_failure: null, last_outcome: null, last_reason: null,
   last_summary_text: null, last_turn_id: null, last_creator_id: null, last_creator_personal: null,
@@ -465,7 +482,7 @@ async function lastOf(db: D1Database, id: string): Promise<LastFields> {
 /** A routine's `EXTRA_COLUMNS`, read before a write as `lastOf` is (a missing routine reads as a former member's, with nothing drafted). */
 async function extrasOf(db: D1Database, id: string): Promise<ExtraFields> {
   return (await db.prepare(`SELECT ${EXTRA_COLUMNS} FROM routines r WHERE r.id = ?`).bind(id).first<ExtraFields>())
-    ?? { creator_name: null, creator_personal_now: 0, personal_tools_json: '[]', connection_slugs_json: '[]', drafted: 0 }
+    ?? { creator_name: null, creator_personal_now: 0, personal_tools_json: '[]', connection_slugs_json: '[]', drafted: 0, not_run_json: null }
 }
 
 export type ListedOutcome = { ok: ListedRoutine } | { conflict: ListedRoutine } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
