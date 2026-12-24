@@ -87,4 +87,26 @@ describe('whose login server a stored connection names', () => {
     expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([])
     expect(raw(w, id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
   })
+
+  it('a login for a tool of the brand\'s own at an account many tools take is renewed as it was made', async () => {
+    for (const [slug, host] of [['airtablelike', 'airtable.com'], ['slacklike', 'slack.com'], ['mailchimplike', 'oauth.mailchimp.com'], ['higgsfieldlike', 'higgsfield.ai'], ['microsoftlike', 'login.microsoftonline.com'], ['githublike', 'github.com']] as const) {
+      const { w, fx } = world()
+      const id = await prep(w, slug, signinDestinations('std'))
+      await signIn(w, fx, id)
+      const r = raw(w, id)
+      if (r.binding.transport !== 'https' || r.binding.destinations === null) throw new Error('binding')
+      const { destinations } = r.binding
+      const token = new URL(destinations.token!)
+      token.host = host
+      w.store(id).put('record', { ...r, binding: { ...r.binding, destinations: { ...destinations, authorize: `https://${host}/authorize`, token: token.href } } })
+      // The account's token address, answered by the fixture login server.
+      const base = fx.fetch
+      w.upstream = async req => (new URL(req.url).host === host ? base(new Request(req.url.replace(host, HOSTS.login), req)) : base(req))
+      w.clock.ms += 2 * 3600_000
+      fx.setClock(w.clock.ms)
+      expect(codeOf(await w.core(id).connectionCall(id, { kind: 'list' })), host).toBe('ok')
+      expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token').map(t => t.outcome), host).toEqual(['ok'])
+      expect(raw(w, id).state, host).not.toBe('sign_in_again')
+    }
+  })
 })
