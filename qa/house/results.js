@@ -1,5 +1,5 @@
 // House: "Results" against the brand's own records (docs/features/today.md). Read-only. Every number of the month's
-// sentence opens a list that adds up to it, the money adds up from its rows, and no line claims money saved.
+// sentence opens a list that adds up to it, and no line claims money saved.
 const pg = await qa.open("__TARGET__/#/results");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
@@ -10,15 +10,19 @@ const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const leading = (t) => Number(/\d[\d,]*/.exec(t)?.[0].replace(/,/g, "") ?? NaN);
 
 /**
- * What the list adds up to. A row is one problem, fix or change, except a request that covered several records: that one
- * says what became of each ("All 2 went through.", "3 went through, 1 didn't happen."), and the sentence counts each.
+ * What the list adds up to. Problems and fixes are one row each. A change's row says what became of it ("It went
+ * through."), and a request that covered several records says so for each ("3 went through, 1 didn't happen."), as the
+ * sentence counts them. Behind "went through", a row counts only what went through.
  */
 async function total(name) {
-  const lines = await rows.allInnerTexts();
-  return lines.reduce((sum, line) => {
-    const parts = [...line.matchAll(/(\d[\d,]*) (went through|didn't happen|to check|on the way)/g)];
-    const counted = /went through/.test(name) ? parts.filter((p) => p[2] === "went through") : parts;
-    return sum + (counted.length === 0 ? 1 : counted.reduce((n, p) => n + leading(p[1]), 0));
+  const done = /went through/.test(name);
+  if (!done && !/\bchanges?$/.test(name)) return rows.count();
+  return (await rows.allInnerTexts()).reduce((sum, row) => {
+    const line = row.split("\n").find((l) => /^Approved .* by /.test(l)) ?? "";
+    const parts = [...line.matchAll(/(\d[\d,]*) (went through|didn't happen|to check|on the way)/g)]
+      .filter((p) => !done || p[2] === "went through");
+    if (parts.length > 0) return sum + parts.reduce((n, p) => n + leading(p[1]), 0);
+    return sum + (!done || line.trimEnd().endsWith("It went through.") ? 1 : 0);
   }, 0);
 }
 
