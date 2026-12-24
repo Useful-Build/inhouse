@@ -6,6 +6,7 @@
 // focus stop with a tooltip that also gives the step from the stage before.
 import * as m from 'motion/react-m'
 import { useId, useState } from 'react'
+import { shareText } from './block-model'
 import { segmentPath } from './geometry'
 import type { ChartModel } from './model'
 import { ENTER, SNAP, stageDelay, useEntered } from './motion'
@@ -19,8 +20,6 @@ const BOTTOM = 24
 /** A character of the stage's value (text-sm, semibold), against CHAR_W's text-xs. */
 const VALUE_CHAR_W = CHAR_W * (14 / 12)
 
-const pct = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : '0%')
-
 export function Funnel({ model, width, height, still }: { model: ChartModel; width: number; height: number; still: boolean }) {
   const tipId = useId()
   const clipId = useId()
@@ -28,23 +27,27 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
   const enter = !still && !entered
   const [active, setActive] = useState<number | null>(null)
   const stages = model.series
-  const values = stages.map(s => s.values[0] ?? 0)
+  const known = stages.map(s => s.values[0])
+  // A missing stage is drawn with no height; its words and shares never take it for a zero.
+  const values = known.map(v => v ?? 0)
   const max = Math.max(0, ...values)
-  const first = values[0]
+  const ofFirst = (i: number) => shareText(known[i], known[0])
+  const valueText = (i: number) => (known[i] === null ? 'No data' : model.format(known[i]))
   const n = stages.length
   const segW = Math.max(1, (width - GAP * (n - 1)) / n)
   const half = Math.max(1, (height - TOP - BOTTOM) / 2)
   const my = TOP + half
   const norm = (v: number) => (max > 0 ? v / max : 0)
 
+  const shareRow = (name: string, value: string | null) => (value === null ? [] : [{ name, value }])
   const tip: Tip | null = active === null ? null : {
     x: active * (segW + GAP) + segW / 2,
     y: TOP,
     title: stages[active].name,
     rows: [
-      { name: model.x.values[0], color: stages[active].color, value: stages[active].values[0] === null ? 'No data' : model.format(values[active]) },
-      { name: 'Of the first stage', value: pct(values[active], first) },
-      ...(active > 0 ? [{ name: 'Of the stage before', value: pct(values[active], values[active - 1]) }] : []),
+      { name: model.x.values[0], color: stages[active].color, value: valueText(active) },
+      ...shareRow('Of the first stage', ofFirst(active)),
+      ...(active > 0 ? shareRow('Of the stage before', shareText(known[active], known[active - 1])) : []),
     ],
   }
 
@@ -70,13 +73,14 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
           const x0 = i * (segW + GAP)
           const h0 = norm(values[i]) * half
           const h1 = norm(i < n - 1 ? values[i + 1] : values[i]) * half
-          const value = s.values[0] === null ? 'No data' : model.format(values[i])
+          const value = valueText(i)
+          const share = ofFirst(i)
           return (
             <m.g
               key={s.name}
               tabIndex={0}
               role="img"
-              aria-label={`${s.name}: ${value}, ${pct(values[i], first)} of the first stage`}
+              aria-label={`${s.name}: ${value}${share === null ? '' : `, ${share} of the first stage`}`}
               className="outline-none [&:focus-visible>rect]:stroke-foreground"
               animate={{ opacity: active !== null && active !== i ? 0.4 : 1 }}
               transition={still ? SNAP : { duration: 0.15 }}
@@ -92,7 +96,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
               </g>
               {/* A cut number reads as a different number: one too wide for its stage is left to the tooltip and the stage's aria-label. */}
               {value.length * VALUE_CHAR_W <= segW && <text x={x0 + segW / 2} y={14} textAnchor="middle" className="fill-foreground text-sm font-semibold tabular-nums" data-chart-label>{value}</text>}
-              <text x={x0 + segW / 2} y={30} textAnchor="middle" className="fill-foreground-3 text-xs tabular-nums">{pct(values[i], first)}</text>
+              {share !== null && <text x={x0 + segW / 2} y={30} textAnchor="middle" className="fill-foreground-3 text-xs tabular-nums">{share}</text>}
               <text x={x0 + segW / 2} y={height - 6} textAnchor="middle" className="fill-foreground-2 text-xs">{fit(s.name, segW)}</text>
             </m.g>
           )

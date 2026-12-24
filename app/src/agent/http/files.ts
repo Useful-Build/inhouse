@@ -56,6 +56,9 @@ export const uploadFile = (http: Transport, chatId: string, file: File, signal?:
     ...(signal ? { signal } : {}), timeoutMs: UPLOAD_TIMEOUT_MS,
   })
 
+/** The names of the text files Inhouse keeps. */
+const TEXT_NAMES = new Set(['csv', 'txt', 'md', 'markdown', 'json'])
+
 /** What a person is told when a file isn't taken. The server's reason when it says something they can act on, else the plain failure. */
 export function uploadRefusalText(name: string, e: unknown): string {
   const reason = e instanceof AgentError && e.code === 'invalid' ? e.reason : undefined
@@ -64,7 +67,10 @@ export function uploadRefusalText(name: string, e: unknown): string {
     // U-20: an old Office file has a new format to save it as; anything else hears the list of kept types.
     const ext = /\.([a-z]+)$/i.exec(name)?.[1]?.toLowerCase()
     const save = ext !== undefined && Object.hasOwn(OLD_OFFICE, ext) ? OLD_OFFICE[ext] : undefined
-    return save ? `${name} is an older format Inhouse can't read. Save it as ${save} first, then upload it again.` : `${name} isn't a type Inhouse can read. It can read ${keptTypesText()}.`
+    if (save) return `${name} is an older format Inhouse can't read. Save it as ${save} first, then upload it again.`
+    // A text file is only refused as a type when its bytes aren't UTF-8 (Excel's plain CSV with an accented letter).
+    if (ext !== undefined && TEXT_NAMES.has(ext)) return `${name} isn't saved as UTF-8 text. Save it as ${ext === 'csv' ? 'CSV UTF-8 or .xlsx' : 'UTF-8'}, then upload it again.`
+    return `${name} isn't a type Inhouse can read. It can read ${keptTypesText()}.`
   }
   if (reason === REASON.badName) return `${name} can't be kept: ${badNameWhy(name)}. Rename it and try again.`
   if (reason === REASON.empty) return `${name} is empty. Pick a file with something in it.`
