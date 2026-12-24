@@ -38,6 +38,16 @@ Routines: the list (Wave 4)
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
 
+Routines: runs that miss their time
+  Path:     a routine's scheduled time while the agent can't take the run (a release drain, a full pool, the hub down)
+  Selector: none of its own (Last runs and the row's last-run line)
+  Expected: a routine that catches up (the store check, or one set to) keeps trying for its whole catch-up window from the
+            scheduled time (the store check's is 2 hours, 6 hours otherwise), whether the slot was made on time or late; a
+            newer scheduled time of the same routine takes the held one's place, which closes as missed, so only the
+            newest runs; a routine that skips gives up after 10 minutes
+  Covered:  server/routines/tick.test.ts ("missed rules")
+  Gaps:     none known
+
 Routines: details and actions
   Path:     Routines -> a routine
   Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,

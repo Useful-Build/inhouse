@@ -75,6 +75,29 @@ describe('missed rules (test 5)', () => {
     expect(h.runs.turns.size).toBe(0)
   })
 
+  it('under catch_up, a slot claimed on time that a drain keeps refusing past 06:10 runs once the drain lifts', async () => {
+    const h = harness()
+    h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN, missed: 'catch_up' }))
+    for (let m = 0; m <= 15; m++) await h.tick(six(D1) + m * MIN)
+    h.runs.refuse = undefined
+    await h.tick(six(D1) + 16 * MIN)
+    expect((await slotsOf(r.id)).map(s => [s.state, s.deadline_ms])).toEqual([['started', six(D1) + 360 * MIN]])
+    expect(h.runs.turns.size).toBe(1)
+  })
+
+  it('under catch_up, a slot still held back when the next one falls due is missed: only the newest runs', async () => {
+    const h = harness()
+    h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN, missed: 'catch_up', more_times: '08:00' }))
+    await h.tick(six(D1))
+    await h.tick(six(D1) + 120 * MIN)
+    h.runs.refuse = undefined
+    await h.tick(six(D1) + 125 * MIN)
+    expect((await slotsOf(r.id)).map(s => [s.local_time, s.state, s.reason])).toEqual([['06:00', 'missed', 'late'], ['08:00', 'started', null]])
+    expect(h.runs.turns.size).toBe(1)
+  })
+
   it('a transient rate_limited refusal at 06:00, then success at 06:05: it runs once', async () => {
     const h = harness()
     h.runs.refuse = () => ({ refused: { code: 'rate_limited' } })

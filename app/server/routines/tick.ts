@@ -168,7 +168,8 @@ export function decideSlots(r: Pick<RoutineRow, 'missed' | 'catch_up_within_min'
   const newestLate = late[late.length - 1]
   const catchUp = r.missed === 'catch_up' && newestLate && now - newestLate.dueAtMs <= window ? newestLate : undefined
   return slots.map(slot => {
-    if (now - slot.dueAtMs <= ON_TIME_MS) return { slot, state: 'claimed', reason: null, deadline: slot.dueAtMs + ON_TIME_MS }
+    // A slot claimed on time may still be held back (a drain, a full pool): it keeps the window a late one would get.
+    if (now - slot.dueAtMs <= ON_TIME_MS) return { slot, state: 'claimed', reason: null, deadline: slot.dueAtMs + (r.missed === 'catch_up' ? window : ON_TIME_MS) }
     if (slot === catchUp) return { slot, state: 'claimed', reason: null, deadline: slot.dueAtMs + window }
     return { slot, state: 'missed', reason: 'late', deadline: slot.dueAtMs + ON_TIME_MS }
   })
@@ -305,6 +306,8 @@ interface ClaimedRead extends SlotRow {
   r_enabled: number
   r_deleted_at_ms: number | null
   chat_deleted_at_ms: number | null
+  /** 1: a scheduled slot of a catch-up routine, and a later pass has made a newer one: only the newest is caught up. */
+  overtaken: 0 | 1
 }
 
 /**
@@ -425,7 +428,9 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
   }
   const read = () => db.prepare(
     `SELECT s.*, r.name AS r_name, r.enabled AS r_enabled, r.deleted_at_ms AS r_deleted_at_ms,
-        c.deleted_at_ms AS chat_deleted_at_ms
+        c.deleted_at_ms AS chat_deleted_at_ms,
+        (s.kind = 'scheduled' AND r.missed = 'catch_up' AND EXISTS (SELECT 1 FROM routine_slots n
+          WHERE n.routine_id = s.routine_id AND n.kind = 'scheduled' AND n.due_at_ms > s.due_at_ms AND n.claimed_at_ms > s.claimed_at_ms)) AS overtaken
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id LEFT JOIN chats c ON c.id = s.chat_id
       WHERE s.slot_key = ? AND s.state = 'claimed'`,
   ).bind(k.slot_key).first<ClaimedRead>()
@@ -444,7 +449,7 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     if (isFirstCheck(s.slot_key) && (s.r_deleted_at_ms !== null || s.r_enabled !== 1)) return release()
     if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
     if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
-    if (now > s.deadline_ms) return closeTo('missed', 'late')
+    if (now > s.deadline_ms || s.overtaken === 1) return closeTo('missed', 'late')
     return null
   }
   let s = await read()
