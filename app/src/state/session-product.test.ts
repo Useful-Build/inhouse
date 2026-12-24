@@ -56,8 +56,9 @@ class IdleSocket implements SocketLike {
 }
 
 /** A page load on the product client, signed in as `member`: the page before it leaves first (its pagehide runs).
+ *  `readFirst`: the agent has read everything before the store loads, as on a slow machine.
  *  `meAfterChats` holds `/api/me` until the chat list is read (the two leave together; either may answer first). */
-async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false } = {}) {
+async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false, readFirst = false } = {}) {
   for (const fn of listeners.pagehide.splice(0)) fn()
   vi.resetModules()
   let signedIn = member
@@ -77,6 +78,7 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
     agent.subscribe(() => { if (agent.read().resources.chat.status !== 'loading') chatsRead() })
     return { default: { agent, demo: null, now: () => Date.now() } }
   })
+  if (readFirst) await ((await import('../agent')).agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
   const store = await import('./store')
   const { agent } = await import('../agent')
   await (agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
@@ -191,6 +193,13 @@ describe('the product saves no chat content', () => {
       await again.until(u => u.started.length === 0)
       expect(again.creates().sort()).toEqual([...unconfirmed].sort())
     }), params)
+  })
+
+  test('a page whose agent knew the member before the store loaded saves too', async () => {
+    const page = await load(ME_ID, [], { readFirst: true })
+    page.store.useUi.getState().patch({ todayDraft: 'kept' })
+    page.leave()
+    expect(saved()).toMatchObject({ member: ME_ID, todayDraft: 'kept' })
   })
 
   test('a session saved with no member (an older build, possibly holding chat text) is removed when the page loads', async () => {
