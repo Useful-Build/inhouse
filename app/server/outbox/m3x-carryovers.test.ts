@@ -13,14 +13,17 @@ import { openStores } from '../db/stores.ts'
 import { personPrincipal, ctx as handlerCtx } from '../db/test-support.ts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteResult } from '../../hub/index/contract.ts'
+import { resumeFacts } from '../do/brand-agent/asks.ts'
+import { itemWords, wordsFor } from '../egress/actions.ts'
+import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { account, ceiling } from '../permissions/test-support.ts'
 import { itemsPage } from './batch/rows.ts'
 import { itemHub, pass, wideArgs } from './batch/test-support.ts'
-import { cardOf } from './card.ts'
+import { cardOf, cardsOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
 import { outcomeOf } from './hub-call.ts'
 import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
-import type { OutboxActionRow, OutboxRequestResult } from './types.ts'
+import type { OutboxActionRow, OutboxItemRow, OutboxRequestResult } from './types.ts'
 import { needsCheckText } from './words.ts'
 
 const db = env.DB
@@ -39,7 +42,8 @@ beforeEach(async () => {
 
 // #487 (review round 1): the hub's real answer, as hub/outbox-entry/shopify-ops.test.ts pins it (the code's fixed text,
 // then the groups). hub/outbox-entry/partial-send.test.ts drives `partialOf` through the hub's own `readTags`.
-const PARTIAL: WriteResult = { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: sent 9001,9002; refused 424242' }, sent: 'unknown' }
+const saying = (groups: string): WriteResult => ({ ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${groups}` }, sent: 'unknown' })
+const PARTIAL = saying('sent 9001,9002; refused 424242')
 const answering = (r: WriteResult): WriteGateway => ({ runAction: async () => r })
 
 describe('#487: the groups of a partly-sent call', () => {
@@ -51,37 +55,80 @@ describe('#487: the groups of a partly-sent call', () => {
     expect(needsCheckText(null)).toBe(needsCheckText(JSON.stringify({})))
   })
 
-  it('a 3-order call with one refused order: the card and the notice name which went out', async () => {
-    const r = await outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: wideArgs([9001, 9002, 424242]) }, { mode: 'tool' })
+  const NAMED = { rows: [{ ref: 'Order 9001', order: '#1311' }, { ref: 'Order 9002', order: '#1312' }, { ref: 'Order 424242', order: '#1313' }] }
+  const three = () => outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: wideArgs([9001, 9002, 424242]) }, { mode: 'tool' })
+  /** A 3-order call, approved and sent, that the hub answers with these groups. */
+  async function sentAs(said: string) {
+    const r = await three()
     if (r.outcome !== 'waiting') throw new Error(`expected a card, got ${r.outcome}`)
     const a = await outbox(db, clock).answer(ME, r.action.id, { choice: 'once', ifRev: r.action.rev })
     if (!('action' in a)) throw new Error('answer refused')
     now += HOLD
     const note = notices()
-    await sendAction(a.action.id, { db, nowMs: now, hub: answering(PARTIAL), notify: note.notify, requestId: fresh('s'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
-    const row = (await rowOf(db, a.action.id))!
-    expect(row).toMatchObject({ state: 'needs_check' })
+    await sendAction(a.action.id, { db, nowMs: now, hub: answering(saying(said)), notify: note.notify, requestId: fresh('s'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
+    return { row: (await rowOf(db, a.action.id))!, note }
+  }
+  /** Every text that tells the agent what came of it. */
+  const told = (row: OutboxActionRow) => [
+    wordsFor(row, 'Asker', false),
+    itemWords({ state: row.state, result_json: row.result_json, error_code: null } as OutboxItemRow, { ...row, kind: 'batch' }, 'Asker', false),
+    ACTION_TEXTS.result({ title: 'Tag', lines: [], state: row.state, ...resumeFacts(row, row.asked_by), laterWait: false }),
+  ]
+  const UNTRUE = /Nothing was changed|and nothing was changed|It went out|" went out|didn't go out/
+
+  it('a 3-order call with one refused order: the card and the notice name which went out', async () => {
+    const { row, note } = await sentAs('sent 9001,9002; refused 424242')
     // The store's facts weren't read here: the groups are counted, never named by Shopify's internal numbers.
-    const words = 'Part of this went out. 2 orders went out. 1 order was refused. Check in the tool, then say whether it went out.'
-    expect(cardOf(row, ME, now).result).toBe(words)
+    const words = '2 orders went out. 1 order didn’t.'
+    expect(cardOf(row, ME, now)).toMatchObject({ state: 'needs_check', partDone: true, result: words })
     expect(note.list).toEqual([expect.objectContaining({ kind: 'needs_check', body: words })])
     // With the orders' names read when the card was made, they are the names a store owner knows.
-    const named = { rows: [{ ref: 'Order 9001', order: '#1311' }, { ref: 'Order 9002', order: '#1312' }, { ref: 'Order 424242', order: '#1313' }] }
-    expect(cardOf({ ...row, detail_json: JSON.stringify(named) }, ME, now).result)
-      .toBe('Part of this went out. Orders #1311, #1312 went out. Order #1313 was refused. Check in the tool, then say whether it went out.')
+    expect(cardOf({ ...row, detail_json: JSON.stringify(NAMED) }, ME, now).result).toBe('Orders #1311, #1312 went out. Order #1313 didn’t.')
+    // Nothing is unclear, so "it didn't go out" would be false.
+    expect(await outbox(db, clock).resolve(ME, row.id, { outcome: 'failed', ifRev: row.rev })).toEqual({ refused: { code: 'invalid' } })
+    await outbox(db, clock).resolve(ME, row.id, { outcome: 'sent', ifRev: row.rev })
+    const seen = (await rowOf(db, row.id))!
+    expect(cardOf(seen, ME, now)).toMatchObject({ state: 'sent', partDone: true, result: words })
+    for (const text of [...told(row).slice(0, 2), ...told(seen)]) {
+      expect(text).toContain('Orders 9001, 9002 went out. Order 424242 didn’t. Tell the person exactly that')
+      expect(text).not.toMatch(UNTRUE)
+    }
+  })
+
+  it.each([
+    ['sent', '2 orders went out. 1 order didn’t.', 'Orders 9001, 9002 went out. Order 424242 didn’t.'],
+    ['failed', '1 order went out. 2 orders didn’t.', 'Order 9001 went out. Orders 424242, 9002 didn’t.'],
+  ] as const)('with an unclear order beside them the person still says; "%s" speaks only for that one', async (outcome, words, agent) => {
+    const { row } = await sentAs('sent 9001; refused 424242; unclear 9002')
+    const open = cardOf(row, ME, now)
+    expect(open.result).toBe('Part of this went out. 1 order went out. 1 order was refused. 1 order is unclear. Check in the tool, then say whether it went out.')
+    expect(open.partDone).toBeUndefined()
+    await outbox(db, clock).resolve(ME, row.id, { outcome, ifRev: row.rev })
+    const seen = (await rowOf(db, row.id))!
+    expect(cardOf(seen, ME, now)).toMatchObject({ state: outcome, partDone: true, result: words })
+    for (const text of told(seen)) {
+      expect(text).toContain(`${agent} Tell the person exactly that`)
+      expect(text).not.toMatch(UNTRUE)
+    }
   })
 
   it('a collected item that went out in part says so in the full list', async () => {
     for (let k = 1; k <= 5; k++) expect((await outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: tagArgs(k) }, { mode: 'tool' })).outcome).toBe('waiting')
-    const c = await outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: wideArgs([9001, 9002, 424242]) }, { mode: 'tool' })
+    const c = await three()
     if (c.outcome !== 'collected') throw new Error(`expected a collected call, got ${c.outcome}`)
     const b = c.action
     const a = await outbox(db, clock).answer(ME, b.id, { choice: 'approve', ifRev: b.rev, upTo: 1, totals: { records: 3, units: 3 } })
     if (!('action' in a)) throw new Error(`answer refused: ${JSON.stringify(a)}`)
     now += HOLD
     await pass(db, b.id, { nowMs: now, hub: answering(PARTIAL) })
-    const page = await itemsPage(db, (await rowOf(db, b.id))!, 0)
-    expect(page.items).toEqual([expect.objectContaining({ n: 1, state: 'needs_check', result: 'Part of this went out. 2 orders went out. 1 order was refused. Check in the tool, then say whether it went out.' })])
+    const row = (await rowOf(db, b.id))!
+    const page = await itemsPage(db, row, 0)
+    expect(page.items).toEqual([expect.objectContaining({ n: 1, state: 'needs_check', partDone: true, result: '2 orders went out. 1 order didn’t.' })])
+    expect(await outbox(db, clock).resolve(ME, b.id, { outcome: 'failed', ifRev: row.rev, item: 1 })).toEqual({ refused: { code: 'invalid' } })
+    await outbox(db, clock).resolve(ME, b.id, { outcome: 'sent', ifRev: row.rev, item: 1 })
+    const ended = (await rowOf(db, b.id))!
+    expect((await cardsOf(db, [ended], ME, now))[0]).toMatchObject({ state: 'sent', partDone: true, result: 'Sent. 1 of 1 went out; 1 only in part' })
+    expect(resumeFacts(ended, ended.asked_by).result).toBe('1 of 1 went out; 1 only in part')
   })
 })
 

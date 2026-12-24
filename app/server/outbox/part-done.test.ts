@@ -5,7 +5,8 @@
 //     doesn't name what was done and the permission that's missing;
 //  3. the turn waits on for a person when what was done is already known, or hears it a second time;
 //  4. an answer after the wait for the hub is dropped, so the card goes on asking, or it overrides a person's word;
-//  5. once seen, nothing beside the state says it was only part.
+//  5. once seen, nothing beside the state says it was only part;
+//  6. a change refused whole is told with no reason, or with another change's.
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
@@ -13,7 +14,7 @@ import { lastLineId, linesSince } from '../db/test-support.ts'
 import { resumeFacts, WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
-import { callAction, itemWords, wordsFor } from '../egress/actions.ts'
+import { ACTION_WORDS, callAction, itemWords, wordsFor } from '../egress/actions.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { cardOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
@@ -133,4 +134,11 @@ it("an answer after a person said what happened changes nothing (failure 4)", as
   hub.release(PART_HELD)
   await Promise.all(late)
   expect(await rowOf(db, row.id)).toEqual(said)
+})
+
+it('a refusal known only by its code: the waiting turn hears why, and a collected call hears its own reason, never its batch’s (failure 6)', async () => {
+  const { row } = await sent('no')
+  expect(wordsFor(row, 'Asker', false)).toBe(`${ACTION_WORDS.failed} Why: the tool refused it.`)
+  const item = { state: 'failed', result_json: null, error_code: 'rate_limited' } as OutboxItemRow
+  expect(itemWords(item, { ...row, kind: 'batch' }, 'Asker', false)).toBe(`${ACTION_WORDS.failed} Why: the tool asked to slow down.`)
 })

@@ -28,13 +28,13 @@ describe('plainWords (failure 1)', () => {
     ['back\\slash', 'back\\\\slash'],
   ])('%j', (raw, plain) => { expect(plainWords(raw)).toBe(plain) })
 
-  fcTest.prop([fc.string({ maxLength: 200, unit: 'grapheme' })], { numRuns: runs('default') })(
+  fcTest.prop([fc.string({ maxLength: 200, unit: 'grapheme' })], { numRuns: runs('default'), examples: [['0)']] })(
     'is one line, with every markdown mark escaped and no block start',
     raw => {
       const out = plainWords(raw)
       expect(out).not.toMatch(/[\n\r]/)
       // Without its escaped pairs, no mark is left that could start markdown.
-      const bare = out.replace(/\\[\\`*_[\]<>|~$&#+=.-]/g, '')
+      const bare = out.replace(/\\[\\`*_[\]<>|~$&#+=.)-]/g, '')
       expect(bare).not.toMatch(/[\\`*_[\]<>|~]/)
       expect(bare).not.toMatch(/\$\$/)
       expect(out).not.toMatch(/^(#{1,6}( |$)|[-+=]|\d+[.)])/)

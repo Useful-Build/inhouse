@@ -115,6 +115,25 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
   }))
 
+  it('a done end counts the app tools whose last answer was an error, never one that worked on a later try or one that is no app read', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const calls = (...uses: [string, string][]): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: null, message: { content: uses.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
+    const results = (...answers: [string, boolean][]): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: null, message: { content: answers.map(([id, isError]) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' })) } } })
+    const ended = async (key: string, ...events: RunEventBody[]) => {
+      const a = ok(await submit(h, chatOf(key), key)); await settle()
+      h.push(a.turnId, ev.started(), ...events, ev.checkpoint(2), ev.success(), released())
+      return end(key, a, h.clock.now, 'done', null)
+    }
+    const failed = await ended('k-read-bad', calls(['tu_1', 'mcp__apps__desk_search'], ['tu_2', 'mcp__apps__desk_search'], ['tu_3', 'mcp__apps__orders_search']), results(['tu_1', true], ['tu_2', true], ['tu_3', false]))
+    expect(seen.get((failed.payload as { turnId: string }).turnId)).toEqual([{ ...failed, payload: { ...(failed.payload as object), failedReads: 1 } }])
+    const retried = await ended('k-read-ok1', calls(['tu_4', 'mcp__apps__desk_search']), results(['tu_4', true]), calls(['tu_5', 'mcp__apps__desk_search']), results(['tu_5', false]))
+    expect(seen.get((retried.payload as { turnId: string }).turnId)).toEqual([retried])
+    const other = await ended('k-read-oth', calls(['tu_6', 'Read']), results(['tu_6', true]))
+    expect(seen.get((other.payload as { turnId: string }).turnId)).toEqual([other])
+  }))
+
   it('stopped and interrupted while live; a result that raced the stop keeps its structured output', () => inSeams(async h => {
     const seen = captureEnds(h)
     const stopped = ok(await submit(h, chatOf('k-stop-01'), 'k-stop-01')); await settle()

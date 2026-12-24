@@ -7,7 +7,8 @@
 //  5. it runs without a plan, exports a malformed or non-person id, or skips a store it can't read without saying;
 //  6. an object is held whole (or read ahead of the download) on its way out, or its base64 pieces don't join back into
 //     its bytes, or a short read passes as the whole object;
-//  7. the plan's cost isn't the calls the plan and the run make, or a plan past its budget isn't refused.
+//  7. the plan's cost isn't the calls the plan and the run make, or a plan past its budget isn't refused;
+//  8. a log the nightly jobs add to for good uses up the request's budget, so a small brand's export is refused.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -21,7 +22,7 @@ import { addGrant, addLine, addPerson, addPhoto, addSetting, readLines, recordin
 import type { Snapshot } from '../delete/test-support.ts'
 import { tables } from '../tables/index.ts'
 import type { TableEntry } from '../tables/types.ts'
-import { B64_PIECE, PAGE, PERSON_EXPORT_SHARED_CONFIG, planExport, runExport } from './export.ts'
+import { B64_PIECE, PAGE, PERSON_EXPORT_SHARED_CONFIG, REQUEST_BUDGET, planExport, runExport } from './export.ts'
 import type { ExportPlan, ExportScope } from './export.ts'
 
 const db = env.DB
@@ -404,5 +405,23 @@ describe('the plan\'s cost and budget (failure 7)', () => {
     expect(await planExport(deps, { kind: 'brand' }, { budget: { d1: cost.d1 - 1, r2: cost.r2 } })).toEqual({ refused: 'too_large' })
     expect(await planExport(deps, { kind: 'brand' }, { budget: { d1: cost.d1, r2: cost.r2 - 1 } })).toEqual({ refused: 'too_large' })
     expect(await planExport(deps, { kind: 'brand' }, { budget: cost })).toMatchObject({ ok: { cost } })
+  })
+})
+
+describe('years of nightly cleanups (failure 8)', () => {
+  it('a small brand still exports within one request however long its deletion log is', async () => {
+    const LOG = 9_500
+    const logged = {
+      list: async (o: R2ListOptions) => {
+        if (!'deletion-log/'.startsWith(o.prefix!)) return bucket.list(o)
+        const from = Number(o.cursor ?? 0)
+        const to = Math.min(from + o.limit!, LOG)
+        const objects = Array.from({ length: to - from }, (_, i) => ({ key: `deletion-log/${String(from + i).padStart(13, '0')}-run-0000-done.json` }))
+        return { objects, truncated: to < LOG, ...(to < LOG ? { cursor: String(to) } : {}), delimitedPrefixes: [] }
+      },
+      get: (k: string) => bucket.get(k),
+    } as unknown as R2Bucket
+    const plan = await planExport({ ...d(), bucket: logged }, { kind: 'brandForCaller', caller: { kind: 'person', memberId: seeded.members.admin } }, { budget: REQUEST_BUDGET })
+    expect(plan).toMatchObject({ ok: { scope: { kind: 'brandForCaller' } } })
   })
 })
