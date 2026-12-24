@@ -729,7 +729,7 @@ Today: last week's line on Mondays, and Results
             count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
             be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
-            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done. The arrows stop at the first
+            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to that card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
             server/today/fix-close.test.ts (what counts as a fix), server/migrations/0945.test.ts,

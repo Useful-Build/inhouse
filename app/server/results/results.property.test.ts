@@ -8,7 +8,9 @@
 //  5. a fix said to hold with no check that looked once its 7 days were over, or when its record was found again; or said to come
 //     back for another record that same day's card names now;
 //  6. a record on the edge of the period counted in both months or in neither, in any zone;
-//  7. a card's title, amount or a task shown to someone who may not open it.
+//  7. a card's title, amount or a task shown to someone who may not open it;
+//  8. the changes a stop moved off an approved batch left out of what that yes covered, or counted twice once the new card
+//     has a yes of its own, or items an answer moved on before (never covered) counted with them.
 // The recount here is the test's own, from the story it wrote, never through results.ts.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -20,6 +22,10 @@ import { runs } from '../../shared/testing/prop-runs.ts'
 import { itemId } from '../today/ids.ts'
 import { itemUpsert } from '../today/result.ts'
 import { addSlot } from '../today/test-kit.ts'
+import { stopBatch } from '../outbox/batch/send.ts'
+import { itemHub, pass } from '../outbox/batch/test-support.ts'
+import { ASKER, fresh, notices, outbox, requestCtx, rowOf, world } from '../outbox/test-support.ts'
+import type { OutboxActionRow } from '../outbox/types.ts'
 import { heldState } from './results.ts'
 import { resultsStore } from './store.ts'
 
@@ -262,6 +268,62 @@ describe('Results', () => {
 
   test.each(['2026-13', 'week-2026-06-23', 'week-2026-02-30', '2026'])('%s is no period', async period => {
     expect(await store.read(period, { memberId: ANA, role: 'member' }, START)).toBeNull()
+  })
+})
+
+describe('a batch stopped partway (failure 8)', () => {
+  const ME = { memberId: ASKER, role: 'member' as const }
+  const MIN = 60_000
+  let now = START
+  const changes = async () => {
+    const { rows, ...counts } = (await store.read('2026-06', ME, now))!.changes
+    return { counts, cards: rows.map(r => r.id).sort() }
+  }
+  /** A yes to items 1 to `upTo`; the later ones move to a card of their own. */
+  async function approve(id: string, upTo: number): Promise<void> {
+    const totals = (await db.prepare('SELECT SUM(records) AS records, SUM(units) AS units FROM outbox_items WHERE action_id = ? AND n <= ?').bind(id, upTo).first<{ records: number; units: number }>())!
+    expect(await outbox(db, () => now).answer(ME, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev, upTo, totals })).toMatchObject({ action: { state: 'approved' } })
+    now += MIN
+  }
+  /** A batch of 12 with a yes to 10 of them, 4 sent, then stopped. */
+  async function stopped(): Promise<{ first: string; rest: string }> {
+    now = START
+    await clean('Europe/Berlin')
+    await world(db)
+    let first = ''
+    for (let k = 1; k <= 17; k++) {
+      const r = await outbox(db, () => now).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: { orderIds: [`gid://shopify/Order/${k}`], tags: ['vip'] } }, { mode: 'tool' })
+      if (r.outcome === 'collected') first = r.action.id
+    }
+    expect((await rowOf(db, first))!.items_n).toBe(12)
+    now += MIN
+    await approve(first, 10)
+    await db.batch([
+      db.prepare("UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = 1, claimed_at_ms = ? WHERE id = ?").bind(now, first),
+      db.prepare("UPDATE outbox_items SET state = 'sent', attempt = 1 WHERE action_id = ? AND n <= 4").bind(first),
+    ])
+    await stopBatch({ db, requestId: fresh('stop'), notify: notices().notify }, (await rowOf(db, first))!, 'lapse', 'paused', now)
+    const rest = (await db.prepare("SELECT * FROM outbox_actions WHERE lapsed_reason = 'paused' AND id <> ?").bind(first).first<OutboxActionRow>())!
+    expect(rest).toMatchObject({ state: 'waiting', items_n: 6 })
+    now += MIN
+    return { first, rest: rest.id }
+  }
+  const PARTWAY = { approved: 10, done: 4, notDone: 6, unclear: 0, open: 0 }
+
+  test('its yes still covers the ones that moved, while the new card waits and once it is declined', async () => {
+    const { first, rest } = await stopped()
+    expect(await changes()).toEqual({ counts: PARTWAY, cards: [first] })
+    expect(await outbox(db, () => now).answer(ME, rest, { choice: 'deny', ifRev: 1, upTo: 6, totals: { records: 6, units: 6 } })).toMatchObject({ action: { state: 'denied' } })
+    expect(await changes()).toEqual({ counts: PARTWAY, cards: [first] })
+  })
+
+  test('a yes to the new card counts them there, once', async () => {
+    const { first, rest } = await stopped()
+    await approve(rest, 6)
+    const hub = itemHub(db, () => 'ok')
+    await pass(db, rest, { nowMs: now, hub: hub.gateway })
+    expect(hub.calls).toHaveLength(6)
+    expect(await changes()).toEqual({ counts: { approved: 10, done: 10, notDone: 0, unclear: 0, open: 0 }, cards: [first, rest].sort() })
   })
 })
 const byText = (a: object, b: object) => JSON.stringify(a).localeCompare(JSON.stringify(b))

@@ -71,9 +71,12 @@ const whatOf = (operation: string): string =>
  * permission's and a switch's are no one's yes. A step that never ran because the fix stopped halfway lost its approval
  * (outbox/group/stop.ts), so the yes its card got is read from the steps beside it that kept theirs. A connected tool's
  * read can ask first too (its card says `reads`): a yes to it changed nothing, so it's left out.
+ * The items a stop moved off a batch (outbox/batch/send.ts) never ran on its yes, until their new card has a yes of its
+ * own and counts them. Ones an answer left out move as it's given; a stop comes after, so its card is the later one.
  */
 const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: number): Promise<ChangeRow[]> => {
-  const yes = "approved_at_ms >= ? AND approved_at_ms < ? AND approved_by LIKE 'm\\_%' ESCAPE '\\' AND state <> 'waiting'"
+  const said = "approved_by LIKE 'm\\_%' ESCAPE '\\' AND state <> 'waiting'"
+  const yes = `approved_at_ms >= ? AND approved_at_ms < ? AND ${said}`
   const card = `COALESCE(a.group_id, a.id) AS card, a.group_step AS step, json_extract(a.card_json, '$.label') AS label, json_extract(a.card_json, '$.title') AS title,
     a.operation, a.asked_by, a.approver, y.by AS approved_by, y.at AS approved_at_ms,
     (SELECT c.id FROM chats c WHERE c.id = a.chat_id AND c.owner_id = ? AND c.deleted_at_ms IS NULL) AS task`
@@ -81,6 +84,7 @@ const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: numb
   // A purchase order's units are its total (outbox/operations/purchase-order-create.ts); a refund names its amount.
   const amount = `CASE a.operation WHEN '${OWN_OPERATION}' THEN a.units ELSE json_extract(a.args_json, '$.amount.minor') END AS minor,
     json_extract(a.args_json, CASE a.operation WHEN '${OWN_OPERATION}' THEN '$.currency' ELSE '$.amount.currency' END) AS currency`
+  // CROSS JOIN keeps SQLite's order: the items are searched only for a batch that was stopped (`moved_from` has no index).
   return all<ChangeRow>(db, stmt(
     `WITH y AS (
        SELECT id, approved_by AS by, approved_at_ms AS at FROM outbox_actions WHERE ${yes}
@@ -93,7 +97,12 @@ const approvedRows = (db: D1Database, viewer: string, fromMs: number, toMs: numb
      UNION ALL
      SELECT ${card}, CASE WHEN i.state <> 'pending' THEN i.state WHEN a.state IN ('approved', 'sending') THEN 'approved' ELSE 'withdrawn' END, i.records, ${stepFlags('i.result_json')}, NULL, NULL, i.n
        FROM y JOIN outbox_actions a ON a.id = y.id JOIN outbox_items i ON i.action_id = a.id AND i.n <= a.approved_upto WHERE a.kind = 'batch' AND ${changes}
-     ORDER BY approved_at_ms DESC, card, step, n`, fromMs, toMs, fromMs, toMs, viewer, viewer))
+     UNION ALL
+     SELECT ${card}, 'withdrawn', i.records, ${stepFlags('NULL')}, NULL, NULL, a.approved_upto + i.n
+       FROM y JOIN outbox_actions a ON a.id = y.id CROSS JOIN outbox_items i ON i.moved_from = a.id
+         JOIN (SELECT id, created_at_ms, ${said} AS answered FROM outbox_actions) m ON m.id = i.action_id
+        WHERE a.kind = 'batch' AND a.lapsed_reason IS NOT NULL AND ${changes} AND m.created_at_ms > a.approved_at_ms AND m.answered IS NOT 1
+     ORDER BY approved_at_ms DESC, card, step, n`, fromMs, toMs, fromMs, toMs, viewer, viewer, viewer))
 }
 
 /** What a card's changes that went out moved, by what for and currency. Only a viewer who may open the card gets its amounts. */
