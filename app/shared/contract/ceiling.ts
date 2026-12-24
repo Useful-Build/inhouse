@@ -11,7 +11,8 @@ export const BULK_THRESHOLD_MAX = 5
 
 /**
  * The largest limit or unit count anywhere (a ceiling value, a grant's count, one action's units): refund units are
- * the shop's minor currency units, so the top is wide. The audit lines use the same bound.
+ * the shop's minor currency units, so the top is wide. The audit lines use the same bound, except for a purchase order's
+ * total, which no ceiling limits.
  */
 export const LIMIT_MAX = 1_000_000_000
 const LimitSchema = z.number().int().min(1).max(LIMIT_MAX)

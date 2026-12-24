@@ -99,11 +99,11 @@ describe('the demo fixes a problem from Today', () => {
     const [order] = await waiting(a, taskId)
     ActionCardSchema.parse(order)
     // Exactly the card's own sum, never a second one.
-    expect(order!.purchaseOrder).toEqual({ supplier: first.supplier, currency: 'USD', expectedOn: '2026-11-20', lines: [{ title: first.title, sku: first.sku, quantity: first.quantity, unitCost: first.unitCost!.minor }] })
+    expect(order!.purchaseOrder).toEqual({ supplier: first.supplier, currency: 'USD', expectedOn: '2026-11-20', deliveryDays: first.deliveryDays, lines: [{ title: first.title, sku: first.sku, quantity: first.quantity, unitCost: first.unitCost!.minor }] })
     expect(order!.can).toMatchObject({ approve: true, alwaysAllow: false })
     await approve(a, order!)
     await advance(TURN)
-    expect(await a.action(order!.id)).toMatchObject({ state: 'sent', result: 'PO-1 is ready. Nothing was sent to Fieldhouse Goods.' })
+    expect(await a.action(order!.id)).toMatchObject({ state: 'sent', result: 'PO-1 is ready, expected Nov 20. Nothing was sent to Fieldhouse Goods.' })
     expect((await texts(a, taskId)).at(-1)).toMatch(/nothing was sent[\s\S]*```message\n[\s\S]*PO-1[\s\S]*\$2,160\.00[\s\S]*```/)
     expect((await a.getChat(taskId)).files).toMatchObject([{ name: 'PO-1 Fieldhouse Goods.xlsx' }])
     expect(fixes(a).closed[0]).toMatchObject({ cardId: 'runout', kind: 'low-stock', result: { verdict: 'done' } })
