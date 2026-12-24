@@ -69,7 +69,7 @@ export interface MemoryDoor {
   /** Puts facts in, active (the case's premise is that the agent knows them). */
   insert(facts: NewMemory[]): Promise<void>
   /**
-   * Empties the brand's memory and deletes every team routine: the eval brand holds nothing a case-repeat should carry over
+   * Empties the brand's memory and what it saved about buying its products, and deletes every team routine: the eval brand holds nothing a case-repeat should carry over
    * (T11 failed 3/3 because routines an earlier run made were already on the brand). Routines go the product's own way, a
    * soft delete (store.ts deleteRoutine: `deleted_at_ms` set, so no list, tick or team cap counts them; their slots keep
    * their rows), and are read back: a team routine still live is a DoorRefusal. System routines (the morning check) stay.
@@ -196,6 +196,8 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       const live = await run("SELECT id FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL")
       if (live.length !== 0) throw new DoorRefusal(`${live.length} team routines are still live after the clear`)
       await run('DELETE FROM memories')
+      // A supplier one repeat saved answers the question the next one is graded on asking.
+      await run('DELETE FROM product_supply')
     },
     async insertApproval(a) {
       if (!ACTION_ID.test(a.id)) throw new DoorRefusal('not an action id')
