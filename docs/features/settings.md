@@ -200,9 +200,9 @@ Settings: Slack notifications
             posting on (#653), and unlisting it takes away the permissions to post there and sends a post approved but not yet
             claimed back to waiting ("The channel isn’t listed any more, so this needs your approval again.")
             The dropdown "Morning summary" (off until an Admin picks a listed channel; the demo has it too): what it
-            posts, once a day without asking, and that it posts under the name of whoever connected Slack are said
-            before the pick, and the pick asks "Post the morning summary in #<name>?". It gives the brand a permission of
-            its own for the summary alone, 1 a day, which Auto-approvals lists; None, another pick, or taking the
+            posts, once a day without asking, and that it posts as Inhouse, or under the name of whoever connected Slack if
+            Inhouse can't post there, are said before the pick, and the pick asks "Post the morning summary in #<name>?".
+            It gives the brand a permission of its own for the summary alone, 1 a day, which Auto-approvals lists; None, another pick, or taking the
             channel off the list ends it, and neither mark's permission touches the other's. While Slack posting is off
             only None (or the current pick) is offered; when the permission ended (Slack connected again, or removed in
             Auto-approvals) the row says it isn't posting and how to turn it back on. What it posts is in `today.md`.

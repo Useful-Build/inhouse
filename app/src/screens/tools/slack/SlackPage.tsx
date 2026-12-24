@@ -80,7 +80,7 @@ function Account({ slack, busy, manage }: { slack: SlackTeammate; busy: SlackSta
         ) : slack.state === 'on' ? (
           <Row title="Link your Slack account" control={(
             <Button key="link" size="lg" className={tap} disabled={busy !== null} onClick={() => void slackStore.link()}><BusyLabel busy={busy === 'link'} idle="Link Slack" doing="Opening Slack" /></Button>
-          )}>Sign in to Slack once, so Inhouse knows it's you. It learns your name and nothing else.</Row>
+          )}>Sign in to Slack once, so Inhouse knows it's you. It keeps your Slack name and ID, nothing else.</Row>
         ) : (
           <Row title="Not linked">{manage ? 'Turn on Inhouse in Slack first, then link your account.' : 'You can link your account once an admin turns on Inhouse in Slack.'}</Row>
         )}
