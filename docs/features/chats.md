@@ -1803,7 +1803,9 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
             rules); the agent's history tools leave the server's
             notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
-            started in a Slack thread, what the thread said before) and the names of the files they attached. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
+            started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
+            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
