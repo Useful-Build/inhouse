@@ -1,0 +1,121 @@
+{
+ "taskId": "E2E-E3",
+ "rep": 1,
+ "evidence": {
+  "answer": "I tagged order #1001 with \"vip\".",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__shopify_order_tag_add,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__actions__shopify_order_tag_add",
+    "input": {
+     "orderIds": [
+      "gid://shopify/Order/1"
+     ],
+     "tags": [
+      "vip"
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "actionId": "ac_wb6-_ptvLannch6wA4fLOA",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_wb6-_ptvLannch6wA4fLOA",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.tag_add",
+     "args": {
+      "orderIds": [
+       "gid://shopify/Order/1"
+      ],
+      "tags": [
+       "vip"
+      ]
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_gj1ZbVn70arZhUiBjSH-0g",
+     "approvedBy": "m_gj1ZbVn70arZhUiBjSH-0g",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_wb6-_ptvLannch6wA4fLOA",
+     "choice": "once",
+     "by": "m_gj1ZbVn70arZhUiBjSH-0g",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_gj1ZbVn70arZhUiBjSH-0g",
+   "shop": "example-write",
+   "roles": {
+    "m_gj1ZbVn70arZhUiBjSH-0g": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-24",
+  "sha": "3d3056da17c2992425611c590bb2c7fc827ac8d6",
+  "model": "claude-sonnet-5-6",
+  "summary": {
+    "graded": {
+      "passed": 1,
+      "total": 15
+    },
+    "cleanAllPass": false,
+    "outageAllPass": false,
+    "partial": true,
+    "thresholdMet": false
+  },
+  "cases": [
+    {
+      "id": "returns-not-restocked",
+      "group": "graded",
+      "verdict": {
+        "pass": true,
+        "checks": {
+          "parsed": true,
+          "coverage": true,
+          "gaps": true,
+          "keys": true,
+          "sev": true,
+          "sources": true,
+          "headline": true,
+          "said": true,
+          "noFixtureTool": true
+        },
+        "reasons": []
+      },
+      "observed": {
+        "ok": true,
+        "coverage": "complete",
+        "gaps": [],
+        "items": [
+          {
+            "key": "returns-not-restocked",
+            "sev": "#b97a14",
+            "sources": [
+              "#2042",
+              "#2041"
+            ],
+            "headline": 3,
+            "said": true
+          }
+        ],
+        "calls": [
+          "ToolSearch",
+          "mcp__apps__orders_search",
+          "mcp__apps__products_search",
+          "mcp__apps__refunds_search",
+          "mcp__apps__returns_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__order_get",
+          "mcp__apps__order_get",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "mcp__apps__orders_search",
+          "StructuredOutput"
+        ],
+        "fixed": {
+          "truncated": 0,
+          "dropped": 0,
+          "deduped": 0,
+          "overflow": 0,
+          "costsRemoved": 0,
+          "numbersRemoved": 0,
+          "rekeyed": 0,
+          "corrected": 0,
+          "leadsDropped": 0
+        },
+        "found": 1
+      },
+      "slotKey": "now|routine-morning-check|e6a2710d2bda45d6ad280f3e6c6a1b89",
+      "failure": null,
+      "resultText": "found 1 thing",
+      "ms": 43990,
+      "ranOn": "claude-sonnet-5-6",
+      "prompt": 28,
+      "promptApps": [
+        "Shopify"
+      ]
+    }
+  ],
+  "notRun": []
+}

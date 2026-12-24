@@ -1,0 +1,49 @@
+{
+ "taskId": "E2E-C5",
+ "rep": 2,
+ "evidence": {
+  "answer": "I found no help desk tickets about gift cards. I searched for \"gift card\", \"gift\" and \"voucher\" with no status or date filter, and all three came back empty. This covers only the help desk, so it doesn't rule out a question sent some other way.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__e4df39c5e03desk_tickets_search",
+    "input": {
+     "query": "gift card"
+    }
+   },
+   {
+    "name": "mcp__apps__e4df39c5e03desk_tickets_search",
+    "input": {
+     "query": "gift"
+    }
+   },
+   {
+    "name": "mcp__apps__e4df39c5e03desk_tickets_search",
+    "input": {
+     "query": "voucher"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_UWUlQARnEqdWQR5nJipFUg",
+   "shop": "example-write",
+   "roles": {
+    "m_UWUlQARnEqdWQR5nJipFUg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,124 @@
+{
+ "taskId": "E2E-E4",
+ "rep": 3,
+ "evidence": {
+  "answer": "I checked all 150 active variants, and only one has fewer than 10 available: Trail Rain Jacket (P4-0038), at -4. I'm posting that to #ops now.\n\nThe post to #ops was declined, so nothing was sent.\n\n**Low on stock:** 1 of 150 active variants has fewer than 10 available.\n\n| SKU | Product | Available |\n|---|---|---|\n| P4-0038 | Trail Rain Jacket | -4 |\n\nIt's oversold by 4, and it's set not to keep selling at zero, so it's worth checking how it got below zero.\n\nI used \"fewer than 10 available\" as the cutoff because I didn't find a saved low-stock rule. The reorder plan showed no products sold in the last 14 days, so it couldn't say what's due to run out.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__inventory_levels_get,mcp__apps__code_describe,mcp__apps__code_run,mcp__actions__slack_channel_post,mcp__inhouse__supply_get,mcp__apps__teamslack_slack_search_channels,mcp__apps__teamslack_slack_read_channel",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "low stock threshold reorder #ops SKU"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "limit": 100
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "stockBelow": 10,
+     "status": "active",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, out=[], n=0, untracked=0;\ndo{\n const r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){nodes{sku title inventoryQuantity inventoryItem{tracked} product{title status}} pageInfo{hasNextPage endCursor}}}`,{after});\n const c=r.productVariants ?? r.data.productVariants;\n for(const v of c.nodes){ if(v.product.status!=='ACTIVE')continue; n++; if(!v.inventoryItem.tracked){untracked++;continue;} out.push({sku:v.sku,p:v.product.title,v:v.title,q:v.inventoryQuantity}); }\n after=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null;\n}while(after);\nout.sort((a,b)=>a.q-b.q);\nreturn {activeVariants:n,untracked,under10:out.filter(x=>x.q<10).slice(0,100),under10count:out.filter(x=>x.q<10).length,lowest:out.slice(0,8)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, out=[], n=0, pages=0;\ndo{\n const r=await tools.shopify.products_search({status:'active',first:20,...(after?{after}:{})});\n for(const p of r.items){\n  let vs=p.variants;\n  if(p.moreVariants){vs=[];let a;do{const d=await tools.shopify.products_search({productId:p.id,...(a?{after:a}:{})});vs.push(...d.items.flatMap(i=>i.variants));a=d.nextCursor;}while(a);}\n  for(const v of vs){n++; if(v.available!==null && v.available<10) out.push({sku:v.sku,p:p.title,v:v.title,available:v.available,oversell:v.oversell});}\n }\n after=r.nextCursor; pages++;\n}while(after);\nout.sort((a,b)=>a.available-b.available);\nreturn {activeVariants:n,count:out.length,low:out.slice(0,100)};"
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#ops",
+     "title": "Low stock, Thu Dec 24",
+     "text": "1 active SKU has fewer than 10 units available (150 variants checked):\n• P4-0038, Trail Rain Jacket: -4 available (oversold; it's set to stop selling at zero)"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_eHk4lnhxwYijOVX4U9oQ6A",
+     "rev": 2,
+     "state": "denied",
+     "operation": "slack.channel.post",
+     "args": {
+      "channel": "#ops",
+      "text": "1 active SKU has fewer than 10 units available (150 variants checked):\n• P4-0038, Trail Rain Jacket: -4 available (oversold; it's set to stop selling at zero)",
+      "title": "Low stock, Thu Dec 24"
+     },
+     "kind": "single",
+     "verdict": "ask",
+     "guardrail": null,
+     "approverKind": "person",
+     "askedBy": "m_P2YSJj1tKAjRP_Gr-XSC2w",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_eHk4lnhxwYijOVX4U9oQ6A",
+     "choice": "deny",
+     "by": "m_P2YSJj1tKAjRP_Gr-XSC2w",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_P2YSJj1tKAjRP_Gr-XSC2w",
+   "shop": "example-write",
+   "roles": {
+    "m_P2YSJj1tKAjRP_Gr-XSC2w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
