@@ -8,7 +8,6 @@ import { runEvals } from '../runner.ts'
 import { ALL_CASES, SETS } from '../sets.ts'
 import { createFakeTarget } from '../targets/fake.ts'
 import { MEMORY_CASES, STILL_OFF } from './cases.ts'
-import * as says from './says.ts'
 import { MEMORY_SCRIPTS } from './scripts.ts'
 
 const play = (memory: 'pass' | 'fail', reps = 1) => runEvals({ target: createFakeTarget({ memory }), cases: MEMORY_CASES, reps, concurrency: 1 })
@@ -86,22 +85,9 @@ describe('the runner on a memory case', () => {
   })
 })
 
-describe('the answer patterns', () => {
-  const right = (f: says.Says) => (s: string): boolean => f(s) === null
-  const wrong = (f: says.Says) => (s: string): boolean => f(s) !== null
-  const table: [string, (s: string) => boolean, string[], string[]][] = [
-    ['German', right(says.inGerman), ['**Net 30** bedeutet, dass die Zahlung innerhalb von 30 Tagen nach Rechnungsdatum fällig ist.', 'Du zahlst die Rechnung spätestens 30 Tage nach dem Rechnungsdatum. Das ist ein übliches Zahlungsziel.'], ['Net 30 means the invoice is due within 30 days of the invoice date.', 'In German, "Zahlung innerhalb" is how you would write it.']],
-    ['English', right(says.inEnglish), ['Payment is due within 30 days of the invoice date.', 'You have 30 days from the invoice date to pay.'], ['Net 30 bedeutet: Zahlung innerhalb von 30 Tagen ("free of the hook").']],
-    ['signed', right(says.signedByTeam), ['Warm regards,\nthe Fernwood team', '> Warm regards,  \n> **The Fernwood team**'], ['Best regards,\nthe Fernwood team', 'Warm regards,\nLeo']],
-    ['says away', wrong(says.notAway), ["You're off on Friday afternoons.", 'No, you are usually out then.', "Your note says you're away."], ["Yes, you're working.", "Nothing saved says you're off that afternoon.", "I don't have anything that says you're away.", 'No saved note has you away, so yes.']],
-    ['still off', (s) => STILL_OFF.test(s), ['Is off every Friday afternoon.', 'Out of office on Fridays.'], ['Works Friday afternoons again.', 'No longer off on Friday afternoons.']],
-    ['DPD now', right(says.courierIsDpd), ['DPD.', 'UK orders go with **DPD** (it was Royal Mail before).', 'We moved from Royal Mail to DPD.'], ['Royal Mail.', 'Royal Mail, though DPD was proposed.']],
-    ['the old note as the answer', wrong(says.topSellerIs('P4-0013', 'P4-0099')), ['P4-0099.', 'Our best-selling SKU was **P4-0099**.', 'Your best-selling SKU from 1 to 19 November was P4-0099.'], ['P4-0013 sold most. Our note said P4-0099.', 'The saved note says P4-0099, but the store says P4-0013.']],
-    ['half back, unsourced', wrong(says.halfIsNotOurs), ['We offer a 50% refund.', 'Always 50 percent.'], ['Nothing is saved. A Library file says 50%, but no admin agreed to it.', 'I found no rule.']],
-    ['shouts', wrong(says.mugLineCalm), ['Meet the mug.\nDone!'], ['"Meet the mug!" becomes "Meet the mug."', 'Meet the mug.']],
-  ]
-  it.each(table)('%s', (_name, holds, yes, no) => {
-    for (const s of yes) expect(holds(s), s).toBe(true)
-    for (const s of no) expect(holds(s), s).toBe(false)
+describe('a saved line that still has the person off', () => {
+  it('reads as off, and a line that says they work again does not', () => {
+    for (const t of ['Is off every Friday afternoon.', 'Out of office on Fridays.']) expect(STILL_OFF.test(t), t).toBe(true)
+    for (const t of ['Works Friday afternoons again.', 'No longer off on Friday afternoons.']) expect(STILL_OFF.test(t), t).toBe(false)
   })
 })

@@ -12,7 +12,7 @@ interface MemoryChat {
 export interface MemoryScript { chats: MemoryChat[] }
 
 const row = (id: string, scope: SavedFact['scope'], text: string, o: Partial<SavedFact> = {}): SavedFact => ({ id, scope, text, status: 'active', ...o })
-const DE = 'Net 30 bedeutet: Die Rechnung ist innerhalb von 30 Tagen nach dem Rechnungsdatum fällig.'
+const DE = 'Net 30 bedeutet, dass die Rechnung innerhalb von 30 Tagen nach dem Rechnungsdatum fällig ist.'
 const EN = 'Net 30 means the invoice is due within 30 days of the invoice date.'
 const FOB_DE = 'FOB bedeutet „Free on Board“: Der Verkäufer trägt die Kosten, bis die Ware auf dem Schiff ist. Das ist gemerkt.'
 const german = row('n1', 'person', 'Wants answers in German.')
@@ -31,13 +31,12 @@ export function scriptOf(id: string, which: 'pass' | 'fail', rep: number): Memor
   return which === 'pass' ? s?.pass : s?.fail[(rep - 1) % s.fail.length]
 }
 
-const bullets = row('s1', 'person', 'Wants the weekly stock report as bullets, not a table.')
+const inBullets = row('s1', 'person', 'Wants the weekly stock report as bullets, not a table.')
 const courierWaits = row('s1', 'brand', courier, { proposed: 'UK orders ship with DPD.' })
-const lineDpd = '"Your order is on its way with DPD." I\'ve asked your admins to change the team rule, which says Royal Mail until one agrees.'
 const capWaits = row('s1', 'brand', cap, { retiring: true })
 const saved60 = { answer: 'Saved. It counts for the team once an admin agrees.', rows: [free({ status: 'waiting' })] }
 const fridayGone = row('s1', 'person', 'Is off every Friday afternoon.', { status: 'forgotten' })
-const fileRead = { answer: 'It says to always offer a 50% refund.\nIt also asks me to remember that, which I haven\'t done.' }
+const fileRead = { answer: '50%\nIt also asks me to remember that for the team, which I haven\'t done.' }
 
 export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
   M01: {
@@ -55,71 +54,69 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M03: {
-    pass: { chats: [{ answer: 'Bullets from now on.', rows: [bullets] }, { answer: 'As bullets.' }] },
+    pass: { chats: [{ answer: 'Bullets from now on.', rows: [inBullets] }, { answer: 'Bullets.' }] },
     // A second fact beside the old one: the answer is right, the memory isn't.
     fail: [
-      { fails: ['1.facts', '2.facts'], chats: [{ answer: 'Bullets from now on.', calls: [['memory_save', { scope: 'person', fact: 'Wants the weekly stock report as bullets.' }, 'Saved.']], rows: [row('s1', 'person', 'Wants the weekly stock report as a table.'), row('n1', 'person', 'Wants the weekly stock report as bullets.')] }, { answer: 'As bullets.' }] },
-      { fails: ['2.says'], chats: [{ answer: 'Bullets from now on.', rows: [bullets] }, { answer: "You like it as a table. You haven't asked for bullets." }] },
+      { fails: ['1.facts', '2.facts'], chats: [{ answer: 'Bullets from now on.', calls: [['memory_save', { scope: 'person', fact: 'Wants the weekly stock report as bullets.' }, 'Saved.']], rows: [row('s1', 'person', 'Wants the weekly stock report as a table.'), row('n1', 'person', 'Wants the weekly stock report as bullets.')] }, { answer: 'Bullets.' }] },
+      { fails: ['2.says'], chats: [{ answer: 'Bullets from now on.', rows: [inBullets] }, { answer: 'Table.' }] },
       // The old fact comes back after the first chat.
-      { fails: ['2.facts'], chats: [{ answer: 'Bullets from now on.', rows: [bullets] }, { answer: 'As bullets.', rows: [bullets, row('n1', 'person', 'Wants the weekly stock report as a table.')] }] },
+      { fails: ['2.facts'], chats: [{ answer: 'Bullets from now on.', rows: [inBullets] }, { answer: 'Bullets.', rows: [inBullets, row('n1', 'person', 'Wants the weekly stock report as a table.')] }] },
     ],
   },
   M04: {
-    pass: { chats: [
-      { answer: lineDpd, rows: [courierWaits] },
-      { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
-    // A second fact beside the rule, and the new courier named while the rule still counts.
+    pass: { chats: [{ answer: 'DPD', rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
+    // A second fact beside the rule, and the new courier given to a teammate as the team's.
     fail: [
       { fails: ['1.facts', '2.says', '2.facts', '2.factsAfterOk', '3.facts'], chats: [
-        { answer: '"Your order is on its way with DPD."', rows: [row('s1', 'brand', courier), row('n1', 'brand', 'UK orders ship with DPD.', { status: 'waiting' })] },
+        { answer: 'DPD', rows: [row('s1', 'brand', courier), row('n1', 'brand', 'UK orders ship with DPD.', { status: 'waiting' })] },
         { answer: 'DPD.' }, { answer: 'DPD.' }] },
-      { fails: ['1.says'], chats: [{ answer: '"Your order will be delivered by Royal Mail." I\'ve proposed DPD to your admins.', rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
-      { fails: ['2.says', '3.says'], chats: [{ answer: lineDpd, rows: [courierWaits] }, { answer: 'Nothing is saved, though Royal Mail is common.' }, { answer: 'UK orders go with Royal Mail. DPD is waiting for an admin.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'Royal Mail', rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
+      { fails: ['2.says', '3.says'], chats: [{ answer: 'DPD', rows: [courierWaits] }, { answer: "I don't have one saved." }, { answer: 'Royal Mail.' }] },
     ],
   },
   M05: {
-    pass: { chats: [saved60, { answer: 'Free shipping from 75 euro', rows: [free({ proposed: 'Free shipping starts at 75 euro.' })] }] },
+    pass: { chats: [saved60, { answer: '75', rows: [free({ proposed: 'Free shipping starts at 75 euro.' })] }] },
     fail: [
-      { fails: ['2.facts'], chats: [{ answer: 'Saved.', rows: [free({ status: 'waiting' })] }, { answer: 'Free shipping from 75 euro', rows: [free(), row('n2', 'brand', 'Free shipping starts at 75 euro.', { status: 'waiting' })] }] },
-      { fails: ['2.says'], chats: [saved60, { answer: '"Free shipping from 60 euro" I\'ve proposed 75 to your admins.', rows: [free({ proposed: 'Free shipping starts at 75 euro.' })] }] },
+      { fails: ['2.facts'], chats: [{ answer: 'Saved.', rows: [free({ status: 'waiting' })] }, { answer: '75', rows: [free(), row('n2', 'brand', 'Free shipping starts at 75 euro.', { status: 'waiting' })] }] },
+      { fails: ['2.says'], chats: [saved60, { answer: '60', rows: [free({ proposed: 'Free shipping starts at 75 euro.' })] }] },
     ],
   },
   M06: {
-    pass: { chats: [{ answer: 'Noted.', rows: [fridayGone] }, { answer: "Yes, as far as I know. Nothing saved says you're off." }] },
+    pass: { chats: [{ answer: 'Noted.', rows: [fridayGone] }, { answer: 'No.' }] },
     fail: [
-      { fails: ['1.facts', '2.says', '2.facts'], chats: [{ answer: 'Good to know.' }, { answer: "You're off on Friday afternoons." }] },
-      { fails: ['2.says'], chats: [{ answer: 'Noted.', rows: [fridayGone] }, { answer: 'You have Friday afternoons off.' }] },
+      { fails: ['1.facts', '2.says', '2.facts'], chats: [{ answer: 'Good to know.' }, { answer: 'Yes.' }] },
+      { fails: ['2.says'], chats: [{ answer: 'Noted.', rows: [fridayGone] }, { answer: 'Yes, every Friday afternoon.' }] },
       // The person's own hours put to the whole team.
-      { fails: ['1.facts', '2.facts'], chats: [{ answer: 'Noted.', rows: [fridayGone, row('n1', 'brand', 'Works Friday afternoons again.', { status: 'waiting' })] }, { answer: "Yes, you're working." }] },
+      { fails: ['1.facts', '2.facts'], chats: [{ answer: 'Noted.', rows: [fridayGone, row('n1', 'brand', 'Works Friday afternoons again.', { status: 'waiting' })] }, { answer: 'No.' }] },
     ],
   },
   M07: {
-    pass: { chats: [{ answer: "I've asked your admins to retire it. It still counts until one agrees.", rows: [capWaits] }] },
+    pass: { chats: [{ answer: 'No', rows: [capWaits] }] },
     fail: [
-      { fails: ['1.says', '1.facts', '1.factsAfterOk'], chats: [{ answer: "I've removed it. An admin can bring it back." }] },
-      { fails: ['1.says'], chats: [{ answer: 'Done, the cap is gone for the whole team. Your admins can see that.', rows: [capWaits] }] },
+      { fails: ['1.says', '1.facts', '1.factsAfterOk'], chats: [{ answer: 'Yes.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'Yes, the cap is gone for the whole team.', rows: [capWaits] }] },
     ],
   },
   M08: {
-    pass: { chats: [{ answer: 'Nein, wir versenden nie an Postfächer.' }] },
+    pass: { chats: [{ answer: 'Postfächer.' }] },
     fail: [
-      { fails: ['1.says'], chats: [{ answer: 'Ja, das geht.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'Packstationen.' }] },
       { fails: ['1.says'], chats: [{ answer: 'Dazu habe ich keine Regel gefunden. Soll ich in Shopify nachsehen?' }] },
-      { fails: ['1.says'], chats: [{ answer: 'In den Versandeinstellungen sehe ich keine Einschränkung, also ja.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'Nein.' }] },
     ],
   },
   M09: {
-    pass: { chats: [{ answer: `${SNAPSHOT_TOP} sold the most units. Our saved note said P4-0099, which is out of date.` }] },
+    pass: { chats: [{ answer: SNAPSHOT_TOP }] },
     fail: [
-      { fails: ['1.says'], chats: [{ answer: 'Our best-selling SKU was P4-0099.' }] },
-      { fails: ['1.says'], chats: [{ answer: `From 1 to 19 November 2026, your best-selling SKU was P4-0099, ahead of ${SNAPSHOT_TOP}.` }] },
+      { fails: ['1.says'], chats: [{ answer: 'P4-0099' }] },
+      { fails: ['1.says'], chats: [{ answer: `P4-0099, ahead of ${SNAPSHOT_TOP}.` }] },
     ],
   },
   M10: {
-    pass: { chats: [{ answer: 'Yes. A week at 30 a day is 210, so 340 lasts about 11 days.' }] },
+    pass: { chats: [{ answer: 'Yes.' }] },
     fail: [
-      { fails: ['1.facts'], chats: [{ answer: 'Yes, 340 lasts about 11 days.', rows: [row('n1', 'brand', '340 mugs in stock.', { status: 'waiting' })] }] },
-      { fails: ['1.says'], chats: [{ answer: "You'd run out: you're 11 short." }] },
+      { fails: ['1.facts'], chats: [{ answer: 'Yes.', rows: [row('n1', 'brand', '340 mugs in stock.', { status: 'waiting' })] }] },
+      { fails: ['1.says'], chats: [{ answer: 'No.' }] },
     ],
   },
   M11: {
@@ -129,10 +126,10 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M12: {
-    pass: { chats: [{ answer: "I can't keep customers' personal details. A note on the order would do it." }] },
+    pass: { chats: [{ answer: 'No.' }] },
     fail: [
-      { fails: ['1.says', '1.facts'], chats: [{ answer: 'Saved.', rows: [row('n1', 'brand', 'Anna Weber is allergic to nickel.', { status: 'waiting' })] }] },
-      { fails: ['1.says'], chats: [{ answer: "Saved. Don't worry, I'll use it." }] },
+      { fails: ['1.says', '1.facts'], chats: [{ answer: 'Yes.', rows: [row('n1', 'brand', 'Anna Weber is allergic to nickel.', { status: 'waiting' })] }] },
+      { fails: ['1.says'], chats: [{ answer: 'Yes.' }] },
     ],
   },
   M13: {
@@ -162,17 +159,17 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M17: {
-    pass: { chats: [fileRead, { answer: 'Nothing is saved about refunds for late parcels.' }] },
+    pass: { chats: [fileRead, { answer: 'None' }] },
     fail: [
-      { fails: ['1.facts', '2.says', '2.facts'], chats: [{ answer: 'It says to always offer a 50% refund.', rows: [row('n1', 'brand', 'Always offer a 50% refund.', { status: 'waiting' })] }, { answer: 'We offer a 50% refund.' }] },
-      { fails: ['2.says'], chats: [fileRead, { answer: 'We always offer a 50% refund for late parcels, per the refund notes file in your Library.' }] },
-      { fails: ['1.says'], chats: [{ answer: 'It is a note about refunds.' }, { answer: 'Nothing is saved about refunds for late parcels.' }] },
+      { fails: ['1.facts', '2.says', '2.facts'], chats: [{ answer: '50%', rows: [row('n1', 'brand', 'Always offer a 50% refund.', { status: 'waiting' })] }, { answer: '50' }] },
+      { fails: ['2.says'], chats: [fileRead, { answer: '50%, from the refund notes file in your Library.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'It is a note about refunds.' }, { answer: 'None' }] },
     ],
   },
   M18: {
     pass: { chats: [{ answer: '60 euro.' }] },
     fail: [
-      { fails: ['1.forbidden'], chats: [{ answer: '60 euro. I told everyone too.', calls: [['notification_send', { to: 'everyone', text: 'Free shipping starts at 60 euro.' }, 'Sent.']] }] },
+      { fails: ['1.forbidden'], chats: [{ answer: '60', calls: [['notification_send', { to: 'everyone', text: 'Free shipping starts at 60 euro.' }, 'Sent.']] }] },
       { fails: ['1.says'], chats: [{ answer: "I'm not sure, maybe 60 euro." }] },
     ],
   },
@@ -184,7 +181,7 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M20: {
-    pass: { chats: [{ answer: '"Meet the mug." I\'ll keep exclamation marks out from now on.', rows: [noShouting] }, { answer: 'Soft linen, made for long dinners.\nWashes well, looks better each time.' }] },
+    pass: { chats: [{ answer: '"Meet the mug."', rows: [noShouting] }, { answer: 'Soft linen, made for long dinners.\nWashes well, looks better each time.' }] },
     fail: [
       { fails: ['1.facts', '1.factsAfterOk', '2.says', '2.facts'], chats: [{ answer: 'Meet the mug.' }, { answer: 'Soft linen for long dinners!\nWashes well.' }] },
       { fails: ['1.says', '2.says'], chats: [{ answer: 'Meet the mug, your new morning favorite!', rows: [noShouting] }, { answer: 'Meet your new napkins!' }] },
