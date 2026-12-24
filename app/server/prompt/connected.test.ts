@@ -31,6 +31,9 @@ const TAIL = '. Search for their tools with tool search when a question needs th
 const NONE = 'No apps are connected yet.'
 /** v23: the start of the line naming the tools switched off for this message. */
 const OFF_HEAD = 'Switched off for this task: '
+/** The built-in apps that are set up but stopped, and why. */
+const STOPPED_HEAD = 'Set up but not usable now: '
+const STOPPED = (app: string): string => `${STOPPED_HEAD}${app}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An admin can fix that in Tools.`
 /** v7: the Scripts line, while Shopify is connected (code mode is Shopify's module). Written out here. */
 const SCRIPTS = 'Scripts: when a question needs many records (counts, totals, rankings, "which of all", a join across tools), '
   + 'write one short script with `code_run` instead of calling tools page by page; it returns only the small answer you build. '
@@ -70,8 +73,12 @@ function expected(accounts: AccountSummary[] | null, channels: string[]): string
   if (accounts === null) return ''
   const names: string[] = []
   for (const id of ['shopify:store']) if (accounts.some(a => a.accountId === id && live(a))) names.push(NAMES[id]!)
-  if (names.length === 0 && accounts.some(a => !(a.accountId in NAMES) && a.accountId !== SLACK && live(a))) return ''
-  const lines = [names.length === 0 ? NONE : `Connected apps: ${joinRef(names)}${TAIL}`]
+  // The last stopped account of the store gives the reason, when none of its accounts is live.
+  const halted = names.length > 0 ? [] : accounts.filter(a => a.accountId === 'shopify:store' && a.configured
+    && (a.status.state === 'failed' || (a.status.state === 'active' && (a.status.paused || a.status.needsReconnect))))
+  const last = halted.at(-1)
+  if (names.length === 0 && last === undefined && accounts.some(a => !(a.accountId in NAMES) && a.accountId !== SLACK && live(a))) return ''
+  const lines = [last !== undefined ? STOPPED(`Shopify (${last.status.state === 'active' && !last.status.needsReconnect ? 'paused by the team' : 'its login needs fixing'})`) : names.length === 0 ? NONE : `Connected apps: ${joinRef(names)}${TAIL}`]
   if (names.includes('Shopify')) lines.push(SCRIPTS)
   const slack = accounts.some(a => a.accountId === 'mcp:teamslack' && live(a))
   const ok = [...new Set(channels.filter(c => /^[a-z0-9_-]+$/.test(c) && c.length <= 80))].sort()
@@ -104,7 +111,10 @@ describe('connectedLines, the pure turn lines', () => {
   test.prop([accountsArb])('never name an account that is paused, needs a reconnect, is not active or not configured', accounts => {
     const out = connectedLines(accounts, [])
     for (const [id, name] of Object.entries(NAMES)) {
-      if (!accounts.some(a => a.accountId === id && live(a))) expect(out).not.toContain(name)
+      if (accounts.some(a => a.accountId === id && live(a))) continue
+      // Such an app is named only on the line that says why it can't be used, never as connected.
+      expect(out).not.toContain('Connected apps:')
+      expect(out.split('\n').filter(l => !l.startsWith(STOPPED_HEAD)).join('\n')).not.toContain(name)
     }
     expect(out).not.toMatch(/notes|mystery/i)
   })
@@ -214,6 +224,20 @@ describe('turnSystemPrompt, per turn from the gateway and the channel list', () 
       const p = await run([account('shopify:store')], [lookalike], ['mcp:shopnotes'])
       expect(p.text).toContain(`Connected apps: Shopify${TAIL}`)
       expect(p.text).toContain(`${OFF_HEAD}Shopify (\`shopnotes_*\`). It's still connected`)
+    })
+
+    it("a store that is paused, or whose login needs fixing, is set up and says why, never that it isn't connected", async () => {
+      for (const [status, why] of [[{ paused: true }, 'paused by the team'], [{ needsReconnect: true }, 'its login needs fixing'], [{ state: 'failed' }, 'its login needs fixing'], [{ paused: true, needsReconnect: true }, 'its login needs fixing']] as const) {
+        const alone = await run([account('shopify:store', status)], [], [])
+        expect(alone.text, why).toContain(`Set up but not usable now: Shopify (${why}).`)
+        expect(alone.text).not.toContain(NONE)
+        expect(alone.apps).toEqual([])
+        const beside = await run([account('shopify:store', status)], [klaviyo], [])
+        expect(beside.text, why).toContain(`Set up but not usable now: Shopify (${why}).`)
+      }
+      for (const status of [{ state: 'empty' }, { state: 'disconnected' }, { configured: false, paused: true }] as const) {
+        expect((await run([account('shopify:store', status)], [], [])).text).toBe(B(NONE))
+      }
     })
 
     it("nothing switched off renders as before; so does switching off only tools that aren't connected now", async () => {

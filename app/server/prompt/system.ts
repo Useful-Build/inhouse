@@ -121,7 +121,8 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v29: memory as principles, in place of a rule list. A task starts with the saved notes (server/mcp/tools/memory/notes.ts),
 // so the paragraph says to apply them unasked, to save what will matter later, to keep one fact per subject and that an
 // app's live data and the person's words now beat a saved fact. The look-up line and the Data rule name the notes, the
-// Data rule covers a person's preference too, and the turn lines rule names the notes and a chat's restart.
+// Data rule covers a person's preference too, and the turn lines rule names the notes and a chat's restart. An app that is
+// set up but stopped is named with why (connected.ts).
 export const SYSTEM_PROMPT_VERSION = 29
 
 /**

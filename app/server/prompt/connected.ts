@@ -68,6 +68,12 @@ export const switchedOffLine = (names: readonly string[]): string => names.lengt
   ? `Switched off for this task: ${names[0]!}. It's still connected; don't call it and don't say it isn't connected.`
   : `Switched off for this task: ${joinNames(names)}. They're still connected; don't call them and don't say they aren't connected.`
 /**
+ * v29: the built-in apps that are set up but stopped, each with why. Unnamed, the agent would say a paused store isn't
+ * connected and send the person to connect it again.
+ */
+export const stoppedAppsLine = (apps: readonly string[]): string =>
+  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An admin can fix that in Tools.`
+/**
  * The listed channels (W4's list). Since M2-N a post there is a `slack.channel.post` action (Q3 = A), so the line says
  * the agent may post only while that operation is enabled; otherwise a post reaches the bell, and it says so.
  */
@@ -202,6 +208,20 @@ export function connectedLines(accounts: readonly AccountSummary[] | null, chann
 const catalogNames = (accounts: readonly AccountSummary[]): string[] =>
   [...new Set(accounts.filter(isConnected).flatMap(a => catalogByAccount(a.accountId)?.name ?? []))]
 
+/** Each built-in app that is set up but paused or in need of a login, with why; none that another account connects. */
+function stoppedApps(accounts: readonly AccountSummary[]): string[] {
+  const connected = catalogNames(accounts)
+  const stopped = new Map<string, string>()
+  for (const a of accounts) {
+    const name = catalogByAccount(a.accountId)?.name
+    if (name === undefined || !a.configured || connected.includes(name)) continue
+    // A login to fix comes before a pause, as Tools and a new chat say it: resuming alone wouldn't bring the app back.
+    if (a.status.state === 'failed' || (a.status.state === 'active' && a.status.needsReconnect)) stopped.set(name, 'its login needs fixing')
+    else if (a.status.state === 'active' && a.status.paused) stopped.set(name, 'paused by the team')
+  }
+  return [...stopped].map(([name, why]) => `${name} (${why})`).sort(byCodeUnit)
+}
+
 /**
  * The connected tools switched off for this message, already left out of the accounts and connections: their names for
  * the switched-off line, and whether the store is one of them (read from its account, never from a name).
@@ -234,12 +254,14 @@ function connectedParts(accounts: readonly AccountSummary[] | null, channels: re
   const names = catalogNames(accounts).sort(byCodeUnit)
   // A connected account the catalog can't name: "none" would be false, so no apps line at all (and Slack, which the
   // catalog names, isn't connected, so no channel line either).
-  if (names.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [], scripts: false }
+  const stopped = stoppedApps(accounts)
+  if (names.length === 0 && stopped.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [], scripts: false }
   // Code mode is listed while Shopify is connected (its module shares Shopify's account) and, since S-25, while a
   // trusted connection has a read tool (hub/registry/registry.ts `orTrustedConnection`): the same rule as the hub's list.
   const scripts = names.includes('Shopify') || connections.some(c => c.trusted && c.reads > 0)
   const lines = [
-    ...(names.length > 0 ? [connectedAppsLine(joinNames(names), off.store)] : connections.length > 0 || off.names.length > 0 ? [] : [NO_APPS_LINE]),
+    ...(names.length > 0 ? [connectedAppsLine(joinNames(names), off.store)] : connections.length > 0 || off.names.length > 0 || stopped.length > 0 ? [] : [NO_APPS_LINE]),
+    ...(stopped.length > 0 ? [stoppedAppsLine(stopped)] : []),
     ...(off.names.length > 0 ? [switchedOffLine(off.names)] : []),
     ...(scripts ? [SCRIPTS_LINE] : []),
     ...(connections.length > 0 ? [connectionsLine(connections, scripts)] : []),
@@ -487,7 +509,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
       const unknown = unknownConnected(accounts)
       if (unknown > 0) log({ event: 'prompt_unknown_connectors', turnId, count: unknown })
     }
-    const shown = accounts === null ? null : accounts.filter(a => !off.has(a.accountId))
+    const shown = accounts === null ? null : accounts.filter(a => !(off.has(a.accountId) && isConnected(a)))
     // The connected tools switched off for this message, so the prompt says they're switched off rather than leave them
     // out as if never connected. An id that names no connected tool now (one disconnected since it was switched off)
     // names nothing.
