@@ -22,7 +22,8 @@ Library: gallery cards
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows) with
-            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
+            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
+            stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
