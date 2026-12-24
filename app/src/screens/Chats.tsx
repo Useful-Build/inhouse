@@ -23,6 +23,7 @@ import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AskedHere, useFromSlack } from './chat/from-slack'
+import { QueuedChip } from './chat/QueuedChip'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
@@ -103,29 +104,6 @@ function blocksOf(msgs: ChatMessage[]): Block[] {
   return out
 }
 
-/** A message's first words, to tell its buttons apart from the next message's. */
-const firstWords = (text: string): string => {
-  const t = text.trim().replace(/\s+/g, ' ')
-  return t.length <= 40 ? t : t.slice(0, 40).replace(/\s+\S*$/, '') + '…'
-}
-
-/** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). While the chat waits for an answer it can only be removed. */
-function QueuedChip({ q, editing, waiting, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; waiting: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
-  const phone = useUi(s => s.phone)
-  const words = firstWords(q.text)
-  return (
-    <div data-queued data-paused={q.paused || undefined} className="flex min-w-0 items-center gap-1.5 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-3 text-sm shadow-float">
-      <Icon name={q.paused ? 'pause' : 'schedule_send'} size={16} className="flex-none text-muted-foreground" />
-      <span className="flex-none text-muted-foreground">{q.paused ? 'Paused' : 'Queued'}</span>
-      <span className="ellipsis min-w-0 flex-1 text-foreground-2">{q.text}</span>
-      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing || waiting} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
-      {!waiting && <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>}
-      <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
-    </div>
-  )
-}
-
 const NO_QUEUE: QueuedMsg[] = []
 /** A blank New Task's composer: the box that opens, held open (its first send turns it into the chat's box). */
 const NEW_TASK_COMPOSER: ComposerFlex = { open: true }
@@ -200,23 +178,24 @@ function Thread() {
   const queue = useMemo(() => (sentQueue?.length ? [...sentQueue, ...localQueue] : localQueue), [sentQueue, localQueue])
   // After Send now or Remove, focus goes to the chip that takes that one's place (the same button), else to the field;
   // on a phone to Send instead (the field would pop the keyboard), or to "+" while Send is off or Stop holds its place
-  // (a tap or Enter there would stop the answer just asked).
+  // (a tap or Enter there would stop the answer just asked). Never to the pressed message, nor to the copy of it shown
+  // until the agent has it: both are about to go (`others`: the ids that waited beside it).
   const queueList = useRef<HTMLDivElement>(null)
-  const focusAfter = useRef<{ at: number; button: 'send' | 'remove' } | null>(null)
+  const focusAfter = useRef<{ at: number; others: string[]; button: 'send' | 'remove' } | null>(null)
   useLayoutEffect(() => {
     const f = focusAfter.current
     if (!f) return
     focusAfter.current = null
-    const chips = queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []
-    const chip = chips.length ? chips[Math.min(f.at, chips.length - 1)] : undefined
+    const chips = [...queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []].filter((_, i) => f.others.includes(queue[i]?.id))
+    const chip = chips[Math.min(f.at, chips.length - 1)]
     const send = document.querySelector<HTMLButtonElement>('[data-composer] [data-composer-send][aria-label="Send"]')
     const away = !window.matchMedia(PHONE_QUERY).matches ? document.querySelector<HTMLElement>('[data-composer] textarea')
       : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] button[aria-label^="Attach"]')
-    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]`) ?? away
+    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]:not(:disabled)`) ?? away
     target?.focus()
   }, [queue])
   const chipAction = (q: QueuedMsg, button: 'send' | 'remove') => {
-    focusAfter.current = { at: queue.indexOf(q), button }
+    focusAfter.current = { at: queue.indexOf(q), others: queue.flatMap(x => (x.id === q.id ? [] : [x.id])), button }
     if (button === 'send') sendQueuedNow(q.id); else unqueue(q.id)
     // Nothing changed (it had already gone): no focus move waits for a later change.
     if (openId === null || (useUi.getState().queued[openId] ?? NO_QUEUE) === localQueue && (openRun(useUi.getState())?.sent ?? NO_QUEUE) === (run?.sent ?? NO_QUEUE)) focusAfter.current = null

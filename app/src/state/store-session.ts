@@ -6,9 +6,9 @@ import { withoutPending } from './pending-files'
 import { shownClock, shownDateTimeIn, shownTimeOn } from '../agent/upgrade-times'
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
-import { openChatKey, without, composerKey, own } from './store-types'
+import { NEW_TASK, openChatKey, without, composerKey, own } from './store-types'
 import type { AttachedCard, ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedStep, UiState } from './store-types'
-import { demoTime, initialUi, msgId } from './store-helpers'
+import { LOCAL, demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { forgetChatSnapshot } from './chat-snapshot'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
@@ -19,10 +19,10 @@ import { forgetUnread } from './unread'
 // The demo keeps it until Reset demo: the chats they started, what they added to every chat, the composer drafts, the
 // model pick, their thumbs, the Library view and a card of questions answered part way. Its agent holds chats in memory only, so they live here. Runs aren't
 // saved: a chat that was answering gets RELOAD_NOTE when the page loads again.
-// The product keeps ids, drafts and view choices only: the composer drafts, the words of the person's paused queue, the
+// The product keeps ids, drafts and view choices only: the composer drafts, the words of the queue the server doesn't hold, the
 // model pick, their thumbs, the Library view, which messages they deleted and a card of questions answered part way (its
 // options by index, never the agent's words). A chat started here stays (id, title, time)
-// only until the server confirms its create, and a question whose send hasn't answered is kept as its chat's draft, so a
+// only until the server confirms its create, and a question whose send failed or hasn't answered is kept with the queue, so a
 // reload in that moment loses neither. Never a chat's messages or a run: the server has them and the page reads them
 // again (its runs go on through a reload). The saved session is the signed-in member's: Sign out removes it (and stops
 // every tab loaded before it from saving), and so does another member signing in.
@@ -156,6 +156,18 @@ function mergeList<T>(was: T[], mine: T[], theirs: unknown, key: (x: T) => strin
   return [...new Set(order)].filter(k => Object.hasOwn(merged, k)).map(k => merged[k])
 }
 
+/** Each chat's waiting messages, merged by message: this tab's (but one another tab took out since), then those another tab added. */
+function mergeQueued(was: SavedSession['queued'], mine: SavedSession['queued'], theirs: unknown): Rec {
+  const saved = isRec(theirs) ? theirs : {}
+  const has = (list: unknown[], id: unknown) => list.some(q => isRec(q) && q.id === id)
+  return Object.fromEntries([...new Set([...Object.keys(saved), ...Object.keys(mine)])].flatMap(chat => {
+    const before = own(was, chat) ?? [], here = own(mine, chat) ?? [], list = own(saved, chat)
+    const stored = Array.isArray(list) ? list.filter(isRec) : []
+    const out = [...here.filter(q => !has(before, q.id) || has(stored, q.id)), ...stored.filter(q => !has(before, q.id) && !has(here, q.id))]
+    return out.length ? [[chat, out]] : []
+  }))
+}
+
 /** What a save writes: `mine` over the stored session (`theirs`, unread JSON) for what this tab changed since `was`. */
 export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unknown): unknown {
   if (!isRec(theirs)) return mine
@@ -171,7 +183,7 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
     feedback: mergeRecord(was.feedback, mine.feedback, theirs.feedback),
     libraryView: value('libraryView'),
     answering: mergeList(was.answering, mine.answering, theirs.answering, id => id),
-    queued: mergeRecord(was.queued, mine.queued, theirs.queued),
+    queued: mergeQueued(was.queued, mine.queued, theirs.queued),
     questionSteps: mergeRecord(was.questionSteps, mine.questionSteps, theirs.questionSteps),
   }
 }
@@ -179,7 +191,7 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
 /**
  * The product's session as saved: no chat content, whatever another tab's save it was merged over held. A chat keeps
  * only which messages the person deleted; a started chat only its id, title and time until its create is confirmed
- * (`made`); a queued message only the person's words and model (no quoted answer, no file details); a draft only its words;
+ * (`made`); a queued message only the person's words and model, and whether it had a quote or files (never which); a draft only its words;
  * the card attached on Today only its id, task and question.
  */
 function withoutContent<T extends SavedSession | Rec>(v: T): T {
@@ -189,7 +201,8 @@ function withoutContent<T extends SavedSession | Rec>(v: T): T {
   })
   const started = (Array.isArray(v.started) ? v.started : []).flatMap(c => (isRec(c) && c.made !== true ? [{ id: c.id, title: c.title, at: c.at }] : []))
   const queued = Object.entries(isRec(v.queued) ? v.queued : {}).map(([id, list]) =>
-    [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model }] : []))])
+    [id, (Array.isArray(list) ? list : []).flatMap(q => (isRec(q) ? [{ id: q.id, text: q.text, model: q.model,
+      ...(q.lostFiles === true || (Array.isArray(q.atts) && q.atts.length > 0) ? { lostFiles: true } : {}), ...(q.lostQuote === true || q.quote ? { lostQuote: true } : {}) }] : []))])
   const drafts = Object.entries(isRec(v.drafts) ? v.drafts : {}).flatMap(([k, d]) => (isRec(d) && isStr(d.text) && d.text ? [[k, { text: d.text, atts: [] }]] : []))
   // The attached card keeps which card and the question only: its title and facts come back from the live card.
   const about = isRec(v.todayAbout) ? { id: v.todayAbout.id, title: '', quote: '', task: v.todayAbout.task, question: v.todayAbout.question } : null
@@ -349,7 +362,7 @@ function readSession(): SavedSession | null {
     return [[id, { extras, hidden: Object.fromEntries(Object.entries(c.hidden).filter(([, v]) => v === true)) as Record<string, true> }]]
   }))
   const drafts: Record<string, ComposerDraft> = Object.fromEntries(Object.entries(isRec(raw.drafts) ? raw.drafts : {}).flatMap(([k, d]) =>
-    ((k === 'today' || exists(k)) && isRec(d) && isStr(d.text) && isAtts(d.atts) ? [[k, { text: d.text, atts: withoutPending(d.atts) }]] : [])))
+    ((k === 'today' || k === NEW_TASK || exists(k)) && isRec(d) && isStr(d.text) && isAtts(d.atts) ? [[k, { text: d.text, atts: withoutPending(d.atts) }]] : [])))
   return {
     started, chats, drafts,
     todayDraft: isStr(raw.todayDraft) ? raw.todayDraft : '',
@@ -363,9 +376,11 @@ function readSession(): SavedSession | null {
     answering: (Array.isArray(raw.answering) ? raw.answering : []).filter((id): id is string => isStr(id) && exists(id)),
     queued: Object.fromEntries(Object.entries(isRec(raw.queued) ? raw.queued : {}).flatMap(([id, list]) => {
       const ok = exists(id) && Array.isArray(list) ? list.filter(isQueued) : []
-      // A model the team can't use any more falls back to the default; the reload stopped the answer, so each waits paused.
+      // A model the team can't use any more falls back to the default (kept while the models aren't read yet, as above); the reload
+      // stopped the answer, so each waits paused.
       return ok.length ? [[id, ok.map(q => ({ id: q.id, text: q.text, quote: q.quote, atts: q.atts && withoutPending(q.atts), paused: true as const,
-        model: q.model !== null && data.models.some(m => m.id === q.model) ? q.model : null }))]] : []
+        ...(q.lostFiles === true ? { lostFiles: true as const } : {}), ...(q.lostQuote === true ? { lostQuote: true as const } : {}),
+        model: q.model !== null && (data.models.length === 0 || data.models.some(m => m.id === q.model)) ? q.model : null }))]] : []
     })),
     questionSteps: Object.fromEntries(Object.entries(isRec(raw.questionSteps) ? raw.questionSteps : {})
       .flatMap(([id, list]) => (Array.isArray(list) && list.length > 0 && list.every(isStep) ? [[id, list]] : []))),
@@ -401,15 +416,18 @@ export function restoreSession(saved: SavedSession | null): { ui: Partial<UiStat
 const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'todayAbout', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued', 'questionSteps'] as const
 /** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
 const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
-/** A question shown before its send answered has a local id (store.ts `runAsk`): the stable one replaces it then. */
-const UNSENT = 'local-'
-/** The questions of these messages still waiting for their send's answer, as one key. */
-const unsentKey = (extras: ChatMessage[]) => extras.filter(m => m.role === 'user' && m.id.startsWith(UNSENT)).map(m => m.id).join()
+/** What the message in the thread doesn't say of each question whose send hasn't answered, by its id: the model it was asked on, and what a reload took from it. */
+export const unsentSends = new Map<string, Pick<QueuedMsg, 'model' | 'lostFiles' | 'lostQuote'>>()
+/** The questions of these messages the agent doesn't have, as far as this tab knows: their send hasn't answered, or it failed.
+ *  Not one that is hidden: the person edited it into another question, or deleted it. */
+const unsentOf = ({ extras, hidden }: ChatAdds): QueuedMsg[] => extras.flatMap(m => (m.role === 'user' && m.id.startsWith(LOCAL) && !hidden[m.id]
+  ? [{ id: m.id, text: m.text, quote: m.quote, atts: m.atts, ...(unsentSends.get(m.id) ?? { model: null }) }] : []))
+const unsentKey = (s: ChatAdds) => unsentOf(s).map(m => m.id).join()
 /** The product saves no message: the open chat's live parts schedule no save, only a question's send answering does. */
 const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'extras')
 /** Whether a store change changes what is saved, so a save is scheduled. */
 export const sessionChanged = (s: UiState, prev: UiState): boolean => (demo === null
-  ? PRODUCT_FIELDS.some(k => s[k] !== prev[k]) || (s.extras !== prev.extras && unsentKey(s.extras) !== unsentKey(prev.extras))
+  ? PRODUCT_FIELDS.some(k => s[k] !== prev[k]) || (s.extras !== prev.extras && unsentKey(s) !== unsentKey(prev))
   : SESSION_FIELDS.some(k => s[k] !== prev[k])) || answeringKey(s) !== answeringKey(prev)
 
 /** What to save: every chat's additions (the open one's from `extras`) and the open composer's draft filed under its key. */
@@ -423,16 +441,13 @@ export function sessionOf(s: UiState): SavedSession {
   if (key === 'today') { if (s.atts.length) drafts.today = { text: '', atts: s.atts } }
   else if (key !== null && (s.chatDraft || s.atts.length)) drafts[key] = { text: s.chatDraft, atts: s.atts }
   const product = demo === null
-  // The product: a question whose send hasn't answered is its chat's draft (unless the composer holds one), so a reload then loses nothing.
-  if (product) for (const [id, c] of Object.entries(chats)) {
-    const q = c.extras.find(m => m.role === 'user' && m.id.startsWith(UNSENT))
-    if (q?.role === 'user' && !own(drafts, id)?.text) drafts[id] = { text: q.text, atts: [] }
-  }
   // The demo: a message sent into a run waits in the run until its turn starts, saved at the front of its chat's queue.
-  // The product's server holds those (its runs go on through a reload): only the person's own paused queue is saved.
+  // The product's server holds those (its runs go on through a reload): what it doesn't hold yet is saved. That is the
+  // queue, and before it each question in the thread whose send hasn't answered or failed: a reload brings it back
+  // paused, under the id that names its send.
   const queued: Record<string, QueuedMsg[]> = {}
-  for (const id of new Set([...Object.keys(s.runs), ...Object.keys(s.queued)])) {
-    const list = [...(product ? [] : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
+  for (const id of new Set([...Object.keys(s.runs), ...Object.keys(s.queued), ...(product ? Object.keys(chats) : [])])) {
+    const list = [...(product ? unsentOf(own(chats, id) ?? { extras: [], hidden: {} }) : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
     if (list.length) queued[id] = list
   }
   const session = { started: s.started, chats, todayDraft: s.todayDraft, todayAbout: s.todayAbout, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued, questionSteps: s.questionSteps }

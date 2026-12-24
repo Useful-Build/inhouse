@@ -249,6 +249,17 @@ describe('approval_get and approval_list (failure 4)', () => {
     expect(data(r)).toMatchObject({ approval_id: id, status: 'denied', change_note: 'Use wholesale' })
   })
 
+  it("one an Admin declined on a member's card says an admin did, wherever it's read back; the person's own No stays theirs", async () => {
+    const own = await made(1)
+    const admins = await made(2)
+    await db.prepare("UPDATE outbox_actions SET approver_kind = 'admins', approver = 'role:admin' WHERE id = ?").bind(admins).run()
+    await outbox(db, () => T0).answer({ memberId: ASKER, role: 'member' }, own, { choice: 'deny', ifRev: 1 })
+    await outbox(db, () => T0).answer({ memberId: ADMIN, role: 'admin' }, admins, { choice: 'deny', ifRev: 1 })
+    expect(text(await call('approval_get', { approval_id: own }, scope()))).toBe(`Approval ${own} is declined by the person.`)
+    expect(text(await call('approval_get', { approval_id: admins }, scope()))).toBe(`Approval ${admins} is declined by an admin.`)
+    expect(text(await call('approval_withdraw', { approval_id: admins }, scope()))).toBe(`Approval ${admins} is declined by an admin, so there's nothing to take back.`)
+  })
+
   it('one that did only part says which part, waiting to be seen and after', async () => {
     const id = await made(1)
     for (const state of ['needs_check', 'sent']) {

@@ -1,6 +1,6 @@
 // Helpers the UI store's actions share: message ids, started chats, a chat's additions and the initial UI.
 import { agent, now } from '../agent'
-import type { ChatMessage } from '../agent/types'
+import type { ChatMessage, Instant } from '../agent/types'
 import { shortTitleOf } from './chat-title'
 import { RELOAD_NOTE, STOPPED_NOTE } from '../screens/chat/notes'
 import { instantOf } from '../lib/format'
@@ -14,6 +14,8 @@ import type { ChatEntry, UiState, ChatAdds } from './store-types'
 export const chatSession = Date.now().toString(36)
 let msgSeq = 0
 export const msgId = () => `m-${chatSession}-${++msgSeq}`
+/** What the id of a message starts with until its send answers, before the send's key: a question in the thread, or a message queued above the composer. */
+export const LOCAL = 'local-'
 /** A turn id the agent made (its answers carry it as their trace), as opposed to a recorded trace key on a seeded answer. */
 export const TURN_ID = /^t_/
 /** Now on the client entry's clock: the demo clock in the demo, the real clock in the product (agent/index.ts). */
@@ -68,6 +70,23 @@ export const withOpen = (s: UiState, id: string): Pick<UiState, 'stash' | 'extra
 }
 /** Chat `id`'s additions wherever they are: `extras`/`hidden` while it is open, else its stash entry. */
 export const chatAddsOf = (s: UiState, id: string): ChatAdds => (openChatKey(s, agent.read()) === id ? { extras: s.extras, hidden: s.hidden } : own(s.stash, id) ?? { extras: [], hidden: {} })
+/** Files chat `id`'s additions where they live (`chatAddsOf`). */
+export const withAdds = (s: UiState, id: string, adds: ChatAdds): Partial<UiState> => (openChatKey(s, agent.read()) === id ? { ...adds } : { stash: { ...s.stash, [id]: adds } })
+/**
+ * A chat's additions beside a thread that now starts at `first`, the oldest row of its newest stored page. A tab that
+ * saw older turns live but not that row missed what came between (the chat went on elsewhere by more than a page): those
+ * turns' rows have no right place in the thread, so they go, and the page's cursor (`more`) brings them back in order.
+ */
+export const addsAfterGap = (s: UiState, id: string, first: { id: string; at: Instant } | undefined, more: boolean): Partial<UiState> => {
+  const { extras, hidden } = chatAddsOf(s, id)
+  if (first === undefined || !more || extras.some(m => m.id === first.id)) return {}
+  const turns = own(s.views, id)?.turns ?? {}
+  const kept = extras.filter(m => {
+    const t = own(turns, m.id.split('.')[0]!)
+    return t === undefined || t.state === 'queued' || t.state === 'live' || t.at.ms >= first.at.ms
+  })
+  return kept.length === extras.length ? {} : withAdds(s, id, { extras: kept, hidden })
+}
 export const hideIds = (h: Record<string, true>, ids: string[]) => ({ ...h, ...Object.fromEntries(ids.map(k => [k, true as const])) })
 export const unhideIds = (h: Record<string, true>, ids: string[]) => { const n = { ...h }; ids.forEach(k => { delete n[k] }); return n }
 

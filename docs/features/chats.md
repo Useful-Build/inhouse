@@ -931,12 +931,14 @@ Chat: composer files
   Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside
             one `role="alert"`)
   Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why
-            and isn't added (10 files per message); each chat keeps its own draft and files. In the product a reload
-            keeps a draft's words only, never its files, so a draft that holds only files isn't kept across a reload
-            (the saved session holds no file details). The composer is an
+            and isn't added (10 files per message); each chat keeps its own draft and files until it is sent; New Task
+            keeps its words only and always starts with no files (words a button puts in it take the place of what was
+            left there). In the product a reload keeps a draft's words only, never its files, so a draft that holds
+            only files isn't kept across a reload (the saved session holds no file details). The composer is an
             `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while
             the field has focus, and the dashed border shows while files are dragged over it
-  Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
+  Covered:  e2e/composer.spec.ts, e2e/navigation.spec.ts and src/state/session-product.test.ts (New Task's draft),
+            src/ui/attachment-chip.test.ts
 
 Chat: a task in Slack (product; the demo shows one)
   Path:     Slack -> tag @Inhouse in a picked channel, or message it directly; Inhouse -> the task it made
@@ -964,6 +966,8 @@ Chat: a task in Slack (product; the demo shows one)
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
             instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
+            A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
+            no later step saved. A job the monthly spending limit ended says so, not the per-job limit.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
@@ -1692,20 +1696,40 @@ Chat: model switch marker
 Chat: queue and edit
   Path:     send two messages mid-answer, Edit a question
   Selector: queued message, "Editing" label, Retry
-  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft; Send now
-            ends the answer it replaces even before that one started (still getting its runner, or back in the
-            queue after a start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step it ends that way carries on after the answer;
-            a message queued behind an answer that asks a question waits too: it stays a chip (Remove only, no Send now
-            or Edit), the task reads as waiting for the person, and it runs after their answer's turn, or once the
-            question expires or is given up; removing one leaves the others waiting; however many wait, the answer gets
-            in; a message sent after the answer, while its turn still waits to start, queues behind it (Send now too)
-            and the task says Getting started, or what it waits for; a task put in the trash meanwhile never runs it
-  Covered:  e2e/conversation-polish.spec.ts, server/do/brand-agent/core.test.ts and
-            server/do/brand-agent/jobs/engine.test.ts (a now message before the turn it replaces went live),
-            server/questions/questions.test.ts, src/screens/chat/view.test.ts and src/state/chat-run.test.ts (a message
-            queued behind a question)
-  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own;
-            the chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
+  Expected: a message queued over an answer shows above the composer at once and is saved until the agent has it (it
+            can be taken back while its file uploads, which ends the upload; its buttons wait only for the agent's
+            answer); messages go in the order they were typed, one behind a file still uploading too, also when it's
+            asked after the answer above has ended (it waits as a chip; Regenerate and Send now go ahead of it), and
+            its answer is followed even when a question sent meanwhile fails. Stop pressed before a question has left
+            keeps it unsent, with Try again. A send that failed, or a reload before the agent had it, leaves it Paused
+            with Edit, Send now and Remove, and Send now never asks it twice; a reload keeps its words, not its files
+            (product). A question in the thread that failed, or whose send hadn't answered, comes back from a reload
+            the same way, each of several, whatever the composer holds, but never one that was edited or deleted
+            (product); one that had files or a quote says under its words that they weren't kept
+            (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was
+            answering). Stop ends that answer only and the queue carries on, and so does Undo of a Regenerate with a
+            message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
+            refused because that model was turned off goes on the one picked since. Escape in an edit restores the
+            draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and
+            files. Send now ends the answer it replaces even before that one started (still getting its runner, or back
+            in the queue after a start that didn't take), a fix started from Today too, so it is never answered as
+            well; a long job's step it ends that way carries on after the answer; a message queued behind an answer
+            that asks a question waits too: it stays a chip (Remove only, no Send now or Edit), the task reads as
+            waiting for the person, and it runs after their answer's turn, or once the question expires or is given up;
+            removing one leaves the others waiting; however many wait, the answer gets in; a message sent after the
+            answer, while its turn still waits to start, queues behind it (Send now too) and the task says Getting
+            started, or what it waits for; a task put in the trash meanwhile never runs it
+  Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
+            src/state/chat-queue.test.ts (the order behind an upload, also once the answer above has ended, a message
+            taken back, Stop before a send, a failed send, the queue's model, Try again from the stored thread),
+            src/state/session-product.test.ts (a reload before the agent has the message),
+            src/screens/Chats.queue-focus.test.ts (where focus goes after Send now and Remove),
+            src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
+            server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
+            turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and
+            src/state/chat-run.test.ts (a message queued behind a question)
+  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own; the
+            chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
             after the question instead of holding it
 
 Chat: runs in the background
@@ -1816,7 +1840,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, with any
             turn waiting to carry on from a change's result, and a card its task left open starts none when answered; the row
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
-            budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
+            budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
             (route 100) is read again when the followed turn or run ends, when a chat notice names it, after a reconnect and when the tab comes
             back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
@@ -1959,10 +1983,11 @@ Chat: the product's chat (real client)
             once the markdown renderer is in too, so an answer never shows as raw markdown; the last 10 chats opened (and up to 5 read ahead) stay in the
             tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
             another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
-            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events; a
+            one follow-up, never in a pile, and what this tab saw live keeps its place in time, never under a newer answer;
+            the live socket stays the truth, so a kept page never hides newer events; a
             new chat's first question leaves beside the chat's save, not after it, carrying the chat's title, and the
             turn saves the chat when it gets there first (one chat either way; another person's chat id is still not
-            found)
+            found); when both fail, Try again saves the chat again before it sends the question and its file
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
@@ -1975,7 +2000,7 @@ Chat: the product's chat (real client)
             rested on its row, or the row took focus, paints with no read of its own; the top 5 read at idle; a chat's
             address read while the chat list is held, with no new-task screen; no raw markdown with the renderer held);
             which chats are read: src/screens/chat/history.test.ts (`chatSource`); the first question beside the save:
-            src/agent/http/chat-client.test.ts, server/api/runs.test.ts
+            src/agent/http/chat-client.test.ts, server/api/runs.test.ts, src/state/started-chat.test.ts (a save that failed)
 
 Chat: a turn that can't start or whose runner dies (the product)
   Path:     a chat -> send while every runner is busy, during a restart, or as the runner's container dies

@@ -149,6 +149,19 @@ describe("a person's Stop (failure 1)", () => {
     expect(results(h, chat)).toHaveLength(1)
   }))
 
+  it('a waiting message the person takes back goes alone: the result turn queued beside it still runs', () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    await d1Reports(db).set(id, 'later', [null])
+    await settled(id)
+    await asksOf(h).deliver(id)
+    const mine = await send(h, chat)
+    expect(h.core.stop(mine, by)).toEqual({ ok: true })
+    await finish(h, turnId, 2)
+    expect(h.turn(mine)).toMatchObject({ outcome: 'stopped', started_at_ms: null })
+    expect(results(h, chat)).toMatchObject([{ client_key: resumeKey(id), state: 'live' }])
+  }))
+
   it('a card asked again in a later turn answers to that turn, not to the stopped one', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await asked(h, turnId, chat)
