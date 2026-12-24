@@ -59,7 +59,7 @@ export const AgentDataSchema = z.object({
   chat: ChatDataSchema,
   library: z.object({ places: z.array(LibraryPlaceSchema) }),
   /** Whether `loadMore` has another page of a list. */
-  more: z.object({ audit: z.boolean(), members: z.boolean() }),
+  more: z.object({ audit: z.boolean(), members: z.boolean(), chats: z.boolean() }),
   /** Where each resource stands (C3). `status` above stays for the Loading scenario. */
   resources: z.record(ResourceKeySchema, ResourceStatusSchema),
   /** Help and guides, from the account menu. */

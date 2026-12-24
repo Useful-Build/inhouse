@@ -168,6 +168,26 @@ describe('RoutineRun: files and approvals', () => {
     expect(host.querySelector('[data-run-approval-kicker]')!.className).toContain('text-success')
   })
 
+  test("a change that went out without a card is listed as a change, never as a drafted approval nothing was sent for", async () => {
+    const change = { ...CARD, id: 'ac_DDDDDDDDDDDDDDDDDDDDDD', state: 'sent', title: 'Tag order 1042', askedBy: 'm_Me', unasked: true }
+    const failed = { ...change, id: 'ac_EEEEEEEEEEEEEEEEEEEEEE', state: 'failed', title: 'Tag order 1043' }
+    const render = async (approvals: unknown[]) => {
+      fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Tagged the big orders.')]), approvals })
+      act(() => root.unmount()); root = createRoot(host)
+      act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Tag big orders', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+      await flush()
+    }
+    await render([change, failed])
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Made 1 change'])
+    expect(host.textContent).not.toContain('Nothing is sent until someone approves')
+    expect(host.querySelector('#run-approvals')).toBeNull()
+    expect([...host.querySelectorAll('section[aria-labelledby="run-changes"] [data-run-approval-kicker]')].map(k => k.textContent)).toEqual(['Done', "Didn't go out"])
+    await render([change, CARD])
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Drafted 1 approval', 'Made 1 change'])
+    expect(host.querySelector('section[aria-labelledby="run-approvals"]')?.textContent).toContain('Purchase order to Alder Textiles')
+    expect(host.querySelector('section[aria-labelledby="run-approvals"]')?.textContent).not.toContain('Tag order 1042')
+  })
+
   test('a card the report draws in full is drawn once: no row for it under Drafted approvals', async () => {
     const asked: StoredMessage = { id: 'a2', role: 'agent', part: { type: 'ask', actionId: CARD.id }, trace: 'r_x', ...where(2) }
     fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'I need your approval for one order.'), asked]), approvals: [CARD] })

@@ -425,7 +425,7 @@ const UNSAID = `SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM too
 const saidJson = (said: readonly SaidGuard[]) => JSON.stringify(said.map(g => [g.name, g.defHash, g.hidden, g.isNew ? 1 : 0]))
 
 /**
- * A notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard) and, when it tells changes (`said`), on at least one of its
+ * A notice's insert, guarded on this batch's row write and, when it tells changes (`said`), on at least one of its
  * changes not said yet by its tool row (read before this batch's upserts, which come after it), still `ON CONFLICT (id)
  * DO NOTHING`. The changes go in as one JSON parameter, since a connection's tools would pass D1's 100 bound
  * parameters. Two syncs at once that read different lists can still both count a tool the first one told, when each

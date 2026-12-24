@@ -23,6 +23,9 @@ import { toQuestion } from '../questions/types.ts'
 /** A chat's history comes 50 messages a page (as the demo engine pages it). */
 export const HISTORY_PAGE = 50
 
+/** The most chats the BrandAgent is asked about at once: its storage binds 100 values a statement. */
+const RUN_IDS = 100
+
 const ListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: CursorSchema.optional(),
@@ -41,8 +44,8 @@ function reader(c: HandlerContext): { ownerId: string } | null {
  * reads `running: true`: it means a turn is still ending.
  */
 async function runningOf(c: HandlerContext, ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set()
-  const runs = await brandAgent(c.env).chatRuns(ids)
+  const groups = Array.from({ length: Math.ceil(ids.length / RUN_IDS) }, (_, i) => ids.slice(i * RUN_IDS, (i + 1) * RUN_IDS))
+  const runs = (await Promise.all(groups.map(g => brandAgent(c.env).chatRuns(g)))).flat()
   return new Set(runs.filter(r => r.live).map(r => r.chatId))
 }
 
@@ -62,7 +65,7 @@ function chatKey(cursor: string | undefined): ChatKey | null | undefined {
   return m && ChatIdSchema.safeParse(m[2]).success ? { atMs: Number(m[1]), id: m[2] } : undefined
 }
 
-/** Route 22, `GET /api/chats?cursor&limit&deleted`: newest first, `(last_at_ms DESC, id DESC)`. */
+/** Route 22, `GET /api/chats?cursor&limit&deleted`: newest first, `(last_at_ms DESC, id DESC)`; the first live page brings the older pinned ones too (`pinned`). */
 export const listChats: Handler = async c => {
   const who = reader(c)
   if (!who) return apiError('forbidden')
@@ -70,11 +73,22 @@ export const listChats: Handler = async c => {
   if ('error' in q) return q.error
   const after = chatKey(q.ok.cursor)
   if (after === undefined) return apiError('invalid')
-  const rows = await storesOf(c).chats.list({ ownerId: who.ownerId, deleted: q.ok.deleted === 'true', limit: q.ok.limit + 1, after })
+  const { chats } = storesOf(c)
+  const deleted = q.ok.deleted === 'true'
+  const [rows, pins] = await Promise.all([
+    chats.list({ ownerId: who.ownerId, deleted, limit: q.ok.limit + 1, after }),
+    after === null && !deleted ? chats.pinned(who.ownerId) : null,
+  ])
   c.access.requireObject({ ownerId: who.ownerId })
   const page = rows.slice(0, q.ok.limit)
   const last = page.at(-1)
-  return apiJson({ items: await summaries(c, page), nextCursor: rows.length > q.ok.limit && last ? encodeCursor(`${last.at.ms}:${last.id}`) : null })
+  const onPage = new Set(page.map(r => r.id))
+  const older = pins?.filter(r => !onPage.has(r.id))
+  const items = await summaries(c, [...page, ...(older ?? [])])
+  return apiJson({
+    items: items.slice(0, page.length), nextCursor: rows.length > q.ok.limit && last ? encodeCursor(`${last.at.ms}:${last.id}`) : null,
+    ...(older ? { pinned: items.slice(page.length) } : {}),
+  })
 }
 
 /** Route 23, `POST /api/chats` `{ id, title }`: idempotent for its owner (the chat as saved); another person's id is 404. */
