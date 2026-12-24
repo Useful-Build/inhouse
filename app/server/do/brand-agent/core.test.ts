@@ -720,6 +720,73 @@ describe('handoff, interrupt and stop (4.3, 4.6)', () => {
   }))
 })
 
+describe('a now message sent before the turn it replaces went live', () => {
+  /** The first turn held in its start (or its placement), then a `now` message. */
+  const replaced = async (h: Harness, at: 'model' | 'place') => {
+    const hold = deferred()
+    let a: string | null = null
+    h.core.beforeStep = async (step, turnId) => { if (step === at && (a ??= turnId) === turnId) await hold.promise }
+    a = ok(await h.submit('c1', 'key-nws01')).turnId
+    await settle()
+    expect(h.turn(a).state).toBe('starting')
+    const b = ok(await h.submit('c1', 'key-nws02', { priority: 'now' }))
+    return { a, b, release: async () => { hold.resolve(); await settle() } }
+  }
+
+  it('a turn still in its start reads ends interrupted and never goes live; the new one starts at once', () => inAgent(async h => {
+    const { a, b, release } = await replaced(h, 'model')
+    expect(h.turn(a)).toMatchObject({ state: 'ended', outcome: 'interrupted' })
+    expect(b.position).toBe('starting')
+    await release()
+    expect(h.turn(b.turnId).state).toBe('live')
+    expect(h.placed()).toEqual([b.turnId])
+    expect(h.events(b.runId).filter(e => e.type === 'turn.started').map(e => 'turnId' in e && e.turnId)).toEqual([b.turnId])
+    expect(h.events(b.runId).filter(e => e.type === 'turn.finished')).toMatchObject([{ turnId: a, outcome: 'interrupted' }])
+  }))
+
+  it('a turn whose placement is on its way is stopped on its runner; the new one starts once it lets go', () => inAgent(async h => {
+    const { a, b, release } = await replaced(h, 'place')
+    expect(h.turn(a)).toMatchObject({ state: 'ending', fenced: 1, outcome: 'interrupted' })
+    await release()
+    expect(h.pool.calls.some(c => c.method === 'stop' && c.args[1] === a)).toBe(true)
+    h.push(a, ev.started(), ev.failed('stopped'), ev.released(null, false))
+    await settle()
+    expect(h.turn(b.turnId).state).toBe('live')
+    expect(h.events(b.runId).filter(e => e.type === 'turn.started').map(e => 'turnId' in e && e.turnId)).toEqual([b.turnId])
+  }))
+
+  it('a turn waiting in the placement queue leaves it', () => inAgent(async h => {
+    h.pool.placeAnswer = { queued: true }
+    const a = ok(await h.submit('c1', 'key-nws03'))
+    await settle()
+    expect(h.turn(a.turnId).pool_queued).toBe(1)
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    const b = ok(await h.submit('c1', 'key-nws04', { priority: 'now' }))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'interrupted' })
+    expect(h.pool.queue).toEqual([])
+    expect(h.turn(b.turnId).state).toBe('live')
+  }))
+
+  it('a turn back in the queue for the budget is not asked after the new one; one queued behind it still is', () => inAgent(async h => {
+    h.usage.reserveAnswer = { refused: 'budget_busy' }
+    const a = ok(await h.submit('c1', 'key-nws05'))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'queued' })
+    expect(h.turn(a.turnId).budget_wait_since_ms).not.toBeNull()
+    const later = ok(await h.submit('c1', 'key-nws06'))
+    await settle()
+    h.usage.reserveAnswer = { reservedMicro: 250_000 }
+    const b = ok(await h.submit('c1', 'key-nws07', { priority: 'now' }))
+    await settle()
+    expect(h.turn(b.turnId).state).toBe('live')
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'interrupted' })
+    h.push(b.turnId, ...fullAnswer('b', 2))
+    await settle()
+    expect(h.turn(later.turnId).state).toBe('live')
+  }))
+})
+
 describe('pause with live turns (N2)', () => {
   it('the grace ingests checkpoint and released; no chat ends damaged; resume starts nothing', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-ps001'))

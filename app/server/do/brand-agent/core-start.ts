@@ -180,7 +180,7 @@ export class AgentCoreStart extends AgentCoreState {
       attachments: atts.map(a => ({ fileId: a.fileId, name: a.name })), priority: t.input.priority, by: member,
       ...(extra?.job !== undefined ? { source: 'job' as const } : extra?.source !== undefined ? { source: extra.source } : {}),
     })
-    // `now` interrupts the live turn (not one already ending or interrupted) and goes next (4.3).
+    // `now` interrupts the live turn (not one already ending or interrupted) or ends the one still starting, and goes next (4.3).
     if (t.input.priority === 'now') {
       const live = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'live' AND interrupt_asked = 0 AND fenced = 0", runId).toArray()[0]
       // A job's live turn interrupted by a person's message carries the job on after the answer (Q4 = B).
@@ -192,6 +192,21 @@ export class AgentCoreStart extends AgentCoreState {
       // A held job turn ended by a person's message carries the job on too (Q4 = B).
       if (held && held.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", held.turn_id)
       if (held) this.fence(this.turn(held.turn_id)!, { outcome: 'interrupted' })
+      // The turn not live yet: still starting, or the person's own put back to wait for the budget. Left alone it would be
+      // answered in full, before this message or after it. The run is held meanwhile, so `advance` below claims this turn.
+      // Only a person's or a job's: an action's result or a check-back was never what this message takes the place of.
+      const unstarted = this.sql.exec<TurnRow>(
+        "SELECT * FROM turns WHERE run_id = ? AND (state = 'starting' AND source IN ('person', 'job') OR state = 'queued' AND source = 'person' AND budget_wait_since_ms IS NOT NULL)", runId).toArray()
+      this.holding.add(runId)
+      try {
+        for (const u of unstarted) {
+          // A job's starting turn carries the job on too (Q4 = B).
+          if (u.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", u.turn_id)
+          this.fence(this.turn(u.turn_id)!, { outcome: 'interrupted' })
+        }
+      } finally {
+        this.holding.delete(runId)
+      }
     }
     // While a turn exists the authority sweep runs every 5 minutes (4.10).
     sweepBy(this.sql, this.d.scheduler, now + SWEEP_EVERY_MS)

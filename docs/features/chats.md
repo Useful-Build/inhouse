@@ -1663,8 +1663,12 @@ Chat: model switch marker
 Chat: queue and edit
   Path:     send two messages mid-answer, Edit a question
   Selector: queued message, "Editing" label, Retry
-  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft
-  Covered:  e2e/conversation-polish.spec.ts
+  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft; Send now
+            ends the answer it replaces even before that one started (still getting its runner, or waiting for the
+            budget), so it is never answered as well; a long job's step it ends that way carries on after the answer
+  Covered:  e2e/conversation-polish.spec.ts, server/do/brand-agent/core.test.ts and
+            server/do/brand-agent/jobs/engine.test.ts (a now message before the turn it replaces went live)
+  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back

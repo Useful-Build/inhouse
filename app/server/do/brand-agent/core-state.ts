@@ -45,7 +45,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly prestartNotes = new PrestartNotes()
   /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
   prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
-  /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`): none is claimed half-way. */
+  /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`, a `now` send): none is claimed half-way. */
   protected readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */
   readonly gate: ModelGate

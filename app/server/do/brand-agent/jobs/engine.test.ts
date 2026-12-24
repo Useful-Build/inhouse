@@ -553,6 +553,28 @@ describe('a person\'s message during a job (Q4 = B)', () => {
   }))
 })
 
+describe('a now message while the job\'s step is still starting', () => {
+  it('the step ends, the message is answered first and the job carries on', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    h.pool.placeAnswer = { queued: true }
+    h.push(liveTurn(h)!.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(t => t.job_n === 2)!
+    expect(step).toMatchObject({ state: 'starting', pool_queued: 1 })
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.submit(CHAT, 'key-nowstart', { priority: 'now' })
+    await settle()
+    expect(h.turn(step.turn_id)).toMatchObject({ outcome: 'interrupted', cut_cause: 'message' })
+    expect(liveTurn(h)).toMatchObject({ client_key: 'key-nowstart' })
+    await h.tick(0)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running', idle_steps: 0 })
+    h.push(liveTurn(h)!.turn_id, ...fullAnswer('answered', 6))
+    await settle()
+    expect(liveTurn(h)).toMatchObject({ job_id: jobId, job_n: 3 })
+  }))
+})
+
 describe('review round 1', () => {
   const deferredEnd = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.deferred(), ev.checkpoint(n, `u${n}`, n - 1), ev.success(), ev.released(cp(n))]
   const questionOf = (h: Harness) => (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
