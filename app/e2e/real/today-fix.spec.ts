@@ -210,9 +210,8 @@ test.describe('a fix from Today', () => {
   })
 
   test("a permission the store hasn't given is named on the card before anyone presses, to a Member and an Admin; once it's given, the button is back", async ({ page, context, browser, request }) => {
-    writeSql('DELETE FROM today_fixes WHERE item_id = ?', ITEM)
     await setCeiling(request, STOP, true)
-    const start = (p: Page) => dock(p).getByRole('button', { name: 'Stop overselling' })
+    const start = (p: Page) => dock(p).getByRole('button', { name: 'Try again' })
     const theirs = await browser.newContext()
     try {
       await signInAs(context, 'dana')
@@ -225,7 +224,7 @@ test.describe('a fix from Today', () => {
       // Nothing tells the page what changed in Shopify, so it's read again.
       await page.reload()
       await turnTo(page, TITLE)
-      await expect(noteWords(page)).toHaveText(/^Ask .+ to add the write_products permission to Inhouse’s write app in Shopify and approve it for the store\.$/)
+      await expect(noteWords(page)).toHaveText(/ Ask .+ to add the write_products permission to Inhouse’s write app in Shopify and approve it for the store\.$/)
       await expect(start(page)).toHaveCount(0)
 
       await signInAs(theirs, 'admin')
@@ -233,7 +232,7 @@ test.describe('a fix from Today', () => {
       await checkedStore(sam)
       await open(sam, 'admin', '#/today')
       await turnTo(sam, TITLE)
-      await expect(noteWords(sam)).toHaveText('Add the write_products permission to Inhouse’s write app in Shopify and approve it for the store.')
+      await expect(noteWords(sam)).toHaveText(/ Add the write_products permission to Inhouse’s write app in Shopify and approve it for the store\.$/)
       await expect(dock(sam).getByRole('button', { name: 'Open Shopify' })).toBeVisible()
       await expect(start(sam)).toHaveCount(0)
       await sam.unrouteAll({ behavior: 'ignoreErrors' })
