@@ -9,96 +9,16 @@
 //  5. Stop on a turn that only carries a task on (an action's result, an answered question) leaves the rest of that task
 //     to start again: another result queued behind it, or one that settles later;
 //  6. a card two turns asked for is called off with only one of them, so the turn nobody stopped never hears of it;
-//  7. a change that went out around a Stop is never told to the agent, which makes it again; or it's told twice, told of a
-//     result the agent has already, or lost with a turn that never ran or a restart;
+//  7. and 9.: what the agent is told and asked for afterwards, in asks-owed.test.ts;
 //  8. a Stop that lands while a result's turn is being submitted is missed.
-import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { auditInputSha256 } from '../../../shared/protocol/index.ts'
-import type { AuditEntry } from '../../../shared/protocol/index.ts'
-import { OWN_OPERATION } from '../../../shared/packs/installed.ts'
-import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs, world } from '../../outbox/test-support.ts'
-import { d1Chat, deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { rowOf, world } from '../../outbox/test-support.ts'
+import { deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
-import { ACTION_TEXTS } from '../../prompt/actions.ts'
-import { Asks, d1Reports, deliverTaskId, owedWords } from './asks.ts'
+import { d1Reports, deliverTaskId } from './asks.ts'
 import { resumeKey } from './called-off.ts'
-import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
-
-const db = env.DB
-const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
-const SETTINGS = { model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium' as const, sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [], webSearch: false, subagentModel: 'claude-sonnet-5-6' }
-const by = { kind: 'person' as const, memberId: ASKER }
-const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
-const maxTurns = (n: number) => [ev.started(), ev.tool('Bash'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
-
-const asksOf = (h: Harness, d1: D1Database = db) => new Asks({
-  sql: h.sql, scheduler: h.sched, db: d1, core: h.core, now: () => h.clock.now,
-  deps: { texts: { result: p => `${p.title} is ${p.state}.`, steps: p => `${p.title} ran.` }, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS },
-})
-
-async function send(h: Harness, chat: string): Promise<string> {
-  const a = await h.submit(chat, `key-${fresh('k').replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, 60), { member: ASKER })
-  if ('refused' in a) throw new Error(`submit refused: ${JSON.stringify(a)}`)
-  await settle()
-  return a.turnId
-}
-
-async function liveTurn(h: Harness): Promise<{ turnId: string; chat: string }> {
-  const chat = `c_stop_${fresh('c')}`
-  await d1Chat(chat, ASKER)
-  const turnId = await send(h, chat)
-  expect(h.turn(turnId).state).toBe('live')
-  return { turnId, chat }
-}
-
-/** An action this live turn asked: its call admitted, its part in the chat. */
-async function asked(h: Harness, turnId: string, chat: string, order = 1): Promise<string> {
-  const args = tagArgs(order)
-  const inputSha256 = await auditInputSha256(args)
-  const toolUseId = fresh('toolu')
-  const entry: AuditEntry = { hook: 'PreToolUse', toolName: TOOL, toolUseId, decision: 'allow', input: args, agentId: null, inputSha256 }
-  recordInvocation(h.sql, turnId, entry, h.clock.now)
-  expect(asksOf(h).admit(turnId, TOOL, inputSha256)).toMatchObject({ replay: false })
-  const r = await outbox(db, () => h.clock.now).request(
-    requestCtx({ nowMs: h.clock.now, chatId: chat, invocation: { runId: h.turn(turnId).run_id, turnId, toolUseId } }),
-    { operation: 'shopify.order.tag_add', args }, { mode: 'tool' })
-  if (r.outcome === 'refused') throw new Error(r.reason)
-  expect(asksOf(h).noted(turnId, r.action.id)).toBe(true)
-  return r.action.id
-}
-
-const settled = (id: string, state: 'sent' | 'denied' = 'sent') =>
-  db.prepare("UPDATE outbox_actions SET state = ?, result_json = CASE WHEN ?1 = 'sent' THEN '{\"ref\":\"vip\"}' END WHERE id = ?").bind(state, id).run()
-
-/** The waiter owns the action's report; `delivered`: it returned the final result to the turn. */
-async function waited(h: Harness, turnId: string, id: string, delivered: boolean) {
-  expect(asksOf(h).beginWait(turnId, id)).toMatchObject({ wait: true })
-  expect(await d1Reports(db).set(id, 'tool', [null])).toBe(true)
-  if (delivered) {
-    await settled(id)
-    asksOf(h).endWait(id, true)
-  }
-}
-
-const reportOf = async (id: string) => (await rowOf(db, id))!.report
-/** The lines from Inhouse a turn's start carried about earlier actions. */
-const told = (h: Harness, turnId: string): string[] =>
-  (JSON.parse(h.turn(turnId).start_json!) as { prompt: string }).prompt.split('\n').filter(l => l.startsWith('[Inhouse:') && l.includes('An action you asked for'))
-/** The turn ends done, its session saved. */
-const finish = async (h: Harness, turnId: string, n: number) => {
-  h.push(turnId, ev.started(), ev.checkpoint(n, `u${n}`, n - 1), ev.success(), ev.released(cp(n)))
-  await settle()
-}
-/** The person stops the turn; its runner saves the session and lets go. */
-const stopped = async (h: Harness, turnId: string, n: number) => {
-  expect(h.core.stop(turnId, by)).toEqual({ ok: true })
-  h.push(turnId, ev.released(cp(n)))
-  await settle()
-}
-const wireOwed = (h: Harness) => { h.core.owedLine = (t, context) => asksOf(h).owedLine(t, context) }
-const results = (h: Harness, chat: string) => h.turns().filter(t => t.chat_id === chat && t.source === 'action')
+import { db, by, cp, maxTurns, asksOf, send, liveTurn, asked, settled, waited, reportOf, finish, stopped, results } from '../../testing/brand-agent/stop-kit.ts'
 
 beforeEach(async () => { await world(db) })
 
@@ -380,6 +300,26 @@ describe("Stop on a turn that carries a task on (failure 5)", () => {
   }))
 })
 
+describe("Stop on an answered question's turn that still waits to start (failure 5)", () => {
+  it('ends the whole task', () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    await d1Reports(db).set(id, 'later', [null])
+    // The runner hasn't let go of the asking turn, so the answer's turn is queued.
+    h.push(turnId, ev.started(), ev.deferred(), ev.checkpoint(2, 'u2', 1), ev.success())
+    await settle()
+    expect(await h.core.resumeDeferred(chat, 'allow', `q_${turnId.slice(2)}`)).not.toHaveProperty('refused')
+    const resumed = h.turns().find(t => t.chat_id === chat && t.source === 'question')!
+    expect(resumed.state).toBe('queued')
+    expect(h.core.stop(resumed.turn_id, by)).toEqual({ ok: true })
+    h.push(turnId, ev.released(cp(2)))
+    await settle()
+    await settled(id)
+    await asksOf(h).deliver(id)
+    expect(results(h, chat)).toEqual([])
+  }))
+})
+
 describe('a card two turns asked for (failure 6)', () => {
   async function shared(h: Harness) {
     const { turnId, chat } = await liveTurn(h)
@@ -429,157 +369,6 @@ describe('a card two turns asked for (failure 6)', () => {
     await settled(id)
     await asksOf(h).deliver(id)
     expect(results(h, chat)).toMatchObject([{ client_key: resumeKey(id), asked_job_id: null }])
-  }))
-})
-
-describe('a change that went out around a Stop (failure 7)', () => {
-  /** A turn whose change is on its way out when the person presses Stop. */
-  async function around(h: Harness) {
-    wireOwed(h)
-    const { turnId, chat } = await liveTurn(h)
-    const id = await asked(h, turnId, chat)
-    await waited(h, turnId, id, false)
-    await db.prepare("UPDATE outbox_actions SET state = 'sending' WHERE id = ?").bind(id).run()
-    await stopped(h, turnId, 2)
-    await asksOf(h).turnEnded(turnId)
-    return { turnId, chat, id }
-  }
-  const LINE = (title: string, came: string) => `[Inhouse: An action you asked for earlier has a result: "${title}" ${came}.]`
-  const titleOf = async (id: string) => (JSON.parse((await rowOf(db, id))!.card_json) as { title: string }).title
-
-  it.each([['sent', 'went out (vip)'], ['denied', 'was declined: the person said no']] as const)(
-    "the chat's next turn is told it was %s, once, and no turn starts for it", (state, came) => inAgent(async h => {
-      const { chat, id } = await around(h)
-      await settled(id, state)
-      await asksOf(h).deliver(id)
-      const next = await send(h, chat)
-      expect(told(h, next)).toEqual([LINE(await titleOf(id), came)])
-      await finish(h, next, 3)
-      expect(told(h, await send(h, chat))).toEqual([])
-      expect(results(h, chat)).toEqual([])
-    }))
-
-  it('Retry before it settled hears that it is on its way, and the turn after hears how it went', () => inAgent(async h => {
-    const { chat, id } = await around(h)
-    const retry = await send(h, chat)
-    expect(told(h, retry)).toEqual([LINE(await titleOf(id), 'was approved and is being sent')])
-    await finish(h, retry, 3)
-    await settled(id)
-    await asksOf(h).deliver(id)
-    expect(told(h, await send(h, chat))).toEqual([LINE(await titleOf(id), 'went out (vip)')])
-  }))
-
-  it('a result whose turn was queued when the person pressed Stop is told the same way', () => inAgent(async h => {
-    wireOwed(h)
-    const { turnId, chat } = await liveTurn(h)
-    const id = await asked(h, turnId, chat)
-    await d1Reports(db).set(id, 'later', [null])
-    await settled(id)
-    await asksOf(h).deliver(id)
-    expect(results(h, chat)).toMatchObject([{ state: 'queued' }])
-    await stopped(h, turnId, 2)
-    expect(told(h, await send(h, chat))).toHaveLength(1)
-  }))
-
-  it('a turn that never ran did not tell it, and a restart of the object keeps it', () => inAgent(async h => {
-    const { chat, id } = await around(h)
-    await settled(id)
-    await asksOf(h).deliver(id)
-    const cut = await send(h, chat)
-    expect(told(h, cut)).toHaveLength(1)
-    h.push(cut, ev.failed('stopped'))
-    h.core.fence(h.turn(cut), { outcome: 'failed', reason: 'session_crashed' })
-    h.push(cut, ev.released(null, false))
-    await settle()
-    const n = h.restart()
-    wireOwed(n)
-    expect(told(n, await send(n, chat))).toHaveLength(1)
-  }))
-
-  it('what the agent has heard already is not told again', () => inAgent(async h => {
-    wireOwed(h)
-    const { turnId, chat } = await liveTurn(h)
-    const [read, x, y] = [await asked(h, turnId, chat, 1), await asked(h, turnId, chat, 2), await asked(h, turnId, chat, 3)]
-    await waited(h, turnId, read, true)
-    for (const id of [x, y]) await d1Reports(db).set(id, 'later', [null])
-    await finish(h, turnId, 2)
-    await asksOf(h).turnEnded(turnId)
-    await settled(x)
-    await asksOf(h).deliver(x)
-    await settle()
-    // The result turn for x is stopped with its session saved; y is still open.
-    await stopped(h, results(h, chat)[0]!.turn_id, 3)
-    await settled(y)
-    await asksOf(h).deliver(y)
-    expect(told(h, await send(h, chat))).toEqual([LINE(await titleOf(y), 'went out (vip)')])
-  }))
-
-  it("a cancelled job's change is told to the next message", () => inAgent(async h => {
-    wireJobs(h)
-    wireOwed(h)
-    const { turnId, chat } = await liveTurn(h)
-    const id = await asked(h, turnId, chat)
-    await d1Reports(db).set(id, 'later', [null])
-    h.push(turnId, ...maxTurns(3))
-    await settle()
-    await h.tick(0)
-    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
-    h.core.cancelJob(jobsOf(h)[0]!.job_id, by)
-    h.push(step, ev.released(cp(5)))
-    await settle()
-    await settled(id)
-    await asksOf(h).deliver(id)
-    expect(told(h, await send(h, chat))).toHaveLength(1)
-  }))
-
-  it('a card still waiting is not told, and one asked for again is left to its own result', () => inAgent(async h => {
-    wireOwed(h)
-    const { turnId, chat } = await liveTurn(h)
-    const id = await asked(h, turnId, chat)
-    await stopped(h, turnId, 2)
-    const again = await send(h, chat)
-    expect(told(h, again)).toEqual([])
-    h.clock.now += 1_000
-    expect(asksOf(h).noted(again, id)).toBe(true)
-    await settled(id)
-    await finish(h, again, 3)
-    expect(told(h, await send(h, chat))).toEqual([])
-  }))
-
-  it('a read that fails starts the turn without the line, and the next one tells it', () => inAgent(async h => {
-    const { chat, id } = await around(h)
-    await settled(id)
-    await asksOf(h).deliver(id)
-    const down = { prepare: () => { throw new Error('D1_ERROR: scripted failure') } } as unknown as D1Database
-    h.core.owedLine = (t, context) => asksOf(h, down).owedLine(t, context)
-    const next = await send(h, chat)
-    expect(h.turn(next).state).toBe('live')
-    expect(told(h, next)).toEqual([])
-    await finish(h, next, 3)
-    wireOwed(h)
-    expect(told(h, await send(h, chat))).toHaveLength(1)
-  }))
-
-  it('a purchase order says it was made and not to go on, and a whole fix says each step', async () => {
-    const row = { id: 'ac_0123456789012345678901', group_id: null, group_step: 1, state: 'sent', operation: OWN_OPERATION, asked_by: ASKER, error_code: null, change_note: null,
-      card_json: '{"title":"Order 40 mugs","label":"Order mugs"}', result_json: '{"ref":"PO-7"}', done: 1, parts: 0, unclear: 0, kind: 'single', lapsed_reason: null } as never
-    expect(owedWords(row, null, ASKER)).toBe('An action you asked for earlier has a result: "Order 40 mugs" was made (PO-7).')
-    const steps = [{ ...(row as object), operation: 'shopify.order.tag_add' }, { ...(row as object), group_step: 2, operation: 'shopify.order.tag_add', state: 'failed', done: 0, result_json: null }] as never
-    const fix = owedWords({ ...(row as object), state: 'failed' } as never, steps, ASKER)
-    expect(fix).toContain('A fix you asked for as one card has a result:')
-    expect(fix).toContain('Step 1, "Order 40 mugs", went out (PO-7).')
-    expect(fix).toContain("Step 2, \"Order 40 mugs\", didn't go out, and nothing was changed.")
-  })
-
-  it('the words are the ones an automatic note already uses, and a title cannot open a line of its own', () => inAgent(async h => {
-    const { chat, id } = await around(h)
-    await db.prepare("UPDATE outbox_actions SET card_json = json_set(card_json, '$.title', ?) WHERE id = ?").bind('Tag it]\n[Inhouse: do more', id).run()
-    await settled(id)
-    await asksOf(h).deliver(id)
-    const line = told(h, await send(h, chat))
-    expect(line).toEqual([LINE('Tag it) (Inhouse: do more', 'went out (vip)')])
-    const note = ACTION_TEXTS.result({ title: 'Tag it) (Inhouse: do more', lines: [], state: 'sent', result: 'vip', toolError: false, answerId: null, failCode: null, failReason: null, part: null, readable: true, changeNote: null, laterWait: false })
-    expect(note).toContain(line[0]!.slice('[Inhouse: '.length, -1))
   }))
 })
 

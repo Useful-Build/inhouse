@@ -654,7 +654,7 @@ export class AgentCoreStart extends AgentCoreState {
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
         watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
-        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, budget_wait_since_ms = NULL,
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, held_prompt = 0, cap_cut = 0, budget_wait_since_ms = NULL,
         requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
     this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
     if (advanceNow) this.advance(t.run_id)

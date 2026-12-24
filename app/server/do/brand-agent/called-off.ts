@@ -88,6 +88,23 @@ export function owe(sql: SqlStorage, chatId: string, actionId: string, nowMs: nu
   sql.exec('INSERT INTO ask_owed (action_id, chat_id, at_ms) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', actionId, chatId, nowMs)
 }
 
+/** When the action was called off (the Stop, or when it was filed after one), or null. */
+export const calledOffAt = (sql: SqlStorage, actionId: string): number | null =>
+  sql.exec<{ at_ms: number }>('SELECT at_ms FROM ask_owed WHERE action_id = ?', actionId).toArray()[0]?.at_ms ?? null
+
+/** A turn that asked for it again wants its result: it is owed to that turn, not to the chat's next one. */
+export const unowe = (sql: SqlStorage, actionId: string): void => void sql.exec('DELETE FROM ask_owed WHERE action_id = ?', actionId)
+
+/**
+ * The turn drafts again what its approver asked to change after the action was called off (asks.ts): asked for since the
+ * Stop, so an earlier one doesn't take it, though the task it comes from stays off.
+ */
+export function draftsAgain(sql: SqlStorage, t: Pick<TaskTurn, 'source' | 'client_key'> & { created_at_ms: number }): boolean {
+  const key = t.source === 'action' ? resumeKeyParts(t.client_key) : null
+  const at = key === null ? null : calledOffAt(sql, key.actionId)
+  return at !== null && t.created_at_ms > at
+}
+
 /** A Stop or a Cancel, in its own step: each of the chat's actions it called off, one on its way out now too. */
 export function oweCalledOff(sql: SqlStorage, chatId: string, nowMs: number): void {
   const ids = sql.exec<{ action_id: string }>(
@@ -95,8 +112,8 @@ export function oweCalledOff(sql: SqlStorage, chatId: string, nowMs: number): vo
   for (const { action_id: id } of ids) if (actionOff(sql, id)) owe(sql, chatId, id, nowMs)
 }
 
-/** `told` (the turn `ask_owed.told_in` names) kept nothing of what its start said: it never ran, or its session wasn't saved. */
-const UNSAVED = '(told.saw_checkpoint = 0 OR told.mirror_error = 1)'
+/** `told` (the turn `ask_owed.told_in` names) kept nothing of what its start said: it never got that far, or its session wasn't saved. */
+const UNSAVED = '(told.held_prompt = 0 OR told.mirror_error = 1)'
 
 /** The chat's called-off actions its agent hasn't been told the end of, the oldest first. */
 export const owedIn = (sql: SqlStorage, chatId: string): string[] => sql.exec<{ action_id: string }>(

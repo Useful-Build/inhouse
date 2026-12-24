@@ -30,6 +30,7 @@ import type { AgentCore } from './core.ts'
 import type { TurnRow } from './core-shared.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { Refusal, SubmitTurn } from './ports.ts'
+import { turnOff } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
 
@@ -241,20 +242,26 @@ export class CheckBacks {
     let key: string
     let text: string
     let from: TurnRow | null
+    let root: string
     if ('again' in payload) {
       from = this.p.core.turn(payload.again)
       const parts = from === null || from.source !== 'check_back' ? null : checkBackKeyParts(from.client_key)
       if (from === null || parts === null) return drop('turn_gone')
       if (parts.attempt + 1 >= CHECK_BACK_MAX_TRIES) return drop('tries')
-      key = checkBackKey(parts.rootTurnId, parts.n, parts.attempt + 1)
+      root = parts.rootTurnId
+      key = checkBackKey(root, parts.n, parts.attempt + 1)
       text = from.text
     } else {
       from = this.p.core.turn(payload.setByTurnId)
+      root = payload.rootTurnId
       key = checkBackKey(payload.rootTurnId, payload.n)
       // What the agent asked for, never how long it really took: a turn that opens late still gets the same text.
       const minutes = Math.round((payload.dueAtMs - payload.setAtMs) / 60_000)
       text = texts.turn({ note: payload.note, n: payload.n, left: CHECK_BACK_CHAIN_MAX - payload.n, minutes })
     }
+    // The person ended the task since the turn that set it did: with a Stop on a turn that carried it on, or its job's Cancel.
+    const off = (): boolean => [from, this.p.core.turn(root)].some(t => t !== null && turnOff(this.p.sql, t))
+    if (off()) return drop('stopped')
     const owner = from?.owner_id
       ?? this.p.sql.exec<{ owner_id: string }>('SELECT owner_id FROM chat_state WHERE chat_id = ?', payload.chatId).toArray()[0]?.owner_id
     if (owner === undefined || owner === SYSTEM_MEMBER_ID) return drop('no_owner')
@@ -284,7 +291,7 @@ export class CheckBacks {
     let answer: SendTurnResult | Refusal
     try {
       // The setting turn's job, or the one it was a resume of, so a check-back a spent job's tail sets starts no job either.
-      answer = await this.p.core.submitTurn(turn, { source: 'check_back', askedJobId: from?.job_id ?? from?.asked_job_id ?? null, admitIf: ours })
+      answer = await this.p.core.submitTurn(turn, { source: 'check_back', askedJobId: from?.job_id ?? from?.asked_job_id ?? null, admitIf: () => ours() && !off() })
     } catch (err) {
       console.error({ event: 'check_back_submit_failed', chatId: payload.chatId, error: safeError(err) })
       return later('submit_failed')
@@ -294,6 +301,7 @@ export class CheckBacks {
       return { done: true }
     }
     if (!ours()) return drop('cancelled')
+    if (off()) return drop('stopped')
     const { code, reason } = answer.refused
     if (reason !== undefined && RETRY_REFUSALS.has(reason)) return later(reason)
     // The same key with other settings: an earlier pass already opened this turn.

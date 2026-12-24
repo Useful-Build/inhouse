@@ -21,7 +21,7 @@ import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
 import { connectionsOffFrom } from '../run-start.ts'
-import { oweCalledOff, taskOf, turnOff } from '../called-off.ts'
+import { draftsAgain, oweCalledOff, taskOf, turnOff } from '../called-off.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
@@ -152,7 +152,8 @@ export class JobEngine {
       deleted: this.h.chatDeleted(t.chat_id), ownerRemoved: this.h.memberRemoved(t.owner_id),
       askedJobOutcome: t.asked_job_id === null ? null : this.job(t.asked_job_id)?.outcome ?? null,
     })
-    if (!ok || t.owner_id === SYSTEM_MEMBER_ID) return
+    // Nor one that only drafts a change again for a task the person ended: a job would carry that task on.
+    if (!ok || t.owner_id === SYSTEM_MEMBER_ID || turnOff(this.h.sql, t)) return
     const now = this.h.now()
     const started = t.started_at_ms ?? t.created_at_ms
     const deadline = started + jobDeadlineMs()
@@ -271,11 +272,11 @@ export class JobEngine {
    * A person stopped or interrupted a turn: marked in the same step, so a race with the server's cut never carries
    * the job on (and a root turn never becomes one); a turn of a live job cancels the job. `spare`: the turn the
    * person's own action is ending (an interrupt), left to it. A turn that carries a task on (an action's result, an
-   * answered question) ends that task: the turns before it are marked too, so nothing else of theirs starts it again. One
-   * still queued isn't what the person saw running, so only it goes.
+   * answered question) ends that task, waiting to start or not: the turns before it are marked too, so nothing else of
+   * theirs starts it again. A waiting message the person takes back carries nothing on, so only it goes.
    */
   personStopped(t: TurnRow, spare: boolean): void {
-    const task = t.state === 'queued' ? [t] : taskOf(this.h.sql, t)
+    const task = taskOf(this.h.sql, t)
     for (const u of task) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
     this.callOff(t.chat_id, "state = 'queued'")
     for (const u of task) if (u.job_id !== null) this.endJob(u.job_id, 'cancelled', spare ? t.turn_id : undefined)
@@ -291,7 +292,7 @@ export class JobEngine {
     for (const { turn_id: id } of turns) {
       // Read now: stopping one may have let the next start.
       const t = this.h.turn(id)!
-      if (id !== spare && turnOff(this.h.sql, t)) this.h.stop(t)
+      if (id !== spare && turnOff(this.h.sql, t) && !draftsAgain(this.h.sql, t)) this.h.stop(t)
     }
   }
 

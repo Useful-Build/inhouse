@@ -19,6 +19,7 @@ import { turnCalledWrite } from './invocations.ts'
 import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
+import type { StartWithoutToken } from './run-start.ts'
 import { AgentCoreStart } from './core-start.ts'
 import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
@@ -392,6 +393,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.sql.exec('UPDATE turns SET saw_checkpoint = 1 WHERE turn_id = ?', t.turn_id)
     const fresh = this.turn(t.turn_id)!
     if (fresh.mirror_error === 1) return
+    // A run that ended during start-up saves the session it resumed from: only a message past that holds what this start said.
+    const from = fresh.start_json === null ? null : (JSON.parse(fresh.start_json) as Pick<StartWithoutToken, 'expect'>).expect
+    if (cp.lastUuid !== null && cp.mainEntries > (from?.mainEntries ?? 0) && cp.lastUuid !== from?.lastUuid) this.sql.exec('UPDATE turns SET held_prompt = 1 WHERE turn_id = ?', t.turn_id)
     // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
     if (fresh.abandoned !== null) return
     if (cp.mainEntries === 0) {
