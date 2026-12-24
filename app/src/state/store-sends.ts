@@ -17,6 +17,8 @@ export function sendOrder() {
       void tail.then(() => { if (tails.get(cid) === tail) tails.delete(cid) })
       return sent
     },
+    /** Whether a send of chat `cid` is still on its way. */
+    pending: (cid: string): boolean => tails.has(cid),
     /** A send leaves for the run `token`; the function it answers says that it landed or failed. */
     leaves(token: number): () => void {
       onWay.set(token, (onWay.get(token) ?? 0) + 1)

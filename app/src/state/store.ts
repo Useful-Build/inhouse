@@ -25,12 +25,13 @@ import { attachSeen, lateCards, startLive } from './store-live'
 import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, demoSetupHidden, demoSwitches, loadDemo, saveDemo } from './store-demo'
-import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds, TURN_ID } from './store-helpers'
+import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvalToastKey, approvals } from './store-approvals'
 import { startedChats } from './store-started'
+import { regenerateAction } from './store-regenerate'
 import { sendOrder, shownIds } from './store-sends'
 import { swapDrafts } from './store-drafts'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
@@ -297,21 +298,25 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const existing = own(get().runs, cid)
     // A run that is only ending (its turns are over, the runner is releasing it) isn't answering: this send is a new
     // question, shown in the thread at once, not a message that waits behind an answer.
-    const busy = existing !== undefined && isAnswering(existing, own(get().views, cid))
+    const answering = existing !== undefined && isAnswering(existing, own(get().views, cid))
     const token = existing?.token ?? ++askSeq
     const mode = activeMode(agent.read(), agent.getSnapshot().settings, o.model)
     const at = () => instantOf(demoTime().getTime())
-    const priority = o.priority ?? (busy ? 'now' : 'next')
+    const priority = o.priority ?? (answering ? 'now' : 'next')
+    // Behind an earlier message still on its way (its file uploading after the answer ended) it waits too: in the thread
+    // now, it would stand above a question asked before it, with that one's answer under it.
+    const waits = before !== undefined && priority !== 'now'
+    const busy = answering || (waits && (own(get().queued, cid)?.some(x => !x.paused) === true || [...pendingLocal.values()].some(p => p.cid === cid)))
     // One key per send action (never per text: two identical quick sends are two turns); a retry of a failed send brings its own.
     const key = o.key ?? `k${chatSession}${(++keySeq).toString(36)}`
     // This chat's tools switched off as the message is sent: its turn neither lists nor calls them. A retry sends the
     // first try's list under its key, whatever the switches say now (another list is another payload).
     const off = o.connectionsOff ?? connectionsOff(ctxNow(), get().toolOff[cid] ?? {})
     const local = `${LOCAL}${key}`
-    if (o.failedLine) { const gone = o.failedLine; updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== gone) })) }
+    // A question tried again takes its failed line's place, and when it has to wait its own too.
+    if (o.key) updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== o.failedLine && !(busy && m.id === local)) }))
     // Over a running answer the message waits above the composer, and is saved, until the agent has it: its words are never
     // only in a send on its way. Named by the send's key, so sent again after a failure it is the same send.
-    const waits = before !== undefined && priority !== 'now'
     const chip = (as: Pick<QueuedMsg, 'paused' | 'sending'>): QueuedMsg => ({ id: local, text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, model: mode?.id ?? o.model, ...as })
     const setChip = (as: Pick<QueuedMsg, 'paused' | 'sending'>) => editQueue(cid, l => l.map(x => (x.id === local ? chip(as) : x)))
     const dropChip = () => editQueue(cid, l => l.filter(x => x.id !== local))
@@ -330,7 +335,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
     }
     if (!mode) { set(s => ({ started: unnamed(s.started, cid) })); failed(NO_MODEL_TEXT); return }
-    if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
+    // With nothing answering a waiting message starts no run: its token counts as one that ended, so its send's answer says what to follow.
+    if (!existing && busy) ended.add(token)
+    else if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
     if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
     const sending = (d: 1 | -1) => set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, sends: Math.max(0, cur.sends + d) } } } : {} })
@@ -346,7 +353,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (cur?.token !== token) return
       if (cur.runId === null && order.onlyOne(token)) { forgetRun(cid); cancelledSends.delete(token) }
       // A Stop pressed while this send was on its way was meant for it, not for the one waiting behind it.
-      else if (cur.stopAsked && priority !== 'now') set(s => ({ runs: { ...s.runs, [cid]: { ...cur, stopAsked: undefined } } }))
+      else if (cur.stopAsked && (!busy || priority !== 'now')) set(s => ({ runs: { ...s.runs, [cid]: { ...cur, stopAsked: undefined } } }))
     }
     // The real client keeps a file on the server before the message names it (route 39, which needs the chat to exist: its save
     // goes first). The demo names a made-up id and keeps nothing.
@@ -363,6 +370,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       createAgain(cid)
       const lib0 = await loadChat()
       const { refOf, rememberAttachments } = lib0
+      // Stop pressed before it left: it isn't sent only to be stopped.
+      if (!busy && own(get().runs, cid)?.stopAsked) throw new lib0.UploadStopped()
       let refs: { fileId: string; name: string }[] | undefined
       if (agent.uploadsFiles() && o.atts.length) {
         const asked = o.atts
@@ -537,7 +546,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         } : {}),
       }))
       const quote = fromComposer ? replyTo ?? askOpts.quote : askOpts.quote
-      return runAsk(chatId, q, { quote, atts: fromComposer ? before.atts : askOpts.atts ?? [], model: modelSel, replacesRun: askOpts.replacesRun })
+      return runAsk(chatId, q, { quote, atts: fromComposer ? before.atts : askOpts.atts ?? [], model: modelSel, replacesRun: askOpts.replacesRun, priority: askOpts.priority })
     },
     retryAnswer: (lineId, trace, question) => {
       const cid = openChatKey(get(), agent.read())
@@ -590,8 +599,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const key = item.paused && id.startsWith(LOCAL) ? id.slice(LOCAL.length) : undefined
       // On the model it was queued with; one this tab didn't send, on the composer's pick.
       const model = item.model ?? sentModels.get(id) ?? get().modelSel
-      // Send now ends what is running (E) and goes next in the same run; with nothing answering it is simply asked.
-      void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], model, priority: own(get().runs, cid) ? 'now' : 'next' })
+      // Send now ends what is running (E) and goes next in the same run, ahead of one still on its way; with neither it is simply asked.
+      void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], model, priority: own(get().runs, cid) || order.pending(cid) ? 'now' : 'next' })
     },
     startEdit: (m, hide) => {
       const s = get()
@@ -705,50 +714,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
 
     // ---------- conversation ----------
-    regenerate: (hideIdList, question) => {
-      const open = openChatKey(get(), agent.read())
-      if (open === null) throw new Error('regenerate: no chat is open.')
-      // An edit open here ends first, so the composer kept below is the one from before it (F).
-      dropEdit(open)
-      const s0 = get()
-      const chatId = open
-      // The run that wrote the old answer, so the agent updates what it made (a routine, a skill) instead of adding one.
-      const replaces = s0.extras.find(m => m.role === 'agent' && hideIdList.includes(m.id) && TURN_ID.test(m.trace))
-      // The run that wrote it, when this page saw it (a run id, which is all the agent takes); after a reload nothing here knows it, so none is sent.
-      const replacesRun = replaces?.role === 'agent' ? own(s0.views, chatId)?.turns[replaces.trace]?.runId || undefined : undefined
-      // The routine the replaced run made, if it still stands: if the new answer makes none, the agent deletes it, and Undo
-      // brings it back (one the person had deleted already stays deleted). Only that run's: a later turn's routine is
-      // hidden with the tail but stays live, so the person can delete it themselves, and Undo mustn't bring that back.
-      const was = agent.getSnapshot().routinesDeleted
-      const routines = s0.extras.flatMap(m => (m.role === 'agent' && replacesRun !== undefined && replaces?.role === 'agent' && m.trace === replaces.trace && hideIdList.includes(m.id) && m.part.type === 'routine' && !was[m.part.routine.id] ? [m.part.routine.id] : []))
-      // The question goes with its own quote and files; the composer's draft stays as it is.
-      set(s => ({ hidden: hideIds(s.hidden, hideIdList) }))
-      void get().ask(question.text, { replacesRun, quote: question.quote, atts: question.atts })
-      // ask() has added the question before its first await: it is the newest message of the open chat.
-      const askedFirst = get().extras.at(-1)?.id
-      // Undo brings the old turn back and drops the new question with whatever it answered so far, wherever the chat is now.
-      const undo = () => {
-        const deleted = agent.getSnapshot().routinesDeleted
-        for (const id of routines) if (deleted[id]) agent.restoreRoutine(id).catch(logFailure('could not restore the routine'))
-        const u = get()
-        const now = openChatKey(u, agent.read()) === chatId ? u.extras : own(u.stash, chatId)?.extras ?? []
-        // The question may have taken its stable id since it was asked.
-        const asked = askedFirst === undefined ? undefined : ids.now(askedFirst)
-        const at = now.findIndex(m => m.id === asked)
-        if (askedFirst !== undefined) ids.takeBack(askedFirst)
-        // Still answering it (no newer question): stop that turn, with no stopped note. A message waiting behind it goes on in
-        // the same run, so that run is still followed; with none, the run is dropped.
-        const waiting = () => (own(get().runs, chatId)?.sent.length ?? 0) > 0 || own(get().queued, chatId)?.some(x => !x.paused) === true
-        if (at >= 0 && !now.some((m, j) => j > at && m.role === 'user') && stopLive(chatId) && !waiting()) parkRun(chatId, false)
-        updateChat(chatId, c => {
-          const i = c.extras.findIndex(m => m.id === asked)
-          if (i < 0) return { ...c, hidden: unhideIds(c.hidden, hideIdList) }
-          const end = c.extras.findIndex((m, j) => j > i && m.role === 'user')
-          return { extras: [...c.extras.slice(0, i), ...(end < 0 ? [] : c.extras.slice(end))], hidden: unhideIds(c.hidden, hideIdList) }
-        })
-      }
-      showToast('Asking again', { icon: 'refresh', undo })
-    },
+    regenerate: regenerateAction(get, set, { ids, dropEdit, stopLive, parkRun, updateChat, showToast, pending: order.pending }),
     rateAnswer: (id, rating) => {
       const feedback = { ...get().feedback }
       if (feedback[id] === rating) delete feedback[id]; else feedback[id] = rating

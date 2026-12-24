@@ -788,3 +788,127 @@ describe('Undo of Regenerate with a message queued behind it', () => {
     expect(l.ui().queued[open(l)]).toBeUndefined()
   })
 })
+
+// The answer above is over, and a message queued behind it still has its file on the way up. Ways this fails: the next
+// question shows in the thread ahead of the queued one, so their answers land under the wrong questions; it can't be taken
+// back; or a Regenerate then waits behind the upload.
+describe('an answer that ended while a queued message is still uploading its file', () => {
+  const NEXT = 'And which are over $500?', LAST = 'Only the outlet'
+  const FILE_ID = 'f_AAAAAAAAAAAAAAAAAAAAAA'
+  async function uploadingBehind() {
+    const l = await load()
+    const { keepFile } = await import('./pending-files')
+    vi.spyOn(l.mock, 'uploadsFiles').mockReturnValue(true)
+    /** The uploads on their way, in order: each is landed or failed by the test, and a cancelled one ends. */
+    const uploads: { land: () => void; fail: (e: unknown) => void; signal?: AbortSignal }[] = []
+    vi.spyOn(l.mock, 'uploadFile').mockImplementation(((_chat: string, _file: File, signal?: AbortSignal) => new Promise((res, rej) => {
+      uploads.push({ land: () => res({ fileId: FILE_ID, name: 'stock.csv' }), fail: rej, signal })
+      void import('../agent/http/transport').then(({ UploadCancelled }) => signal?.addEventListener('abort', () => rej(new UploadCancelled())))
+    })) as never)
+    const sent: string[] = []
+    const real = l.mock.send.bind(l.mock)
+    const send = vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => { sent.push(input.text); return real(chatId, input) })
+    const file = () => [{ name: 'stock.csv', meta: '2 KB', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }]
+    const fromComposer = async (text: string, atts: ReturnType<typeof file> = []) => { l.ui().patch({ atts }); void l.ui().ask(text, { fromComposer: true }); await settle() }
+    void l.ui().ask(Q)
+    await run(1000)
+    const cid = open(l)
+    l.ui().patch({ chatDraft: NEXT, atts: file() })
+    l.ui().queueMessage()
+    await run(60_000)
+    expect(l.store.openAnswering(l.ui()), 'the answer is over').toBe(false)
+    expect(l.ui().queued[cid]?.map(q => q.text), 'and the queued one is still here').toEqual([NEXT])
+    return { l, cid, sent, send, uploads, file, fromComposer }
+  }
+  /** Every question in the thread with whether its own answer, and nothing else, comes right under it. */
+  const pairs = (l: Loaded) => {
+    const all = l.ui().extras
+    return all.flatMap((m, at) => {
+      if (m.role !== 'user') return []
+      const end = all.findIndex((x, j) => j > at && x.role === 'user')
+      const under = all.slice(at + 1, end < 0 ? undefined : end)
+      return [[m.text, under.length > 0 && under.every(x => x.role !== 'agent' || x.trace === m.id.split('.')[0])]]
+    })
+  }
+
+  test('the next question waits behind it, and each answer comes under its own question', async () => {
+    const { l, cid, sent, uploads, fromComposer } = await uploadingBehind()
+    await fromComposer(LAST)
+    expect(l.ui().queued[cid]?.map(q => q.text)).toEqual([NEXT, LAST])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text), 'not in the thread yet').toEqual([Q])
+    uploads[0]!.land()
+    await run(120_000)
+    expect(sent).toEqual([Q, NEXT, LAST])
+    expect(pairs(l)).toEqual([[Q, true], [NEXT, true], [LAST, true]])
+    expect(l.ui().queued[cid]).toBeUndefined()
+    expect(Object.keys(l.ui().runs)).toEqual([])
+  })
+
+  test('the next question, taken back while it waits, is never sent; one kept is, though the upload fails', async () => {
+    const { l, cid, sent, uploads, fromComposer } = await uploadingBehind()
+    await fromComposer(LAST)
+    await fromComposer('And by colour')
+    expect(l.ui().unqueue(l.ui().queued[cid]![1]!.id)?.text).toBe(LAST)
+    uploads[0]!.fail(new (await import('../agent/types')).AgentError('offline', 'x'))
+    await run(120_000)
+    expect(sent).toEqual([Q, 'And by colour'])
+    expect(pairs(l).at(-1)).toEqual(['And by colour', true])
+    expect(l.ui().queued[cid]?.map(q => [q.text, q.paused])).toEqual([[NEXT, true]])
+  })
+
+  test('Regenerate goes at once, ahead of it, and its Undo brings the old answer back', async () => {
+    const { l, sent, uploads } = await uploadingBehind()
+    const old = ids(l)
+    l.ui().regenerate(old, { text: Q })
+    await settle()
+    expect(sent).toEqual([Q, Q])
+    l.ui().runToastUndo(l.ui().toasts.find(t => t.text === 'Asking again')!.id)
+    uploads[0]!.land()
+    await run(120_000)
+    expect(ids(l).slice(0, old.length)).toEqual(old)
+    expect(pairs(l)).toEqual([[Q, true], [NEXT, true]])
+  })
+
+  test('Send now on the one behind it goes at once', async () => {
+    const { l, cid, sent, uploads, fromComposer } = await uploadingBehind()
+    await fromComposer(LAST)
+    l.ui().sendQueuedNow(l.ui().queued[cid]![1]!.id)
+    await settle()
+    expect(sent).toEqual([Q, LAST])
+    uploads[0]!.land()
+    await run(120_000)
+    expect(pairs(l)).toEqual([[Q, true], [LAST, true], [NEXT, true]])
+  })
+})
+
+describe('Stop before the send has left', () => {
+  test('pressed at once, the question is never sent and can be asked again', async () => {
+    const l = await load()
+    const send = vi.spyOn(l.mock, 'send')
+    void l.ui().ask(Q)
+    l.ui().stopRun()
+    await run(60_000)
+    expect(send).not.toHaveBeenCalled()
+    expect(texts(l)).toEqual([Q, 'Stopped before it was sent. Try again to send it.'])
+    expect(Object.keys(l.ui().runs)).toEqual([])
+    l.ui().retryAnswer(l.ui().extras[1]!.id, '', Q)
+    await run(60_000)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(l.ui().extras.at(-1)?.role).toBe('agent')
+  })
+
+  test('Try again over a running answer moves the failed question behind it, shown once', async () => {
+    const l = await load()
+    const { AgentError: PageError } = await import('../agent/types')
+    const send = vi.spyOn(l.mock, 'send').mockRejectedValueOnce(new PageError('offline', 'x'))
+    void l.ui().ask(Q)
+    await settle()
+    const line = l.ui().extras.find(m => m.role === 'agent')!
+    void l.ui().ask('Any refunds today?')
+    await run(1000)
+    l.ui().retryAnswer(line.id, '', Q)
+    await run(120_000)
+    expect(send).toHaveBeenCalledTimes(3)
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual(['Any refunds today?', Q])
+  })
+})
