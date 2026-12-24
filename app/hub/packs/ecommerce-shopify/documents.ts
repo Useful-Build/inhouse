@@ -11,6 +11,12 @@ export const SHOPIFY_API_VERSION = '2026-10'
 export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'] as const
 
 /**
+ * Said by every tool that reads orders. Without `read_all_orders` Shopify leaves out orders older than 60 days with no
+ * sign of it, so a longer period would otherwise read as complete.
+ */
+export const ORDER_WINDOW_NOTE = 'Only orders from the last 60 days can be read: anything older is unread, not zero, so say so.'
+
+/**
  * Nested limits per tool. Every result list is capped by one of these, so each tool's worst-case JSON stays under
  * 24 KiB (shape.test.ts computes it). A list without pageInfo (Order.refunds) is requested longer than its cap, so the
  * mapper can tell "more" from "exactly full".

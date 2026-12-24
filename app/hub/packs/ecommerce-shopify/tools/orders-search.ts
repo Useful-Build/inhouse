@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, ORDERS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, ORDER_WINDOW_NOTE, ORDERS_SEARCH, type Clause } from '../documents'
 import { buildQuery, rangeClauses } from '../search'
 import {
   cap,
@@ -140,7 +140,8 @@ function map(d: Data, i: Input, first: number) {
 export const ordersSearch: ToolDef<Input> = {
   name: 'orders_search',
   description:
-    'Search the store\'s orders, newest first by processed date. Filters (all optional): processedFrom and processedTo ' +
+    `Search the store's orders, newest first by processed date. ${ORDER_WINDOW_NOTE} ` +
+    'Filters (all optional): processedFrom and processedTo ' +
     '(ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders ' +
     `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
     'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +

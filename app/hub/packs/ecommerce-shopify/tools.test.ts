@@ -21,6 +21,8 @@ const value = async <T>(name: string, input: unknown, client = fakeClient()): Pr
   return r.value as T
 }
 
+const orderGetDescription = () => TOOLS.order_get!.tool.description
+
 describe('registration', () => {
   it('builds in the registry with nine resource_action tools (the last three server only), each description within 1,024 characters', () => {
     const registry = buildRegistry([shopifyConnector])
@@ -44,6 +46,19 @@ describe('registration', () => {
 
   it('say customer data is never available where a tool returns order data', () => {
     for (const name of ['orders_search', 'order_get']) expect(TOOLS[name]!.tool.description).toContain('Customer names, emails, phones and addresses are never available')
+  })
+
+  it('every tool that reads orders says only the last 60 days are readable, while the access has no full order history', () => {
+    expect(SHOPIFY_READ_SCOPES as readonly string[]).not.toContain('read_all_orders')
+    for (const name of ['orders_search', 'order_get', 'refunds_search', 'returns_search']) {
+      expect(TOOLS[name]!.tool.description, name).toMatch(/last 60 days/)
+      expect(TOOLS[name]!.tool.description, name).toMatch(/older/)
+    }
+  })
+
+  it("order_get never says a missing order doesn't exist: it may be too old to read", () => {
+    expect(orderGetDescription()).not.toContain('when no order has that name')
+    expect(orderGetDescription()).toContain('order: null when no order from the last 60 days has that name')
   })
 
   it('read and required are exactly the five scopes, with no write_* and no read_customers', () => {

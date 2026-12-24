@@ -213,7 +213,8 @@ Today and New Task: sample questions
   Expected: one table for the product and the demo (src/state/sample-questions.ts): no store gives the three no-tools
             questions and no routine; Shopify gives three questions from its pool, turning by the brand's local date
             (never random), skipping a topic that has a card today, and Slack takes the last place; a helpdesk or 3PL
-            adds nothing yet; the weekly routine opens as an editable draft in a new chat, never a scheduled job;
+            adds nothing yet; no store question asks past the 60 days of orders the connection can read; the weekly
+            routine opens as an editable draft in a new chat, never a scheduled job;
             Today's composer reads "Ask about orders, stock, refunds or sales" with Shopify connected and "Message
             Inhouse" with none. Tool pages keep their own example questions
   Covered:  e2e/today-redesign.spec.ts, src/state/sample-questions.test.ts

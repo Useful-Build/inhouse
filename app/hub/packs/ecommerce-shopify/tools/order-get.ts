@@ -126,7 +126,7 @@ export const orderGet: ToolDef<Input> = {
     `unfulfilled quantity, unit price), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
     `and restock type) and up to ${L.returns} returns (name, status, date, up to ${L.returnLines} lines with sku, quantity, unprocessed ` +
     'quantity and reason). moreRefunds: true means the order has refunds these tools can\'t show. Returns order: null ' +
-    'when no order has that name. Customer names, emails, phones and addresses are never available.',
+    'when no order from the last 60 days has that name: an older order can\'t be read, so never say it doesn\'t exist. Customer names, emails, phones and addresses are never available.',
   mode: 'read',
   input,
   run: (ctx, i) => runQuery(ctx, ORDER_GET, variablesFor(i), parser, d => map(d, i.name)),

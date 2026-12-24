@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, REFUNDS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, ORDER_WINDOW_NOTE, REFUNDS_SEARCH, type Clause } from '../documents'
 import { buildQuery, rangeClause } from '../search'
 import { cap, capNullable, instant, money, nextCursor, runQuery, within, zCursor, zId, zInstantInput, zPage, zSku, type Cut } from '../shape'
 import { mapRefundLines, zRefund } from './order-get'
@@ -94,7 +94,8 @@ function map(d: Data, i: Input, first: number) {
 export const refundsSearch: ToolDef<Input> = {
   name: 'refunds_search',
   description:
-    'List refunds created in a time window, optionally only those on orders with a sku. createdFrom (required) and ' +
+    `List refunds created in a time window, optionally only those on orders with a sku. ${ORDER_WINDOW_NOTE} ` +
+    'createdFrom (required) and ' +
     `createdTo are ISO 8601 instants. Scans up to \`first\` refunded orders per call (1 to ${L.maxFirst}, default ${L.defaultFirst}), most ` +
     `recently updated first, and returns their refunds in the window, up to ${L.refunds} per order: order name, date, note (up to ` +
     `${CAPS.refundNoteSearch} characters), amount in minor units and up to ${L.refundLines} refunded lines (sku, quantity, restock type). ` +
