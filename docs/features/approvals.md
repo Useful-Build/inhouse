@@ -228,8 +228,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
-            A refund that puts items back in stock, and a stock change, name the location by its number. That Shopify takes a
-            restock with the location it's given isn't tried on a real store yet (#531).
+            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). A
+            restock of a shipped item, or on a store with several locations, isn't tried on a real store yet (#531); one of an
+            unshipped item is.
 
 Approvals: which requests are alike
   Path:     a waiting card's `like` in the actions answer (routes 120 and 121)
