@@ -454,7 +454,7 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
   test("each card carries what the store said about its order (issue 488): the batch's rows, the refund's and a tag card's", () => {
     const { a } = world()
     expect(a.list()[0]!.batch!.firstDetails![0]).toEqual({ rows: [{ ref: 'Order 3901', order: hash(3901), customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }] })
-    expect(byTitle(a, 'Refund $238.00 (USD) on order 4838').detail).toEqual({ rows: [{ ref: 'Order 4838', order: hash(4838), customer: 'Nora Lindqvist', amount: '$238.00', currency: 'USD' }] })
+    expect(byTitle(a, 'Refund $238.00 (USD) on order 4838').detail).toEqual({ rows: [{ ref: 'Order 4838', order: hash(4838), customer: 'Nora Lindqvist', amount: '$238.00', currency: 'USD' }, { ref: 'Line 48381', product: 'Trail Shell Jacket, M, Olive', sku: 'TSJ-M-OLV', quantity: 1 }] })
     expect(byTitle(a, WHOLESALE).detail).toEqual({ rows: [{ ref: 'Order 4512', order: hash(4512), customer: 'Harbor & Pine', amount: '$1,248.00', currency: 'USD' }] })
     expect(byTitle(a, SENT).detail).toBeUndefined()
   })

@@ -61,6 +61,7 @@
     "order": 4838,
     "customer": "Nora Lindqvist",
     "amount": "238.00",
+    "items": [{"ref": "Line 48381", "product": "Trail Shell Jacket, M, Olive", "sku": "TSJ-M-OLV", "quantity": 1}],
     "result": "Sent."
     },
   "closeTicket": {

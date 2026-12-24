@@ -4,9 +4,10 @@
 // - a guest order, a deleted order or a deleted product breaks the answer or shows a wrong row;
 // - a very long or hostile name passes uncapped (the product cleans it again; the hub caps it);
 // - a write app without `read_customers` or `read_products` sends a query Shopify would refuse, or loses the totals;
+// - a refund's amount is checked only after a person approved it, or its lines come without their names;
 // - a read changes the store or counts as a write; a failed read answers part of a list.
 import { describe, expect, it } from 'vitest'
-import type { AccountStatus, CardFactsRequest, HubResult } from '../../../index/contract'
+import type { AccountStatus, CardFactsRequest, HubResult, RefundAsk } from '../../../index/contract'
 import { CARD_FACTS_CAPS } from '../../../index/contract'
 import { CardFactsSchema, hubResultSchema } from '../../../index/schemas'
 import { ok } from '../../../index/errors'
@@ -42,7 +43,7 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
     return res
   }
   const graphql = () => fake.requests.filter(q => q.path.endsWith('/graphql.json'))
-  return { fake, facts, graphql }
+  return { fake, core, facts, graphql }
 }
 
 describe('cardFacts', () => {
@@ -137,5 +138,58 @@ describe('cardFacts', () => {
     const w = world()
     expect(await w.facts({})).toEqual({ ok: true, value: { orders: null, variants: null } })
     expect(w.graphql()).toEqual([])
+  })
+})
+
+describe('a refund about to be asked for', () => {
+  const LINE = (n: number) => `gid://shopify/LineItem/${n}`
+  const ask = (o: Partial<RefundAsk> = {}): RefundAsk => ({ orderId: ORDER(9001), lines: [{ lineItemId: LINE(90011), quantity: 1 }], amount: { minor: 1245, currency: 'USD' }, restock: false, ...o })
+  const refundOf = async (w: ReturnType<typeof world>, o?: Partial<RefundAsk>) => {
+    const r = await w.facts({ refund: ask(o) })
+    if (!r.ok) throw new Error(r.error.message)
+    return r.value.refund
+  }
+
+  it('names each line as it was sold, and says nothing is wrong when the amount is Shopify\'s own', async () => {
+    const w = world()
+    expect(await refundOf(w, { lines: [{ lineItemId: LINE(90012), quantity: 2 }, { lineItemId: LINE(90011), quantity: 1 }], amount: { minor: 2245, currency: 'USD' } })).toEqual({
+      problem: null, suggestedMinor: 2245,
+      lines: [
+        { id: LINE(90012), found: true, product: 'Canvas tote', variant: '', sku: null, left: 3 },
+        { id: LINE(90011), found: true, product: 'Linen shirt', variant: 'M', sku: 'LIN-M', left: 2 },
+      ],
+    })
+    expect(w.fake.writes).toEqual([])
+    expect(w.fake.documentErrors).toEqual([])
+  })
+
+  it('on a taxed and discounted line gives Shopify\'s amount, and that amount is then the one the send takes', async () => {
+    const w = world()
+    Object.assign(w.fake.refundOrders.get(ORDER(9001))!.lines[0]!, { discountMinor: 245, taxMinor: 80 })
+    expect(await refundOf(w)).toMatchObject({ problem: 'amount_changed', suggestedMinor: 1080 })
+    const right = { minor: 1080, currency: 'USD' }
+    expect(await refundOf(w, { amount: right })).toMatchObject({ problem: null })
+    const sent = await w.core.run({
+      accountId: SHOPIFY_WRITE_ACCOUNT, expect: { connectedAtMs: START_MS, shop: SHOPIFY_WRITE_SHOP },
+      operation: 'shopify.refund.create', args: { ...ask({ amount: right }), notifyCustomer: false }, idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:1',
+    })
+    expect(sent.ok, JSON.stringify(sent)).toBe(true)
+    expect(w.fake.refunds.map(r => r.amountMinor)).toEqual([1080])
+  })
+
+  it.each([
+    ['an order the store does not have', { orderId: ORDER(4242) }, 'order'],
+    ['an order paid in another currency', { orderId: ORDER(9003), lines: [{ lineItemId: LINE(90031), quantity: 1 }], amount: { minor: 1000, currency: 'USD' } }, 'currency'],
+    ['more units than are left', { lines: [{ lineItemId: LINE(90011), quantity: 3 }], amount: { minor: 3735, currency: 'USD' } }, 'quantity'],
+    ['a restock of a line that shipped in part', { orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 1 }], amount: { minor: 1000, currency: 'USD' }, restock: true }, 'restock_part_fulfilled'],
+  ] as const)('%s is said before anyone is asked', async (_what, o, problem) => {
+    expect(await refundOf(world(), o as Partial<RefundAsk>)).toMatchObject({ problem })
+  })
+
+  it('a line the store does not return is not found, and an answer that does not read says nothing', async () => {
+    const w = world()
+    expect(await refundOf(w, { lines: [{ lineItemId: LINE(99999), quantity: 1 }], amount: { minor: 500, currency: 'USD' }, shippingMinor: 500 })).toMatchObject({ lines: [{ id: LINE(99999), found: false }] })
+    w.fake.faults['shopify.refund.suggestion'] = 'broken_body'
+    expect(await w.facts({ orderIds: [ORDER(9001)], refund: ask() })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 })

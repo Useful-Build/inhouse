@@ -21,8 +21,10 @@ import type { Proposed } from '../../permissions/types.ts'
 import { ADMINS_APPROVER } from '../card.ts'
 import { WAITING_SINGLES_MAX } from '../batch/request.ts'
 import { itemsOf } from '../batch/test-support.ts'
-import { outboxStore } from '../store.ts'
-import { ADMIN, ASKER, fresh, OTHER, requestCtx, rowOf } from '../test-support.ts'
+import { factsView } from '../detail.ts'
+import { outboxFacts } from '../facts.ts'
+import { openOutbox, outboxStore } from '../store.ts'
+import { ADMIN, ASKER, fresh, HUB_FACTS, OTHER, requestCtx, rowOf } from '../test-support.ts'
 import { STEPS, usesEarlierStep } from './request.ts'
 import { aroundBatch, askSteps, cardWith, drain, FIX, fixWorld, ME, NOTES, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
 
@@ -47,6 +49,19 @@ beforeEach(async () => {
 })
 
 describe('storing the steps (failure 1)', () => {
+  it('a step the store would refuse as it is stores nothing, and the agent is told which and why', async () => {
+    await ceiling(db, 'shopify.refund.create', { enabled: true, perDayMax: 50_000, loweredRev: 1, unitsMax: 50_000 })
+    await db.prepare("UPDATE connector_accounts SET currency = 'USD' WHERE account_id = 'shopify:store'").run()
+    const refund: Proposed = { operation: 'shopify.refund.create', args: { orderId: 'gid://shopify/Order/9001', lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } }
+    const outbox = openOutbox({ db, now: clock, requestId: fresh('req'), facts: outboxFacts({
+      db, hubAccounts: async () => HUB_FACTS,
+      cardFacts: async () => factsView({ orders: null, variants: null, refund: { problem: 'amount_changed', suggestedMinor: 320, lines: [] } }),
+    }), schedule: async () => {} })
+    const r = await outbox.requestSteps(requestCtx({ nowMs: now, chatId: FIX }), [tag([1]), refund])
+    expect(r).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: 2, text: expect.stringContaining('$3.20') })
+    expect(await rows()).toBe(0)
+  })
+
   it('each step is the row its own call would have made, in order, a step of many records a batch', async () => {
     const proposed = [tag([1]), tag(range(5, 10)), tag([2], 'late')]
     const card = await cardWith(db, clock, proposed)

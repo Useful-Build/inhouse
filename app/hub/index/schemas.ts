@@ -2,6 +2,7 @@
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
 import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
+import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_CAPS } from './contract.ts'
@@ -192,6 +193,9 @@ export const WriteResultSchema = z.discriminatedUnion('ok', [
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
 /** A variant, or a product as a whole. */
 const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
+/** The most minor units in one refund (the operation's own bound). */
+const REFUND_MINOR_MAX = 1_000_000_000
+const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
@@ -199,6 +203,13 @@ export const CardFactsRequestSchema = z.strictObject({
   expect: z.strictObject({ connectedAtMs: z.int().nonnegative(), shop: z.string().regex(SHOP_HANDLE) }),
   orderIds: z.array(z.string().regex(ORDER_GID)).max(100).refine(distinct, 'Each order once'),
   variantIds: z.array(z.string().regex(VARIANT_GID)).max(20).refine(distinct, 'Each variant once'),
+  refund: z.strictObject({
+    orderId: z.string().regex(ORDER_GID),
+    lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000) })).max(50),
+    shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
+    amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
+    restock: z.boolean(),
+  }).optional(),
 })
 
 const capped = (bytes: number) => z.string().max(bytes)
@@ -214,6 +225,14 @@ export const CardFactsSchema = z.strictObject({
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable() }),
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
   ])).max(20).nullable(),
+  refund: z.strictObject({
+    problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled']).nullable(),
+    suggestedMinor: z.int().min(0).nullable(),
+    lines: z.array(z.discriminatedUnion('found', [
+      z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable(), left: z.int().min(0) }),
+      z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(false) }),
+    ])).max(50),
+  }).optional(),
 })
 
 // ---- Connections by address (contract.ts). Each request is parsed with these at the

@@ -145,7 +145,8 @@ export const INITIAL_STOCK: readonly { item: string; location: string; available
 export type FakeRefundOrder = {
   id: string
   presentmentCurrency: string
-  lines: { id: string; priceMinor: number; quantity: number; refunded: number; unfulfilled: number }[]
+  /** `discountMinor` and `taxMinor`: a unit's share of each, both in what Shopify suggests refunding. */
+  lines: { id: string; title: string; variantTitle: string | null; sku: string | null; priceMinor: number; discountMinor?: number; taxMinor?: number; quantity: number; refunded: number; unfulfilled: number }[]
   shippingMinor: number
   shippingRefunded: number
   transactions: { id: string; gateway: string; amountMinor: number }[]
@@ -165,8 +166,8 @@ export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
     id: 'gid://shopify/Order/9001',
     presentmentCurrency: 'USD',
     lines: [
-      { id: 'gid://shopify/LineItem/90011', priceMinor: 1245, quantity: 2, refunded: 0, unfulfilled: 0 },
-      { id: 'gid://shopify/LineItem/90012', priceMinor: 500, quantity: 3, refunded: 0, unfulfilled: 3 },
+      { id: 'gid://shopify/LineItem/90011', title: 'Linen shirt', variantTitle: 'M', sku: 'LIN-M', priceMinor: 1245, quantity: 2, refunded: 0, unfulfilled: 0 },
+      { id: 'gid://shopify/LineItem/90012', title: 'Canvas tote', variantTitle: null, sku: null, priceMinor: 500, quantity: 3, refunded: 0, unfulfilled: 3 },
     ],
     shippingMinor: 500,
     shippingRefunded: 0,
@@ -175,7 +176,7 @@ export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
   {
     id: 'gid://shopify/Order/9003',
     presentmentCurrency: 'CAD',
-    lines: [{ id: 'gid://shopify/LineItem/90031', priceMinor: 1000, quantity: 1, refunded: 0, unfulfilled: 0 }],
+    lines: [{ id: 'gid://shopify/LineItem/90031', title: 'Linen shirt', variantTitle: 'L', sku: 'LIN-L', priceMinor: 1000, quantity: 1, refunded: 0, unfulfilled: 0 }],
     shippingMinor: 0,
     shippingRefunded: 0,
     transactions: [{ id: 'gid://shopify/OrderTransaction/70003', gateway: 'bogus', amountMinor: 1000 }],
@@ -183,7 +184,7 @@ export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
   {
     id: 'gid://shopify/Order/9004',
     presentmentCurrency: 'USD',
-    lines: [{ id: 'gid://shopify/LineItem/90041', priceMinor: 1000, quantity: 5, refunded: 0, unfulfilled: 3 }],
+    lines: [{ id: 'gid://shopify/LineItem/90041', title: 'Canvas tote', variantTitle: null, sku: 'TOTE', priceMinor: 1000, quantity: 5, refunded: 0, unfulfilled: 3 }],
     shippingMinor: 0,
     shippingRefunded: 0,
     transactions: [{ id: 'gid://shopify/OrderTransaction/70004', gateway: 'bogus', amountMinor: 5000 }],

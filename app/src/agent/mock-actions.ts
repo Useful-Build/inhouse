@@ -162,7 +162,7 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
       id: mine ? MEMBER_REFUND : r.id, rev: 1, kind: 'exact', state: 'waiting', title: r.title, lines: r.lines, tool: TOOL, records: 1, reachesCustomer: true,
       reversible: false, guardrail: 'money', chatId: null, askedBy: mine ? h.meId : h.memberId(r.askedBy), askedAt: demoAt(r.askedAt), serverNow: demoAt(r.askedAt),
       can, nudgeAlways: false, approverKind: 'admins', ...(mine ? { waitingFor: WAITING_FOR_ADMIN } : {}),
-      detail: orderDetail(r.order, r.customer, r.amount),
+      detail: { rows: [...orderDetail(r.order, r.customer, r.amount).rows, ...r.items] },
     },
   }
 }

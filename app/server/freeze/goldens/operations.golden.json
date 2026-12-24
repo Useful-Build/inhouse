@@ -888,7 +888,7 @@
               "unitsMax": 50000
             }
           },
-          "description": "Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop's currency (minor units, such as cents). An admin approves every refund exactly. Shopify refuses it if its own suggested refund for those lines differs from the amount.",
+          "description": "Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop's currency (minor units, such as cents). An admin approves every refund exactly. The amount has to be Shopify's own for those lines, with tax and discounts counted: a different one is answered with the right one before anyone is asked. A restock names the location the items go back to (its id from inventory_levels_get).",
           "effects": {
             "money": true,
             "customer": true,
@@ -901,7 +901,8 @@
           "memberMay": false,
           "reversible": false,
           "tool": "shopify_refund_create",
-          "unitsLabel": "minor currency units"
+          "unitsLabel": "minor currency units",
+          "unreadNote": "Shopify couldn’t be asked for the items’ names or to check the amount."
         },
         "functions": [
           "amount",
@@ -909,6 +910,7 @@
           "detail",
           "facts",
           "itemLine",
+          "problem",
           "records",
           "scope",
           "units"
@@ -916,7 +918,7 @@
       },
       "listed": {
         "name": "shopify_refund_create",
-        "description": "Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop's currency (minor units, such as cents). An admin approves every refund exactly. Shopify refuses it if its own suggested refund for those lines differs from the amount.",
+        "description": "Refund line items and shipping on one order in the connected Shopify store, for an exact amount in the shop's currency (minor units, such as cents). An admin approves every refund exactly. The amount has to be Shopify's own for those lines, with tax and discounts counted: a different one is answered with the right one before anyone is asked. A restock names the location the items go back to (its id from inventory_levels_get).",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -974,6 +976,10 @@
             },
             "restock": {
               "type": "boolean"
+            },
+            "restockLocationId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Location\\/[1-9][0-9]{0,19}$"
             },
             "notifyCustomer": {
               "type": "boolean"

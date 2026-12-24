@@ -22,7 +22,7 @@ function refundOf(order: FakeRefundOrder, ask: Ask): number | null {
   for (const l of ask.lines) {
     const line = order.lines.find(x => x.id === l.lineItemId)
     if (!line || !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > line.quantity - line.refunded) return null
-    total += line.priceMinor * l.quantity
+    total += (line.priceMinor - (line.discountMinor ?? 0) + (line.taxMinor ?? 0)) * l.quantity
   }
   if (ask.shippingMinor < 0 || ask.shippingMinor > order.shippingMinor - order.shippingRefunded) return null
   return total + ask.shippingMinor
@@ -45,7 +45,7 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
         }
       }
     }
-    lineItems: nodes(ids: $lineItemIds) { ... on LineItem { id refundableQuantity unfulfilledQuantity } }
+    lineItems: nodes(ids: $lineItemIds) { ... on LineItem { id title variantTitle sku refundableQuantity unfulfilledQuantity } }
   }`,
   root: 'order',
   cost: () => 5,
@@ -54,7 +54,7 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
     const lineItems = ids.map(id => {
       for (const o of fake.refundOrders.values()) {
         const line = o.lines.find(l => l.id === id)
-        if (line) return { id: line.id, refundableQuantity: line.quantity - line.refunded, unfulfilledQuantity: line.unfulfilled }
+        if (line) return { id: line.id, title: line.title, variantTitle: line.variantTitle, sku: line.sku, refundableQuantity: line.quantity - line.refunded, unfulfilledQuantity: line.unfulfilled }
       }
       return null
     })
@@ -115,6 +115,9 @@ export const fakeRefundCreate: FakeWriteOp<'shopify.refund.create'> = {
     for (const l of rawLines) {
       const line = order.lines.find(x => x.id === l.lineItemId)
       if (!line || typeof l.restockType !== 'string' || !RESTOCK.has(l.restockType)) return refused(['input', 'refundLineItems'], 'Line or restock type not valid')
+      if (l.restockType === 'NO_RESTOCK' ? l.locationId !== undefined : ![...fake.stock.keys()].some(k => k.endsWith(`|${String(l.locationId)}`))) {
+        return refused(['input', 'refundLineItems', 'locationId'], 'A restock needs a location the shop has, and only a restock takes one')
+      }
       // As Shopify does: a cancel takes unshipped units (and cancels them), a return takes shipped ones, each only up to
       // what the line has of that kind. Nothing here checks that the person meant those units: that's the hub's job.
       const shipped = line.quantity - line.refunded - line.unfulfilled

@@ -14,6 +14,7 @@ import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provi
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import { isKnownCurrency } from './ops/money'
+import { refundFacts, refundLookup } from './ops/refund-create'
 import { holdsScope, postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
@@ -343,13 +344,13 @@ export class ShopifyWriteCore {
 
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside the ids (card-facts.ts), read from the store the
-   * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most two
-   * queries (orders, variants), no retry. The customer is asked only when the grant holds `read_customers`; variants
+   * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most three
+   * queries (orders, variants, a refund's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
    * only when it holds `read_products` or `write_products` (else `variants: null`). Any query that fails or doesn't read fails the whole
    * answer: the card then shows its ids only.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
-    if (req.orderIds.length === 0 && req.variantIds.length === 0) return { ok: true, value: { orders: null, variants: null } }
+    if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined) return { ok: true, value: { orders: null, variants: null } }
     const config = this.#d.config()
     if (!config) return err('not_configured', 'shopify_write')
     if (config.shop !== req.expect.shop) return err('connect_stale', 'shop')
@@ -389,7 +390,10 @@ export class ShopifyWriteCore {
       if (!r.ok) return r
       variants = r.value
     }
-    return { ok: true, value: { orders, variants } }
+    if (req.refund === undefined) return { ok: true, value: { orders, variants } }
+    const asked = req.refund
+    const refund = await ask(refundLookup(asked), d => refundFacts(d, asked))
+    return refund.ok ? { ok: true, value: { orders, variants, refund: refund.value } } : refund
   }
 
   /**

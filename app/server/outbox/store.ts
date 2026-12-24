@@ -428,6 +428,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         && (collectAll === true || (v.verdict === 'run' && !('authority' in v) && !(entry.items !== undefined && r.records > 1)) || (v.verdict === 'exact' && v.guardrail === 'count'))
         && (await collectingItems(db, ctx, r, nowMs)) >= BATCH_FIRST_LINES
       const view = unshown ? null : await cardFactsFor(facts, entry, r, account.shop)
+      const problem = view && entry.problem?.(r.args, view)
+      if (problem) return refusedRequest('invalid_args', problem)
       // The read can take up to 5 s: every row below takes the clock after it, so an "Always allow" hold runs its full length.
       nowMs = d.now()
       let late: Promise<typeof view> | undefined

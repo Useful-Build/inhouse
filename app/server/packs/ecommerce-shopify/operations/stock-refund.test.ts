@@ -83,7 +83,7 @@ describe('shopify.refund.create', () => {
       refund({ lines: [{ lineItemId: 'gid://shopify/LineItem/11', quantity: 1 }, { lineItemId: 'gid://shopify/LineItem/11', quantity: 1 }] }),
       refund({ lines: [{ lineItemId: 'gid://shopify/LineItem/11', quantity: 0 }] }), refund({ amount: { minor: 0, currency: 'USD' } }),
       refund({ amount: { minor: 24.9, currency: 'USD' } }), refund({ amount: { minor: 2490, currency: 'usd' } }), refund({ amount: { minor: 2490 } }),
-      refund({ amount: { minor: 1_000_000_001, currency: 'USD' } }), refund({ shippingMinor: -1 }), refund({ restock: undefined }),
+      refund({ amount: { minor: 1_000_000_001, currency: 'USD' } }), refund({ shippingMinor: -1 }), refund({ restock: undefined }), refund({ restock: true }), refund({ restockLocationId: 'gid://shopify/Location/601' }),
       refund({ notifyCustomer: 'no' }), { ...refund(), transactions: [] }, { ...refund(), note: 'promised' }, { ...refund(), orderId: 'gid://shopify/Customer/1' },
     ]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
   })
@@ -105,8 +105,9 @@ describe('shopify.refund.create', () => {
       title: 'Refund $24.90 (USD) on order 1042',
       lines: ['2 items, shipping $0.00.', '2 × line 11', 'Restock the items: no.', 'The customer gets Shopify’s refund email: no.'],
     })
-    const b = RefundArgsSchema.parse(refund({ shippingMinor: 500, amount: { minor: 2990, currency: 'USD' }, restock: true, notifyCustomer: true }))
-    expect(e.itemLine(b, facts())).toBe('Refund $29.90 (USD) on order 1042 (store-a); 2 × line 11; shipping $5.00; restock: yes; refund email: yes')
+    const b = RefundArgsSchema.parse(refund({ shippingMinor: 500, amount: { minor: 2990, currency: 'USD' }, restock: true, restockLocationId: 'gid://shopify/Location/601', notifyCustomer: true }))
+    expect(e.itemLine(b, facts())).toBe('Refund $29.90 (USD) on order 1042 (store-a); 2 × line 11; shipping $5.00; restock: yes, at location 601; refund email: yes')
+    expect(e.card(b, facts()).lines).toContain('Restock the items: yes, at location 601.')
     expect(e.amount!(b, facts())).toEqual({ minor: 2990, currency: 'USD' })
     expect(moneyWords({ minor: 2490, currency: 'JPY' })).toBe('¥2,490')
     expect(moneyWords({ minor: 1234, currency: 'KWD' })).toMatch(/^KWD\s1\.234$/)

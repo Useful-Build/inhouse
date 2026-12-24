@@ -3,7 +3,7 @@
 import { cn } from '@/lib/utils'
 import type { ActionCard } from '../../agent/types'
 import { ArgList } from './ArgList'
-import { detailRows } from './item-detail'
+import { detailRows, plainLines } from './item-detail'
 import { RowLine } from './ItemRow'
 import { OrderRows } from './OrderRows'
 import { spendSource } from './spend-words'
@@ -13,7 +13,7 @@ import type { ArgRow } from './unreviewed'
 
 /** What a single card asks, as rows: its arguments (or lines), then the store's facts. `limit` caps the rows (the card); none shows all (the panel). */
 function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] | string[]; facts: ReturnType<typeof detailRows> } {
-  return { main: args ?? card.lines, facts: !card.batch && card.detail ? detailRows(card.detail) : [] }
+  return { main: args ?? plainLines(card), facts: !card.batch && card.detail ? detailRows(card.detail) : [] }
 }
 export const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
 
@@ -41,7 +41,7 @@ export function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: numb
 }
 
 export function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
-  const { facts } = singleRows(card, args)
+  const { main, facts } = singleRows(card, args)
   const { takeFacts, takeMain } = singleTake(card, args, limit)
   // The facts and the rows read as one list: under the facts the rows start on a divider, not a gap.
   const under = takeFacts > 0 ? 'border-t border-divider' : 'mt-2'
@@ -55,7 +55,7 @@ export function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgR
       {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} money={card.movesMoney} className={under} />)
         : takeMain > 0 && (
           <ul className={cn('m-0 list-none p-0 text-approval-row text-foreground-2', under)} data-card-rows>
-            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}
+            {(main as string[]).slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}
           </ul>
         )}
     </>

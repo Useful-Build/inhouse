@@ -228,8 +228,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
-            A refund's card counts its items without naming them (#2651), and its amount leaves out tax and discounts, so on
-            such an order Shopify's own amount differs and it isn't sent after the yes (#2650).
+            A refund that puts items back in stock, and a stock change, name the location by its number. That Shopify takes a
+            restock with the location it's given isn't tried on a real store yet (#531).
 
 Approvals: which requests are alike
   Path:     a waiting card's `like` in the actions answer (routes 120 and 121)
@@ -311,12 +311,16 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             into a batch already holding 10 items reads no facts, so its row (item 11 and later) has no store facts either, and
             the sheet's item list says so once, quietly, when the batch has more than 10 items ("Store details are shown for the
             first 10 items." in `[data-sheet-detail-note]`); a call that may still become a card of its own is read as before; the sheet's search reads the names, customers and products too; a single
-            card shows its order's row in `[data-card-detail]` under its lines (a refund: the refund's amount), and its
+            card shows its order's row in `[data-card-detail]` under its lines (a refund: the refund's amount, then a row for each
+            item, "2 × Linen shirt, M" with its SKU, named by the store in place of its line's number; one the store doesn't return
+            says so), and its
             title, side panel, folded line and Activity line name that order by the shop's name ("Add a tag to order #1311", not the id
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
-            order; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
+            order or a refund (whose note says its amount wasn't checked either); a refund Shopify would refuse as it is
+            (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
+            a restock of a line shipped in part) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark),

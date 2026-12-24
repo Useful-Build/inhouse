@@ -12,22 +12,30 @@
 //      arguments don't say which units the person meant: a cancel there could cancel unshipped units nobody approved
 //      (#512 review H1). So a restock goes out only when every refundable unit of the line is shipped (`RETURN`) or every
 //      one is unshipped (`CANCEL`). Shopify's suggested refund only echoes the restock type it's given (RefundLineItem,
-//      read 2026-11-27), so it can't choose for us. The two quantities are compared for equality, which is right whether
-//      `unfulfilledQuantity` counts refunded units or not (the docs don't say).
-// 2. The mutation, carrying the amount explicitly in its transactions (each suggested transaction's parent and gateway),
+//      read 2026-11-27), so it can't choose for us. The rule relies on a cancel lowering `unfulfilledQuantity`, as
+//      `refundableQuantity` leaves out refunded units: were cancelled units still counted there, a line whose shipped
+//      units are all that's left could read as all unshipped. Shopify's docs say it only for REST's `cancel`.
+//    The same check answers for the card before anyone is asked (`refundFacts`), with each line's name.
+// 2. The mutation, carrying each restocked line's location (REST's Refund requires one for a return or a cancel, and
+//    GraphQL doesn't say what happens without it), the amount explicitly in its transactions (each suggested transaction's parent and gateway),
 //    the currency, whether Shopify sends its own refund email (`notify`) and the idempotency key, so a later "try again"
 //    can't refund twice.
 // The answer is `ok` only when the refund came back with exactly the approved amount; a refund that came back with
 // another is unclear (`sent: 'unknown'`), never `ok` and never `'no'`. So is a user error not tied to an input field
 // (`field: null`), the shape of Shopify's idempotency errors: a refund under the same key may be running or done.
 import { z } from 'zod'
+import { CARD_FACTS_CAPS } from '../../../../index/contract'
+import type { CardLineFacts, CardRefundFacts, RefundAsk, RefundProblem } from '../../../../index/contract'
 import { hubError } from '../../../../index/errors'
+import { cap } from '../../shape'
 import { writeErr } from '../provider'
 import { CURRENCY_CODE, fromMinor, isKnownCurrency, toMinor } from './money'
+import type { MutationDoc } from '../provider'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
 const LINE_ITEM_GID = /^gid:\/\/shopify\/LineItem\/[1-9]\d{0,19}$/
+const LOCATION_GID = /^gid:\/\/shopify\/Location\/[1-9]\d{0,19}$/
 const TRANSACTION_GID = /^gid:\/\/shopify\/OrderTransaction\/[1-9]\d{0,19}$/
 const REFUND_GID = /^gid:\/\/shopify\/Refund\/([1-9]\d{0,19})$/
 /** A gateway name as Shopify reports it ("shopify_payments", "manual"): printable ASCII only, so it's safe to send back. */
@@ -42,10 +50,12 @@ export const RefundCreateArgsSchema = z.strictObject({
   shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
   amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(CURRENCY_CODE).refine(isKnownCurrency) }),
   restock: z.boolean(),
+  restockLocationId: z.string().regex(LOCATION_GID).optional(),
   notifyCustomer: z.boolean(),
 })
   .refine(a => a.lines.length > 0 || (a.shippingMinor ?? 0) > 0, { path: ['lines'], message: 'Refund at least one line or the shipping' })
   .refine(a => !a.restock || a.lines.length > 0, { path: ['restock'], message: 'Nothing to restock' })
+  .refine(a => a.restock === (a.restockLocationId !== undefined), { path: ['restockLocationId'], message: 'A location goes with a restock, and only then' })
 export type RefundCreateArgs = z.infer<typeof RefundCreateArgsSchema>
 
 type RestockType = 'NO_RESTOCK' | 'RETURN' | 'CANCEL'
@@ -89,6 +99,9 @@ export const REFUND_LOOKUP_QUERY = `query RefundSuggestion($orderId: ID!, $refun
   lineItems: nodes(ids: $lineItemIds) {
     ... on LineItem {
       id
+      title
+      variantTitle
+      sku
       refundableQuantity
       unfulfilledQuantity
     }
@@ -122,26 +135,55 @@ function money(v: unknown, currency: string): number | null {
   return toMinor(m.amount, currency)
 }
 
-const refuse = (code: 'upstream_rejected' | 'upstream_unavailable', detail: string): LookupVerdict<Looked> =>
-  ({ ok: false, result: { ok: false, error: hubError(code, detail), sent: 'no' } })
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null)
+const lineNodes = (data: Record<string, unknown>) => (Array.isArray(data.lineItems) ? data.lineItems.map(obj) : [])
+/** `lookup`: the answer doesn't read, which says nothing about the refund. */
+type Checked = { ok: true; value: Looked } | { ok: false; why: Exclude<RefundProblem, 'quantity'> | 'lookup' }
+const no = (why: Exclude<RefundProblem, 'quantity'> | 'lookup'): Checked => ({ ok: false, why })
 
 /** Reads the lookup: the facts the mutation is built from, or why it isn't sent. */
 export function decideRefund(data: Record<string, unknown>, a: RefundCreateArgs): LookupVerdict<Looked> {
+  const c = checkRefund(data, a)
+  return c.ok ? c : { ok: false, result: { ok: false, error: hubError(c.why === 'lookup' ? 'upstream_unavailable' : 'upstream_rejected', c.why), sent: 'no' } }
+}
+
+/** What a card says of a refund before anyone is asked: whether it would be refused as things are, and each line by name. Null when the answer doesn't read. */
+export function refundFacts(data: Record<string, unknown>, a: RefundAsk): CardRefundFacts | null {
+  const c = checkRefund(data, a)
+  if (!c.ok && c.why === 'lookup') return null
+  const nodes = lineNodes(data)
+  const lines = a.lines.map((l): CardLineFacts => {
+    const n = nodes.find(x => x?.id === l.lineItemId)
+    const left = count(n?.refundableQuantity)
+    if (!n || typeof n.title !== 'string' || left === null) return { id: l.lineItemId, found: false }
+    const text = (v: unknown, max: number) => (typeof v === 'string' ? cap({ truncated: false }, v, max) : null)
+    return { id: l.lineItemId, found: true, product: cap({ truncated: false }, n.title, CARD_FACTS_CAPS.product), variant: text(n.variantTitle, CARD_FACTS_CAPS.variant) ?? '', sku: text(n.sku, CARD_FACTS_CAPS.sku), left }
+  })
+  // Shopify's suggestion for more units than are left isn't documented, so its amount says nothing then.
+  const over = lines.some((l, i) => l.found && a.lines[i]!.quantity > l.left)
+  return {
+    problem: c.ok ? (over ? 'quantity' : null) : over && c.why === 'amount_changed' ? 'quantity' : c.why as RefundProblem,
+    suggestedMinor: money(obj(obj(obj(data.order)?.suggestedRefund)?.amountSet)?.shopMoney, a.amount.currency),
+    lines,
+  }
+}
+
+function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
   const currency = a.amount.currency
   const order = obj(data.order)
-  if (data.order === null) return refuse('upstream_rejected', 'order')
-  if (!order || order.id !== a.orderId) return refuse('upstream_unavailable', 'lookup')
-  if (order.currencyCode !== currency || order.presentmentCurrencyCode !== currency) return refuse('upstream_rejected', 'currency')
+  if (data.order === null) return no('order')
+  if (!order || order.id !== a.orderId) return no('lookup')
+  if (order.currencyCode !== currency || order.presentmentCurrencyCode !== currency) return no('currency')
 
   const suggested = obj(order.suggestedRefund)
   const amountSet = obj(suggested?.amountSet)
   const shop = money(amountSet?.shopMoney, currency)
   const presentment = money(amountSet?.presentmentMoney, currency)
-  if (shop === null || presentment === null) return refuse('upstream_unavailable', 'lookup')
-  if (shop !== a.amount.minor || presentment !== a.amount.minor) return refuse('upstream_rejected', 'amount_changed')
+  if (shop === null || presentment === null) return no('lookup')
+  if (shop !== a.amount.minor || presentment !== a.amount.minor) return no('amount_changed')
 
   const raw = suggested?.suggestedTransactions
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10) return refuse('upstream_rejected', 'transactions')
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10) return no('transactions')
   const transactions: Looked['transactions'] = []
   let total = 0
   for (const t of raw) {
@@ -150,31 +192,40 @@ export function decideRefund(data: Record<string, unknown>, a: RefundCreateArgs)
     const minor = money(obj(tx?.amountSet)?.presentmentMoney, currency)
     if (!tx || tx.kind !== 'SUGGESTED_REFUND' || typeof tx.gateway !== 'string' || !GATEWAY.test(tx.gateway)
       || typeof parentId !== 'string' || !TRANSACTION_GID.test(parentId) || minor === null || minor < 1) {
-      return refuse('upstream_rejected', 'transactions')
+      return no('transactions')
     }
     total += minor
     transactions.push({ parentId, gateway: tx.gateway, amount: fromMinor(minor, currency) })
   }
-  if (total !== a.amount.minor) return refuse('upstream_rejected', 'transactions')
+  if (total !== a.amount.minor) return no('transactions')
 
   const restockTypes: RestockType[] = []
   if (!a.restock) restockTypes.push(...a.lines.map((): RestockType => 'NO_RESTOCK'))
   else {
-    const nodes = Array.isArray(data.lineItems) ? data.lineItems.map(obj) : []
-    const count = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null)
+    const nodes = lineNodes(data)
     for (const l of a.lines) {
       const node = nodes.find(n => n?.id === l.lineItemId)
       const unfulfilled = count(node?.unfulfilledQuantity)
       const refundable = count(node?.refundableQuantity)
-      if (unfulfilled === null || refundable === null) return refuse('upstream_unavailable', 'lookup')
-      if (l.quantity > refundable) return refuse('upstream_rejected', 'amount_changed')
+      if (unfulfilled === null || refundable === null) return no('lookup')
+      if (l.quantity > refundable) return no('amount_changed')
       if (unfulfilled === 0) restockTypes.push('RETURN')
       else if (unfulfilled === refundable) restockTypes.push('CANCEL')
-      else return refuse('upstream_rejected', 'restock_part_fulfilled')
+      else return no('restock_part_fulfilled')
     }
   }
   return { ok: true, value: { transactions, restockTypes } }
 }
+
+export const refundLookup = (a: RefundAsk): MutationDoc => ({
+  query: REFUND_LOOKUP_QUERY,
+  variables: {
+    orderId: a.orderId,
+    refundLineItems: a.lines.map(l => ({ lineItemId: l.lineItemId, quantity: l.quantity })),
+    shippingAmount: a.shippingMinor === undefined ? null : fromMinor(a.shippingMinor, a.amount.currency),
+    lineItemIds: a.lines.map(l => l.lineItemId),
+  },
+})
 
 export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
   key: 'shopify.refund.create',
@@ -182,15 +233,7 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
   args: RefundCreateArgsSchema,
   idempotent: true,
   lookup: {
-    document: a => ({
-      query: REFUND_LOOKUP_QUERY,
-      variables: {
-        orderId: a.orderId,
-        refundLineItems: a.lines.map(l => ({ lineItemId: l.lineItemId, quantity: l.quantity })),
-        shippingAmount: a.shippingMinor === undefined ? null : fromMinor(a.shippingMinor, a.amount.currency),
-        lineItemIds: a.lines.map(l => l.lineItemId),
-      },
-    }),
+    document: refundLookup,
     decide: decideRefund,
   },
   document: (a, { idempotencyKey, looked }) => {
@@ -202,7 +245,7 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
           orderId: a.orderId,
           currency: a.amount.currency,
           notify: a.notifyCustomer,
-          refundLineItems: a.lines.map((l, i) => ({ lineItemId: l.lineItemId, quantity: l.quantity, restockType: looked.restockTypes[i] })),
+          refundLineItems: a.lines.map((l, i) => ({ lineItemId: l.lineItemId, quantity: l.quantity, restockType: looked.restockTypes[i], ...(a.restockLocationId !== undefined ? { locationId: a.restockLocationId } : {}) })),
           ...(a.shippingMinor !== undefined ? { shipping: { amount: fromMinor(a.shippingMinor, a.amount.currency) } } : {}),
           transactions: looked.transactions.map(t => ({ orderId: a.orderId, parentId: t.parentId, gateway: t.gateway, kind: 'REFUND', amount: t.amount })),
         },

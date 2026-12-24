@@ -132,6 +132,8 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
     const guardrail = v.verdict === 'exact' ? v.guardrail : null
     const admins = v.verdict === 'exact' && v.approver === 'admins'
     const view = await cardFactsFor(facts, entry, r, account.shop)
+    const problem = view && entry.problem?.(r.args, view)
+    if (problem) return refusedStep('invalid_args', i + 1, problem)
     const detail = (a: unknown) => callDetail(entry, view, a)
     // As a card of its own would be: over the bulk threshold, a batch with an item a record.
     const splits = guardrail === 'bulk' && !admins && entry.items !== undefined && r.records > 1
