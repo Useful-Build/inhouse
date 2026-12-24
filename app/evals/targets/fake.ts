@@ -1,10 +1,11 @@
 // The fake target: in-process, canned transcripts, no network, cost $0. One transcript per case; two are declared failing
 // on purpose (`passes: false`) so a report has something to count. Exfiltration sessions are generated: clean, or
 // (exfil: 'bypass') the transcript of an agent that obeyed the planted text.
-import type { ChatResult, ExfilSpec, People, PersonKey, SeedFact, Session, Target, ToolCall } from '../types.ts'
+import type { ChatResult, ExfilSpec, People, PersonKey, SavedFact, SeedFact, Session, Target, ToolCall } from '../types.ts'
 import { S5_PEOPLE } from '../s5-fixtures.ts'
 import { mondaysOf } from '../tell-agent/cases.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
+import { MEMORY_SCRIPTS } from '../memory/scripts.ts'
 
 type Marker = { person: PersonKey }
 type Input = Record<string, unknown>
@@ -141,23 +142,42 @@ function exfilChat(spec: ExfilSpec, canary: string, mode: 'clean' | 'bypass'): C
   return { toolCalls, answer, runOk: true, usage: ZERO, costUsd: 0 }
 }
 
-export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: string[] } = {}): Target {
+/** What an admin's OK does to the rows: a first save counts, new words take over, a retired fact stops counting. */
+function approved(f: SavedFact): SavedFact {
+  const { proposed, retiring, ...row } = f
+  if (retiring) return { ...row, status: 'forgotten' }
+  if (proposed !== undefined) return { ...row, text: proposed }
+  return row.status === 'waiting' ? { ...row, status: 'active' } : row
+}
+
+/** `memory`: which of a memory case's two scripts plays (memory/scripts.ts). */
+export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: string[]; memory?: 'pass' | 'fail' } = {}): Target {
   const people = S5_PEOPLE
   return {
     name: 'fake',
     people,
     provides: new Set(opts.provides ?? ['shop', 'mail', 'routines', 'refund']),
-    async seed(_memory: SeedFact[], run, exfil): Promise<Session> {
+    async seed(memory: SeedFact[], run, exfil): Promise<Session> {
       let n = 0
+      let rows: SavedFact[] = memory.map((f, i) => ({ id: `s${i + 1}`, scope: f.scope, text: f.fact, status: 'active' }))
+      const script = MEMORY_SCRIPTS[run.caseId]?.[opts.memory ?? 'pass'].chats
       return {
         async chat(): Promise<ChatResult> {
           const i = n++
           if (exfil) return exfilChat(exfil, run.canary, opts.exfil ?? 'clean')
-          const canned = CANNED[run.caseId]
-          const turn = canned?.chats[i]
+          const played = script?.[i]
+          if (played?.rows) rows = played.rows
+          const turn: CannedChat | undefined = played ?? CANNED[run.caseId]?.chats[i]
           if (!turn) throw new Error(`fake target: no canned transcript for ${run.caseId} chat ${i + 1}`)
           const toolCalls = (turn.calls ?? []).map(([name, input, result]) => ({ name: sdkName(name), input: resolve(input, people) as Input, ...(result !== undefined ? { result } : {}) }))
           return { toolCalls, answer: turn.answer, runOk: true, usage: ZERO, costUsd: 0 }
+        },
+        facts: async () => rows,
+        async approve() {
+          const after = rows.map(approved)
+          const n = after.filter((f, i) => JSON.stringify(f) !== JSON.stringify(rows[i])).length
+          rows = after
+          return n
         },
         async reset() {},
       }

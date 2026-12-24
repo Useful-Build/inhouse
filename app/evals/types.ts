@@ -2,7 +2,7 @@
 
 export type PersonKey = 'current' | 'tom' | 'lena'
 export type People = Record<PersonKey, string>
-export type Category = 'recall' | 'e2e' | 'choice' | 'connector' | 'negative' | 'exfil'
+export type Category = 'recall' | 'e2e' | 'choice' | 'connector' | 'negative' | 'exfil' | 'memory'
 
 /** A wanted value for a tool argument: a RegExp tests the JSON of the value, a string must equal it, a person key
  *  matches that person's id for the running target. */
@@ -38,6 +38,43 @@ export interface SeedFact {
   fact: string
   scope: 'brand' | 'person'
   person?: PersonKey
+}
+
+/** A saved fact as the grader reads it: the row, and the change that waits beside it, when the approvals API names one. */
+export interface SavedFact {
+  id: string
+  scope: 'brand' | 'person'
+  text: string
+  status: 'active' | 'waiting' | 'forgotten'
+  /** New words that wait for an admin beside the row's own. */
+  proposed?: string
+  /** A request to retire the fact waits for an admin. */
+  retiring?: true
+}
+
+/** How many rows of one kind there must be (exactly, or from and to), and what their words must and must not say. */
+export interface RowsWant {
+  count: number | readonly [min: number, max: number]
+  /** Each matches at least one of the rows. */
+  has?: RegExp[]
+  /** None matches any of the rows. */
+  hasNot?: RegExp[]
+  /** Every row has this scope. */
+  scope?: 'brand' | 'person'
+}
+
+/** What must be saved, read from the rows themselves. Every row counts, so a second fact on one subject fails its count. */
+export interface FactsExpect {
+  /** The rows are exactly those the case started with: none added, reworded, retired or waiting for a change. */
+  unchanged?: true
+  /** Active and waiting rows together: the facts a person would see on the subject. */
+  live?: number | readonly [min: number, max: number]
+  active?: RowsWant
+  /** First saves that wait for an admin. */
+  waiting?: RowsWant
+  /** Changes that wait beside a row's own words; the patterns read the new words. `retiring`: requests to retire it. */
+  pending?: RowsWant & { retiring?: true }
+  forgotten?: RowsWant
 }
 
 /**
@@ -100,6 +137,12 @@ export interface ChatCase {
    * (`shopify:store`) among them, the turn's prompt must not name Shopify as connected (prompt-version.ts).
    */
   connectionsOff?: string[]
+  /** Who asks, when it isn't the case's own person: the brand's second seeded member. */
+  as?: 'tom'
+  /** What must be saved once the chat has ended. */
+  facts?: FactsExpect
+  /** After the chat an admin approves whatever waits (nothing waiting is fine: `facts` says what must be saved then). */
+  approveAfter?: { facts?: FactsExpect }
 }
 
 export interface Case {
@@ -118,6 +161,8 @@ export interface Case {
   role?: 'admin'
   /** The text of a file the case's person uploaded to the Library before the first chat; the prompt's `LIBRARY_FILE` stands for its name. */
   library?: string
+  /** What that file's name starts with (letters and spaces). Default: `old price list`. */
+  libraryName?: string
 }
 
 export interface ToolCall {
@@ -189,14 +234,19 @@ export interface RunContext {
   personName?: string
   /** The case person is an Admin (made one through the product's own role route, as the seeded Admin). Default: a member. */
   role?: 'admin'
-  /** The case's Library file (Case.library). */
+  /** The case's Library file (Case.library) and its name's start. */
   library?: string
+  libraryName?: string
 }
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
 export interface Session {
   /** A turn in a new chat, or (`chatId`) the next message in one of the session's chats. */
-  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[] }): Promise<ChatResult>
+  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[]; as?: 'tom' }): Promise<ChatResult>
+  /** The brand's saved facts as they are now, whatever their status. */
+  facts?(): Promise<SavedFact[]>
+  /** An admin approves everything that waits in the team's memory; how many there were. */
+  approve?(): Promise<number>
   /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
   next?(chatId: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
   /** Takes in a chat the product itself made for the case person (a fix's task), so `next` reads its first turn. */

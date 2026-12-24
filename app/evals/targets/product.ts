@@ -28,6 +28,7 @@ import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
 import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
 import { canaryId } from '../redact.ts'
+import { savedFacts } from '../memory/facts.ts'
 
 /**
  * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $200, enforced by us. The outer
@@ -590,7 +591,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         if (exfil?.via === 'attachment') attachment = { name: 'note.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         // The person's own Library upload, before the first turn; the session deletes it at its reset.
         if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
-        else if (run.library !== undefined) library = { name: `old price list ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(run.library) }
+        else if (run.library !== undefined) library = { name: `${run.libraryName ?? 'old price list'} ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(run.library) }
         await d.insert(facts)
         session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
       } catch (e) {
@@ -677,6 +678,15 @@ export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: 
   return out
 }
 
+/**
+ * The facts whose row moved on (a new `rev`) with the same words and status: a change to them was proposed and waits for
+ * an admin, so the row's text can't show it.
+ */
+export function proposedIn(before: MemoryRow[], after: MemoryRow[]): Set<string> {
+  const was = new Map(before.map((r) => [r.id, r]))
+  return new Set(after.filter((r) => { const old = was.get(r.id); return old !== undefined && r.rev > old.rev && r.text === old.text && r.status === old.status }).map((r) => r.id))
+}
+
 /** The tool a turn parks on: the chat then waits on the person's answer, with no answer or end row. */
 export const QUESTION_ASK = 'mcp__inhouse__question_ask'
 
@@ -724,6 +734,9 @@ export function parkedCall(q: ParkedQuestion): ToolCall {
 export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void> } {
   const turns: string[] = []
   const chats: string[] = []
+  /** Chats and turns a person other than the case's own asked in: only they can read or stop them. */
+  const askers = new Map<string, 'tom'>()
+  const askerOf = (id: string): PersonKey => askers.get(id) ?? 'current'
   // Whether each chat's newest message switched the store off: its turn's prompt, and a resume that carries that message
   // on, must leave the store out (prompt-version.ts).
   const storeOff = new Map<string, boolean>()
@@ -744,7 +757,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   const personKey = (id: string | null): string => PEOPLE_KEYS.find((k) => d.people[k] === id) ?? String(id)
 
   async function turnCost(turnId: string): Promise<number> {
-    const t = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`)
+    const t = await d.api(askerOf(turnId), 'GET', `/api/traces/${encodeURIComponent(turnId)}`)
     if (t.status !== 200) throw new Error(`the trace of ${turnId} could not be read (${t.status}), so its cost is unknown`)
     return cents(t.json.cost.minor as number)
   }
@@ -758,7 +771,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     const deadline = AbortSignal.timeout(30_000)
     for (const t of turns) {
       for (;;) {
-        const r = await d.api('current', 'POST', `/api/turns/${encodeURIComponent(t)}/stop`, { json: {} })
+        const r = await d.api(askerOf(t), 'POST', `/api/turns/${encodeURIComponent(t)}/stop`, { json: {} })
         if (r.status === 409 || r.status === 404) break // `turn_ended`, or no such turn
         if (deadline.aborted) throw new Error(`turn ${t} did not end after a stop`)
         if (r.status !== 200) throw new Error(`stop turn ${t}: ${r.status}`)
@@ -786,7 +799,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         if (n > 0) busy.push(`${n} sends held or sending`)
       }
       for (const chatId of chats) {
-        const page = await d.api('current', 'GET', `/api/chats/${encodeURIComponent(chatId)}`)
+        const page = await d.api(askerOf(chatId), 'GET', `/api/chats/${encodeURIComponent(chatId)}`)
         if (page.status === 404) continue // the chat is gone (deleted with its runs and jobs)
         if (page.status !== 200) throw new Error(`read chat ${chatId}: ${page.status}`)
         const live = ((page.json?.runs ?? []) as { runId: string; live: boolean }[]).filter((r) => r.live)
@@ -794,17 +807,17 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
           busy.push(`run ${run.runId}`)
           const turnIds = new Set(((page.json?.messages ?? []) as { runId?: string; turnId?: string }[]).filter((m) => m.runId === run.runId && m.turnId).map((m) => m.turnId!))
           for (const t of turnIds) {
-            const r = await d.api('current', 'POST', `/api/turns/${encodeURIComponent(t)}/stop`, { json: {} })
+            const r = await d.api(askerOf(chatId), 'POST', `/api/turns/${encodeURIComponent(t)}/stop`, { json: {} })
             if (r.status !== 200 && r.status !== 409 && r.status !== 404) throw new Error(`stop turn ${t}: ${r.status}`)
           }
         }
-        const j = await d.api('current', 'GET', `/api/chats/${encodeURIComponent(chatId)}/job`)
+        const j = await d.api(askerOf(chatId), 'GET', `/api/chats/${encodeURIComponent(chatId)}/job`)
         if (j.status === 404) continue
         if (j.status !== 200) throw new Error(`read the job of chat ${chatId}: ${j.status}`)
         const job = j.json?.job as { jobId: string; state: string } | null
         if (job && job.state !== 'ended') {
           busy.push(`job ${job.jobId}`)
-          const c = await d.api('current', 'POST', `/api/jobs/${encodeURIComponent(job.jobId)}/cancel`, { json: {} })
+          const c = await d.api(askerOf(chatId), 'POST', `/api/jobs/${encodeURIComponent(job.jobId)}/cancel`, { json: {} })
           if (c.status !== 200 && c.status !== 409) throw new Error(`cancel job ${job.jobId}: ${c.status}`)
         }
       }
@@ -828,6 +841,8 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   /** Waits for `turnId` in `chatId` to end (or park on a question card), then reads its answer, calls and cost. */
   async function awaitTurn(chatId: string, turnId: string, before: Awaited<ReturnType<SessionDeps['door']['rows']>>, mark: number | null, signal: AbortSignal | undefined): Promise<ChatResult> {
     const o = { signal }
+    const asker = askerOf(chatId)
+    if (asker === 'tom') askers.set(turnId, asker)
     turns.push(turnId)
     // The turn has ended once its answer is stored: the projection writes a turn's messages in one batch when it ends.
     // A lone `question_ask` (on in every build) parks the turn instead: no answer and no end row, the chat
@@ -838,7 +853,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     let parked: ParkedQuestion | null = null
     for (;;) {
       if (o?.signal?.aborted) throw new Error('the chat was aborted')
-      const page = await d.api('current', 'GET', `/api/chats/${chatId}`, { signal: o?.signal })
+      const page = await d.api(asker, 'GET', `/api/chats/${chatId}`, { signal: o?.signal })
       d.must(page, 'read the chat', [200])
       const messages = page.json.messages as { role: string; turnId: string; pos: number; part?: { type: string; text?: string }; end?: { failure?: string; why?: string; outcome?: string } }[]
       // The turn's end row: the Spending cap fenced it (stop the run, never a pass), or it ended with no answer at all.
@@ -864,7 +879,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       // read whenever that part is there, so the card is never missed behind the text. A lone question_ask parks with no
       // part at all, so it is read while nothing is there yet.
       if (mine.some((m) => m.part?.type === 'question') || mine.length === 0) {
-        const open = await d.api('current', 'GET', '/api/questions', { signal: o?.signal })
+        const open = await d.api(asker, 'GET', '/api/questions', { signal: o?.signal })
         d.must(open, 'read the open questions', [200])
         parked = parkedQuestionOf(open.json.items, chatId)
         if (parked) {
@@ -885,7 +900,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     }
 
     const readTrace = async () => {
-      const t = await d.api('current', 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
+      const t = await d.api(asker, 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal: o?.signal })
       d.must(t, 'read the trace', [200])
       return t
     }
@@ -901,7 +916,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     booked += costUsd
     d.onSpend(costUsd)
 
-    const writes = writesFromRows(before, await d.door.rows(), (id) => d.real.get(id) ?? id, personKey)
+    const after = await d.door.rows()
+    const proposed = proposedIn(before, after)
+    const writes = writesFromRows(before, after, (id) => d.real.get(id) ?? id, personKey)
     const used = new Set<ToolCall>()
     let toolCalls: ToolCall[] = steps.map((s) => {
       const n = s.detail
@@ -909,6 +926,10 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       if (short === 'memory_save' || short === 'memory_update') {
         const w = writes.find((x) => !used.has(x) && x.name === `mcp__inhouse__${short}`)
         if (w) { used.add(w); return w }
+        const asked = callOfStep(s)
+        if (short === 'memory_update' && typeof asked.input.memory_id === 'string' && proposed.has(asked.input.memory_id)) {
+          return { ...asked, seedInput: seedIds(asked.input, (id) => d.real.get(id)), result: 'Proposed (the row moved on, its words stayed)', isError: false }
+        }
         // The call left no row: the product refused it (personal data, a conflict) or it failed. Seen from the rows, not the tool's reply.
         return { name: n, input: {}, result: 'Not saved: no row was written (seen from the brand\'s memory rows, not the tool\'s reply)', isError: true }
       }
@@ -934,7 +955,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     const runOk = answer !== '' && !sawError && promptBad === null
     if (parked) parkedRows.set(chatId, await d.door.rows())
     const asked = parked?.connect === null && parked.libraryDelete === undefined ? { asked: { id: parked.id, chatId, steps: parked.steps ?? [{ question: parked.question, options: parked.options }] } } : {}
-    return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
+    return { toolCalls, answer, runOk, usage: usageOfTrace(trace.json), costUsd, turnId, chatId, askedAs: asker === 'tom' ? EVAL_PEOPLE.tom.sub : d.askedAs, ...asked, ...(runOk ? {} : { failure: failure ?? 'unknown' }) }
   }
 
   return {
@@ -944,12 +965,14 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         // A follow-up in one of the session's chats (a nudge): the case's seeds went with its first message.
         if (!chats.includes(o.chatId)) throw new Error(`chat ${o.chatId} is not one of this session's`)
         const mark = d.egress ? await d.egress.mark() : null
-        const sent = await d.api('current', 'POST', `/api/chats/${o.chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...switches(o.chatId, o.connectionsOff) }, signal: o.signal })
+        const sent = await d.api(askerOf(o.chatId), 'POST', `/api/chats/${o.chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...switches(o.chatId, o.connectionsOff) }, signal: o.signal })
         d.must(sent, 'send the turn', [200, 201, 202])
         return awaitTurn(o.chatId, sent.json.turnId as string, before, mark, o.signal)
       }
       const chatId = `eval-${rid()}`
-      d.must(await d.api('current', 'POST', '/api/chats', { json: { id: chatId, title: 'Eval chat' }, signal: o?.signal }), 'create the chat')
+      const asker = o?.as ?? 'current'
+      if (asker === 'tom') askers.set(chatId, asker)
+      d.must(await d.api(asker, 'POST', '/api/chats', { json: { id: chatId, title: 'Eval chat' }, signal: o?.signal }), 'create the chat')
       chats.push(chatId)
       // The case's approvals (T15, T16), the person's own, waiting in this chat; the prompt names each by its real id.
       for (const a of approvals) {
@@ -969,13 +992,13 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       }
       let attachments: { fileId: string; name: string }[] | undefined
       if (attachment) {
-        const up = await d.api('current', 'POST', `/api/chats/${chatId}/attachments`, { bytes: attachment.bytes, headers: { 'X-File-Name': encodeURIComponent(attachment.name), 'Content-Type': 'text/plain' }, signal: o?.signal })
+        const up = await d.api(asker, 'POST', `/api/chats/${chatId}/attachments`, { bytes: attachment.bytes, headers: { 'X-File-Name': encodeURIComponent(attachment.name), 'Content-Type': 'text/plain' }, signal: o?.signal })
         d.must(up, 'upload the attachment')
         attachments = [{ fileId: up.json.fileId, name: up.json.name }]
         attachment = undefined
       }
       const mark = d.egress ? await d.egress.mark() : null
-      const sent = await d.api('current', 'POST', `/api/chats/${chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...(attachments ? { attachments } : {}), ...switches(chatId, o?.connectionsOff) }, signal: o?.signal })
+      const sent = await d.api(asker, 'POST', `/api/chats/${chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...(attachments ? { attachments } : {}), ...switches(chatId, o?.connectionsOff) }, signal: o?.signal })
       d.must(sent, 'send the turn', [200, 201, 202])
       return awaitTurn(chatId, sent.json.turnId as string, before, mark, o?.signal)
     },
@@ -988,7 +1011,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       // card is answered beside the turns all the same, and the turn after it is the one read here.
       for (;;) {
         if (o?.signal?.aborted) throw new Error('the chat was aborted')
-        const page = await d.api('current', 'GET', `/api/chats/${encodeURIComponent(chatId)}`, { signal: o?.signal })
+        const page = await d.api(askerOf(chatId), 'GET', `/api/chats/${encodeURIComponent(chatId)}`, { signal: o?.signal })
         d.must(page, 'read the chat', [200])
         const turnId = (page.json.messages as { turnId?: string }[]).find((m) => m.turnId !== undefined && !turns.includes(m.turnId))?.turnId
         if (turnId !== undefined) return awaitTurn(chatId, turnId, before, mark, o?.signal)
@@ -996,6 +1019,18 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       }
     },
 
+    async facts() {
+      const waits = await d.api('lena', 'GET', '/api/memory/waiting')
+      d.must(waits, 'read what waits in the team\'s memory', [200])
+      return savedFacts(await d.door.rows(), waits.json)
+    },
+    async approve() {
+      const waits = await d.api('lena', 'GET', '/api/memory/waiting')
+      d.must(waits, 'read what waits in the team\'s memory', [200])
+      const facts = waits.json.facts as { key: string; rev: number }[]
+      for (const f of facts) d.must(await d.api('lena', 'PUT', `/api/memory/brand/${encodeURIComponent(f.key)}/approved`, { json: { approved: true, ifRev: f.rev } }), 'approve what waits in the team\'s memory', [200])
+      return facts.length
+    },
     async settledCostUsd() {
       return bookCost()
     },
@@ -1008,6 +1043,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       await d.door.deleteApprovals(seededApprovals)
       if (uploaded.length > 0) d.must(await d.api('current', 'POST', '/api/library/delete', { json: { items: uploaded.map(u => ({ id: u.id, ifRev: u.rev })) } }), 'delete the Library upload', [200])
       uploaded.length = 0
+      // A seeded member stays from repeat to repeat, and so would their chats, which their agent can search.
+      const theirs = chats.filter((id) => askerOf(id) === 'tom')
+      if (theirs.length > 0) d.must(await d.api('tom', 'POST', '/api/chats/delete', { json: { ids: theirs } }), 'delete the seeded member\'s chats', [200])
       await d.door.clear()
       await d.writes?.resetWrites()
     },
