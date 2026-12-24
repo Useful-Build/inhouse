@@ -66,7 +66,7 @@ describe("the demo's picks (as the server builds them)", () => {
     expect(p.sets[0]!.map(c => [c.id, c.kind, c.tag])).toEqual([
       ['starter:shipbob:1', 'lead', 'ShipBob'], ['starter:gorgias:0', 'lead', 'Gorgias'], ['lead:repeat-customers', 'lead', 'Shopify'], ['starter:mcp:larkdesk', 'lead', 'Larkdesk'], ['routine:monday-review', 'routine', 'Routine'],
     ])
-    expect(p.sets[0]![2]).toMatchObject({ question: 'Who are my best repeat customers this quarter?', fact: '38 of 120 orders came from returning customers.' })
+    expect(p.sets[0]![2]).toMatchObject({ question: 'Who are my best repeat customers this month?', fact: '38 of 120 orders came from returning customers.' })
     expect(p.sets[0]![3]).toMatchObject({ question: "What's new in Larkdesk this week that I should know about?", fact: 'Helpdesk tickets and customers' })
     // No lead of an area with a card on Today, in any set, and no tool the sample store doesn't read.
     expect(p.sets.flat().filter(c => c.id.startsWith('lead:')).map(c => c.id)).toEqual(['lead:repeat-customers'])

@@ -10,7 +10,8 @@ Routines: the list (Wave 4)
             "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
-            (Run now, Pause or Resume, Edit in a task, Delete)
+            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
+            "Restore <name>")
   Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
@@ -27,12 +28,16 @@ Routines: the list (Wave 4)
             "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
             question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
             question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
-            "Private to Sam" for anyone else (`last.privateTo`); the next run shows only while it's on; the client
+            "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
+            until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
+            lists the deleted routines in their own section under the others, however they were deleted, each with
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
-  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`),
+  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
+            src/screens/Routines.test.ts (the Deleted section and Restore),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
@@ -467,7 +472,9 @@ Tools: list and pages
             with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
             the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
-            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
+            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again; in the
+            product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
+            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
@@ -513,15 +520,22 @@ Tools: list and pages
 
 Tools: what Shopify's reads tell the agent
   Path:     a chat or the store check -> the agent reads the store (no screen of its own)
-  Expected: `products_search` gives each variant's sellable stock (`available`, not on hand; null when stock isn't
+  Expected: `products_search` takes a SKU or title fragment with any printable character but a quote or a backslash
+            (`TEE_BLK_M`, `Tee (Black)`), starting with a letter or a digit. It gives each variant's sellable stock (`available`, not on hand; null when stock isn't
             tracked) and whether it keeps selling at zero (`oversell`), three variants a product; with only a
             `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
             with the product, variant, inventory item and location ids a change needs, the product's status and
             `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
-            failed (null when nothing has shipped)
-  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
+            failed (null when nothing has shipped). Every read of orders, refunds and returns, and `code_run`, says that
+            only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
+            not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
+            `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
+            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            them, rounded, as Shopify shares a discount over the units)
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and search.test.ts, hub/codemode/route.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`)
-  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet; the recorded fixture
+  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
+            test orders; the recorded fixture
             predates the new fields, so its orders show no shipment
 
 Tools: Shopify's page lists each tool (route 152)
@@ -1454,7 +1468,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision; like
             any level change it refuses only that tool's waiting or held writes, while a trust flip, pause or settings
             change refuses every tool's: the hub stamps where each change landed, record.ts `pinHolds`), as does
-            a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a
+            a read that comes back from `changed` or `rejected`, even if it was missing from a list in between, without a
+            read-only mark (its old mark can't be told); a
             confirm lasts the connection's life: a new sign-in, a new key, a disconnect and new sign-in details at the same
             address keep every tool's level (another address is a new connection, which starts empty; only a remove starts
             the reviews afresh); a connection an older rule left out of use (an updated tool stored `changed`, or a sign-in
@@ -1829,15 +1844,21 @@ Usage
   Selector: month picker, daily bars
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
             capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
+            this month's cap note says Admins get a notification at the alert level, and the alerts channel a
+            post when one is set;
             `usageSummary` uses the real month length from `monthKey` and guards empty `daily` arrays and `$0` caps
-            without `$NaN`. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
+            without `$NaN`; a finished month that closed with under $0.25 left (new work is refused from there) says
+            "Reached your $150 limit", and no finished month says that nothing was paused. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
             run: Jobs run counts it (one run per chat, so a run that parks on a question and resumes is still one run,
             while its spend counts every turn), the Job tab lists one row per routine with its spend and runs, the
             routine's chat counts as a conversation (Conversations = Questions asked + Jobs run when each person's chat
             holds one question), and it is not a question and not a row on the Person tab, so Person and Job together
-            add up to the month's spend and Model alone does too; the product has no Tool tab (the demo keeps it)
+            add up to the month's spend and Model alone does too; the Model tab puts each model call under the model it
+            ran on, so a helper's or a side call's cost shows under its own model, not the turn's; the product has no Tool
+            tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts
   Gaps:     a past month can show "Other routines" in place of a routine's name: routine slots are deleted after the
             steps retention period while usage turns are kept, so the name can no longer be found; a run whose first
-            turn is in an earlier month also shows there (follow-up filed)
+            turn is in an earlier month also shows there (follow-up filed); a turn settled before the split was kept shows
+            whole under the model it started on

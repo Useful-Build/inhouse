@@ -153,7 +153,11 @@ export type FakeRefundOrder = {
   lines: { id: string; title: string; variantTitle: string | null; sku: string | null; priceMinor: number; discountMinor?: number; taxMinor?: number; quantity: number; refunded: number; unfulfilled: number }[]
   shippingMinor: number
   shippingRefunded: number
-  transactions: { id: string; gateway: string; amountMinor: number }[]
+  /**
+   * The order's payments. `manual`: paid by a manual method (cash on delivery, a bank transfer, "Mark as paid"), so a refund
+   * to it is only recorded. `formattedGateway`: the name Shopify shows for it, the gateway's own when absent.
+   */
+  transactions: { id: string; gateway: string; formattedGateway?: string; manual?: boolean; amountMinor: number; refundedMinor?: number }[]
 }
 export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean }
 

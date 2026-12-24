@@ -43,6 +43,10 @@ describe('a single card\'s rows and the search words', () => {
     expect(detailRows({ rows: [order(9001)] })).toEqual([{ ref: name(3901), main: 'Alex Moore', amount: '$642.10' }])
     expect(detailRows({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }] })).toEqual([{ ref: '', main: '2 × Linen shirt, M', sub: 'LIN-M' }])
   })
+  test('a refund split over payments: one row for each, with its share', () => {
+    expect(detailRows({ rows: [{ ref: 'Payment 1', product: 'Gift card', amount: '$10.00' }, { ref: 'Payment 2', product: 'Visa', amount: '$14.90' }] }))
+      .toEqual([{ ref: '', main: 'To Gift card', amount: '$10.00' }, { ref: '', main: 'To Visa', amount: '$14.90' }])
+  })
   test('the search reads names, customers and products', () => {
     expect(detailWords({ rows: [order(9001), { ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 1 }] }))
       .toEqual([name(3901), 'Alex Moore', 'Linen shirt, M', 'LIN-M'])
@@ -84,6 +88,14 @@ describe('a refund', () => {
     expect(plainLines({ lines, detail: { rows: [order(9001), sold] } })).toEqual([lines[0], lines[2], lines[3]])
     expect(plainLines({ lines, detail: { rows: [], note: 'Not read.' } })).toEqual(lines)
     expect(plainLines({ lines })).toEqual(lines)
+  })
+  test('a line that says which items are cancelled or returned names them as the store does, and keeps the number of one it did not name', () => {
+    const kinds = ['Not shipped, so cancelled: 2 × line 90011; 1 × line 90012.', 'Shipped, so counted as returned: 1 × line 90013.']
+    const tote = { ref: 'Line 90013', product: 'Tote $& 3 × line 90012', quantity: 1 }
+    expect(plainLines({ lines: kinds, detail: { rows: [order(9001), sold, tote] } })).toEqual([
+      'Not shipped, so cancelled: 2 × Linen shirt, M; 1 × line 90012.', 'Shipped, so counted as returned: 1 × Tote $& 3 × line 90012.',
+    ])
+    expect(plainLines({ lines: kinds, detail: { rows: [], note: 'Not read.' } })).toEqual(kinds)
   })
 })
 

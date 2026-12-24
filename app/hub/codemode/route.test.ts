@@ -68,6 +68,12 @@ describe('code_run: the module', () => {
     expect(new Set((await listReadyTools(w.deps)).map(x => x.connector))).toEqual(new Set(['shopify']))
   })
 
+  it('says Shopify orders older than 60 days are unread, not zero', () => {
+    const { description } = world().deps.registry.tools.get('code_run')!
+    expect(description).toMatch(/last 60 days/)
+    expect(description).toMatch(/older[^.]* unread, not zero/)
+  })
+
   it('pausing Shopify hides and refuses it with the six; unconfigured lists neither', async () => {
     const w = world()
     w.readiness = { ready: false, code: 'paused' }

@@ -175,6 +175,19 @@ export function toolNotices(ctx: Ctx, d: Display, admin: boolean): ToolNotice[] 
 }
 
 /**
+ * Whether the tools' own rows already say everything the amber line would: the check couldn't read some areas, and each
+ * is one of a tool it couldn't read at all. The status card's title names them, another tool's area after the tool's
+ * name ("Klaviyo flows") and the store's bare ("refunds"). A title that reads any other way keeps the line.
+ */
+export function toolRowsSayIt(ctx: Ctx): boolean {
+  const status = checkStatus(ctx)
+  const areas = status?.cause === 'incomplete' ? /couldn't read everything: ([^.]+)$/.exec(status.problem.title)?.[1] : undefined
+  if (areas === undefined) return false
+  const skipped = skippedTools(ctx)
+  return areas.split(', ').every(a => skipped.some(t => a === t.name || a.startsWith(`${t.name} `) || (t.tool === STORE && /^[a-z]/.test(a))))
+}
+
+/**
  * Whether the check is incomplete only because whole tools went unread while it read others in full: the clear day then
  * says so in its first row. Never when the store itself went unread.
  */

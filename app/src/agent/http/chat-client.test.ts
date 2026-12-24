@@ -9,7 +9,7 @@
 //  - the pause state that disagrees with the server after a refused pause, or a Member's pause that isn't refused;
 //  - the cap that isn't re-read after its save, or a spending page that keeps an old total after a turn ends;
 //  - route 32 (the run replay) not asked for, or asked for before the chats it names are known.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
@@ -603,6 +603,15 @@ describe('pause and resume (routes 35 to 37)', () => {
 })
 
 describe('spending (route 42)', () => {
+  test('a saved channel list reads the usage again: its copy says whether the alert posts to an alerts channel', async () => {
+    const list = { rev: 1, channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }], posting: { on: false } }
+    let set = false
+    const { agent } = await loaded({ ...reads(), 'GET /api/usage': () => ({ body: usage({ alertsChannel: set }) }), 'PUT /api/notify/channels': () => { set = true; return { body: list } } })
+    await vi.waitFor(() => expect(agent.read().usage.alertsChannel).toBe(false))
+    await agent.saveNotifyChannels({ channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: 0 })
+    await vi.waitFor(() => expect(agent.read().usage.alertsChannel).toBe(true))
+  })
+
   test('the page reads this month and each month the server lists, and a cap or alert save reads this month again', async () => {
     let total = 1000
     const { agent, calls } = await loaded({

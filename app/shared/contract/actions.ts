@@ -48,7 +48,8 @@ export const DETAIL_TEXT_MAX = { order: 40, customer: 80, product: 120, sku: 64 
  * - `order`: the order's name as the shop shows it ("#3901"); `customer`: its customer's name ("Alex Moore");
  * - `amount`: the money that matters, already formatted ("$642.10": the order's total, or a refund's amount) with its
  *   ISO 4217 `currency`;
- * - `product`: a draft-order line's product and variant ("Linen shirt, M"), its `sku` and `quantity`;
+ * - `product`: a draft-order line's product and variant ("Linen shirt, M"), its `sku` and `quantity`; on a "Payment 1" row,
+ *   the payment a refund goes back to ("Gift card"), its share in `amount`;
  * - `notFound`: the store has no such order or product now (deleted, or the id is wrong): show the id and say so.
  * The text is the store's, cleaned: no control or bidi characters, no links, no markup, cut to `DETAIL_TEXT_MAX`.
  */
@@ -69,8 +70,8 @@ export type ActionDetailRow = z.infer<typeof ActionDetailRowSchema>
 /**
  * A card's or an item's detail rows, in the order of its ids: one per order (a tag call, a refund), or one per line (a
  * draft order). Absent when nothing was read and the operation has nothing to say about it. `note`: server words
- * for a card whose facts couldn't be read ("Product names couldn't be read."), shown quietly in place of rows; then
- * `rows` is empty. Either rows or a note, never neither.
+ * for a card whose facts couldn't be read ("Product names couldn't be read."), or for what a person has to know of them (a
+ * refund someone has to pay by hand), shown quietly under any rows. Rows, a note or both, never neither.
  */
 export const ActionDetailSchema = z.object({
   rows: z.array(ActionDetailRowSchema).max(100),

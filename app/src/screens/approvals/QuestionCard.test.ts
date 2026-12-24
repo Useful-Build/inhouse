@@ -3,7 +3,8 @@
 //  - it sends before its last question, or sends each question on its own;
 //  - Back keeps the answer it takes back, or the answers go out of order;
 //  - the keyboard falls to the page as a question's buttons leave;
-//  - a card of one question shows a step or Back.
+//  - a card of one question shows a step or Back;
+//  - a double click answers the next question too, which the person never read.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -81,6 +82,25 @@ describe('a card of several questions', () => {
     expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
     expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: ['Online only', '4 weeks', 'A post'] })
     expect(host.textContent).toContain('You answered: 1. Online only · 2. 4 weeks · 3. A post')
+  })
+
+  test('a double click answers only the question shown, and the keyboard still answers the next one', async () => {
+    const yesNo = ['Yes', 'No']
+    const q = card({ question: 'Pause the ads?', options: yesNo, steps: [{ question: 'Pause the ads?', options: yesNo }, { question: 'Email every customer?', options: yesNo }] })
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: 'Yes', answers: ['Yes', 'Yes'], answeredBy: 'm_Owner' })
+    await show(q)
+    const click = async (detail: number) => {
+      const b = [...host.querySelectorAll('button')].find(x => x.textContent === 'Yes')!
+      await act(async () => { b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })) })
+      await flush()
+    }
+    await click(1)
+    await click(2)
+    expect(step()).toBe(' · Question 2 of 2')
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    // A press from the keyboard is a click with detail 0.
+    await click(0)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { answers: ['Yes', 'Yes'] })
   })
 
   test('a card of one question shows no step and no Back, and sends its option alone', async () => {
