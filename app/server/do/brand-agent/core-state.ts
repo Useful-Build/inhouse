@@ -22,7 +22,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
-import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs } from './core-shared.ts'
+import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
@@ -35,6 +35,7 @@ export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
+  protected abstract requeue(t: TurnRow, counts: boolean, advanceNow?: boolean): void
   protected readonly d: CoreDeps
   protected readonly sql: SqlStorage
   /** Turns whose effects queue is being drained by this instance (one drain per turn at a time). */
@@ -45,7 +46,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly prestartNotes = new PrestartNotes()
   /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
   prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
-  /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`): none is claimed half-way. */
+  /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`, a `now` send): none is claimed half-way. */
   protected readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */
   readonly gate: ModelGate
@@ -331,8 +332,32 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   // ---------- endings ----------
 
-  /** A turn that never ran ends here (`cancelled` with a why). */
+  /**
+   * An answer's resume kept from starting by something that passes. The answer is taken once and the chat no longer
+   * waits on its question, so a resume cancelled for good would lose it: the same turn goes back to its run's queue, its
+   * end task still ahead of it. For a free runner, like for money (`budgetBusy`), it waits as long as another turn may
+   * run: both count on one clock (`budget_wait_since_ms`), which a pause starts again. Not a job's on a pause: Pause ends
+   * the job, and its turns with it.
+   */
+  private outwaits(t: TurnRow, why: CancelWhy): boolean {
+    if (t.resume_json === null) return false
+    if (why === 'paused') return t.job_id === null
+    const now = this.d.now()
+    return why === 'pool_full' && now - (t.budget_wait_since_ms ?? now) < TURN_MAX_MS
+  }
+  /** The brand is resumed: the answers that waited the pause out (`outwaits`) start now. Nothing else starts by itself. */
+  protected wakeAnswers() {
+    for (const r of this.sql.exec<{ run_id: string }>("SELECT DISTINCT run_id FROM turns WHERE state = 'queued' AND resume_json IS NOT NULL").toArray()) {
+      this.d.scheduler.schedule({ id: `run-advance:${r.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() })
+    }
+  }
+  /** A turn that never ran ends here (`cancelled` with a why), unless it's an answer's resume that waits (`outwaits`). */
   protected cancelUnstarted(t: TurnRow, why: CancelWhy) {
+    if (this.outwaits(t, why)) {
+      this.requeue(t, false, false)
+      if (why === 'pool_full') this.sql.exec('UPDATE turns SET budget_wait_since_ms = ? WHERE turn_id = ?', t.budget_wait_since_ms ?? this.d.now(), t.turn_id)
+      return
+    }
     this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why })
     this.closeUnstarted(t, 'cancelled', null, null, why)
   }
@@ -475,6 +500,12 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       return this.failUnstarted(t, end, by)
     }
     if (t.state === 'ended' || t.state === 'cancelled') return
+    // Its placement is still out: the attempt's token goes, so a runner that took it can do nothing, and it's told to stop.
+    if (t.state === 'starting' && 'cancel' in end && this.outwaits(t, end.cancel)) {
+      this.requeue(t, false, false)
+      this.stopOnRunner(t)
+      return
+    }
     if (t.fenced === 1) {
       // Fenced already (the gate's `turn_budget`, say): a later pause, removal or delete still says so, so the turn's
       // end never reads as a clean limit (M1-B: a job never starts from it). The outcome stays the first fence's.
@@ -496,10 +527,32 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'fenced')
     this.gate.stopWaiters(t.turn_id)
     this.watchTask(t.turn_id, now + GRACE_MS)
-    if (t.runner !== null) {
-      const runner = t.runner
-      void this.d.ports.pool.stop(runner, t.turn_id).catch(err => console.error({ event: 'turn_stop_failed', error: safeError(err) }))
+    this.stopOnRunner(t)
+  }
+  /**
+   * A `now` message takes the place of the run's turn that isn't live yet: still starting, or the person's own (their
+   * message, or a fix they started) put back in the queue after a start (for the budget, a drain, a lost placement). Left
+   * alone it would be answered in full, before that message or after it. The run is held meanwhile, so the caller's
+   * `advance` claims the message. Never an answer's resume, an action's result or a check-back: the message doesn't take
+   * their place, and ending one would lose what it tells the agent. A job's step put back stays too: it's how the job
+   * carries on after the message.
+   */
+  protected endReplaced(runId: string) {
+    const unstarted = this.sql.exec<TurnRow>(
+      "SELECT * FROM turns WHERE run_id = ? AND (state = 'starting' AND source IN ('person', 'fix', 'job') OR state = 'queued' AND source IN ('person', 'fix') AND claimed_at_ms IS NOT NULL)", runId).toArray()
+    this.holding.add(runId)
+    try {
+      for (const u of unstarted) {
+        // A job's starting turn carries the job on too (Q4 = B).
+        if (u.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", u.turn_id)
+        this.fence(this.turn(u.turn_id)!, { outcome: 'interrupted' })
+      }
+    } finally {
+      this.holding.delete(runId)
     }
+  }
+  private stopOnRunner(t: TurnRow) {
+    if (t.runner !== null) void this.d.ports.pool.stop(t.runner, t.turn_id).catch(err => console.error({ event: 'turn_stop_failed', error: safeError(err) }))
   }
 
   /**
@@ -594,10 +647,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     })
   }
 
-  /** Gives up a chat's wait: the parked end fired (`fireParked`), the session fresh, in one synchronous step. */
+  /**
+   * Gives up a chat's wait: the parked end fired (`fireParked`), the session fresh and the run advanced to a turn the
+   * wait held back, in one synchronous step.
+   */
   protected abandonWait(cs: ChatStateRow, failure: string) {
     this.fireParked(cs, failure)
     this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
       checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, cs.chat_id)
+    const run = this.liveRun(cs.chat_id)
+    if (run !== null) this.advance(run)
   }
 }
