@@ -869,6 +869,26 @@ describe('an answer that ended while a queued message is still uploading its fil
     expect(pairs(l)).toEqual([[Q, true], [NEXT, true]])
   })
 
+  test('it is followed as soon as the agent takes it, and still is when the question asked meanwhile then fails', async () => {
+    const { l, cid, sent, send, uploads } = await uploadingBehind()
+    const { AgentError: PageError } = await import('../agent/types')
+    let fail!: (e: unknown) => void
+    send.mockImplementationOnce(() => new Promise((_, rej) => { fail = rej }))
+    l.ui().regenerate(ids(l), { text: Q })
+    await settle()
+    uploads[0]!.land()
+    await settle()
+    expect(sent).toEqual([Q, NEXT])
+    const runId = l.ui().runs[cid]?.runId
+    expect(runId, 'the run that answers it').toMatch(/^r_/)
+    fail(new PageError('invalid', 'x'))
+    await settle()
+    expect(l.ui().runs[cid]?.runId, 'still followed').toBe(runId)
+    await run(120_000)
+    expect(pairs(l).at(-1)).toEqual([NEXT, true])
+    expect(Object.keys(l.ui().runs)).toEqual([])
+  })
+
   test('Send now on the one behind it goes at once', async () => {
     const { l, cid, sent, uploads, fromComposer } = await uploadingBehind()
     await fromComposer(LAST)
@@ -878,6 +898,47 @@ describe('an answer that ended while a queued message is still uploading its fil
     uploads[0]!.land()
     await run(120_000)
     expect(pairs(l)).toEqual([[Q, true], [LAST, true], [NEXT, true]])
+  })
+})
+
+describe('a run started elsewhere while a question here is still on its way', () => {
+  const R = 'r_BBBBBBBBBBBBBBBBBBBBBB'
+  test('is followed when that question then fails', async () => {
+    const l = await load()
+    const cid = l.mock.allChatIds()[0]!
+    const { AgentError: PageError } = await import('../agent/types')
+    l.ui().openChat(cid)
+    await settle()
+    let fail!: (e: unknown) => void
+    vi.spyOn(l.mock, 'send').mockImplementationOnce(() => new Promise((_, rej) => { fail = rej }))
+    const attach = vi.spyOn(l.mock, 'attach').mockReturnValue(() => {})
+    void l.ui().ask(Q)
+    await settle()
+    vi.spyOn(l.mock, 'activeRuns').mockResolvedValue([{ runId: R, chatId: cid, lastSeq: 1, live: true }])
+    l.ui().followActiveRuns()
+    await settle()
+    fail(new PageError('offline', 'x'))
+    await settle()
+    expect(attach.mock.calls.map(c => c[0])).toEqual([R])
+    expect(l.ui().runs[cid]?.runId).toBe(R)
+  })
+
+  test('is not followed in a deleted chat', async () => {
+    const l = await load()
+    const cid = l.mock.allChatIds()[0]!
+    l.ui().openChat(cid)
+    await settle()
+    vi.spyOn(l.mock, 'send').mockImplementationOnce(() => new Promise(() => {}))
+    const attach = vi.spyOn(l.mock, 'attach').mockReturnValue(() => {})
+    void l.ui().ask(Q)
+    await settle()
+    vi.spyOn(l.mock, 'activeRuns').mockResolvedValue([{ runId: R, chatId: cid, lastSeq: 1, live: true }])
+    l.ui().followActiveRuns()
+    await settle()
+    l.ui().deleteChats([cid])
+    await settle()
+    expect(attach).not.toHaveBeenCalled()
+    expect(l.ui().runs[cid]).toBeUndefined()
   })
 })
 

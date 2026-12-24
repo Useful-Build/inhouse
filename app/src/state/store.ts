@@ -133,9 +133,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const cards = lateCards(id => own(get().runs, id) !== undefined, staleThreads)
   // Inhouse in Slack is one of the tools: turned on or off, a task from there says something else.
   agent.onChanged(['tools'], () => staleThreads(id => own(get().history, id)?.slack !== undefined))
-  /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
-  const forgetRun = (chatId: string): ChatRun | undefined => {
+  /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked.
+   *  The chat's other runs waiting to be followed are followed now, unless the whole chat goes (`all`). */
+  const forgetRun = (chatId: string, all = false): ChatRun | undefined => {
     const r = own(get().runs, chatId)
+    const later = all ? undefined : laterRuns.get(chatId)
     detachRun(chatId); cards.forget(chatId); laterRuns.delete(chatId)
     set(s => ({ started: unnamed(s.started, chatId) })) // its run.finished never comes here: the title bar stops waiting
     if (r) {
@@ -143,6 +145,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (r.runId === null) cancelledSends.add(r.token)
       set(s => ({ runs: without(s.runs, chatId) }))
     }
+    if (later) void followRuns(later).catch(logFailure('could not follow the answer being written'))
     return r
   }
   /** Stops the answer being written now, that turn only: the messages waiting go on. False when nothing was answering. */
@@ -170,7 +173,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(s => ({ queued: { ...s.queued, [chatId]: [...held, ...(own(s.queued, chatId) ?? [])] } }))
     }
     if (note) updateChat(chatId, c => { const last = c.extras.at(-1); return last && isStoppedNote(last) ? c : { ...c, extras: [...c.extras, { id: msgId(), role: 'event', text: STOPPED_NOTE }] } })
-    forgetRun(chatId)
+    forgetRun(chatId, note)
   }
   /** Ends the edit open in the composer: it gets back what it held before (only while that chat is open). */
   const restoreEdit = (focus: boolean) => {
@@ -332,7 +335,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         setChip({ paused: true })
       }
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
-      addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
+      const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } }
+      // Right under its question: a message that was waiting may already show below it.
+      updateChat(cid, c => { const i = c.extras.findIndex(m => m.id === local); return { ...c, extras: i < 0 ? upsert(c.extras, line) : [...c.extras.slice(0, i + 1), line, ...c.extras.slice(i + 1).filter(m => m.id !== line.id)] } })
     }
     if (!mode) { set(s => ({ started: unnamed(s.started, cid) })); failed(NO_MODEL_TEXT); return }
     // With nothing answering a waiting message starts no run: its token counts as one that ended, so its send's answer says what to follow.
@@ -432,7 +437,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         follow(cid, next, result.runId)
         return
       }
-      if (run.token !== token) { return }
+      if (run.token !== token) {
+        // Another question took the chat meanwhile and the agent has no run for it yet: the run this message started is the chat's.
+        if (run.runId === null) {
+          set(s => ({ runs: { ...s.runs, [cid]: { ...run, runId: result.runId } } }))
+          follow(cid, run.token, result.runId)
+        }
+        return
+      }
       rename()
       const asked = busy && run.runId !== null ? {} : { asked: result.turnId }
       if (run.runId !== result.runId) {
@@ -632,7 +644,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     ...demoSwitches(set, get),
     resetDemo: () => {
       // Every answer stops: the runs go with the state, so their late events find no token.
-      for (const id of Object.keys(get().runs)) forgetRun(id)
+      for (const id of Object.keys(get().runs)) forgetRun(id, true)
       // Answers already revealed are forgotten with the chats, so an id reused after the reset reveals again.
       clearRevealed(); liveWords.clear()
       demoControls?.reset()
