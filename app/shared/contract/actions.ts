@@ -48,7 +48,8 @@ export const DETAIL_TEXT_MAX = { order: 40, customer: 80, product: 120, sku: 64 
  * - `order`: the order's name as the shop shows it ("#3901"); `customer`: its customer's name ("Alex Moore");
  * - `amount`: the money that matters, already formatted ("$642.10": the order's total, or a refund's amount) with its
  *   ISO 4217 `currency`;
- * - `product`: a draft-order line's product and variant ("Linen shirt, M"), its `sku` and `quantity`;
+ * - `product`: a draft-order line's product and variant ("Linen shirt, M"), its `sku` and `quantity`; on a "Payment 1" row,
+ *   the payment a refund goes back to ("Gift card"), its share in `amount`;
  * - `notFound`: the store has no such order or product now (deleted, or the id is wrong): show the id and say so.
  * The text is the store's, cleaned: no control or bidi characters, no links, no markup, cut to `DETAIL_TEXT_MAX`.
  */
@@ -69,8 +70,8 @@ export type ActionDetailRow = z.infer<typeof ActionDetailRowSchema>
 /**
  * A card's or an item's detail rows, in the order of its ids: one per order (a tag call, a refund), or one per line (a
  * draft order). Absent when nothing was read and the operation has nothing to say about it. `note`: server words
- * for a card whose facts couldn't be read ("Product names couldn't be read."), shown quietly in place of rows; then
- * `rows` is empty. Either rows or a note, never neither.
+ * for a card whose facts couldn't be read ("Product names couldn't be read."), or for what a person has to know of them (a
+ * refund someone has to pay by hand), shown quietly under any rows. Rows, a note or both, never neither.
  */
 export const ActionDetailSchema = z.object({
   rows: z.array(ActionDetailRowSchema).max(100),
@@ -121,6 +122,8 @@ export const ActionBatchSchema = z.object({
    * so a client can keep its card in view without reading the full list). Absent: none failed.
    */
   failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
+  /** How many of a `sent` batch's items never ran because it was stopped first. Never counted in `failedCount`: those were tried and refused. */
+  notRunCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
 
 /** How much of a quote's own text a card keeps, in code points. */
@@ -174,7 +177,8 @@ export const ActionStepSchema = z.object({
   result: z.string().optional(),
   /**
    * Only part of the step was done, and `result` says which: `needs_check` until a person has seen it (`resolve` takes `sent`
-   * alone; for a batch, on each such item), `failed` from then on, never `done`. The steps behind it never run.
+   * alone; for a batch, on each such item), `failed` from then on, never `done`. A batch some of whose items went out and
+   * others didn't is so from its end, with nothing to see first. The steps behind it never run.
    */
   partDone: z.literal(true).optional(),
   /** Why it didn't run, in server words, when it was stopped rather than declined. */
@@ -220,7 +224,8 @@ export const ActionCardSchema = z.object({
   toolError: z.literal(true).optional(),
   /**
    * Only part of the action was done, and `result` says which. While it needs a check the person can only say they've seen
-   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success.
+   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success. A call that also had an
+   * unclear order has it once a person said whether that one went out, `sent` or `failed` as they said.
    */
   partDone: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */

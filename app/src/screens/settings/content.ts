@@ -164,7 +164,7 @@ export interface Env {
    * The team facts waiting for an OK (waiting-list.ts) and what the page does with them: approve (`true`) or reject one,
    * and read the list again after a failed read. Unset for someone who can't approve.
    */
-  waiting?: { state: WaitingState; decide: (key: string, approved: boolean) => void; retry: () => void }
+  waiting?: { state: WaitingState; decide: (key: string, rev: number, approved: boolean) => void; retry: () => void }
 }
 
 /** The Slack notices page's data and its writes. Every write sends the whole list with the rev it was read at. */
@@ -343,7 +343,8 @@ export function settingsPage(tab: string, env: Env): Page {
   const now = nowOf()
   const forgetRows = (lines: MemoryLine[]) =>
     lines.filter(l => !agent.forgot[l.key]).map(l => R(l.text, memorySource(l, now), 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key)))
-  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines) }))
+  // A team rule is an Admin's to forget (route 45), as it is to approve; a person's own is always theirs.
+  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines).map(r => ({ ...r, can: 'approveMemory' as const })) }))
   // What waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.
   const w = env.me?.can.approveMemory ? env.waiting : undefined
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
@@ -351,11 +352,11 @@ export function settingsPage(tab: string, env: Env): Page {
     : w.state.facts.map(l => {
       const words = waitingWords(l)
       return {
-        ...R(words.title, [words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
+        ...R(words.title, [words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, l.rev, true)),
         can: 'approveMemory' as const,
         ariaLabel: `Approve: ${words.about}`,
         busy: w.state.deciding.has(l.key),
-        also: { label: 'Reject', ariaLabel: `Reject: ${words.about}`, ask: { ...words.reject, action: 'Reject' }, go: () => w.decide(l.key, false) },
+        also: { label: 'Reject', ariaLabel: `Reject: ${words.about}`, ask: { ...words.reject, action: 'Reject' }, go: () => w.decide(l.key, l.rev, false) },
       }
     })
   const waitingMem = waitingRows.length > 0 ? [{ label: 'Pending approval', rows: waitingRows }] : []
@@ -452,7 +453,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, what an admin tells the agent in their own task counts right away. Rules from members, routines and shared Slack channels always wait for an admin, and so do rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
+      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, a team rule counts right away when you tell it yourself. A rule the agent picks up while reading a file, a page or a tool waits for your OK. Rules from members, routines and shared Slack channels always wait for an admin, and so do rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {
@@ -463,7 +464,7 @@ export function settingsPage(tab: string, env: Env): Page {
     ] },
     'team-spend': { title: 'Spending limits', sections: [
       { label: 'This month', rows: [], spend: spendInfo() },
-      { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', 'Emails admins when monthly spend reaches this percentage of your limit.', 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
+      { label: 'Limits and currency', rows: [{ ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }, { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' }, sel('Spending alert', `Notifies admins under the bell${usage.alertsChannel ? ' and posts to your alerts channel' : ''} when monthly spend reaches this percentage of your limit.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%']), sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)'])] },
       // The one stop for everything at once, next to the cap that stops it by itself.
       // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
       // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.

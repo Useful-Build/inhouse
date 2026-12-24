@@ -103,11 +103,11 @@ export const OTHER = 'm_other'
  * `systemPrompt`: the engine's prompt (default a fixed test line; the turn-prompt test passes a per-turn builder).
  * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
  * `savedNotes`: the saved facts a turn's notes come from; absent, a turn's prompt has no notes.
- * `traceSink`: the Langfuse export (absent: no key, as in every other test).
+ * `traceSink`: the Langfuse export (absent: no key, as in every other test). `onSettled`: a settled turn's hook.
  * `modelUsable`, `brandSkills`: the start's model check and skills read (default: `modelsOff` and `modelCheck`, and D1's).
  * `webSearchOn`: the brand's web search switch read again at start (absent: a turn keeps what it was sent with).
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; asksToRead?: CoreDeps['asksToRead']; turnFacts?: CoreDeps['turnFacts']; savedNotes?: CoreDeps['savedNotes']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn']; knownSecrets?: CoreDeps['knownSecrets'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; asksToRead?: CoreDeps['asksToRead']; turnFacts?: CoreDeps['turnFacts']; savedNotes?: CoreDeps['savedNotes']; traceSink?: CoreDeps['traceSink']; onSettled?: CoreDeps['onSettled']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn']; knownSecrets?: CoreDeps['knownSecrets'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = homeObject(env.BRAND_AGENT, `core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -172,6 +172,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         ...(o.turnFacts ? { turnFacts: o.turnFacts } : {}),
         ...(o.savedNotes ? { savedNotes: o.savedNotes } : {}),
         ...(o.traceSink ? { traceSink: o.traceSink } : {}),
+        ...(o.onSettled ? { onSettled: o.onSettled } : {}),
         taskSeeds: registrySeeds(registry),
         // D1's `chats` as the real object reads it (index.ts): gone or in the trash.
         chatGone: async chatId => {

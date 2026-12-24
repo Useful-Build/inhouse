@@ -897,13 +897,16 @@ Chat: the tools menu's tools that need attention
             "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
             its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
             its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
-            refusal or failed start says "We couldn't start the sign-in. Try again."). A Member's row is text only and
+            refusal or failed start says "We couldn't start the sign-in. Try again."; a key that stopped working opens the
+            connect dialog where a new one goes). Where the client can't sign in a built-in tool (the product:
+            `signsInBuiltIns`), a lost built-in login has no action for anyone and its row says "Inhouse sets up this
+            login. Write to Inhouse support at …" (`LOGIN_BY_US`). A Member's row is text only and
             names the team's active Admins by first name, "Ask Sam or Dana to reconnect it." or "... to resume it."
             ("Ask an admin" when no Admin is known), with nothing to press. A tool that isn't answering has no action
             for anyone. While any tool needs attention the trigger's label (and its name) reads "1 needs attention" or
             "N need attention" instead of "5 of 6 tools connected"
   Covered:  src/components/tools-attention.test.ts (which tools and why, who paused it and when, both roles' rows,
-            Resume and Reconnect), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
+            Resume and Reconnect, a new key, a built-in login the product can't start), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
             reconnects Gorgias through its own start, a Member is told which Admin can), e2e/data-states.spec.ts (a
             paused tool's trigger and "Paused by Sam on Nov 16")
   Gaps:     the demo has no sign-in to start, so Reconnect there says it isn't connected in the demo; a tool paused
@@ -1678,8 +1681,21 @@ Chat: model switch marker
 Chat: queue and edit
   Path:     send two messages mid-answer, Edit a question
   Selector: queued message, "Editing" label, Retry
-  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft
-  Covered:  e2e/conversation-polish.spec.ts
+  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft; Send now
+            ends the answer it replaces even before that one started (still getting its runner, or back in the
+            queue after a start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step it ends that way carries on after the answer;
+            a message queued behind an answer that asks a question waits too: it stays a chip (Remove only, no Send now
+            or Edit), the task reads as waiting for the person, and it runs after their answer's turn, or once the
+            question expires or is given up; removing one leaves the others waiting; however many wait, the answer gets
+            in; a message sent after the answer, while its turn still waits to start, queues behind it (Send now too)
+            and the task says Getting started, or what it waits for; a task put in the trash meanwhile never runs it
+  Covered:  e2e/conversation-polish.spec.ts, server/do/brand-agent/core.test.ts and
+            server/do/brand-agent/jobs/engine.test.ts (a now message before the turn it replaces went live),
+            server/questions/questions.test.ts, src/screens/chat/view.test.ts and src/state/chat-run.test.ts (a message
+            queued behind a question)
+  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own;
+            the chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
+            after the question instead of holding it
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back
@@ -1803,12 +1819,17 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
-            such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
+            such turns in a row, then the job ends done as before); a job's turn refused because other tasks hold the
+            rest of the month's money waits before its next step (1, 2, 4, 8, then 16 minutes) and, refused a sixth
+            time in a row, ends for the monthly limit; that line never shows: a stored answer draws
             without its final done line in the chat (words still being written keep theirs until the turn is
             final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
             (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
             rules); the agent's history tools leave the server's
-            notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
+            notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
+            started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
+            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
@@ -1822,6 +1843,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
+            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
@@ -1969,6 +1991,22 @@ Chat: the product's chat (real client)
             address read while the chat list is held, with no new-task screen; no raw markdown with the renderer held);
             which chats are read: src/screens/chat/history.test.ts (`chatSource`); the first question beside the save:
             src/agent/http/chat-client.test.ts, server/api/runs.test.ts
+
+Chat: a turn that can't start or whose runner dies (the product)
+  Path:     a chat -> send while every runner is busy, during a restart, or as the runner's container dies
+  Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
+            saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh); a message
+            waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
+            ahead of it doesn't count against them, however many wait; the answer to a question isn't lost to a full
+            runner pool, a busy budget, a Pause or a restart: it waits up to 45 minutes (a Pause doesn't count, and
+            starts them again) and carries the task on once it can, and a routine's run stays open until then; past
+            that it ends as busy; a long job's still ends with its job on a Pause
+  Covered:  server/do/brand-agent/core.test.ts, server/do/brand-agent/jobs/engine.test.ts,
+            server/do/brand-agent/jobs/rules.test.ts, server/do/runner/pool.test.ts,
+            server/do/brand-agent/p6-seams.test.ts and server/questions/questions.test.ts (an answer that waits)
+  Gaps:     an answer already being worked on when a Pause comes ends there, as any turn does; one that had reserved its
+            start budget keeps that hold through a Pause: past about 2 hours it trips the `usage_stranded` signal, and
+            past a month's end it counts in the month it was reserved in (the ledger can't take a returned hold again)
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench

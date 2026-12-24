@@ -52,6 +52,8 @@ export const AuditActionSchema = z.enum([
   'privacy.requested', 'privacy.closed',
   // An admin approves or rejects a waiting team fact.
   'memory.approved', 'memory.rejected',
+  // An admin's own words saved or changed a team fact at once.
+  'memory.saved', 'memory.changed',
   // Brand skills: a person's agent saves a brand skill (new or changed), and its
   // maker or an admin deletes it. Its maker or an admin shares it with the whole team or takes it back.
   'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
@@ -145,7 +147,7 @@ export const NotifySourceSchema = z.enum(['agent', 'approvals', 'questions', 'ro
 /** The server's own notice kinds; `question_asked` is stored as `question_waiting`. */
 export const SystemNoticeKindSchema = z.enum([
   'approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired',
-  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed',
+  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed', 'spend_alert',
 ])
 /** A public Slack channel id (never `U…`, `D…` or `G…`). */
 export const SlackChannelIdSchema = z.string().regex(/^C[A-Z0-9]{8,}$/)
@@ -333,6 +335,9 @@ const otherLines = [
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  // `rev`: the revision whose words were changed. The words before are on the fact's own row, never here.
+  line('memory.saved', { memoryId: MemoryIdArgSchema }),
+  line('memory.changed', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),

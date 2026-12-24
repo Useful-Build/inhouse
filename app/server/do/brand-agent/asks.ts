@@ -248,7 +248,7 @@ export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operati
   const readable = owner === row.asked_by
   const byAdmin = row.approver_kind === 'admins'
   const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
-  const part = row.state === 'sent' ? partForAgent(row.result_json) : null
+  const part = row.state === 'needs_check' ? null : partForAgent(row.state, row.result_json)
   if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable

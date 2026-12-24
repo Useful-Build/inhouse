@@ -9,7 +9,8 @@
 //  - a card restored without its words stays attached when Today can't load, leaving its question unsendable;
 //  - a member gets an admin's button;
 //  - Not a problem makes a rule nobody confirmed, loses the card when its rule can't be saved, or its Undo leaves the rule;
-//  - what a rule left out isn't on the page, whatever Today shows.
+//  - what a rule left out isn't on the page, whatever Today shows;
+//  - a tool's row takes the place of the amber line that says a later check failed, didn't run or missed something else.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -516,6 +517,37 @@ describe('what each person gets', () => {
     expect(q('[data-ring-back]')?.textContent).toContain('Open check report')
     expect(q('[data-ring-back]')?.textContent).not.toContain('Steps')
     expect(agent.me()?.role).toBe('member')
+  })
+
+  describe('a tool the check skipped, beside a status card', () => {
+    /** Busy morning with Klaviyo signed out for the last good check, and today's status card. */
+    const openWith = async (cause: 'failed' | 'not_run' | 'incomplete', title: string) => {
+      await scenesReady
+      act(() => demo!.setDemo({ scenario: 'Busy morning', viewAs: 'admin' }))
+      const from = agent.read()
+      const at = from.routines[0]!.last!.at
+      const card = { ...from.problems.find(p => p.title === DISPUTE)!, id: `p_check_2026-12-15_${cause}_AAAAAAAAAAAAAAAAAAAAAA`, title, sub: '', logos: ['shopify'], draftedAt: at }
+      const to = { ...from, problems: [...from.problems, card], todayScene: { ...from.todayScene, skippedTool: 'klaviyo', skippedTools: [{ tool: 'klaviyo', name: 'Klaviyo', reason: 'login_expired' as const, areaNote: 'Its sign-in expired', at }] } }
+      vi.spyOn(agent, 'read').mockReturnValue(to)
+      await open()
+      expect(q('[data-tool-notice=klaviyo]')).not.toBeNull()
+      expect(q('article[data-front]')).not.toBeNull()
+      return q('[data-check-line=amber]')?.textContent ?? null
+    }
+    const why = (areas: string) => `The 7:30 AM check couldn't read everything: ${areas}`
+
+    test('a later check that failed or never ran keeps its line and its button', async () => {
+      expect(await openWith('failed', "The 11:30 AM check didn't finish")).toMatch(/The 11:30 AM check didn't finish\..*Run the check again$/)
+      close(); vi.restoreAllMocks()
+      expect(await openWith('not_run', "The 11:30 AM check hasn't run")).toMatch(/The 11:30 AM check hasn't run\..*Run the check again$/)
+    })
+
+    test('a check that also missed part of another tool says so; one that missed only that tool leaves it to the row', async () => {
+      expect(await openWith('incomplete', why('refunds, Klaviyo campaigns, Klaviyo flows'))).toContain('refunds')
+      close(); vi.restoreAllMocks()
+      expect(await openWith('incomplete', why('Klaviyo campaigns, Klaviyo flows'))).toBeNull()
+      expect(q('[data-check-line]')?.textContent).toMatch(/^Checked /)
+    })
   })
 
   test('each scene opens with its own words', async () => {

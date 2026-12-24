@@ -60,6 +60,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
   /** The demo has no sign-in at a tool: the address is this app's own, which the Tools page reads as "connected" (no navigation). */
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
+  signsInBuiltIns(): boolean { return true }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   /**
    * An Admin walks the connect flow in the demo on sample data (mock-connections.ts): an address is found, the sign-in is skipped
@@ -238,11 +239,12 @@ export class MockAgentRecords extends MockAgentCore {
     })
     return Promise.resolve([...facts].reverse())
   }
-  reviewMemory(key: string, approved: boolean) {
+  reviewMemory(key: string, rev: number, approved: boolean) {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
     const line = this.server.memoryWaiting.find(l => l.key === key)
     if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', true)
     const rec = `memory:${key}`
+    this.seen[rec] = rev
     const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
     if (stale) return stale
     const memoryWaiting = this.server.memoryWaiting.filter(l => l.key !== key)

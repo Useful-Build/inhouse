@@ -677,7 +677,7 @@ const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest |
  * that classes the tool a read is the authority over its hint (as at connect, defaults.ts `manifestStart`): the hint
  * counts only on a server whose manifest doesn't class it.
  */
-export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden' | 'confirmedHash' | 'defHash'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
   prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (!classedRead(manifest, next) && next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
 
 /** Whether a reviewed manifest classes the tool a read (`classOf` falls back to the hint only with no classes). */
@@ -686,10 +686,12 @@ export const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionTool
 
 /**
  * Whether a held tool's stored hint may not be the one its read was confirmed with: a `changed` one already holds the
- * new list's text and hint (stored while it was hidden), and a `rejected` one keeps none. Coming back unmarked, it
- * steps down as a fresh flip would, since whether its mark turned can't be told.
+ * new list's text and hint (stored while it was hidden), and a `rejected` one keeps none. A `gone` one was either of
+ * those first when it holds no hint or another definition than the confirmed one. Coming back unmarked, it steps down as
+ * a fresh flip would, since whether its mark turned can't be told.
  */
-const hintUnknown = (t: Pick<ConnectionToolRecord, 'hidden'>): boolean => t.hidden === 'changed' || t.hidden === 'rejected'
+const hintUnknown = (t: Pick<ConnectionToolRecord, 'hidden' | 'readOnlyHint' | 'confirmedHash' | 'defHash'>): boolean =>
+  t.hidden === 'changed' || t.hidden === 'rejected' || (t.hidden === 'gone' && (t.readOnlyHint === null || t.confirmedHash !== t.defHash))
 
 /** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. `manifest`: the record's (defaults.ts `manifestOf`). */
 export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {

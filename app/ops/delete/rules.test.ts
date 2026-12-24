@@ -82,7 +82,7 @@ describe('the rules (failures 1 to 4)', () => {
     expect(agent.action).toBe('custom')
     expect([...acted(entry('BrandAgent'), agent), ...keptOf(agent)].sort()).toEqual([...entry('BrandAgent').personKeys].sort())
     expect(entry('BrandAgent').personKeys).toHaveLength(10)
-    expect(deletionRules.memories).toEqual(expect.objectContaining({ action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by'] }))
+    expect(deletionRules.memories).toEqual(expect.objectContaining({ action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by', 'changed_by'] }))
   })
 
   it('names only columns the migrated D1 tables have', async () => {

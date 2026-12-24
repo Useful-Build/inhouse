@@ -130,6 +130,9 @@ export interface OpenJobInput { jobId: string; rootTurnId: string; nowMs: number
 export type JobBudgetRefusal = 'job_budget'
 export type UsageExtendRefusal = 'cap_reached' | 'turn_budget' | 'held' | JobBudgetRefusal
 
+/** A turn's cost by the model each of its calls ran on, in micro-USD: only models that cost something, summing to the turn's. */
+export type ModelMicro = Record<string, number>
+
 export interface UsageLedgerPort {
   /** Snapshot the job budget and charge its root turn once. */
   openJob(input: OpenJobInput): Promise<void>
@@ -149,8 +152,11 @@ export interface UsageLedgerPort {
   headroom(turnId: string): Promise<number>
   /** Record a call's actual cost and set the turn's hold to `holdMicro`; a no-op once the turn is final. */
   close(turnId: string, callId: string, actualMicro: number, holdMicro: number): Promise<{ ledgerHold: number }>
-  /** Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added. */
-  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null): Promise<void>
+  /**
+   * Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added.
+   * `byModel` splits `micro` by model; null leaves all of it under the turn's own model.
+   */
+  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null, byModel?: ModelMicro | null): Promise<void>
   release(turnId: string, nowMs: number): Promise<void>
 }
 
@@ -468,6 +474,8 @@ export interface BrandAgentRpc {
   warmup(): Promise<{ ok: true } | Refusal>
   /** The egress's audit route (8.7): the redacted `tool_calls` row, keyed `(turnId, n)`. */
   writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void>
+  /** Whether this memory write came from the person alone, nothing from outside read before it (said.ts). True once. */
+  saidAlone(turnId: string, toolUseId: string): Promise<boolean>
   /**
    * Schedules `{ id, kind, dueAtMs: dueAtMs ?? now }` (a past `dueAtMs` means now; `schedule()`, so any payload the task
    * had is dropped). Throws for an unregistered kind, or an id another kind's task holds.
@@ -481,7 +489,7 @@ export interface BrandAgentRpc {
   /**
    * Answers the question a chat waits on (P6 ask 5): submits the resume turn, idempotent by `questionId`. `not_found`
    * when the chat doesn't wait on it, or is in the trash (its parked end task then fires `cancelled`/`deleted`). A
-   * wait (paused, draining, a full queue) is answered as refused and tried again by P3 itself.
+   * wait (paused, draining) is answered as refused and tried again by P3 itself.
    */
   resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal>
   /** P8 C1: a person's rows in this object's SQLite, counted or deleted (`busy` while any of their turns is live or waiting). */

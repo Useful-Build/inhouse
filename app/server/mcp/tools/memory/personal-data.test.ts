@@ -174,7 +174,7 @@ describe('the store and MCP tools enforce person refusal vs brand admin-approval
   let rid = 0
   async function call(who: string, name: string, args: Record<string, unknown>) {
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method: 'tools/call', params: { name, arguments: args } }) }),
-      { memberId: who, chatId: 'c_pd', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => 1_800_000_000_000 })
+      { memberId: who, chatId: 'c_pd', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => 1_800_000_000_000, saidAlone: async () => true })
     const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
     return body.result
   }

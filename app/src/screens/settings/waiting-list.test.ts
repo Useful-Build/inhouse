@@ -24,12 +24,12 @@ const flush = () => new Promise<void>(r => setTimeout(r, 0))
 
 function harness() {
   const reads: ReturnType<typeof deferred<WaitingMemory[]>>[] = []
-  const decisions: { key: string; approved: boolean; d: ReturnType<typeof deferred<void>> }[] = []
+  const decisions: { key: string; rev: number; approved: boolean; d: ReturnType<typeof deferred<void>> }[] = []
   const toasts: string[] = []
   let memoryReads = 0
   const list = waitingList({
     waitingMemory: () => { const d = deferred<WaitingMemory[]>(); reads.push(d); return d.promise },
-    reviewMemory: (key, approved) => { const d = deferred<void>(); decisions.push({ key, approved, d }); return d.promise },
+    reviewMemory: (key, rev, approved) => { const d = deferred<void>(); decisions.push({ key, rev, approved, d }); return d.promise },
     refreshMemory: async () => { memoryReads++ },
     toast: text => { toasts.push(text) },
   })
@@ -91,7 +91,7 @@ describe('a decision settles (failures 2 to 4)', () => {
 
   it('approved: told, the row goes at once, deciding stays until the re-read answers', async () => {
     const h = await ready(fact('a'), fact('b'))
-    h.list.decide('a', true)
+    h.list.decide('a', 2, true)
     expect(h.list.get().deciding.has('a')).toBe(true)
     h.decisions[0].d.resolve(); await flush()
     expect(h.toasts).toEqual(['Approved. Your Inhouse agent will use this.'])
@@ -103,7 +103,7 @@ describe('a decision settles (failures 2 to 4)', () => {
 
   it('rejected: told; memory isn\'t read', async () => {
     const h = await ready(fact('a'))
-    h.list.decide('a', false)
+    h.list.decide('a', 2, false)
     h.decisions[0].d.resolve(); await flush()
     expect(h.toasts).toEqual(["Rejected. Your Inhouse agent won't use this."])
     expect(h.memoryReads()).toBe(0)
@@ -117,7 +117,7 @@ describe('a decision settles (failures 2 to 4)', () => {
     ]
     for (const [current, words, reads] of cases) {
       const h = await ready(fact('a'))
-      h.list.decide('a', false)
+      h.list.decide('a', 2, false)
       h.decisions[0].d.reject(conflict(current)); await flush()
       expect(h.toasts, words).toEqual([words])
       expect(h.memoryReads(), words).toBe(reads)
@@ -135,7 +135,7 @@ describe('a decision settles (failures 2 to 4)', () => {
       [retire, true, 'Approved. Your Inhouse agent no longer uses this.'], [retire, false, 'Rejected. Your Inhouse agent still uses this rule.'],
     ] as const) {
       const h = await ready(f)
-      h.list.decide('a', approved)
+      h.list.decide('a', 2, approved)
       h.decisions[0].d.resolve(); await flush()
       expect(h.toasts).toEqual([words])
     }
@@ -148,7 +148,7 @@ describe('a decision settles (failures 2 to 4)', () => {
       [change, { text: 'Rule a', retiring: true, rev: 3, waiting: true }, 'Someone changed this. It has been updated.'],
     ] as const) {
       const h = await ready(f)
-      h.list.decide('a', true)
+      h.list.decide('a', 2, true)
       h.decisions[0].d.reject(conflict({ key: 'a', ...current })); await flush()
       expect(h.toasts).toEqual([words])
     }
@@ -156,7 +156,7 @@ describe('a decision settles (failures 2 to 4)', () => {
 
   it('an approve that failed some other way (a dropped reply) still reads memory; a reject\'s does not', async () => {
     const h = await ready(fact('a'), fact('b'))
-    h.list.decide('a', true)
+    h.list.decide('a', 2, true)
     h.decisions[0].d.reject(new AgentError('offline', 'Offline.')); await flush()
     expect(h.memoryReads()).toBe(1)
     // The outcome isn't known: the row stays until the re-read says, and the page adds no toast (the client told once).
@@ -166,7 +166,7 @@ describe('a decision settles (failures 2 to 4)', () => {
     h.reads[1].resolve([fact('b')]); await flush()
     expect(h.list.get().facts.map(f => f.key)).toEqual(['b'])
     expect(h.list.get().deciding.has('a')).toBe(false)
-    h.list.decide('b', false)
+    h.list.decide('b', 2, false)
     h.decisions[1].d.reject(new AgentError('offline', 'Offline.')); await flush()
     expect(h.memoryReads()).toBe(1)
     expect(h.list.get().facts.map(f => f.key)).toEqual(['b'])
@@ -201,7 +201,7 @@ describe('stale reads and double clicks (failures 5 and 6)', () => {
     const h = harness()
     h.list.read(); h.reads[0].resolve([fact('a', 2)]); await flush()
     h.list.read() // reads[1]: started before the decision, still out
-    h.list.decide('a', true)
+    h.list.decide('a', 2, true)
     h.decisions[0].d.resolve(); await flush() // re-read: reads[2]
     h.reads[2].resolve([]); await flush()
     h.reads[1].resolve([fact('a', 2)]); await flush()
@@ -210,8 +210,17 @@ describe('stale reads and double clicks (failures 5 and 6)', () => {
   it('a second decision on a row on its way sends nothing', async () => {
     const h = harness()
     h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
-    h.list.decide('a', true)
-    h.list.decide('a', false)
+    h.list.decide('a', 2, true)
+    h.list.decide('a', 2, false)
     expect(h.decisions.map(d => [d.key, d.approved])).toEqual([['a', true]])
+  })
+  it('a decision goes at the revision its row was drawn with, though the list was read again since', async () => {
+    const h = harness()
+    h.list.read(); h.reads[0].resolve([{ ...fact('a', 3), proposed: 'Ship with DPD' }]); await flush()
+    h.list.changed(); h.reads[1].resolve([{ ...fact('a', 4), proposed: 'Ship with Evri' }]); await flush()
+    h.list.decide('a', 3, false)
+    expect(h.decisions.map(d => [d.key, d.rev, d.approved])).toEqual([['a', 3, false]])
+    h.decisions[0].d.reject(conflict({ ...fact('a', 4), proposed: 'Ship with Evri' })); await flush()
+    expect(h.toasts).toEqual(['Someone changed this. It\'s now "Ship with Evri".'])
   })
 })

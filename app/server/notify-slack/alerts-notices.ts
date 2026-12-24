@@ -8,7 +8,7 @@
 // - No alerts channel: skipped. No delivery binding or Slack not connected: refused or failed at the hub, never a card.
 // - Deduped on a key per card or per run slot, whichever channel holds the mark (send.ts looks the key up without the
 //   channel), so a retry, a replayed request or a re-run end task posts once. The sender itself fixes the copy's words
-//   and allows it only for these two kinds (send.ts `ALERTS_KINDS`).
+//   and allows it only for its closed list (send.ts `ALERTS_KINDS`: these two and usage/spend-alert.ts's).
 // - Not an outbox operation, so the ceiling doesn't govern it; a card exists only while an operation is enabled, so a
 //   build with writes off never sends "approval waiting". "A routine failed" follows the alerts mark wherever it's set.
 import { first, stmt } from '../db/sql.ts'

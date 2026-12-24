@@ -40,13 +40,15 @@ export const readWaitingMemory = (http: Transport): Promise<WaitingMemoryList> =
   http.call({ method: 'GET', path: '/api/memory/waiting', schema: 'waitingMemory' })
 
 /**
- * Route 78: approves (`true`) or rejects a waiting team fact at the rev last read. Answers the line as the server holds
+ * Route 78: approves (`true`) or rejects what waits on a team fact at the rev it was drawn with, naming what that was. Answers the line as the server holds
  * it after the write; rejects with the transport's `AgentError` (a conflict carries `current`).
  */
-export function reviewMemoryLine(http: Transport, k: Contract, line: { key: string; rev: number }, approved: boolean): Promise<MemoryLine> {
+export function reviewMemoryLine(http: Transport, k: Contract, line: Pick<MemoryLine, 'key' | 'rev' | 'proposed' | 'retiring'>, approved: boolean): Promise<MemoryLine> {
   return http.call({
     method: 'PUT', path: `/api/memory/brand/${encodeURIComponent(line.key)}/approved`, schema: 'memoryLine',
-    json: k.BODIES.memoryApprove.parse({ approved, ifRev: line.rev }),
+    json: k.BODIES.memoryApprove.parse({
+      approved, ifRev: line.rev, ...(line.retiring === true ? { proposal: 'retire' } : line.proposed !== undefined ? { proposal: 'change' } : {}),
+    }),
   })
 }
 

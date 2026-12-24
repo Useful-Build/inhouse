@@ -1,6 +1,8 @@
 // A held write's pin against later policy changes (record.ts `withRevs` and `pinHolds`), two tools on one connection.
 // Ways it could break, written first:
 //  - a change to tool X refuses tool Y's held write, or lets X's own through;
+//  - Always allow (Ask each time to On) refuses a write a person approved while the tool asked, or any other change of
+//    the level doesn't;
 //  - a trust flip, a pause or a settings change lets any tool's held write through;
 //  - a confirm that changes nothing (the same level again) refuses a held write it didn't concern;
 //  - a record stored before the stamps lets a pin older than its `policyRev` through (it must behave as before: only
@@ -70,7 +72,9 @@ describe('a held write against later policy changes, two tools on one connection
           expect(checkTransition(stored, put)).toEqual({ ok: true })
           const was = stored
           stored = put
-          if (s.kind === 'mode' && was.tools.find(t => t.name === s.tool)!.mode !== s.mode) last[s.tool] = stored.policyRev
+          // Ask each time to On only loosens, so it's no change to a held write; every other move is.
+          const from = s.kind === 'mode' ? was.tools.find(t => t.name === s.tool)!.mode : null
+          if (s.kind === 'mode' && from !== s.mode && !(from === 'ask' && s.mode === 'write')) last[s.tool] = stored.policyRev
           if (s.kind === 'trust' || s.kind === 'pause' || s.kind === 'settings') last.shared = stored.policyRev
         }
         for (const p of pins) {
@@ -85,6 +89,19 @@ describe('a held write against later policy changes, two tools on one connection
       }
     },
   )
+
+  test('Always allow keeps the older stamp, for a tool a list added too; a new sign-in or a tool never confirmed takes a new one', () => {
+    const put = (from: Partial<ConnectionToolRecord>, to: Partial<ConnectionToolRecord> = {}) => {
+      const asking = withRevs(undefined, { ...legacy(), tools: [{ ...tool('y', 2, 'ask'), ...from }] })
+      const { added: _, ...held } = asking.tools[0]!
+      return pinHolds(withRevs(asking, { ...asking, policyRev: 6, tools: [{ ...held, mode: 'write', ...to }] }), 'y', 5)
+    }
+    expect(put({})).toBe(true)
+    expect(put({ added: true })).toBe(true)
+    expect(put({}, { confirmedGen: 2 })).toBe(false)
+    expect(put({}, { mode: 'read' })).toBe(false)
+    expect(put({ mode: 'new', confirmedHash: null, confirmedGen: null }, { confirmedHash: tool('y', 2, 'ask').defHash, confirmedGen: 1 })).toBe(false)
+  })
 
   test('a record stored before the stamps behaves as before: only a pin at its policyRev holds', () => {
     const r = legacy()

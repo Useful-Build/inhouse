@@ -1,8 +1,8 @@
 // The bell's fixed notices: a literal table, one row per template. A row names its
 // fields (counts and fixed codes, see ../activity/fields.ts) and fills `{field}` slots at read time; `{person}` is the
 // notice's `person_id` rendered from the members table. `body: { max }` marks the templates that may carry plain text
-// (agent-written content, in code points); every other template refuses a body. The eleven notify and system rows are lines
-// only (`notify_message`, `notify_report` at 3,122; the nine system kinds at 300). The four attributed agent rows
+// (agent-written content, in code points); every other template refuses a body. The notify and system rows are lines
+// only (`notify_message`, `notify_report` at 3,122; the system kinds at 300). The four attributed agent rows
 // (`notify_chat_*` naming `{person}`, `notify_routine_*`) are also at 3,122.
 import type { FieldSpec } from '../activity/fields.ts'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
@@ -80,6 +80,8 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   memory_decided: { source: 'memory', text: 'An admin decided on your team memory', who: 'Inhouse', fields: {}, body: { max: 2400 } },
   question_waiting: { source: 'questions', text: 'A question is waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   question_closed: { source: 'questions', text: 'A question was closed', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
+  // Monthly spend reached the brand's alert level (usage/spend-alert.ts); the level is in the body.
+  spend_alert: { source: 'usage', text: 'Monthly spending reached your alert level', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   // A long job's one notice, to its owner, bell only. `job_stopped` says why in a fixed server line
   // (jobs/notice.ts), and for the budget what to raise.
   job_finished: { source: 'jobs', text: 'A long job finished', who: 'Your Inhouse agent', fields: {} },

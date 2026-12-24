@@ -133,6 +133,24 @@ describe('route 45, PUT /api/memory/brand/:id/forgotten (failures 3 to 5)', () =
       ['memory.restored', ADMIN, 'memory', F.team, { memoryId: F.team }],
     ])
   })
+  it('a forget that ends what somebody proposed tells them how it ended; a plain one, a stale one and an undo tell nobody', async () => {
+    const heard = async () => (await db.prepare("SELECT audience_member_id AS to_id, body FROM notices WHERE template = 'memory_decided' ORDER BY id").all()).results
+    const propose = (text: string | null) => db.prepare('UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = 5, rev = 2 WHERE id = ?').bind(text, B, F.team).run()
+    await db.prepare('DELETE FROM notices').run()
+    await propose('We restock on Mondays')
+    expect((await forget(person(ADMIN, 'admin'), 'brand', F.team, { forgotten: true, ifRev: 1 })).status).toBe(409)
+    expect(await heard()).toEqual([])
+    expect((await forget(person(ADMIN, 'admin'), 'brand', F.team, { forgotten: true, ifRev: 2 })).status).toBe(200)
+    expect(await heard()).toEqual([{ to_id: B, body: 'Not approved: "We restock on Mondays". The team no longer uses: "We restock on Fridays"' }])
+    await db.prepare('DELETE FROM notices').run()
+    expect((await forget(person(ADMIN, 'admin'), 'brand', F.team, { forgotten: false, ifRev: 3 })).status).toBe(200)
+    expect((await forget(person(ADMIN, 'admin'), 'brand', F.waiting, { forgotten: true, ifRev: 1 })).status).toBe(200)
+    expect(await heard()).toEqual([{ to_id: A, body: 'Not approved: "Kestrel wants PDFs"' }])
+    await db.batch([db.prepare('DELETE FROM notices'), db.prepare("UPDATE memories SET status = 'active' WHERE id = ?").bind(F.team)])
+    await propose(null)
+    expect((await forget(person(ADMIN, 'admin'), 'brand', F.team, { forgotten: true, ifRev: 2 })).status).toBe(200)
+    expect(await heard()).toEqual([{ to_id: B, body: 'Approved. The team no longer uses: "We restock on Fridays"' }])
+  })
   it('a stale rev, or the same forget again after a lost answer, is 409 with the fact as it is, and logs nothing', async () => {
     expect((await forget(person(ADMIN, 'admin'), 'brand', F.team, { forgotten: true, ifRev: 1 })).status).toBe(200)
     const before = await lastLineId(db)

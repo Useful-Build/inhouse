@@ -31,7 +31,7 @@ const at = (actorId: string) => ({ actorId, requestId: `r-tog-${++rid}`, nowMs: 
 /** A call from `who`'s own message in their own chat; `own: false` is any other turn (a check-back, a job's step). */
 async function call(who: string, name: string, args: Record<string, unknown>, database: D1Database = db, own = true) {
   const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method: 'tools/call', params: { name, arguments: args } }) }),
-    { memberId: who, chatId: 'c_tog', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...(own ? { personAsking: true as const } : {}) }, { db: database, now: () => 1_800_000_000_000 })
+    { memberId: who, chatId: 'c_tog', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...(own ? { personAsking: true as const } : {}) }, { db: database, now: () => 1_800_000_000_000, saidAlone: async () => true })
   const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
   return body.result
 }
@@ -322,7 +322,7 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   { weight: 2, arbitrary: fc.record({ op: fc.constant('learn' as const), who: fc.constantFrom('admin' as const, 'p1' as const, 'p2' as const), v: sw }) },
   { weight: 3, arbitrary: fc.record({ op: fc.constant('ask' as const), v: sw }) },
 )
-interface ModelFact { id: string; scope: 'person' | 'brand'; owner: string | null; text: string; status: 'active' | 'waiting'; pending: string | null }
+interface ModelFact { id: string; scope: 'person' | 'brand'; owner: string | null; text: string; status: 'active' | 'waiting'; pending: { text: string; by: string } | null }
 const idOf = { admin: ADMIN, p1: P1, p2: P2, sys: SYSTEM_MEMBER_ID }
 let runNo = 0
 
@@ -344,7 +344,10 @@ describe('histories against a reference model (failures 1 and 2)', () => {
         const t = text(o.scope, o.t)
         const r = await store.save({ memberId: who, scope: o.scope, text: t, chatId: null, nowMs: 1, requestId: `r-p-${++rid}`, ownWords: o.own })
         if (o.scope === 'person' && o.who === 'sys') { expect(r).toEqual({ refused: 'service_person_fact' }); continue }
-        if (facts.some(f => f.scope === o.scope && f.owner === owner && f.text === t)) { expect('duplicate' in r, 'duplicate').toBe(true); continue }
+        const same = facts.find(f => f.scope === o.scope && f.owner === owner && f.text === t)
+        // The same words waiting already count once an admin says them.
+        if (same?.status === 'waiting' && o.who === 'admin' && o.own && !askOn) { expect('counted' in r && r.counted.status, 'counted').toBe('active'); same.status = 'active'; continue }
+        if (same) { expect('duplicate' in r, 'duplicate').toBe(true); continue }
         if (o.scope === 'person' && learnOff[o.who as 'admin' | 'p1' | 'p2']) { expect(r).toEqual({ refused: 'learning_off' }); continue }
         const status = o.scope === 'person' ? 'active' : o.who === 'admin' && o.own && !askOn ? 'active' : 'waiting'
         expect('saved' in r && r.saved.status, JSON.stringify(o)).toBe(status)
@@ -358,6 +361,8 @@ describe('histories against a reference model (failures 1 and 2)', () => {
       const target = visible[o.pick % visible.length]
       const t = text(`${target.scope}-re`, o.t)
       const r = await store.update({ memberId: who, id: target.id, text: t, nowMs: 2, requestId: `r-p-${++rid}`, ownWords: o.own })
+      // Somebody else's proposal is only an admin's to replace or take back.
+      if (target.pending && target.pending.by !== who && o.who !== 'admin') { expect(r, JSON.stringify(o)).toEqual({ waitsForAdmin: 'proposal' }); continue }
       if (target.text === t) { expect('unchanged' in r).toBe(true); target.pending = null; continue }
       if (target.scope === 'person' && o.who !== 'sys' && learnOff[o.who]) { expect(r, JSON.stringify(o)).toEqual({ refused: 'learning_off' }); continue }
       if (target.scope === 'person' || (o.who === 'admin' && o.own && !askOn)) {
@@ -366,12 +371,12 @@ describe('histories against a reference model (failures 1 and 2)', () => {
         target.pending = null
       } else {
         expect('proposed' in r && [r.proposed.status, r.proposed.text, r.proposed.pending?.text], JSON.stringify(o)).toEqual(['active', target.text, t])
-        target.pending = t
+        target.pending = { text: t, by: who }
       }
     }
     for (const f of facts) {
       expect(await row(f.id), f.text).toMatchObject({ status: f.status, text: f.text })
-      expect((await store.byId(f.id))!.pending?.text ?? null, f.text).toBe(f.pending)
+      expect((await store.byId(f.id))!.pending?.text ?? null, f.text).toBe(f.pending?.text ?? null)
     }
   })
 })

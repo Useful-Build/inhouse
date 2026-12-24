@@ -25,7 +25,7 @@ import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VER
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
-import { proposesWrite } from '../../../shared/protocol/writes.ts'
+import { waitsForRecord } from '../../../shared/protocol/writes.ts'
 import type { RunStream } from './run-stream.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -89,8 +89,8 @@ export type SessionRun = {
   recordAudit: (entry: AuditEntry, expiresAt: number) => Promise<boolean>
   /**
    * The root sends audit entries in the background (app.ts `AuditSender`). The entry of a call that can't propose a write
-   * is acked once `take` holds it (when `take` is full, it waits for `recordAudit` like the rest); a call that can propose
-   * one always waits for `recordAudit`. The session's terminal event waits for `flush`, and a `finished` (or the interrupt
+   * or write to memory is acked once `take` holds it (when `take` is full, it waits for `recordAudit` like the rest); one that
+   * can always waits for `recordAudit`. The session's terminal event waits for `flush`, and a `finished` (or the interrupt
    * the root sent when an entry was lost) whose entries weren't all stored goes out as `failed` (`AUDIT_LOST_MESSAGE`).
    * Absent or null: every entry is acked only once the Worker stored it.
    */
@@ -350,9 +350,9 @@ export function hostSession(opts: SessionRun & {
       if (monotonicMs() >= m.expiresAt) return nack(m.id, 'the entry expired before the root read it')
       // Acked only once the Worker holds the entry (its 204); otherwise the session's hook must not let the call run.
       const { id, entry, expiresAt } = m
-      // A call that can't propose a write goes once the root holds its entry: nothing is admitted against it, and the
+      // Any other call than those goes once the root holds its entry: nothing is decided from it before then, and the
       // flush before the run's end (and before its token is dropped) sends it. Past the cap (`full`) it waits below.
-      const taken = background !== null && !proposesWrite(entry.toolName) ? background.take(entry) : null
+      const taken = background !== null && !waitsForRecord(entry.toolName) ? background.take(entry) : null
       if (taken === 'lost') return nack(id, 'an earlier entry was not recorded')
       if (taken === 'taken') {
         stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })

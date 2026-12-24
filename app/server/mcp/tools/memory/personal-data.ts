@@ -27,7 +27,8 @@ const DATE = new RegExp(
 )
 // A street address is a house number, then capitalised words, then a capitalised street word ("221B Baker Street"):
 // case-sensitive, so ordinary facts that end in a lower-case "way", "place" or "close" ("Pack 2 items the same way")
-// stay facts. A lower-case address gets through; brand facts still wait for an admin.
+// stay facts. A lower-case address gets through, and a brand fact holding one is then treated like any other: an admin's
+// own words count at once.
 const STREET = /\b\d{1,6}[A-Za-z]?\s+(?:[A-Z][A-Za-z.'-]*\s+){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Square|Sq|Highway|Hwy|Parkway|Pkwy)\b/
 // A UK postcode counts only where an address puts it, after a comma ("…, SW1A 1AA"): alone it reads like a size or a
 // SKU ("Size M2 3XL runs small").

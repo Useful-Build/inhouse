@@ -19,7 +19,7 @@ export interface WaitingState {
 }
 export interface WaitingDeps {
   waitingMemory(): Promise<WaitingMemory[]>
-  reviewMemory(key: string, approved: boolean): Promise<void>
+  reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
   refreshMemory(): Promise<void>
   toast(text: string, opts?: { icon?: string; tier?: ToastTier; key?: string }): void
 }
@@ -61,12 +61,13 @@ export function waitingList(d: WaitingDeps) {
     return approved ? 'Approved. Your Inhouse agent will use this.' : "Rejected. Your Inhouse agent won't use this."
   }
 
-  const decide = (key: string, approved: boolean): void => {
+  /** `rev`: the row's as it was drawn, so a dialog opened on one proposal never decides a newer one. */
+  const decide = (key: string, rev: number, approved: boolean): void => {
     if (state.deciding.has(key)) return
     const decided = state.facts.find(f => f.key === key)
     set({ deciding: new Set(state.deciding).add(key) })
     const settled = () => { set({ facts: without(key) }) }
-    d.reviewMemory(key, approved).then(
+    d.reviewMemory(key, rev, approved).then(
       () => {
         settled()
         d.toast(doneWords(decided, approved))

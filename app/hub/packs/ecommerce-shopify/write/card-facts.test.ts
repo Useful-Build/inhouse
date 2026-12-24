@@ -14,6 +14,7 @@ import { ok } from '../../../index/errors'
 import { parseKeyRing } from '../../../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../../../signin/testing/kit'
 import { ShopifyWriteCore } from './core'
+import { decideRefund, refundFacts } from './ops/refund-create'
 import { SHOPIFY_WRITE_ACCOUNT } from './provider'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../../../test/upstreams/shopify/write/server'
 
@@ -153,7 +154,7 @@ describe('a refund about to be asked for', () => {
   it('names each line as it was sold, and says nothing is wrong when the amount is Shopify\'s own', async () => {
     const w = world()
     expect(await refundOf(w, { lines: [{ lineItemId: LINE(90012), quantity: 2 }, { lineItemId: LINE(90011), quantity: 1 }], amount: { minor: 2245, currency: 'USD' } })).toEqual({
-      problem: null, suggestedMinor: 2245,
+      problem: null, suggestedMinor: 2245, payments: [{ name: 'bogus', minor: 2245, manual: false }],
       lines: [
         { id: LINE(90012), found: true, product: 'Canvas tote', variant: '', sku: null, left: 3 },
         { id: LINE(90011), found: true, product: 'Linen shirt', variant: 'M', sku: 'LIN-M', left: 2 },
@@ -182,8 +183,55 @@ describe('a refund about to be asked for', () => {
     ['an order paid in another currency', { orderId: ORDER(9003), lines: [{ lineItemId: LINE(90031), quantity: 1 }], amount: { minor: 1000, currency: 'USD' } }, 'currency'],
     ['more units than are left', { lines: [{ lineItemId: LINE(90011), quantity: 3 }], amount: { minor: 3735, currency: 'USD' } }, 'quantity'],
     ['a restock of a line that shipped in part', { orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 1 }], amount: { minor: 1000, currency: 'USD' }, restock: true }, 'restock_part_fulfilled'],
+    ['a restock as a cancel of a line that has shipped', { lines: [{ lineItemId: LINE(90011), quantity: 1, restockAs: 'cancel' }], restock: true }, 'shipping_changed'],
   ] as const)('%s is said before anyone is asked', async (_what, o, problem) => {
     expect(await refundOf(world(), o as Partial<RefundAsk>)).toMatchObject({ problem })
+  })
+
+  it('says which payments the money goes back to, how much to each, and which of them Shopify only records', async () => {
+    const w = world()
+    const order = w.fake.refundOrders.get(ORDER(9001))!
+    order.transactions = [{ id: 'gid://shopify/OrderTransaction/70001', gateway: 'manual', formattedGateway: 'Cash on Delivery (COD)', manual: true, amountMinor: 4490 }]
+    expect(await refundOf(w)).toMatchObject({ problem: null, payments: [{ name: 'Cash on Delivery (COD)', minor: 1245, manual: true }] })
+    order.transactions = [
+      { id: 'gid://shopify/OrderTransaction/70001', gateway: 'gift_card', formattedGateway: 'Gift card', amountMinor: 1000 },
+      { id: 'gid://shopify/OrderTransaction/70002', gateway: 'shopify_payments', amountMinor: 3490 },
+    ]
+    expect(await refundOf(w, { lines: [{ lineItemId: LINE(90011), quantity: 2 }], amount: { minor: 2490, currency: 'USD' } })).toMatchObject({
+      problem: null, payments: [{ name: 'Gift card', minor: 1000, manual: false }, { name: 'shopify_payments', minor: 1490, manual: false }],
+    })
+    expect(w.fake.documentErrors).toEqual([])
+  })
+
+  it.each([
+    ['all of it', [{ gateway: 'manual', manual: true, amountMinor: 4490 }], '. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand'],
+    ['the manual part alone', [{ gateway: 'shopify_payments', amountMinor: 1000 }, { gateway: 'Bank Deposit', manual: true, amountMinor: 3490 }], '. Shopify only recorded 14.90 USD of it, so someone has to pay the customer 14.90 USD by hand'],
+    ['nothing for a payment only named "manual"', [{ gateway: 'manual', amountMinor: 4490 }], ''],
+  ])('once sent, a refund says what someone has to pay by hand: %s', async (_what, payments, said) => {
+    const w = world()
+    w.fake.refundOrders.get(ORDER(9001))!.transactions = payments.map((p, i) => ({ id: `gid://shopify/OrderTransaction/${70001 + i}`, ...p }))
+    const sent = await w.core.run({
+      accountId: SHOPIFY_WRITE_ACCOUNT, expect: { connectedAtMs: START_MS, shop: SHOPIFY_WRITE_SHOP }, operation: 'shopify.refund.create',
+      args: { ...ask({ lines: [{ lineItemId: LINE(90011), quantity: 2 }], amount: { minor: 2490, currency: 'USD' } }), notifyCustomer: false }, idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:1',
+    })
+    expect(sent).toEqual({ ok: true, value: { ref: `refund 5001 on order 9001: 24.90 USD${said}` } })
+  })
+
+  it('a payment that does not say whether it is manual is never taken for one that is not', () => {
+    const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' }, presentmentMoney: { amount, currencyCode: 'USD' } })
+    const answer = (parent: Record<string, unknown>) => ({
+      order: { id: ORDER(9001), currencyCode: 'USD', presentmentCurrencyCode: 'USD', suggestedRefund: { amountSet: usd('12.45'), suggestedTransactions: [
+        { amountSet: usd('12.45'), gateway: 'manual', formattedGateway: null, kind: 'SUGGESTED_REFUND', parentTransaction: { id: 'gid://shopify/OrderTransaction/70001', ...parent } },
+      ] } },
+      lineItems: [{ id: LINE(90011), title: 'Linen shirt', refundableQuantity: 2, unfulfilledQuantity: 0 }],
+    })
+    expect(refundFacts(answer({ manualPaymentGateway: true }), ask())).toMatchObject({ payments: [{ name: 'manual', minor: 1245, manual: true }] })
+    expect(refundFacts(answer({}), ask())).toBeNull()
+    expect(decideRefund(answer({}), { ...ask(), notifyCustomer: false })).toMatchObject({ ok: false, result: { error: { message: expect.stringContaining('lookup') }, sent: 'no' } })
+  })
+
+  it('a refund that would be refused names no payments', async () => {
+    expect(await refundOf(world(), { orderId: ORDER(4242) })).toMatchObject({ problem: 'order', payments: [] })
   })
 
   it('a line the store does not return is not found, and an answer that does not read is left out, with the order still named', async () => {

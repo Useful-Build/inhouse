@@ -28,12 +28,14 @@ async function logged(kind: string, memoryId: string | null, write: () => Promis
   }
 }
 
-/** What the proposer reads: the decision, with the words it was about. */
-function decisionWords(was: Fact, approved: boolean): string {
+/** What the proposer reads: the decision, with the words it was about, and what the team uses `now`. */
+function decisionWords(was: Fact, approved: boolean, now: Fact): string {
   const p = was.pending
   if (p === null) return approved ? `Approved. It counts for the team now: "${was.text}"` : `Not approved: "${was.text}"`
-  if (p.text === null) return approved ? `Approved. The team no longer uses: "${was.text}"` : `Not approved, so the team still uses: "${was.text}"`
-  return approved ? `Approved. The team's rule now says: "${p.text}"` : `Not approved: "${p.text}". The team still uses: "${was.text}"`
+  if (p.text === null) return approved ? `Approved. The team no longer uses: "${was.text}"` : `Not approved, so the team still uses: "${now.text}"`
+  if (approved) return `Approved. The team's rule now says: "${p.text}"`
+  const uses = now.status === 'forgotten' ? 'The team no longer uses' : now.text === was.text ? 'The team still uses' : "The team's rule now says"
+  return `Not approved: "${p.text}". ${uses}: "${now.text}"`
 }
 
 export interface MemoryNotices {
@@ -44,8 +46,11 @@ export interface MemoryNotices {
   somethingWaits(nowMs: number): Promise<void>
   /** Once no team fact waits any more, the admins' bells that said one did turn read. While one waits this changes nothing. */
   settleWaiting(nowMs: number): Promise<void>
-  /** An admin decided on `was`: a bell to who proposed it, unless that is the admin themselves or a routine. */
-  decided(was: Fact, d: { approved: boolean; by: string; nowMs: number }): Promise<void>
+  /**
+   * An admin decided on `was`, or ended what waited on it another way (`now`: the fact after that): a bell to who proposed
+   * it, unless that is the admin themselves or a routine.
+   */
+  decided(was: Fact, d: { approved: boolean; by: string; nowMs: number; now?: Fact }): Promise<void>
 }
 
 export function memoryNotices({ db }: { db: D1Database }): MemoryNotices {
@@ -70,11 +75,11 @@ export function memoryNotices({ db }: { db: D1Database }): MemoryNotices {
       stmt(`UPDATE notices SET waiting = 0 WHERE id >= ? AND id < ? AND waiting = 1 AND ${NONE_WAITS}`, WAITING_ID, WAITING_ID_END),
     ])),
 
-    async decided(was, { approved, by, nowMs }) {
+    async decided(was, { approved, by, nowMs, now }) {
       const to = was.pending?.by ?? was.createdBy
       if (to === by || to === SYSTEM_MEMBER_ID) return
       await logged('memory_decided', was.id, () => {
-        const body = boundBody(decisionWords(was, approved), { escape: false, max: NOTICE_TEMPLATES.memory_decided!.body!.max })
+        const body = boundBody(decisionWords(was, approved, now ?? was), { escape: false, max: NOTICE_TEMPLATES.memory_decided!.body!.max })
         if (!body.ok) throw new Error(`memory notice body refused: ${body.reason}`)
         return storage('D1', () => addNotice(db, {
           id: `md_${was.id}_${was.rev}`, audience: 'member', audienceMemberId: to, template: 'memory_decided', fields: {}, body: body.text,

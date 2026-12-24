@@ -23,9 +23,11 @@ import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
 import { keepQuote, takeQuote } from './quotes.ts'
+import { noteToolCall, saidAlone } from './said.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
+import { alertSpend } from '../../usage/spend-alert.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contract.ts'
@@ -153,6 +155,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         savedNotes: savedNotesOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),
+        onSettled: () => ctx.waitUntil(alertSpend(env, { nowMs: now() }).then(
+          told => { if (told) this.core.changed(['notifications'], null) },
+          // The hourly sweep asks again.
+          (err: unknown) => console.error({ event: 'spend_alert_failed', error: safeError(err) }),
+        )),
         // The Worker's own secret values, scrubbed out of a failed tool's text in the owner's trace.
         knownSecrets: knownSecrets(env),
         onEvent: e => this.hub.onEvent(e),
@@ -302,6 +309,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     await this.core.writeToolCall(turnId, n, entry)
     // A call that can propose a write is kept for admission, before the audit route's 204 lets it run.
     recordInvocation(this.ctx.storage.sql, turnId, entry, Date.now())
+    noteToolCall(this.ctx.storage.sql, turnId, n, entry)
+  }
+  async saidAlone(turnId: string, toolUseId: string): Promise<boolean> {
+    return saidAlone(this.ctx.storage.sql, turnId, toolUseId)
   }
 
   // ---------- Stage 1 M2-D: the ask flow (N14, asks.ts) ----------

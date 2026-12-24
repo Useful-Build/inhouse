@@ -69,8 +69,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   usage_extends: { action: 'keep', why: 'no person data: a call\'s hold and cost, keyed by its turn' },
   audit_copy_state: { action: 'keep', why: 'no person data: the audit copy\'s cursor' },
   'audit-copy/': { action: 'keep', why: 'decision Q3: the audit log\'s daily copy is never shortened (people by member id only)' },
-  // The person's own facts go (a brand fact's owner_id is NULL; who saved or proposed one is pseudonymous); the index follows by trigger.
-  memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by'] },
+  // The person's own facts go (a brand fact's owner_id is NULL; who saved, proposed or changed one is pseudonymous); the index follows by trigger.
+  memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by', 'changed_by'] },
   memories_fts: { action: 'derived', why: 'rebuilt from memories; its triggers follow the deletes' },
   chat_messages_fts: { action: 'derived', why: 'rebuilt from chat_messages; its triggers follow the deletes' },
   // Remove the requester’s text; skills stay after memberStore.pseudonymise clears the member links.

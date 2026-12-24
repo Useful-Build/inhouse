@@ -205,7 +205,7 @@ export const routes: readonly Route[] = [
   /* 42 */ { method: 'GET', pattern: '/api/usage', handler: getUsage },
   /* 43 */ { method: 'GET', pattern: '/api/memory', handler: listMemory },
   /* 44 */ { method: 'PUT', pattern: '/api/memory/personal/:id/forgotten', handler: forgetPersonalMemory, changes: ['memory'] },
-  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory'] },
+  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory', 'notifications'] },
   /* 46 */ { method: 'POST', pattern: '/api/ops/drain', handler: startDrain, changes: [] },
   /* 47 */ { method: 'GET', pattern: '/api/ops/drain', handler: drainState },
   /* 50 */ { method: 'DELETE', pattern: '/api/ops/drain', handler: undrain, changes: [] }, // the test build's undrain (404 elsewhere), after 47 so the sweep's DELETE follows its POST

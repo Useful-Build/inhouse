@@ -130,3 +130,15 @@ describe('the spend fields (failures 3 to 5)', () => {
     expect(checkField('money', '$1,000')).toEqual({ value: '$1000' })
   })
 })
+
+describe('the spending alert row', () => {
+  it('promises a post to the alerts channel only when one is set, and never an email', () => {
+    const desc = (alertsChannel?: boolean) => {
+      const e = env(true)
+      return settingsPage('team-spend', { ...e, data: { ...e.data, usage: { ...e.data.usage, alertsChannel } } }).sections.flatMap(x => x.rows).find(x => x.title === 'Spending alert')!.desc
+    }
+    expect(desc(true)).toContain('posts to your alerts channel')
+    for (const d of [desc(false), desc()]) expect(d).not.toContain('channel')
+    for (const d of [desc(true), desc(false)]) expect(d).toMatch(/^Notifies admins(?!.*[Ee]mail)/)
+  })
+})
