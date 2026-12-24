@@ -230,7 +230,7 @@ describe('the live notice after a call', () => {
     const sent: unknown[] = []
     const callWith = withNotice(async (lists, scope) => { sent.push([lists, scope.memberId]) })
     expect((await callWith('memory_save', { scope: 'brand', text: 'Live notices name the list.' })).isError).toBeUndefined()
-    expect(sent).toEqual([[['memory'], 'm_system']])
+    expect(sent).toEqual([[['memory', 'notifications'], 'm_system']])
     expect((await callWith('memory_save', { scope: 'person', text: 'A refused person fact' })).isError).toBe(true)
     expect((await callWith('memory_search', { query: 'live' })).isError).toBeUndefined()
     expect(sent).toHaveLength(1)
