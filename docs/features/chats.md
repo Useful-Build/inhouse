@@ -1712,11 +1712,18 @@ Chat: runs in the background
 Chat: See all and management
   Path:     sidebar -> See all (`#/chats/all`)
   Selector: search box, row menu, Select
-  Expected: search filters by title; rename, pin, copy link, delete with Undo, bulk delete; demo open-chat bar offers
+  Expected: search filters by title over every task: the page reads the tasks past the first 50 when it opens, shows a quiet
+            row under the list while it does, and "Couldn't load your older tasks." with Retry when a page fails, so "No
+            tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
+            (Select all takes every task, however many); demo open-chat bar offers
             Export (hidden in product); a reload keeps changes until Reset demo
-  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts, src/lib/product-flow.test.ts
+  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts, src/lib/product-flow.test.ts,
+            src/screens/chat/ChatList.paging.test.ts (an older task found, a failed page and Retry, a list that couldn't
+            be read, Select all over 51 tasks), src/agent/http/chat-client.test.ts (the pages, the pins),
+            server/api/chats.test.ts (older pinned tasks come with the first page)
   Gaps:     the product-side hide isn't checked in a browser (the product-flow helpers are plain flags, so dropping a
-            guard at its call site fails no test)
+            guard at its call site fails no test); a task past the first page deleted in another tab stays listed until
+            a reload
 
 Chat: links
   Path:     `#/chats/<id>`, an unknown id or page
