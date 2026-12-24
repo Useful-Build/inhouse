@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils'
 import { fmtCount } from '@/lib/format'
 import { display } from '../state/display'
 import { valueFormat, xText } from './block-model'
+import { spansYears } from './model'
 
 /** Rows the table draws before the reader asks for the rest: at the block's limits a full table is about 9,000 cells. */
 export const CHART_TABLE_PAGE = 100
 
 export function ChartTable({ block, label }: { block: ChartBlock; label: string }) {
   const format = useMemo(() => valueFormat(block.unit), [block.unit])
+  const withYear = useMemo(() => spansYears(block.xKind, block.rows.map(r => r.x)), [block])
   const [all, setAll] = useState(false)
   const rows = all ? block.rows : block.rows.slice(0, CHART_TABLE_PAGE)
   const hidden = block.rows.length - rows.length
@@ -30,7 +32,7 @@ export function ChartTable({ block, label }: { block: ChartBlock; label: string 
         <tbody>
           {rows.map((row, r) => (
             <tr key={r} className="border-b border-divider last:border-b-0">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal wrap-anywhere">{xText(block.xKind, row.x)}</th>
+              <th scope="row" className="px-3 py-1.5 text-left font-normal wrap-anywhere">{xText(block.xKind, row.x, withYear)}</th>
               {row.values.map((v, c) => (
                 <td key={c} className={cn('px-3 py-1.5 text-right whitespace-nowrap', v === null && 'text-foreground-3')}>{v === null ? 'No data' : format(v)}</td>
               ))}
