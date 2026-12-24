@@ -1707,6 +1707,7 @@ Chat: queue and edit
             src/state/chat-queue.test.ts (the order behind an upload, also once the answer above has ended, a message
             taken back, Stop before a send, a failed send, the queue's model, Try again from the stored thread),
             src/state/session-product.test.ts (a reload before the agent has the message),
+            src/screens/Chats.queue-focus.test.ts (where focus goes after Send now and Remove),
             src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
             server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
             turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and

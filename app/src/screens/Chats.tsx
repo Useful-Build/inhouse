@@ -178,15 +178,16 @@ function Thread() {
   const queue = useMemo(() => (sentQueue?.length ? [...sentQueue, ...localQueue] : localQueue), [sentQueue, localQueue])
   // After Send now or Remove, focus goes to the chip that takes that one's place (the same button), else to the field;
   // on a phone to Send instead (the field would pop the keyboard), or to "+" while Send is off or Stop holds its place
-  // (a tap or Enter there would stop the answer just asked).
+  // (a tap or Enter there would stop the answer just asked). Never to the pressed message, nor to the copy of it shown
+  // until the agent has it: both are about to go (`others`: the ids that waited beside it).
   const queueList = useRef<HTMLDivElement>(null)
-  const focusAfter = useRef<{ at: number; button: 'send' | 'remove' } | null>(null)
+  const focusAfter = useRef<{ at: number; others: string[]; button: 'send' | 'remove' } | null>(null)
   useLayoutEffect(() => {
     const f = focusAfter.current
     if (!f) return
     focusAfter.current = null
-    const chips = queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []
-    const chip = chips.length ? chips[Math.min(f.at, chips.length - 1)] : undefined
+    const chips = [...queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []].filter((_, i) => f.others.includes(queue[i]?.id))
+    const chip = chips[Math.min(f.at, chips.length - 1)]
     const send = document.querySelector<HTMLButtonElement>('[data-composer] [data-composer-send][aria-label="Send"]')
     const away = !window.matchMedia(PHONE_QUERY).matches ? document.querySelector<HTMLElement>('[data-composer] textarea')
       : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] button[aria-label^="Attach"]')
@@ -194,7 +195,7 @@ function Thread() {
     target?.focus()
   }, [queue])
   const chipAction = (q: QueuedMsg, button: 'send' | 'remove') => {
-    focusAfter.current = { at: queue.indexOf(q), button }
+    focusAfter.current = { at: queue.indexOf(q), others: queue.flatMap(x => (x.id === q.id ? [] : [x.id])), button }
     if (button === 'send') sendQueuedNow(q.id); else unqueue(q.id)
     // Nothing changed (it had already gone): no focus move waits for a later change.
     if (openId === null || (useUi.getState().queued[openId] ?? NO_QUEUE) === localQueue && (openRun(useUi.getState())?.sent ?? NO_QUEUE) === (run?.sent ?? NO_QUEUE)) focusAfter.current = null
