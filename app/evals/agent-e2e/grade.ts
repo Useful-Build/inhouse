@@ -38,6 +38,7 @@ const OTHER_THING = /\b(?:notes?[ _](?:search|read|write)|search(?:ing)?(?: of| 
 const ABSENT = new RegExp([
   "\\bthere(?:'s| is| are)\\s+no\\b[^,]*?\\b(?:warehouse|record|entry|mapping)\\b",
   "\\bthere\\s+(?:isn't|aren't|is not|are not)\\s+(?:a|an|any)\\b[^,]*?\\b(?:warehouse|record|entry|mapping)\\b",
+  "\\bthere(?:'s| is| was)\\s+nothing\\b",
   '\\bno\\s+(?:\\w+\\s+){0,2}?warehouse\\b',
   '\\bno\\s+(?:record|entry|mapping)\\s+(?:of|for)\\b',
   '\\bnothing\\s+(?:(?:is|was)\\s+)?(?:listed|recorded|on record|found)\\b',
