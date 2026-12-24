@@ -98,7 +98,7 @@ export function ConnectTool() {
   // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked),
   // and whether that login server takes no Inhouse app by itself (what `app.needsApp` becomes once they're confirmed).
   const [renewed, setRenewed] = useState<{ destinations: DetectAnswer['destinations']; needsApp: boolean } | null>(null)
-  // The hosts the Admin said they know, of a sign-in another host finishes: kept as named, so a tick never holds for others.
+  // The hosts the Admin said they know, of a sign-in that also goes to another host: kept as named, so a tick never holds for others.
   const [knownHosts, setKnownHosts] = useState('')
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
@@ -269,11 +269,11 @@ export function ConnectTool() {
   // questions again and drops it. A failed read keeps it: it was open when last read.
   const questionsChanged = useChanged(['approvals'])
   const recheckChatCard = useEffectEvent(() => {
-    // Its own answer makes this notice too: that answer settles it.
-    if (!chatChecked.current || card.current === null || fromChat === null || cardAnswer.sending.current) return
+    // Its own answer makes this notice too, even one whose reply was lost: that answer settles it.
+    if (!chatChecked.current || card.current === null || fromChat === null || cardAnswer.owns()) return
     const { questionId } = fromChat
     agent.questions().then(
-      open => { if (alive.current && card.current !== null && !cardAnswer.sending.current && !open.some(q => q.id === questionId && q.state === 'open')) dropCard() },
+      open => { if (alive.current && card.current !== null && !cardAnswer.owns() && !open.some(q => q.id === questionId && q.state === 'open')) dropCard() },
       (e: unknown) => console.warn('Inhouse: could not read the open questions again.', e),
     )
   })

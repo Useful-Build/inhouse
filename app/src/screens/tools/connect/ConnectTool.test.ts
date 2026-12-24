@@ -1988,6 +1988,27 @@ describe("a chat card's address", () => {
     warn.mockRestore()
   })
 
+  test('an answer that was saved while its reply was lost: Try again finds it settled and goes back to the chat', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockRejectedValueOnce(new AgentError('offline', "You're offline. Check your connection and try again.")).mockRejectedValue(new AgentError('conflict', 'settled'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    await flush()
+    // The saved answer's own notice arrives, and the card is no longer open: Try again still has it.
+    fake.questions.mockResolvedValue([{ id: CARD.questionId, state: 'answered' }])
+    await act(async () => { for (const fn of fake.changed.get('approvals') ?? []) fn() })
+    await flush()
+    await press('Try again')
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(2)
+    expect(stored()).toBeNull()
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+    warn.mockRestore()
+  })
+
   test('opened at a tool that is already connected, it answers the card Connect once and goes back to the chat', async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
     fake.read.mockResolvedValue(conn({ state: 'live' }))

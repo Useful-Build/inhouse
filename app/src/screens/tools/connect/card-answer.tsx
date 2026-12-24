@@ -24,11 +24,13 @@ type Unanswered = { over: true } | { over: false; text: string }
 
 /**
  * `send` answers the card for the connection it asked for, then goes back to its chat; for any other connection, or with
- * no card, it does nothing. `sending` holds while an answer is on its way, so none is sent twice.
+ * no card, it does nothing. None is sent twice at once. `owns`: an answer is on its way, or one's reply was lost, so only
+ * the next answer can say where the card is.
  */
 export function useCardAnswer(card: RefObject<AddressCard | null>, alive: RefObject<boolean>, openChat: (id: string) => void) {
   const [state, setState] = useState<Unanswered | null>(null)
   const sending = useRef(false)
+  const lost = useRef(false)
   const send = (c: ConnectionDetail, counts: ModeCounts): void => {
     const at = card.current
     if (at === null || at.slug !== c.slug || sending.current) return
@@ -36,22 +38,27 @@ export function useCardAnswer(card: RefObject<AddressCard | null>, alive: RefObj
     setState(null)
     const settle = () => {
       card.current = null
+      lost.current = false
       // Another card's way back may have been left since (the dialog closed meanwhile): that one stays.
       if (readChatConnect()?.questionId === at.questionId) forgetChatConnect()
     }
     // The page goes straight back to the chat, so the card says what was connected from this.
     rememberConnected({ questionId: at.questionId, id: c.id, name: c.name, counts })
+    const answered = () => { settle(); if (alive.current) openChat(at.chatId) }
     agent.answerQuestion(at.questionId, 'Connect').then(
-      () => { settle(); if (alive.current) openChat(at.chatId) },
+      answered,
       (e: unknown) => {
         console.warn('Inhouse: could not answer the chat card.', e)
+        // Settled by now, after an answer from here whose reply was lost: the chat has it.
+        if (lost.current && e instanceof AgentError && e.code === 'conflict') { answered(); return }
         const over = e instanceof AgentError && (e.code === 'conflict' || e.code === NOT_FOUND)
         if (over) settle()
+        else lost.current = true
         if (alive.current) setState(over ? { over } : { over, text: noticeOf(e, 'confirm').text })
       },
     ).finally(() => { sending.current = false })
   }
-  return { state, sending, send }
+  return { state, owns: () => sending.current || lost.current, send }
 }
 
 /** On Connected: why the card wasn't answered, with Try again while it still can be. */
