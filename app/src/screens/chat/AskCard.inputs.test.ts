@@ -37,28 +37,39 @@ beforeEach(() => { host = document.createElement('div'); document.body.append(ho
 afterEach(() => { act(() => root.unmount()); host.remove() })
 const show = async (c: ActionCard) => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { key: c.id, actionId: c.id, initial: c })))) }
 
-/** Every value the tool will receive, as a row says it. */
-function leaves(v: unknown): string[] {
-  if (Array.isArray(v)) return v.length === 0 ? ['[]'] : v.flatMap(leaves)
-  if (v !== null && typeof v === 'object') return Object.keys(v).length === 0 ? ['{}'] : Object.values(v).flatMap(leaves)
-  if (v === true) return ['Yes']
-  if (v === false) return ['No']
-  if (v === null) return ['None']
+/** Every value the tool will receive, as a row says it, with the input names that lead to it. */
+function leaves(v: unknown, path: readonly string[]): { value: string; path: readonly string[] }[] {
+  if (Array.isArray(v)) return v.length === 0 ? [{ value: '[]', path }] : v.flatMap(x => leaves(x, path))
+  if (v !== null && typeof v === 'object') return Object.keys(v).length === 0 ? [{ value: '{}', path }] : Object.entries(v).flatMap(([k, x]) => leaves(x, [...path, k]))
   // A string that reads like another kind of value is shown quoted.
-  if (typeof v === 'string') return [/^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$/.test(v) ? JSON.stringify(v) : v]
-  return [String(v)]
+  const value = v === true ? 'Yes' : v === false ? 'No' : v === null ? 'None'
+    : typeof v === 'string' && /^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$/.test(v) ? JSON.stringify(v) : String(v)
+  return [{ value, path }]
+}
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+/** Whether a row's label says every name in an input's path, in order. */
+function names(label: string, path: readonly string[]): boolean {
+  const text = flat(label)
+  let at = 0
+  return path.every(step => { const i = text.indexOf(flat(step), at); at = i + flat(step).length; return i >= 0 })
 }
 /** The rows in view. A call with no inputs shows its one line, which has no name. */
 const rows = (within: ParentNode) => [...within.querySelectorAll('[data-card-rows] li')].map(r => ({ label: r.querySelector('[data-arg-label]')?.textContent ?? '', value: (r.querySelector('[data-arg-value]') ?? r).textContent! }))
 const moreOf = (el: Element | null): number => Number(/and ([\d,]+) more/.exec(el?.textContent ?? '')?.[1]?.replaceAll(',', '') ?? 0)
-/** Each value shown is one the call carries, each once. */
-function shownAreTheCalls(shown: readonly { value: string }[], args: Record<string, unknown>): void {
-  const left = Object.keys(args).length === 0 ? ['This tool takes no inputs.'] : Object.values(args).flatMap(leaves)
-  for (const r of shown) {
-    const at = left.indexOf(r.value)
-    expect(at, r.value).toBeGreaterThanOrEqual(0)
-    left.splice(at, 1)
-  }
+/** Each row is one input of the call, each once: its value, under a label that says its whole name. */
+function shownAreTheCalls(shown: readonly { label: string; value: string }[], args: Record<string, unknown>): void {
+  if (Object.keys(args).length === 0) { expect(shown.map(r => r.value)).toEqual(['This tool takes no inputs.']); return }
+  const inputs = Object.entries(args).flatMap(([k, v]) => leaves(v, [k]))
+  const taken = new Map<number, number>()
+  const give = (row: number, tried: Set<number>): boolean => inputs.some((input, i) => {
+    if (tried.has(i) || input.value !== shown[row]!.value || !names(shown[row]!.label, input.path)) return false
+    tried.add(i)
+    const held = taken.get(i)
+    if (held !== undefined && !give(held, tried)) return false
+    taken.set(i, row)
+    return true
+  })
+  shown.forEach((r, row) => expect(give(row, new Set()), `${r.label}: ${r.value}`).toBe(true))
 }
 
 /** What the single card must hold for any call. */
@@ -120,15 +131,16 @@ const REVIEWED: readonly Case[] = [
 /** The same, with every column filled, as the tables below take them. */
 const CASES = REVIEWED.map(([name, args, see = []]): [string, Record<string, unknown>, readonly string[]] => [name, args, see])
 
+/** Whatever a call may carry, nested to any depth. */
+const scalar = fc.oneof(fc.string({ maxLength: 20 }), fc.integer(), fc.boolean(), fc.constant(null), fc.constantFrom('500 EUR', '$5', 'x'.repeat(700), 'a@example.test'))
+const key = fc.oneof(fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_ .:-]{0,12}$/), fc.constantFrom('method', 'path', 'amount', 'to', 'cc', 'order_ids', 'notify_customer', 'url'))
+  .filter(k => k !== '__proto__' && k !== 'constructor' && k !== 'prototype')
+const { value } = fc.letrec<{ value: unknown }>(tie => ({
+  value: fc.oneof({ depthSize: 'small' }, scalar, fc.array(tie('value'), { maxLength: 4 }), fc.dictionary(key, tie('value'), { maxKeys: 4 })),
+}))
 describe('the card of a tool nobody has reviewed', () => {
   test.each(CASES)('%s %j: every input is in view or counted, under the tool\'s own name', (name, args, see) => holds(name, args, see))
 
-  const scalar = fc.oneof(fc.string({ maxLength: 20 }), fc.integer(), fc.boolean(), fc.constant(null), fc.constantFrom('500 EUR', '$5', 'x'.repeat(700), 'a@example.test'))
-  const key = fc.oneof(fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_ .:-]{0,12}$/), fc.constantFrom('method', 'path', 'amount', 'to', 'cc', 'order_ids', 'notify_customer', 'url'))
-    .filter(k => k !== '__proto__' && k !== 'constructor' && k !== 'prototype')
-  const { value } = fc.letrec<{ value: unknown }>(tie => ({
-    value: fc.oneof({ depthSize: 'small' }, scalar, fc.array(tie('value'), { maxLength: 4 }), fc.dictionary(key, tie('value'), { maxKeys: 4 })),
-  }))
   fcTest.prop([fc.stringMatching(/^[a-z]{2,8}(_[a-z]{2,8}){0,2}$/), fc.dictionary(key, value, { maxKeys: 8 })], { numRuns: runs('default') })(
     'whatever a call carries, each value is in view or counted, and no sentence is added', (name, args) => holds(name, args))
 })
@@ -155,7 +167,7 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
     await stepHolds(1, name, args, see)
   })
 
-  fcTest.prop([fc.array(fc.dictionary(fc.constantFrom('method', 'path', 'amount', 'note', 'to', 'x', 'y'), fc.oneof(fc.string({ maxLength: 12 }), fc.integer()), { maxKeys: 7 }), { minLength: 2, maxLength: 3 })], { numRuns: runs('default') })(
+  fcTest.prop([fc.array(fc.dictionary(key, value, { maxKeys: 7 }), { minLength: 2, maxLength: 3 })], { numRuns: runs('default') })(
     'whatever its steps carry, each closed step shows or counts every value', async calls => {
       await show(fix(calls.map((args, i) => step(i + 1, 'http_request', args))))
       for (const [i, args] of calls.entries()) await stepHolds(i + 1, 'http_request', args)
@@ -174,6 +186,18 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
     expect(rows(stepAt(1))).toEqual(closed)
     expect(rows(stepAt(2))).toEqual([{ label: 'Ticket id', value: '1' }])
     expect(stepAt(2).querySelector('[data-step-more]')).toBeNull()
+  })
+
+  const NESTED: readonly [string, Record<string, unknown>, readonly string[]][] = [
+    ['update_listing', { current: { stock: 3 }, next: 9 }, ['Current stock', 'Next']],
+    ['send_note', { skip: { tags: ['z'] } }, ['Skip tags 1']],
+    ['set_booking', { limit: { count: 2 }, keep: { owner: 'y' } }, ['Limit count', 'Keep owner']],
+  ]
+  test.each(NESTED)('%s %j: a nested input is named whole, on the card and on a closed step', async (name, args, labels) => {
+    await show(card(name, args))
+    expect(rows(host).map(r => r.label)).toEqual(labels)
+    await show(fix([step(1, name, args), step(2, 'close_ticket', { ticket_id: 1 })]))
+    expect(rows(stepAt(1)).map(r => r.label)).toEqual(labels)
   })
 
   test('a step on a reviewed tool keeps its short line and no rows while closed', async () => {

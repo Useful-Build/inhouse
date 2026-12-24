@@ -29,19 +29,20 @@ function ArgValue({ row, open, onOpen }: { row: ArgRow; open: boolean; onOpen: (
 }
 
 /**
- * Every argument as a row. On the card (`limit` set) only the first `limit` show, each by its plain field name, and the rest
+ * Every argument as a row. On the card (`limit` set) only the first `limit` show, each by its plain field name (`whole`:
+ * by every name that leads to it), and the rest
  * wait behind the card's "Show N more". In the side panel (no `limit`) every row shows by its full name, the first
  * `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under them. The button stays (as "Show fewer
  * details") so focus never drops to the page. `onFolded`: told whether a row or a value still waits behind Show all.
  */
-export function ArgList({ rows, limit, money, onFolded, className }: { rows: ArgRow[]; limit?: number; money?: boolean; onFolded?: (folded: boolean) => void; className?: string }) {
+export function ArgList({ rows, limit, whole, onFolded, className }: { rows: ArgRow[]; limit?: number; whole?: boolean; onFolded?: (folded: boolean) => void; className?: string }) {
   const id = useId()
   const [all, setAll] = useState(false)
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const compact = limit !== undefined
   const long = !compact && rows.length > ARGS_SHOWN
   const shown = compact ? rows.slice(0, limit) : all || !long ? rows : rows.slice(0, ARGS_SHOWN)
-  const labels = compact ? (money ? moneyLabels(rows) : shortLabels(rows)) : rows.map(r => r.label)
+  const labels = compact ? (whole ? moneyLabels(rows) : shortLabels(rows)) : rows.map(r => r.label)
   const folded = (long && !all) || shown.some((r, i) => folds(r.value) && !opened.has(i))
   // Before the paint, so no caption ever says it shows what is still folded.
   useLayoutEffect(() => { onFolded?.(folded); return () => onFolded?.(false) }, [folded, onFolded])

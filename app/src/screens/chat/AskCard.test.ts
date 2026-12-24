@@ -740,7 +740,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   })
   test('the card names its fields plainly: a nested path reads as its last name and the item it sits in', async () => {
     const lines = [0, 1, 2].map(k => `body.data.attributes.variants[${k}].sku: "SKU-${k}"`)
-    await show({ actionId: AC, initial: write({ lines }) })
+    await show({ actionId: AC, initial: write({ lines, spend: { makes: 'other', quote: 'lost' } }) })
     expect(args()).toEqual([['Sku 1', 'SKU-0'], ['Sku 2', 'SKU-1']])
     expect(text()).not.toContain('body.data')
   })

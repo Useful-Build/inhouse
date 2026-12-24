@@ -8,7 +8,7 @@ import { RowLine } from './ItemRow'
 import { OrderRows } from './OrderRows'
 import { spendSource } from './spend-words'
 import { SpendRows } from './SpendRows'
-import { hasJoiners, JOINER_NOTE, unreviewedText } from './unreviewed'
+import { hasJoiners, isUnknown, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 
 /** What a single card asks, as rows: its arguments (or lines), then the store's facts. `limit` caps the rows (the card); none shows all (the panel). */
@@ -52,7 +52,7 @@ export function SingleRows({ card, args, limit, onFolded }: { card: ActionCard; 
           {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
         </ul>
       )}
-      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} money={card.movesMoney} onFolded={onFolded} className={under} />)
+      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} whole={card.movesMoney || isUnknown(card)} onFolded={onFolded} className={under} />)
         : takeMain > 0 && (
           <ul className={cn('m-0 list-none p-0 text-approval-row text-foreground-2', under)} data-card-rows>
             {(main as string[]).slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2 leading-body wrap-anywhere last:border-b-0">{l}</li>)}
