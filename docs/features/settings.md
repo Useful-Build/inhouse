@@ -229,14 +229,19 @@ Settings: Team memory
             an email, phone or street address always wait and carry a "Has contact details" note). A proposed change
             waits beside the approved words, which count for everyone until an admin decides: its row reads "Now: ..."
             with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
-            the rule as it was. The admins get one bell a day while something waits (it opens this page and turns read
-            once nothing does), and whoever proposed a rule gets one with the decision. No line says how often it was
+            the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page
+            says so and shows it again. Only whoever proposed a change, in a chat nobody else reads, or an admin can
+            replace it or take it back in a task; anyone else hears that a change waits, without its words. Each rule
+            names who last changed it and when, and the words before the last change are kept. The admins get one bell a day while something waits (it opens this page and turns read
+            once nothing does), and whoever proposed a rule gets one with the decision, also when an admin's Forget or
+            own words settle it. No line says how often it was
             used. The demo has one change and one retirement waiting;
             Forget removes a line with an Undo toast (an undone line waits under Pending approval again) and the Inhouse
             agent page's count follows; the switch is off until an admin turns it on
-            (off, or reset: what an active admin says in their own message in their own chat counts at once, without
-            contact details; rules from members, routines, check-backs, long jobs and shared Slack channels always wait.
-            On: every rule waits. A brand that set the switch keeps its choice); both survive a reload and Reset demo clears them; Add in a task opens a
+            (off, or reset: a rule counts right away when an admin tells it to the agent themselves, in their own chat and
+            without contact details. A rule the agent picks up while reading a file, a page or a tool waits for an
+            admin's OK. Rules from members, routines, check-backs, long jobs and shared Slack channels always wait. On:
+            every rule waits. A brand that set the switch keeps its choice); both survive a reload and Reset demo clears them; Add in a task opens a
             new task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
@@ -245,7 +250,10 @@ Settings: Team memory
             src/agent/mock.memory-approval.test.ts (the demo)
   Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page
             shows Off; no browser test opens this page from the bell; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
-            store's tests prove it)
+            store's tests prove it); the contact check doesn't notice an email written with spaces or as "at" and
+            "dot", a phone number in words, a short order number or a customer's name; when an answer holds an address
+            the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
+            so the lookup grows with the log
 
 Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Settings -> Auto-approvals (`#/settings/you-permissions`); the demo, the same page (Sam's Add
