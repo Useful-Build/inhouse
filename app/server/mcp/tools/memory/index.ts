@@ -84,7 +84,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
 
   memory_save: tool({
     input: z.object({
-      scope: z.enum(['brand', 'person']).describe('"brand": the whole team shares it (usually waits for an admin\'s OK). "person": the preference of the person you\'re helping (counts at once).'),
+      scope: z.enum(['brand', 'person']).describe('"brand": the whole team shares it (may wait for an admin\'s OK; the answer says which). "person": the preference of the person you\'re helping (counts at once).'),
       text,
     }).strict(),
     async call({ scope: factScope, text: t }, scope, deps) {
