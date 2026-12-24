@@ -205,6 +205,8 @@ export interface UiState {
   todayAbout: AttachedCard | null
   chatDraft: string
   atts: Attachment[]
+  /** New Task's words came back without the files added with them: said over its composer until the words go or a file is added. Not saved. */
+  draftLostFiles: boolean
   /** Chosen model id, or null for the agent data's default. */
   modelSel: string | null
   /**
@@ -385,7 +387,8 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // Each composer keeps its own text and files: Today, and every chat by id. The open one lives in todayDraft,
 // chatDraft and atts (what the screens and ask() read); the others wait in `drafts` until their composer opens again.
 
-export interface ComposerDraft { text: string; atts: Attachment[] }
+/** `lostFiles`: New Task's, whose files don't wait with its words. */
+export interface ComposerDraft { text: string; atts: Attachment[]; lostFiles?: true }
 /** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
 export interface AttachedCard {
   id: string

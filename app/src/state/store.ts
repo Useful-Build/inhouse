@@ -524,7 +524,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(s => ({
         page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, replyTo: null, modelSel: null, toolOff: without(s.toolOff, ''),
         // The words left in New Task come back with its composer (the swap below), or are still there when it is the open one. Its files don't.
-        atts: [], ...(prefill === '' && composerKey(s) === NEW_TASK ? {} : { chatDraft: prefill }),
+        atts: [], ...(prefill === '' && composerKey(s) === NEW_TASK ? { draftLostFiles: s.chatDraft !== '' && (s.draftLostFiles || s.atts.length > 0) } : { chatDraft: prefill, draftLostFiles: false }),
       }))
     },
     openChat: id => {
