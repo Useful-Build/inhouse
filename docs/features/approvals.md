@@ -439,11 +439,15 @@ demo's Larkdesk ticket chat)
             It notifies the customer."; a generic request tool's method and path read as what it does, "Delete campaign 123 in
             Klaviyo"); a card with it shows no argument rows, only "N inputs" and "Show more", and the panel shows the sentence
             over every input; an input that says how much ("Amount 500") always stays on the card, first, with "Show N
-            more" for the rest; recipients count to, cc and bcc together; when the sentence would say no more than the
-            title ("Notes write in Notes desk"), or can't say the whole call (recipients it can't count, a path that names
-            what happens earlier on, has an id with no name or runs something) there is none and the rows below stay;
+            more" for the rest; recipients count to, cc and bcc together, only when each
+            is one address and nothing else in the call names people; when the sentence would say no more than the
+            title ("Notes write in Notes desk"), or can't say the whole call (recipients it can't count, a list of things it doesn't count, a path
+            with a step that isn't one plain word, an id with no name, or a POST that isn't adding to a collection or doing
+            one plain thing to one thing) there is none and the rows below stay;
             Approve's caption is "It goes out now, exactly as shown." only when no input is hidden, else "It goes out
-            now. The rest of what it sends is behind Show more."; `[data-card-unreviewed]` (one sentence:
+            now. The rest of what it sends is behind Show more.", or "It goes out now. Press Show all to see the rest." while a
+            long value or the panel's long list is folded; a call about money (by its tool's name or path) with no input that
+            says how much keeps every input on the card; `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
@@ -684,7 +688,7 @@ Approvals and chat: a whole fix on one card (product and demo)
             `[data-step-items]`; "Approve all N steps", "Change something", "No"
   Expected: the card is the same in the task, in Approvals and in its settled panel ("Show details"): the tools' logos and "One
             approval covers all N steps", the server's title, and each step in order as a button with its title and one line
-            on what it changes. A step opens inside the card, any number at once, to everything it changes: a batch step
+            on what it changes, with how much when a tool nobody has reviewed says so ("Refund order 1001 in Acme. Amount: 500"). A step opens inside the card, any number at once, to everything it changes: a batch step
             reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
             reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
             Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",

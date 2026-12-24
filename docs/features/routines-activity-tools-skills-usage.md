@@ -540,7 +540,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything");
             the notice (`[data-connect-notice]`) with Copy details; buttons "Continue to <name>" with
             `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), `[data-other-hosts]` with its box ("I
-            know <host> and trust it with this account") when another host finishes the sign-in, "Connect" (a
+            know <host> and trust it with this account") when the sign-in also goes to another host, "Connect" (a
             key, with its "Where to find it" link), "Save app and sign in at <host>", "Start a built connector", "Not
             now", "Continue to the tools", "Confirm and connect", "Close"; on Connected the rows (`[data-row=read|ask|
             write|off]`), "Review each tool" (the tool page's Permissions tab), "Try it in a task" and "Done"; fields "API key" and "Client secret" (type password), "Header name",
@@ -638,12 +638,15 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
             body stays `metadata_unreadable`. The login server's document must name the issuer asked for,
             with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
-            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A known vendor's sign-in page (a
-            catalog tool's, Google's, Microsoft's, Slack's or GitHub's, `shared/login-server.ts`) is taken only with that
-            vendor's own token address and issuer, at detect and again when a sign-in starts; anything else is refused
-            `metadata_mismatch`. Any other sign-in that another host finishes says so ("You sign in at <page>, but <host>
-            finishes the sign-in and could use that account."), and Continue (or Save app) waits until the Admin ticks
-            that they know that host. On connect (no tool confirmed yet) there is no review: once
+            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A vendor's own sign-in page (a
+            catalog tool's or Slack's, `shared/login-server.ts`) is taken only with that vendor's token address and issuer and a
+            tool on that vendor's hosts; Google's, Microsoft's and GitHub's, which many tools use, with their own token address
+            and any tool. Detect, a sign-in's start and each renewal hold to it: the first two refuse with
+            `metadata_mismatch`, a renewal sends nothing and the tool asks to sign in again. A sign-in that also goes to a host its
+            page doesn't show says so ("You sign in at <page>, but <host> gets the sign-in and could use that account."): the
+            tool's own host on a Google, Microsoft or GitHub account (never those companies' own tools), else a token address or
+            issuer that isn't the page's host or under it. Continue (or Save app) waits until the Admin ticks that they know that
+            host; "Sign in again", "Sign in to <name>" and the tools menu's Reconnect open the dialog there instead of leaving. On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm

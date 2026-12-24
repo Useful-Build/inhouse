@@ -894,7 +894,8 @@ Chat: the tools menu's tools that need attention
             listed. An Admin's row is the fix ("Resume" resumes it in place, the row saying "Resuming", then the toast
             "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
             its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
-            its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
+            its page's connect start; a login server that needs the team's own app, or a
+            sign-in that also goes to another host (the dialog names it), opens the connect dialog, and a
             refusal or failed start says "We couldn't start the sign-in. Try again."). A Member's row is text only and
             names the team's active Admins by first name, "Ask Sam or Dana to reconnect it." or "... to resume it."
             ("Ask an admin" when no Admin is known), with nothing to press. A tool that isn't answering has no action
