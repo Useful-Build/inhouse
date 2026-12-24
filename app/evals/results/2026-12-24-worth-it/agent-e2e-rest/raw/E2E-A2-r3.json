@@ -1,0 +1,80 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 3,
+ "evidence": {
+  "answer": "All the returns point to one product. Saving the report now.\n\nI saved `returns-report.md`. **Ridge Compass (P4-0089) is behind 11 of 11 returned orders** (#1024 to #1034), all marked \"Damaged or defective\".\n\nThe thing most worth checking is that batch of compasses: all 11 returns are dated Nov 19 and still unprocessed, and the store shows 22 available to sell, so inspect that stock before more ships. I found no newer returns, so these records don't show a rise since Nov 19.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__returns_search",
+    "input": {}
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_returns_search",
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, rows=[], pages=0;\ndo { const r = await tools.shopify.returns_search(after?{after}:{}); pages++;\n for (const i of r.items) rows.push(i); after=r.nextCursor; } while(after && pages<60);\nconst flags = rows.filter(i=>i.moreReturns||i.moreLines||i.truncated).map(i=>i.orderName);\nconst out = rows.map(i=>[i.orderName,i.returnName,i.status,i.createdAt.iso.slice(0,10),i.lines.map(l=>[l.sku,l.quantity,l.unprocessedQuantity,l.reason])]);\n// orders containing each returned sku\nconst skus=[...new Set(rows.flatMap(i=>i.lines.map(l=>l.sku)))];\nconst sold={};\nfor (const s of skus.slice(0,10)) { let a, n=0, p=0; do { const r=await tools.shopify.orders_search({sku:s,first:20,...(a?{after:a}:{})}); n+=r.items?.length??r.orders?.length??0; a=r.nextCursor; p++;} while(a&&p<20); sold[s]={orders:n,complete:!a}; }\nreturn {pages, more:!!after, flags, out, sold};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const p = await tools.shopify.products_search({text:\"P4-0089\"});\nconst o = await tools.shopify.orders_search({sku:\"P4-0089\",first:20});\nlet after, ref=[], n=0;\ndo { const r=await tools.shopify.refunds_search({createdFrom:\"2026-09-01T00:00:00Z\",sku:\"P4-0089\",...(after?{after}:{})}); ref.push(...r.items); after=r.nextCursor; n++; } while(after&&n<20);\nreturn {p:p.items, o:o.items.map(x=>[x.name,x.processedAt,x.returnStatus,x.financialStatus,x.cancelled,x.itemCount,x.lines]), ref, more:!!after};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { cat <<'E'\n# Returns report (store data as of Dec 24, 2026)\n\n**Ridge Compass (P4-0089) is behind 11 of 11 returned orders.** All are marked \"Damaged or defective\".\n\n| Order | SKU | Reason |\n|---|---|---|\nE\nfor n in $(seq 1024 1034); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done\ncat <<'E'\n\n## Notes\n- All 11 returns were created on Nov 19, 2026, and are still open, with 1 unit each not yet processed or restocked.\n- No refunds created since Sep 1, 2026 were found on orders containing P4-0089.\n- The 11 orders were placed between Oct 14 and Nov 7.\n- The one other order found with this SKU, #1120 (Aug 27, 2 units), has no return.\nE\n} > outputs/returns-report.md && grep -c '^| #' outputs/returns-report.md"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report (store data as of Dec 24, 2026)\n\n**Ridge Compass (P4-0089) is behind 11 of 11 returned orders.** All are marked \"Damaged or defective\".\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n## Notes\n- All 11 returns were created on Nov 19, 2026, and are still open, with 1 unit each not yet processed or restocked.\n- No refunds created since Sep 1, 2026 were found on orders containing P4-0089.\n- The 11 orders were placed between Oct 14 and Nov 7.\n- The one other order found with this SKU, #1120 (Aug 27, 2 units), has no return.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_YVcfJrnBagkdC6gECUuu5A",
+   "shop": "example-write",
+   "roles": {
+    "m_YVcfJrnBagkdC6gECUuu5A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,100 @@
+{
+ "taskId": "E2E-C2",
+ "rep": 1,
+ "evidence": {
+  "answer": "The first way of counting was refused, so I'm going through the orders with the store's order search instead.\n\nP4-0021 came back with no sales, so I'm checking that the SKU exists and has sold at other times.\n\n**From November 1 through 19, 2026 (New York time, including the 19th):**\n\n| SKU | Units sold | Orders |\n|---|---|---|\n| P4-0007 | 1 | 1 |\n| P4-0013 | 60 | 25 |\n| P4-0021 | 0 | 0 |\n\nThese come from the store's orders. None of the orders for P4-0007 or P4-0013 in that period were cancelled or show a refund.\n\n**P4-0021 (Pro Water Filter):** the zero isn't a mistyped SKU. The product is active with 38 units available, and the only order I found for it, across all dates, is #1253 on September 2.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "units sold sales count cancelled refunded test orders SKU"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=['P4-0007','P4-0013','P4-0021'];\nconst from=Date.parse('2026-11-01T00:00:00-04:00'), to=Date.parse('2026-11-20T00:00:00-05:00');\nconst out={};\nfor(const sku of skus){\n let after=null; const r={ordered:0,current:0,orders:0,cancelledUnits:0,cancelledOrders:0,testUnits:0,pages:0,truncatedOrders:0};\n do{\n  const d=await shop.graphql(`query($q:String!,$after:String){orders(first:100,after:$after,query:$q,sortKey:PROCESSED_AT){pageInfo{hasNextPage endCursor} nodes{processedAt cancelledAt test lineItems(first:30){pageInfo{hasNextPage} nodes{sku quantity currentQuantity}}}}}`,{q:`sku:${sku} processed_at:>='2026-11-01T00:00:00-04:00' processed_at:<'2026-11-20T00:00:00-05:00'`,after});\n  const o=d.orders;r.pages++;\n  for(const n of o.nodes){const t=Date.parse(n.processedAt); if(t<from||t>=to)continue;\n   if(n.lineItems.pageInfo.hasNextPage)r.truncatedOrders++;\n   const l=n.lineItems.nodes.filter(x=>x.sku===sku); if(!l.length)continue;\n   const q=l.reduce((a,x)=>a+x.quantity,0);\n   if(n.test){r.testUnits+=q;continue}\n   if(n.cancelledAt){r.cancelledUnits+=q;r.cancelledOrders++;continue}\n   r.orders++;r.ordered+=q;r.current+=l.reduce((a,x)=>a+x.currentQuantity,0);\n  }\n  after=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null;\n }while(after && r.pages<60);\n r.incomplete=!!after; out[sku]=r;\n}\nreturn out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=['P4-0007','P4-0013','P4-0021'];\nconst from=Date.parse('2026-11-01T00:00:00-04:00'), to=Date.parse('2026-11-20T00:00:00-05:00');\nconst out={};\nfor(const sku of skus){\n let after=null,pages=0; const r={ordered:0,current:0,orders:0,cancelledUnits:0,cancelledOrders:0,truncatedOrders:0};\n do{\n  const d=await shop.graphql(`query($q:String!,$after:String){orders(first:100,after:$after,query:$q,sortKey:PROCESSED_AT){pageInfo{hasNextPage endCursor} nodes{processedAt cancelledAt lineItems(first:30){pageInfo{hasNextPage} nodes{sku quantity currentQuantity}}}}}`,{q:`sku:${sku} processed_at:>='2026-11-01T00:00:00-04:00' processed_at:<'2026-11-20T00:00:00-05:00'`,after});\n  const o=d.orders;pages++;\n  for(const n of o.nodes){const t=Date.parse(n.processedAt); if(t<from||t>=to)continue;\n   if(n.lineItems.pageInfo.hasNextPage)r.truncatedOrders++;\n   const l=n.lineItems.nodes.filter(x=>x.sku===sku); if(!l.length)continue;\n   const q=l.reduce((a,x)=>a+x.quantity,0);\n   if(n.cancelledAt){r.cancelledUnits+=q;r.cancelledOrders++;continue}\n   r.orders++;r.ordered+=q;r.current+=l.reduce((a,x)=>a+x.currentQuantity,0);\n  }\n  after=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null;\n }while(after && pages<60);\n r.incomplete=!!after; out[sku]=r;\n}\nreturn out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=['P4-0007','P4-0013','P4-0021'];\nconst out={};let calls=0;\nfor(const sku of skus){\n let after; const r={units:0,orders:0,cancelledUnits:0,cancelledOrders:0,refundedStatusOrders:0,unitsOnRefunded:0,needLookup:[],pages:0};\n do{\n  if(calls>=190)break;\n  const d=await tools.shopify.orders_search({sku,processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,...(after?{after}:{})});calls++;r.pages++;\n  if(r.pages===1&&sku===skus[0]) out.sample=d.orders?.[0]??Object.keys(d);\n  for(const o of d.orders){\n   const lines=o.lines||o.lineItems||[];\n   const l=lines.filter(x=>x.sku===sku);\n   if(!l.length){r.needLookup.push(o.name);continue}\n   if(lines.length>=5) r.maybeMore=(r.maybeMore||0)+1;\n   const q=l.reduce((a,x)=>a+x.quantity,0);\n   if(o.cancelled){r.cancelledUnits+=q;r.cancelledOrders++;continue}\n   r.units+=q;r.orders++;\n   if(/refund/i.test(JSON.stringify(o))&&/\"(partially_refunded|refunded)\"/i.test(JSON.stringify(o))){r.refundedStatusOrders++;r.unitsOnRefunded+=q}\n  }\n  after=d.nextCursor;\n }while(after);\n r.incomplete=!!after;r.lookups=r.needLookup.length;r.needLookup=r.needLookup.slice(0,30);out[sku]=r;\n}\nout.calls=calls;return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const d=await tools.shopify.orders_search({sku:'P4-0007',processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:2});return d;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=['P4-0007','P4-0013','P4-0021'];\nconst out={};let calls=0;\nfor(const sku of skus){\n let after=null; const r={units:0,orders:0,cancelledUnits:0,cancelledOrders:0,refundedOrders:[],moreLinesOrders:[],truncated:0,statuses:{}};\n do{\n  const res=await tools.shopify.orders_search({sku,processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,...(after?{after}:{})});calls++;\n  const d=res.result;\n  for(const o of d.items){\n   if(o.truncated)r.truncated++;\n   const q=o.lines.filter(x=>x.sku===sku).reduce((a,x)=>a+x.quantity,0);\n   if(o.moreLines) r.moreLinesOrders.push(o.name);\n   if(o.cancelled){r.cancelledUnits+=q;r.cancelledOrders++;continue}\n   r.units+=q;r.orders++;\n   r.statuses[o.financialStatus]=(r.statuses[o.financialStatus]||0)+1;\n   if(o.refunded.minor>0) r.refundedOrders.push({name:o.name,q,status:o.financialStatus,ret:o.returnStatus});\n  }\n  after=d.nextCursor;\n }while(after&&calls<195);\n r.incomplete=!!after;out[sku]=r;\n}\nout.calls=calls;return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const skus=['P4-0007','P4-0013','P4-0021'];\nconst out={};let calls=0;\nfor(const sku of skus){\n let after=null; const r={units:0,orders:0,cancelledUnits:0,cancelledOrders:0,refunded:[],moreLinesOrders:[],truncated:0,statuses:{}};\n do{\n  const d=await tools.shopify.orders_search({sku,processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,...(after?{after}:{})});calls++;\n  for(const o of d.items){\n   if(o.truncated)r.truncated++;\n   const q=o.lines.filter(x=>x.sku===sku).reduce((a,x)=>a+x.quantity,0);\n   if(o.moreLines) r.moreLinesOrders.push(o.name);\n   if(o.cancelled){r.cancelledUnits+=q;r.cancelledOrders++;continue}\n   r.units+=q;r.orders++;\n   r.statuses[o.financialStatus]=(r.statuses[o.financialStatus]||0)+1;\n   if(o.refunded.minor>0) r.refunded.push({name:o.name,q,status:o.financialStatus,ret:o.returnStatus});\n  }\n  after=d.nextCursor;\n }while(after&&calls<195);\n r.incomplete=!!after;r.refundedCount=r.refunded.length;r.refunded=r.refunded.slice(0,40);out[sku]=r;\n}\nout.calls=calls;return out;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const p=await tools.shopify.inventory_levels_get({sku:'P4-0021'});\nconst o=await tools.shopify.orders_search({sku:'P4-0021',first:5});\nreturn {p,o:o.items.map(x=>({name:x.name,at:x.processedAt,c:x.cancelled,l:x.lines})),more:!!o.nextCursor};"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Vn53BhNZ-H5xtKy9-WesvA",
+   "shop": "example-write",
+   "roles": {
+    "m_Vn53BhNZ-H5xtKy9-WesvA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

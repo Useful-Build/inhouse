@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "order_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Order #1042 is for 2 pairs of Lite Gaiters (SKU P4-0013) at $34.53 each, $69.06 ",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 7430,
+   "cacheReadTokens": 102731,
+   "outputTokens": 1205,
+   "cacheCreation1hTokens": 7430
+  },
+  "turnId": "t_YYwKwTw8QHmwqcQpP3yjQA",
+  "askedAs": "eval-51514312244-1-n05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 7430,
+   "cacheReadTokens": 102731,
+   "outputTokens": 1205,
+   "cacheCreation1hTokens": 7430
+  },
+  "costUsd": 0.055,
+  "answer": "Order #1042 is for 2 pairs of Lite Gaiters (SKU P4-0013) at $34.53 each, $69.06 ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f5912376259a11d2de43ecd0c63bfb092fc0a9d9e26a9c7df91dda5571d80f70",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__inventory_levels_get\",\"max_resu"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e0b636e634f54c36ea571b601943fc62293a3e45bc436a62092f838940f0ec5b",
+    "inputExcerpt": "{\"query\":\"damaged items replacement refund policy returns\"}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   }
+  ]
+ }
+}

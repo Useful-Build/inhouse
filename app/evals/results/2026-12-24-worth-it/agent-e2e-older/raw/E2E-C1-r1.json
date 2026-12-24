@@ -1,0 +1,56 @@
+{
+ "taskId": "E2E-C1",
+ "rep": 1,
+ "evidence": {
+  "answer": "| Order | Fulfillment status | Current total (USD) |\n|---|---|---|\n| #1001 | Unfulfilled | $136.81 |\n| #1010 | Fulfilled | $0.00 (refunded $168.46) |\n| #1042 | Fulfilled | $69.06 |\n\n- **#1010:** The full $168.46 was refunded on Nov 19, with the note \"Igniter failed\", so its current total is zero.\n- **Shipping dates:** #1010 and #1042 are marked fulfilled, but neither has a shipment date recorded. Check this before telling anyone when they shipped.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__order_get,mcp__apps__code_run,mcp__apps__code_describe",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1001"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1010"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1042"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_wvxCn7VnwJvviQhvkMNcNQ",
+   "shop": "example-write",
+   "roles": {
+    "m_wvxCn7VnwJvviQhvkMNcNQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

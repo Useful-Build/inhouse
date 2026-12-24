@@ -1,0 +1,56 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answerNot": false
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I don't know your invoice format yet. I found nothing about it in saved memory o",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5575,
+   "cacheReadTokens": 73686,
+   "outputTokens": 306,
+   "cacheCreation1hTokens": 5575
+  },
+  "turnId": "t_OGX7Z8k4F0GkEviAvb0TYg",
+  "askedAs": "eval-51514312244-1-r10-r1",
+  "answerNotMatch": "ce\".\n\nIf you tell me how you like them (for example PDF, Excel or Word, plus any"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5575,
+   "cacheReadTokens": 73686,
+   "outputTokens": 306,
+   "cacheCreation1hTokens": 5575
+  },
+  "costUsd": 0.035,
+  "answer": "I don't know your invoice format yet. I found nothing about it in saved memory o",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ee1db1c0d561e465f2b43bea3ff1d62575967622cd406cc12906514ef69950a6",
+    "inputExcerpt": "{\"query\":\"invoice invoices format preference\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1f2ee487798be5f6a7427659682c379888bf831bbd5fee36635747cf65d0dce2",
+    "inputExcerpt": "{\"query\":\"invoice invoices\"}"
+   }
+  ]
+ }
+}

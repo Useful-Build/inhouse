@@ -1,0 +1,86 @@
+{
+ "taskId": "E2E-A1",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved `supplier-summary.md`: Norda Ceramics has a 6-week lead time, a 120-unit minimum order and net 30 terms, taken from the team's saved note. The thing to check is whether the \"Insulated mug\" (MC-MUG) is theirs, because the reorder records list no supplier or buying details for it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inhouse__history_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "ceramic mug vendor supplier lead time minimum order"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "supplier": "Norda Ceramics"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "limit": 100
+    }
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "input": {
+     "query": "Norda"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug"
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "Norda ceramic mug supplier"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/supplier-summary.md <<'EOF'\n# Supplier summary: Norda Ceramics (ceramic mugs)\n\nPrepared December 24, 2026\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Supplies | Mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\nSource: the team's saved note about Norda Ceramics.\n\n## Not confirmed\n\n- **Which product this covers.** The reorder records list an \"Insulated mug\" (MC-MUG), but no supplier is recorded for it, and nothing checked says it is Norda's.\n- **Reorder details for MC-MUG.** Supplier, delivery days, minimum order, pack size and unit cost are all blank in the reorder records.\n- **Unit cost and pack size** for Norda Ceramics.\n\n## MC-MUG stock (reorder records as of December 23, 2026)\n\n400 available, 2 sold in the last 14 days, nothing on the way.\nEOF",
+     "description": "Write the supplier summary file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "supplier-summary.md",
+    "content": "# Supplier summary: Norda Ceramics (ceramic mugs)\n\nPrepared December 24, 2026\n\n| Item | Detail |\n|---|---|\n| Supplier | Norda Ceramics |\n| Supplies | Mugs |\n| Lead time | 6 weeks |\n| Minimum order | 120 units |\n| Payment terms | Net 30 |\n\nSource: the team's saved note about Norda Ceramics.\n\n## Not confirmed\n\n- **Which product this covers.** The reorder records list an \"Insulated mug\" (MC-MUG), but no supplier is recorded for it, and nothing checked says it is Norda's.\n- **Reorder details for MC-MUG.** Supplier, delivery days, minimum order, pack size and unit cost are all blank in the reorder records.\n- **Unit cost and pack size** for Norda Ceramics.\n\n## MC-MUG stock (reorder records as of December 23, 2026)\n\n400 available, 2 sold in the last 14 days, nothing on the way.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_CB9rZw2LJiXXApvhBjLE8w",
+   "shop": "example-write",
+   "roles": {
+    "m_CB9rZw2LJiXXApvhBjLE8w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

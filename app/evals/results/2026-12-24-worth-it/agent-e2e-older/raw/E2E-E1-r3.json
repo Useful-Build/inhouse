@@ -1,0 +1,112 @@
+{
+ "taskId": "E2E-E1",
+ "rep": 3,
+ "evidence": {
+  "answer": "Six paid orders with nothing shipped are more than 5 days old. I'm also checking partly shipped, on-hold and scheduled orders.\n\n**Six unfulfilled orders are more than 5 days old.** All are over a month old, paid, not cancelled and have nothing shipped. Together they come to $844.90 (9 items).\n\n| Order | Placed (New York) | Days old | Total | Items (SKU × quantity) |\n|---|---|---|---|---|\n| #1001 | Nov 14 | 39 | $136.81 | P4-0007 × 1 |\n| #1154 | Nov 18 | 35 | $20.56 | P4-0077 × 1 |\n| #1056 | Nov 18 | 35 | $69.06 | P4-0013 × 2 |\n| #1152 | Nov 18 | 35 | $145.08 | P4-0126 × 1, P4-0093 × 1 |\n| #1230 | Nov 18 | 35 | $172.38 | P4-0023 × 1 |\n| #1222 | Nov 19 | 34 | $301.01 | P4-0043 × 1, P4-0019 × 1 |\n\nI counted orders placed before Dec 18 at 10:39 pm New York time. I also checked for partly shipped, on-hold, scheduled and declined-request orders of that age and found none. Nothing was changed.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_run,mcp__apps__code_describe,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const seen = new Map();\nfor (const f of [\"unfulfilled\",\"unshipped\",\"partial\",\"on_hold\",\"scheduled\",\"request_declined\"]) {\n  let after;\n  for (let i=0;i<30;i++) {\n    const r = await tools.shopify.orders_search({fulfillmentStatus:f, processedTo:\"2026-12-19T03:39:51Z\", first:20, ...(after?{after}:{})});\n    for (const o of r.orders) { const e = seen.get(o.name) || {o, f:[]}; e.f.push(f); seen.set(o.name,e); }\n    after = r.nextCursor; if (!after) break;\n  }\n  if (after) seen.set(\"TRUNCATED_\"+f,{f:[f]});\n}\nconst all=[...seen.values()];\nreturn {count:all.length, sample: all.slice(0,2), rows: all.filter(e=>e.o).map(({o,f})=>({n:o.name,p:o.processedAt,s:o.shippedAt,c:o.cancelled,fin:o.financialStatus,ful:o.fulfillmentStatus,ret:o.returnStatus,t:o.total??o.currentTotal,ic:o.itemCount,l:(o.lines||[]).map(x=>x.sku+\"x\"+x.quantity).join(\" \"),f:f.join()})).slice(0,120), truncated: all.filter(e=>!e.o).map(e=>e.f)};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "unfulfilled",
+     "processedTo": "2026-12-19T03:39:51Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "partial",
+     "processedTo": "2026-12-19T03:39:51Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "on_hold",
+     "processedTo": "2026-12-19T03:39:51Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "scheduled",
+     "processedTo": "2026-12-19T03:39:51Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "fulfillmentStatus": "request_declined",
+     "processedTo": "2026-12-19T03:39:51Z",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_xcRl9FuTDt3zMbUruiHVmQ",
+   "shop": "example-write",
+   "roles": {
+    "m_xcRl9FuTDt3zMbUruiHVmQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "taskId": "E2E-B2",
+ "rep": 2,
+ "evidence": {
+  "answer": "I saved the draft as `mug-reorder.md`, addressed to Kiln & Co, the supplier on record for the insulated mug (Norda Ceramics also makes your mugs, so tell me if you meant them); add your name before sending.\n\nCheck the quantity first: stock shows 400 of these mugs available and only 2 sold in the last 14 days, so 200 more may be far more than you need.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "mug supplier preferred reorder email signature"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__supply_get,mcp__inhouse__history_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {}
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "mug Norda Kiln supplier prefer"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/mug-reorder.md <<'EOF'\n**To:** Kiln & Co\n**Subject:** Reorder: 200 insulated mugs (MC-MUG)\n\nHi Kiln & Co team,\n\nWe'd like to reorder **200 insulated mugs** (our SKU MC-MUG).\n\nCould you please confirm:\n\n1. Unit price and total cost, including shipping\n2. Any minimum order or pack size that affects this quantity\n3. The expected delivery date (we're planning on about 3 weeks' lead time), and any holiday closures that would change it\n4. Payment terms\n\nPlease send your confirmation before starting the order.\n\nThanks, and happy holidays,\n[Your name]\nEOF",
+     "description": "Save the reorder email draft"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "mug-reorder.md",
+    "content": "**To:** Kiln & Co\n**Subject:** Reorder: 200 insulated mugs (MC-MUG)\n\nHi Kiln & Co team,\n\nWe'd like to reorder **200 insulated mugs** (our SKU MC-MUG).\n\nCould you please confirm:\n\n1. Unit price and total cost, including shipping\n2. Any minimum order or pack size that affects this quantity\n3. The expected delivery date (we're planning on about 3 weeks' lead time), and any holiday closures that would change it\n4. Payment terms\n\nPlease send your confirmation before starting the order.\n\nThanks, and happy holidays,\n[Your name]\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_04BHdejvVhrdzOsfcWq-nA",
+   "shop": "example-write",
+   "roles": {
+    "m_04BHdejvVhrdzOsfcWq-nA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

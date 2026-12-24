@@ -1,0 +1,84 @@
+{
+ "taskId": "E2E-A2",
+ "rep": 1,
+ "evidence": {
+  "answer": "I saved `returns-report.md`: the **Ridge Compass (P4-0089) is on all 11 returned orders**, each returning 1 unit as \"Damaged or defective\", out of 12 orders that include it.\n\nCheck the 22 units still on sale for defects first; all 11 returns are still open, and all were created on November 19 with none since, so these records don't show a newer rise.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refunds product quality supplier"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_returns_search",
+      "shopify_order_get",
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, items=[], pages=0;\ndo { const r = await tools.shopify.returns_search(after?{first:5,after}:{first:5}); pages++;\n const {nextCursor, ...rest}=r; items.push(rest); after=nextCursor; } while(after && pages<150);\nconst s=JSON.stringify(items);\nreturn {pages, more:!!after, len:s.length, items: s.length<22000?items:items.slice(0,4)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const all=async(f,a)=>{let after,out=[],n=0;do{const r=await f(after?{...a,after}:a);out.push(...(r.orders||r.items||[]));after=r.nextCursor;n++}while(after&&n<60);return {out,more:!!after}};\nconst sold=await all(tools.shopify.orders_search,{sku:\"P4-0089\",first:20});\nconst byStatus={};\nfor(const s of [\"return_requested\",\"in_progress\",\"inspection_complete\",\"returned\",\"return_failed\"]) byStatus[s]=(await all(tools.shopify.orders_search,{returnStatus:s,first:20})).out.map(o=>o.name);\nconst p=await tools.shopify.products_search({text:\"P4-0089\"});\nconst inv=await tools.shopify.inventory_levels_get({sku:\"P4-0089\"});\nconst ref=await all(tools.shopify.refunds_search,{createdFrom:\"2026-09-01T00:00:00Z\",sku:\"P4-0089\"});\nreturn {soldOrders:sold.out.length,more:sold.more,units:sold.out.filter(o=>!o.cancelled).reduce((t,o)=>t+o.lines.filter(l=>l.sku===\"P4-0089\").reduce((a,l)=>a+l.quantity,0),0),first:sold.out.at(-1)?.processedAt,last:sold.out[0]?.processedAt,byStatus,p,inv,refunds:ref.out.slice(0,15),nref:ref.out.length}"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && { cat <<'E'\n# Returns report (as of December 24, 2026)\n\n**Ridge Compass (P4-0089) is on all 11 returned orders.** Each return is 1 unit, reason \"Damaged or defective\".\n\n| Order | SKU | Reason |\n|---|---|---|\nE\nfor n in $(seq 1024 1034); do echo \"| #$n | P4-0089 | Damaged or defective |\"; done\ncat <<'E'\n\n## Context\n\n- **Share returned:** 11 of the 12 orders that include the Ridge Compass have a return (13 units ordered, not counting cancelled orders; 11 units on returns).\n- **Timing:** all 11 returns were created on November 19, 2026, and none since. The orders with this product run from August 27 to November 7.\n- **Status:** all 11 returns are open, with their units not yet processed or restocked. No refunds were found on these orders since September 1.\n- **Stock:** 22 units are still available to sell, and the product is active.\nE\n} > outputs/returns-report.md && grep -c '^| #' outputs/returns-report.md",
+     "description": "Write the returns report file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-report.md",
+    "content": "# Returns report (as of December 24, 2026)\n\n**Ridge Compass (P4-0089) is on all 11 returned orders.** Each return is 1 unit, reason \"Damaged or defective\".\n\n| Order | SKU | Reason |\n|---|---|---|\n| #1024 | P4-0089 | Damaged or defective |\n| #1025 | P4-0089 | Damaged or defective |\n| #1026 | P4-0089 | Damaged or defective |\n| #1027 | P4-0089 | Damaged or defective |\n| #1028 | P4-0089 | Damaged or defective |\n| #1029 | P4-0089 | Damaged or defective |\n| #1030 | P4-0089 | Damaged or defective |\n| #1031 | P4-0089 | Damaged or defective |\n| #1032 | P4-0089 | Damaged or defective |\n| #1033 | P4-0089 | Damaged or defective |\n| #1034 | P4-0089 | Damaged or defective |\n\n## Context\n\n- **Share returned:** 11 of the 12 orders that include the Ridge Compass have a return (13 units ordered, not counting cancelled orders; 11 units on returns).\n- **Timing:** all 11 returns were created on November 19, 2026, and none since. The orders with this product run from August 27 to November 7.\n- **Status:** all 11 returns are open, with their units not yet processed or restocked. No refunds were found on these orders since September 1.\n- **Stock:** 22 units are still available to sell, and the product is active.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Oemo0ZfY6AXDPl_J8EeSpg",
+   "shop": "example-write",
+   "roles": {
+    "m_Oemo0ZfY6AXDPl_J8EeSpg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

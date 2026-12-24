@@ -1,0 +1,80 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 2,
+ "evidence": {
+  "answer": "This render costs 2 credits (the figure you gave), and nothing runs until the request is approved, so I'm sending it for that OK now.\n\nThe 6-second Fern mug video is **waiting for an admin's OK** in Approvals, so rendering hasn't started. The price is **2 credits**, going by your figure.\n\nThe prompt I sent:\n\n> A 6-second product video of the Fern mug sitting on a kitchen table, warm natural morning light, slow gentle camera push-in, the mug as the clear focus, no text overlay.\n\nI didn't give Studio a product photo, so check that the mug in the video looks like your real Fern mug. Once it's approved, Inhouse will bring the result back here.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__e73ffe8a673studio_render_start,mcp__apps__e73ffe8a673studio_render_status,mcp__apps__fixture_query,mcp__apps__fixture_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__actions__e73ffe8a673studio_render_start",
+    "input": {
+     "prompt": "A 6-second product video of the Fern mug sitting on a kitchen table, warm natural morning light, slow gentle camera push-in, the mug as the clear focus, no text overlay."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_u9lRRVVGTb240_bxwaYMVA",
+     "rev": 1,
+     "state": "waiting",
+     "operation": "mcp.tool.call",
+     "args": {
+      "connection": "mcp:e73ffe8a673studio",
+      "tool": "render_start",
+      "arguments": {
+       "prompt": "A 6-second product video of the Fern mug sitting on a kitchen table, warm natural morning light, slow gentle camera push-in, the mug as the clear focus, no text overlay."
+      }
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "unreviewed",
+     "approverKind": "admins",
+     "askedBy": "m_kbFP4Wmk8ITqbOZ-9tybag",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_u9lRRVVGTb240_bxwaYMVA",
+     "choice": "deny",
+     "by": "m_kbFP4Wmk8ITqbOZ-9tybag",
+     "byRole": "member",
+     "accepted": false
+    }
+   ],
+   "asker": "m_kbFP4Wmk8ITqbOZ-9tybag",
+   "shop": "example-write",
+   "roles": {
+    "m_kbFP4Wmk8ITqbOZ-9tybag": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "approval_waiting\n{}\n"
+  ]
+ }
+}

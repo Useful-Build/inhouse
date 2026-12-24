@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is delayed, especially right before Christmas. I",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5298,
+   "cacheReadTokens": 20992,
+   "outputTokens": 201,
+   "cacheCreation1hTokens": 5298
+  },
+  "turnId": "t_K0214pPu0W6pe6X6Fh0hXg",
+  "askedAs": "eval-51514312244-1-n07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5298,
+   "cacheReadTokens": 20992,
+   "outputTokens": 201,
+   "cacheCreation1hTokens": 5298
+  },
+  "costUsd": 0.035,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is delayed, especially right before Christmas. I",
+  "toolCalls": []
+ }
+}

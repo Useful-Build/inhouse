@@ -1,0 +1,31 @@
+{
+ "taskId": "E2E-C3",
+ "rep": 1,
+ "evidence": {
+  "answer": "",
+  "runOk": false,
+  "failure": "cap reached: the brand's Spending cap fenced turn t_oE1C8tig0zfatos9XmmP2Q",
+  "toolCalls": [],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_sodA60xzIU3SC0jTvrLR5w",
+   "shop": "example-write",
+   "roles": {
+    "m_sodA60xzIU3SC0jTvrLR5w": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
