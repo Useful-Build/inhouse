@@ -265,7 +265,7 @@ export interface AgentClient {
    * ahead. Words of the person's never travel. True when it went; false when it couldn't (no open socket). Absent in the demo.
    */
   prepareChat?(chatId: string, model: string): boolean
-  /** One page of the person's chats, newest first (`deleted` lists the deleted ones). Each answer carries the `rev` the writes below send as `ifRev`. */
+  /** One page of the person's chats, newest first (`deleted` lists the deleted ones; the first live page may carry older `pinned` ones apart). Each answer carries the `rev` the writes below send as `ifRev`. */
   listChats(opts?: { cursor?: string; limit?: number; deleted?: boolean }): Promise<ChatList>
   /** A chat's history, newest first from `cursor`, and `runs`: the live run and any ended run whose turns aren't all stored yet (attach to each, from 0). Rejects with not found for a chat the person doesn't have. */
   getChat(id: string, cursor?: string): Promise<ChatPage>
@@ -441,8 +441,11 @@ export interface AgentClient {
   setMemberRole(id: string, role: MemberRole): Promise<void>
   /** Rejects with `conflict` (reason: the last Admin) for the last Admin. */
   removeMember(id: string): Promise<void>
-  /** The next page of a list. Does nothing when `read().more` says there is none. */
-  loadMore(list: 'audit' | 'members'): Promise<void>
+  /**
+   * The next page of a list. Does nothing when `read().more` says there is none; a call while that page is on its way waits
+   * for it. A page of chats that fails sends no notice: the screen that asked says so where the tasks would be.
+   */
+  loadMore(list: 'audit' | 'members' | 'chats'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */
   retry(resource: ResourceKey): Promise<void>
   /** Reads the Memory pages' lines again, without the page showing as loading: a fact the agent saved since the last read shows. One read at a time (an open while one runs joins it). Nothing to read in the demo. */
