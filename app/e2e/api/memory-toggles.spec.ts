@@ -63,10 +63,10 @@ const reset = async (request: APIRequestContext): Promise<void> => {
   await put(request, admin, 'brand', 'm:ask', null)
   await clean(request)
 }
-/** One scripted turn as `who` (default Dana), run to its answer. */
-async function turn(request: APIRequestContext, scenario: string, who: Actor = dana): Promise<string> {
+/** One scripted turn as `who` (default Dana), run to its answer. `says`: the message; an admin's rule counts at once only when it's in it. */
+async function turn(request: APIRequestContext, scenario: string, who: Actor = dana, says = 'please remember that'): Promise<string> {
   const chat = await createChat(request, who)
-  const sent = await send(request, who, chat, `scenario:${scenario} please remember that`)
+  const sent = await send(request, who, chat, `scenario:${scenario} ${says}`)
   return textOf(await answerOf(request, who, chat, sent.turnId, 150_000))
 }
 const factRow = (id: string) => readSql<{ status: string; rev: number; text: string }>('SELECT status, rev, text FROM memories WHERE id = ?', id)[0]
@@ -138,7 +138,7 @@ test('`m:ask` on or unset: every team save waits; turning it off approves nothin
     await clean(request)
 
     // Off: an admin's save is active at once, on the page for a Member, not waiting.
-    expect(await turn(request, 'memory-save-team', admin)).toBe('Saved for the team.')
+    expect(await turn(request, 'memory-save-team', admin, TEAM_FACT)).toBe('Saved for the team.')
     expect(await waitingLines(request, TEAM_FACT)).toHaveLength(0)
     const page = await call(request, dana, 'GET', '/api/memory')
     expect((page.json.team as { lines: { text: string }[] }[]).flatMap(g => g.lines).filter(l => l.text === TEAM_FACT)).toHaveLength(1)
@@ -146,7 +146,7 @@ test('`m:ask` on or unset: every team save waits; turning it off approves nothin
 
     // On explicitly: even an admin's save waits again.
     await put(request, admin, 'brand', 'm:ask', true)
-    expect(await turn(request, 'memory-save-team', admin)).toBe('Saved for the team.')
+    expect(await turn(request, 'memory-save-team', admin, TEAM_FACT)).toBe('Saved for the team.')
     expect(await waitingLines(request, TEAM_FACT)).toHaveLength(1)
     expect(await teamLines(request, TEAM_FACT)).toHaveLength(0)
   } finally {
@@ -232,7 +232,7 @@ test('`m:ask` off: an admin\'s agent\'s team reword is active at once; a member\
   try {
     await put(request, admin, 'brand', 'm:ask', false)
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
-    expect(await turn(request, 'memory-save-reword-team', admin)).toBe('Reworded.')
+    expect(await turn(request, 'memory-save-reword-team', admin, MEMORY_REWORD_TEAM_TEXT)).toBe('Reworded.')
     expect(factRow(MEMORY_REWORD_TEAM_ID), 'an admin\'s agent\'s reword is active with the switch off').toEqual({ status: 'active', rev: 2, text: MEMORY_REWORD_TEAM_TEXT })
 
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
