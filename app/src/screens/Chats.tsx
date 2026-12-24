@@ -110,8 +110,8 @@ const firstWords = (text: string): string => {
 }
 
 /** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). */
-function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
+ *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). While the chat waits for an answer it can only be removed. */
+function QueuedChip({ q, editing, waiting, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; waiting: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
   const phone = useUi(s => s.phone)
   const words = firstWords(q.text)
   return (
@@ -119,8 +119,8 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
       <Icon name={q.paused ? 'pause' : 'schedule_send'} size={16} className="flex-none text-muted-foreground" />
       <span className="flex-none text-muted-foreground">{q.paused ? 'Paused' : 'Queued'}</span>
       <span className="ellipsis min-w-0 flex-1 text-foreground-2">{q.text}</span>
-      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
-      <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>
+      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing || waiting} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
+      {!waiting && <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>}
       <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
     </div>
   )
@@ -381,7 +381,7 @@ function Thread() {
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms, folds).answer[0] : undefined
-  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
+  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking || !!view?.starting } : null
 
   /**
    * The live turn's blocks with words, each a note as its stored part's (same element, same key, same list), after the
@@ -634,7 +634,7 @@ function Thread() {
                     </ThreadRow>
                   )
                 }
-                const streaming = thinking && b.at + b.ms.length === msgs.length
+                const streaming = thinking && !view?.starting && b.at + b.ms.length === msgs.length // the turn before one still to start is over
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
@@ -764,7 +764,7 @@ function Thread() {
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
                 <div key={q.id} role="listitem" className="min-w-0">
-                  <QueuedChip q={q} editing={editingId !== undefined} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
+                  <QueuedChip q={q} editing={editingId !== undefined} waiting={view?.waiting === true} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
                 </div>
               ))}
             </div>

@@ -30,11 +30,10 @@ export interface QuestionAgent {
  */
 const waitedOut = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
-  || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
 
 /**
  * Hands an answered question to its waiting turn. `delivered` once a resume turn was taken; `later` when the object
- * holds the resume back for a pause, a drain or a full queue and tries it again itself (it may still find the wait
+ * holds the resume back for a pause or a drain and tries it again itself (it may still find the wait
  * given up by then, so the question isn't marked delivered: a later call here, or its expiry task, settles it);
  * `closed` when nothing waits for the answer any more. Throws when the object can't be reached: the question stays
  * answered and undelivered, for a retry.

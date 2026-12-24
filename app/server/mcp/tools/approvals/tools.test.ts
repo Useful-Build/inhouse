@@ -16,8 +16,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { lastLineId, linesSince } from '../../../db/test-support.ts'
 import { POLICY_REV } from '../../../permissions/policy.ts'
-import { ceiling, insertGrant, person } from '../../../permissions/test-support.ts'
-import { itemsOf, wideArgs } from '../../../outbox/batch/test-support.ts'
+import { ceiling, insertGrant, person, routineRow, routineRun } from '../../../permissions/test-support.ts'
+import { itemHub, itemsOf, pass, wideArgs } from '../../../outbox/batch/test-support.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fresh, outbox, resetOutbox, rowOf, tagArgs, tagKey, world } from '../../../outbox/test-support.ts'
 import { cardWith, drain, FIX, fixWorld, note, port, rowsOf, statesOf, stepHub, tag } from '../../../outbox/group/test-support.ts'
 import { sentResult } from '../../../egress/action-words.ts'
@@ -199,6 +199,36 @@ describe('M2-D: the egress\'s wiring (N14, N15)', () => {
     expect(data(await call('approval_request', { operation: 'shopify_order_tag_add', args: tagArgs(2) }, scope('m_system', { chatId: 'c_m2e_routine' }), system))).toEqual({ error: 'no_one_to_ask' })
   })
 
+  it("a routine's run reads the approvals its routine asked for, in any run, and takes back only its own; never a chat's, another routine's or a tool's own answer", async () => {
+    const [RT, OTHER_RT] = ['rt_approvalsAAAAAAAAAAAA', 'rt_approvalsBBBBBBBBBBBB']
+    for (const id of [RT, OTHER_RT]) await routineRow(db, { id, creatorId: ASKER })
+    for (const [routineId, chatId] of [[RT, 'rc_m2e_mon'], [RT, 'rc_m2e_tue'], [OTHER_RT, 'rc_m2e_other']] as const) await routineRun(db, { routineId, chatId, creatorId: ASKER })
+    const handlers = approvalHandlers(() => ({ ...wiring, routineAsker: async () => ({ memberId: ASKER, role: 'member' }), sentResult: () => ({ content: ['the tool’s own words'] }) }))
+    const run = (chatId: string) => scope('m_system', { chatId })
+    const ask = async (order: number, chatId: string) => {
+      const r = await call('approval_request', { operation: 'shopify_order_tag_add', args: tagArgs(order) }, run(chatId), handlers)
+      expect(r.isError, text(r)).toBeUndefined()
+      return data(r).approval_id as string
+    }
+    const [monday, tuesday, other, chat] = [await ask(1, 'rc_m2e_mon'), await ask(2, 'rc_m2e_tue'), await ask(3, 'rc_m2e_other'), await made(4)]
+    const listed = async (args = {}) => (data(await call('approval_list', args, run('rc_m2e_tue'), handlers)).approvals as { approval_id: string; this_chat: boolean }[]).map(a => [a.approval_id, a.this_chat])
+    expect((await listed()).sort()).toEqual([[monday, false], [tuesday, true]].sort())
+    expect(await listed({ status: 'sent' })).toEqual([])
+    expect(data(await call('approval_get', { approval_id: monday }, run('rc_m2e_tue'), handlers))).toMatchObject({ approval_id: monday, status: 'waiting' })
+    for (const id of [other, chat]) {
+      expect(data(await call('approval_get', { approval_id: id }, run('rc_m2e_tue'), handlers))).toEqual({ error: 'not_found' })
+      expect(data(await call('approval_withdraw', { approval_id: id }, run('rc_m2e_tue'), handlers))).toEqual({ error: 'not_found' })
+    }
+    expect(data(await call('approval_withdraw', { approval_id: monday }, run('rc_m2e_tue'), handlers))).toEqual({ error: 'forbidden' })
+    expect(data(await call('approval_withdraw', { approval_id: tuesday }, run('rc_m2e_tue'), handlers))).toMatchObject({ status: 'withdrawn' })
+    expect((await rowOf(db, tuesday))?.state).toBe('withdrawn')
+    // The report is read by others too, so what a connected tool answered its creator stays out of it.
+    await db.prepare("UPDATE outbox_actions SET state = 'sent' WHERE id = ?").bind(monday).run()
+    const sent = await call('approval_get', { approval_id: monday }, run('rc_m2e_tue'), handlers)
+    expect(text(sent)).toBe(`Approval ${monday} is sent.`)
+    expect(JSON.stringify(data(sent))).not.toContain('own words')
+  })
+
   it('the served map takes the wiring from the tool deps, and tells the turn about the card it made or found', async () => {
     const asked: string[] = []
     const r = await call('approval_request', { operation: 'shopify_order_tag_add', args: tagArgs(3) }, scope(), Object.fromEntries(TOOL_HANDLERS), {
@@ -226,6 +256,20 @@ describe('approval_get and approval_list (failure 4)', () => {
       const r = await call('approval_get', { approval_id: id }, scope())
       expect(text(r)).toContain(`Approval ${id} was only partly done. Inhouse’s hold came off only part of this order. The rest may still be on hold.`)
       expect(data(r)).toMatchObject({ status: state, partly_done: 'Inhouse’s hold came off only part of this order. The rest may still be on hold.' })
+    }
+  })
+
+  it('one that failed says why, from its code or from what an Admin can fix', async () => {
+    const id = await made(1)
+    for (const [json, why] of [
+      [null, 'Why: the tool refused the sign-in.'],
+      [JSON.stringify({ missingScope: 'write_products' }), 'Shopify hasn’t given Inhouse the write_products permission.'],
+    ] as const) {
+      await db.prepare("UPDATE outbox_actions SET state = 'failed', error_code = 'credentials_rejected', result_json = ? WHERE id = ?").bind(json, id).run()
+      const got = await call('approval_get', { approval_id: id }, scope())
+      expect(text(got)).toContain(`Approval ${id} is finished, and it didn't go out. ${why}`)
+      expect(data(got).why).toContain(why)
+      expect((data(await call('approval_list', {}, scope())).approvals as { why: string }[])[0]!.why).toContain(why)
     }
   })
 
@@ -363,6 +407,28 @@ describe('Stage 1 M3-B: batches (N22)', () => {
       expect(data(await call('approval_withdraw', { approval_id: id }, scope()))).toMatchObject({ status: 'withdrawn' })
       expect((await itemsOf(db, id)).every(i => i.state === 'withdrawn')).toBe(true)
     }
+  })
+
+  it('a batch some of whose changes the store refused says how many went out and how many failed, in a later lookup and in the list', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    const sentWith = async (refused: number[], orders: number[]) => {
+      const id = data(await call('approval_request', { operation: 'shopify_order_tag_add', args: wideArgs(orders) }, scope())).approval_id as string
+      const ok = await outbox(db, () => T0).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'approve', ifRev: 1, upTo: 7, totals: { records: 7, units: 7 } })
+      expect(ok).toHaveProperty('action')
+      await pass(db, id, { nowMs: T0 + 20_000, hub: itemHub(db, r => (refused.includes(r.item!.n) ? 'no' : 'ok')).gateway })
+      return id
+    }
+    const id = await sentWith([2, 5], [1, 2, 3, 4, 5, 6, 7])
+    const got = await call('approval_get', { approval_id: id }, scope())
+    expect(text(got)).toBe(`Approval ${id}: 5 of 7 went out. Never tell the person that all of it was done.`)
+    expect(data(got)).toMatchObject({ status: 'sent', items: 7, outcome: 'Sent. 5 of 7 went out', failed: 2 })
+    expect(data(await call('approval_list', {}, scope())).approvals).toEqual([expect.objectContaining({ approval_id: id, outcome: 'Sent. 5 of 7 went out', failed: 2 })])
+
+    const whole = await sentWith([], [11, 12, 13, 14, 15, 16, 17])
+    const all = await call('approval_get', { approval_id: whole }, scope())
+    expect(text(all)).toBe(`Approval ${whole} is sent.`)
+    expect(data(all)).toMatchObject({ outcome: 'Sent. 7 of 7 went out' })
+    expect(data(all)).not.toHaveProperty('failed')
   })
 })
 

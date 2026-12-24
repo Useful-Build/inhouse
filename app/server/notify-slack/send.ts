@@ -118,15 +118,24 @@ export const channelKey = (name: string): string => name.replace(/^#/, '').toLow
 
 /**
  * Whose bell a listed channel's notice reaches while `slack.channel.post` is off (Stage 1 M2-N, the orchestrator's
- * decision; as before M2-N, OC-W4-2): the chat's owner when that's an active brand person, the admins for a routine's
- * chat (the system row's), else nobody (null). A person's chat is private to them, Admins included, so a chat whose
- * owner has been removed (or isn't a person, or isn't there) never hands its text to every Admin's bell.
+ * decision): the chat's owner when that's an active brand person; for a team routine's run (its chat is the system row's)
+ * the routine's creator, who is also who the post would have asked; the admins for a system routine's; else nobody
+ * (null). A person's chat is private to them, Admins included, and so may a run of their routine be
+ * (routines/run-access.ts), so one whose person has been removed (or isn't a person, or isn't there) never hands its text
+ * to every Admin's bell.
  */
 export async function runPerson(db: D1Database, chatId: string): Promise<string | 'admins' | null> {
   const row = await first<{ id: string; kind: string; status: string }>(db, stmt(
     'SELECT m.id AS id, m.kind AS kind, m.status AS status FROM chats c JOIN members m ON m.id = c.owner_id WHERE c.id = ?', chatId,
   ))
-  if (row?.id === SYSTEM_MEMBER_ID) return 'admins'
+  if (row?.id === SYSTEM_MEMBER_ID) {
+    // By the run's chat, as `askerFor` finds it: a routine's slot owns its chat.
+    const r = await first<{ origin: string; creator_id: string }>(db, stmt(
+      'SELECT r.origin, r.creator_id FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1', chatId,
+    ))
+    if (r === null || r.origin !== 'team') return 'admins'
+    return (await activePeople(db, [r.creator_id])).has(r.creator_id) ? r.creator_id : null
+  }
   return row && row.kind === 'person' && row.status === 'active' ? row.id : null
 }
 
@@ -403,8 +412,8 @@ export async function notifyAgent(ctx: AgentNotifyCtx, scope: AgentScope, input:
     const a = ctx.slack ? await ctx.slack.propose(l, { title: bounded.title, text: bounded.text }) : NO_SLACK_LEG
     const instead = a.kind === 'refused' && Object.hasOwn(TO_BELL_INSTEAD, a.reason) ? TO_BELL_INSTEAD[a.reason]! : null
     if (instead) {
-      // The notice doesn't vanish: it reaches the run person's bell (`runPerson`: the chat's owner, or the admins for a
-      // routine), and the agent is told why it didn't go to Slack. With no such person it's refused, nothing written.
+      // The notice doesn't vanish: it reaches the run person's bell (`runPerson`: the chat's owner, a routine's
+      // creator, or the admins for a system routine), and the agent is told why it didn't go to Slack. With no such person it's refused, nothing written.
       if (person === undefined) person = await runPerson(ctx.db, scope.chatId)
       if (person === null) {
         out.recipients.push({ kind: 'slack', to: name, outcome: 'refused', refusal: OWNER_INACTIVE })

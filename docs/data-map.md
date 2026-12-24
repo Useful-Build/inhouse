@@ -96,7 +96,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `slack_channels` | D1 table | The Slack channels Inhouse works in | Member id of who added each channel | Kept while the deployment lives | Yes | Kept: member ids no longer identify the deleted person | Nightly, exact |  |
 | `slack_links` | D1 table | Which Slack account each person linked | Member id, Slack user id and the name Slack showed | Kept until the person unlinks it or is deleted | No | The person's row is deleted | Nightly, exact |  |
 | `slack_link_starts` | D1 table | Slack sign-ins under way, by a hash | Member id of who started it | Works for 10 minutes; removed when used or when the next one starts | No | The person's rows are deleted | Nightly, exact |  |
-| `slack_threads` | D1 table | Which Slack thread each task from Slack is | None: Slack's ids of the channel and the thread | As long as its task | No | Goes with the person's tasks | Nightly, exact |  |
+| `slack_threads` | D1 table | Which Slack thread each task from Slack is, and how far the task has read it | None: Slack's ids of the channel, the thread and its messages | As long as its task | No | Goes with the person's tasks | Nightly, exact |  |
 | `slack_posts` | D1 table | Which messages Inhouse said in a thread, by Slack's id, never their words | None | As long as its task | No | Goes with the person's tasks | Nightly, exact |  |
 | `slack_inbox` | D1 table | What Slack delivered for Inhouse to act on, once each | The words of a message to Inhouse and its sender's Slack user id, until it is dealt with | 7 days | No | Kept: no member id; the words go once the message is dealt with, the row after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 <!-- stores:end -->

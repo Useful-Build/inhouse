@@ -331,15 +331,20 @@ export class RunnerPool implements RunnerPoolPort {
    * then answers `draining` and the BrandAgent requeues it in its run). At most `RETRY_PASS_MAX` turns leave the queue in a pass
    * (placed, failed or expired); a turn that stays queued (a `409 chat_live`, no runner left) doesn't count and doesn't
    * hold the ones behind it. Reschedules itself at once only when the cap stopped the pass, else after the usual 5 s.
+   * One placement may wait out a whole container start, so a wait is judged as it stood when the pass began, and a turn
+   * queued during the pass is offered a runner in it: the start one turn waits for never uses up another's 60 s. The
+   * turns the cap left for the next pass are given this pass's time back, in their stored place in line.
    */
   async retryQueue(): Promise<void> {
-    const rows = this.#d.sql.exec<{ turn_id: string; queued_at_ms: number }>('SELECT turn_id, queued_at_ms FROM pool_queue ORDER BY queued_at_ms, rowid').toArray()
+    const startedAt = this.#d.now()
+    const seen = new Set<string>()
+    const nextRow = () => this.#d.sql.exec<{ turn_id: string; queued_at_ms: number }>('SELECT turn_id, queued_at_ms FROM pool_queue ORDER BY queued_at_ms, rowid').toArray().find(r => !seen.has(r.turn_id))
     let left = 0
     let capped = false
     let full = false
-    for (const row of rows) {
-      if (!this.#isQueued(row.turn_id)) continue
-      if (row.queued_at_ms + QUEUE_MAX_MS <= this.#d.now()) {
+    for (let row = nextRow(); row !== undefined; row = nextRow()) {
+      seen.add(row.turn_id)
+      if (row.queued_at_ms + QUEUE_MAX_MS <= startedAt) {
         await this.#d.hooks.placementExpired(row.turn_id)
         this.#d.sql.exec('DELETE FROM pool_queue WHERE turn_id = ?', row.turn_id)
         this.#mark('pool_full', this.#d.now())
@@ -358,6 +363,10 @@ export class RunnerPool implements RunnerPoolPort {
       }
       await this.#d.hooks.retryPlacement(row.turn_id)
       if (!this.#isQueued(row.turn_id)) left++
+    }
+    if (capped) {
+      const now = this.#d.now()
+      this.#d.sql.exec('UPDATE pool_queue SET queued_at_ms = MIN(?, queued_at_ms + ?)', now, now - startedAt)
     }
     const head = this.#queueHead()
     if (head !== null) {
