@@ -177,7 +177,9 @@ describe('the resume turn (ACTION_TEXTS)', () => {
   it("a resume that can't read the action (a routine's run) says so, never where an answer is; the person's own resume doesn't", () => {
     const routine = ACTION_TEXTS.result({ ...card, state: 'sent', result: 'Notes desk', readable: false })
     expect(routine).toContain('"Add a tag to order 1042" went out (Notes desk). ' + UNREADABLE_WORDS)
-    expect(routine).toContain("This run can't read the action with approval_get, so don't call it for this action")
+    // Its state can be read; only the tool's own answer can't.
+    expect(routine).toContain("This run can't read what the tool answered, so don't guess at it or at anything this note doesn't say.")
+    expect(routine).not.toContain('approval_get')
     expect(routine).not.toContain('approval_id')
     const routineFailed = ACTION_TEXTS.result({ ...card, state: 'failed', result: null, failCode: 'paused', readable: false })
     expect(routineFailed).toContain("didn't go out (the tool is paused), and nothing was changed. " + UNREADABLE_WORDS)
@@ -187,7 +189,7 @@ describe('the resume turn (ACTION_TEXTS)', () => {
       "The tool's answer is in approval_get (approval_id: ac_0123456789012345678901): read it before you tell the person what came back. " +
       "If the task it was part of isn't finished, carry on with the rest of it now, without asking: nobody may be watching this chat. " +
       "Don't try the action again and don't ask for it again. Then tell the person in a sentence or two what happened, in plain words.")
-    for (const state of ActionStateSchema.options) expect(ACTION_TEXTS.result({ ...card, state, result: null })).not.toContain("can't read the action")
+    for (const state of ActionStateSchema.options) expect(ACTION_TEXTS.result({ ...card, state, result: null })).not.toContain("can't read what the tool answered")
   })
 })
 

@@ -112,10 +112,10 @@ const answerWhere = (answerId: string, toolError: boolean): string => toolError
   : `The tool's answer is in approval_get (approval_id: ${answerId}): read it before you tell the person what came back. `
 
 /**
- * A resume that doesn't run as the person who asked (a routine's run): `approval_get` won't read the action for it, so
- * it isn't sent looking, and the tool's answer, which it can't see, isn't guessed at.
+ * A resume that doesn't run as the person who asked (a routine's run): `approval_get` gives it the action's state, never
+ * the tool's own answer, so it isn't sent looking for one and doesn't guess at it.
  */
-export const UNREADABLE_WORDS = "This run can't read the action with approval_get, so don't call it for this action, and don't guess at anything this note doesn't say. "
+export const UNREADABLE_WORDS = "This run can't read what the tool answered, so don't guess at it or at anything this note doesn't say. "
 
 /**
  * The resume turn's words: an automatic note naming the card's title and the outcome, where to read a connected tool's
