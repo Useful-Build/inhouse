@@ -70,8 +70,8 @@ Library: viewer
             view from its bytes, after the app's loading look: a PDF its pages (up to 50; over 32 MB points to
             Download), a deck its PDF preview (a deck with none says so), an Excel workbook its sheets (over 8 MB
             points to Download), a CSV a table, Markdown typeset, JSON, text and code highlighted, each cut at the
-            panel's own cap with its note; the demo's sample files have no bytes and keep their document page, table
-            or text as written; downloads keep a data file's own name (tsv, log,
+            panel's own cap with its note; a deck keeps its slides here after the chat that made it
+            is deleted; the demo's sample files have no bytes and keep their document page, table or text as written; downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
@@ -80,7 +80,8 @@ Library: viewer
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
             server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
-            range on the download), src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
+            range on the download), server/files-io/preview.test.ts (a deck's preview outlives its chat),
+            src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
             JSON and deck open in the side panel's view; a demo file keeps its doc and table),
             e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI

@@ -172,4 +172,20 @@ describe('route 174 serves a confirmed preview to whoever may read the deck, nam
     await files.previewed(none.chatId, none.turnId, 'outputs/Q3 review.pptx', none.deckSha, null)
     expect((await get(OWNER, none.deckId)).status).toBe(404)
   })
+
+  it("outlives the deck's chat, as the deck does in the Library, until the Library deletes the deck", async () => {
+    const s = await setup()
+    await files.confirm(s.chatId, s.turnId, 'outputs/Q3 review.pptx', s.deckSha, 2)
+    expect((await s.put(PDF)).status).toBe(201)
+    await files.previewed(s.chatId, s.turnId, 'outputs/Q3 review.pptx', s.deckSha, 2)
+    await db.prepare('UPDATE chats SET deleted_at_ms = 5 WHERE id = ?').bind(s.chatId).run()
+    expect(await stores.library.live(s.deckId)).toMatchObject({ id: s.deckId, chat_deleted: 1 })
+    for (const who of [OWNER, OTHER]) {
+      const res = await get(who, s.deckId)
+      expect(res.status, who).toBe(200)
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(PDF)
+    }
+    expect(await stores.library.delete([{ id: s.deckId, ifRev: 1 }], { actorId: OWNER, requestId: `req-${uniq()}`, nowMs: 6 })).toHaveProperty('ok')
+    for (const who of [OWNER, OTHER]) expect((await get(who, s.deckId)).status, who).toBe(404)
+  })
 })
