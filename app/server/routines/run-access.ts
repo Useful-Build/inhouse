@@ -11,6 +11,12 @@ import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
  */
 export const CREATOR_PERSONAL = `(s.creator_id <> '${SYSTEM_MEMBER_ID}' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = s.creator_id OR t.owner_known = 0))`
 
+/**
+ * The chats of the runs a member may read, as `mayReadRunChat` decides, for a read across many: a subquery of chat ids
+ * with one `?`, the member's id. NULL (no one) reads only the runs of creators who hold no personal connection.
+ */
+export const READABLE_RUN_CHATS = `(SELECT s.chat_id FROM routine_slots s WHERE s.turn_id IS NOT NULL AND (s.creator_id = ? OR NOT ${CREATOR_PERSONAL}))`
+
 /** A run as the check reads it: whether it started, its creator, and `CREATOR_PERSONAL` for it. */
 export interface RunAccess { turn_id: string | null; creator_id: string; creator_personal: 0 | 1 }
 
@@ -23,6 +29,12 @@ export const mayReadRunChat = (s: RunAccess, viewerId: string): boolean =>
 
 /** A run found by its chat: its routine, that routine's name now, when it started (else was due), and what `mayReadRunChat` reads. */
 export type RunOfChat = RunAccess & { chat_id: string; routine_id: string; routine_name: string; run_at_ms: number }
+
+/**
+ * The chats of every run of the routine whose run's chat this is, this one among them: each run has a chat of its own, so
+ * what one of them asked for is found across them. SQL with two parameters, `chatId` twice; any other chat is only itself.
+ */
+export const ROUTINE_CHATS = 'SELECT ? UNION SELECT every.chat_id FROM routine_slots own JOIN routine_slots every ON every.routine_id = own.routine_id WHERE own.chat_id = ?'
 
 /**
  * The runs whose chats are `chatIds`, with their routine's name and what `mayReadRunChat` reads: an approval card names

@@ -9,7 +9,12 @@ export interface CsvTable {
   total: number
   /** How many columns the file has, when its rows were read only to the columns shown (a workbook). */
   width?: number
+  /** Whether a cell kept is a formula the file holds no value for (a workbook), shown as `NOT_CALCULATED`. */
+  uncalculated?: boolean
 }
+
+/** What a workbook's cell says when it's a formula the file holds no value for. */
+export const NOT_CALCULATED = 'Not calculated'
 
 export function parseCsv(text: string, keep: number): CsvTable {
   const s = text.startsWith('\ufeff') ? text.slice(1) : text
@@ -71,6 +76,7 @@ export function sheetView(t: CsvTable, o: { cut: boolean; columns: number }): Sh
   else if (rows.length < total) lines.push(`Showing the first ${rows.length} of ${total} rows.`)
   if (width > o.columns) lines.push(`Showing the first ${o.columns} of ${width} columns.`)
   const count = `${total} ${total === 1 ? 'row' : 'rows'}`
-  const note = lines.length === 0 ? count : `${o.cut || rows.length < total ? '' : `${count}. `}${lines.join(' ')} Download to see all.`
+  const left = lines.length === 0 ? count : `${o.cut || rows.length < total ? '' : `${count}. `}${lines.join(' ')} Download to see all.`
+  const note = t.uncalculated ? `${left}${left.endsWith('.') ? '' : '.'} "${NOT_CALCULATED}" marks a formula with no saved result. Download the file and open it in Excel to see it.` : left
   return { head: cells(head), rows: rows.map(cells), note }
 }

@@ -8,13 +8,16 @@ import { stepsOfOne } from '../outbox/group/read.ts'
 import { MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import { failedForAgent, partForAgent } from '../outbox/words.ts'
+import { failedWhyForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
 import { ORDER_NEXT } from '../prompt/outcome.ts'
 import { stepsWords } from '../prompt/steps.ts'
 import { trustAdvice } from './arg-guard.ts'
 import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
+
+/** The note that a result comes later, for a call whose card is its own chat's: a card another run of its routine asked for reports to that run. */
+export const laterNoteFor = (card: Pick<OutboxActionRow, 'chat_id'>, chatId: string): string | undefined => (card.chat_id === chatId ? ACTION_WORDS.laterNote : undefined)
 
 export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).includes(s)
 
@@ -131,7 +134,7 @@ export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   if (row.operation === OWN_OPERATION && row.state === 'sent') return ACTION_WORDS.orderMade(refOf(row.result_json) ?? '')
   if (row.operation === OWN_OPERATION && row.state === 'failed') return ACTION_WORDS.orderFailed
-  const part = row.state === 'needs_check' || row.state === 'sent' ? partForAgent(row.result_json) : null
+  const part = partForAgent(row.state, row.result_json)
   if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {
     case 'sent':
@@ -142,7 +145,7 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
     case 'failed': {
-      const because = failedForAgent(row.result_json)
+      const because = failedWhyForAgent(row)
       return because === null ? ACTION_WORDS.failed : `${ACTION_WORDS.failed} ${because}`
     }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
@@ -156,8 +159,8 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
 export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string, laterWait: boolean): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
-  if (state === 'sent' && partForAgent(item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name, laterWait)
+  if (state === 'sent' && partForAgent(state, item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
+  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json, error_code: item.error_code }, name, laterWait)
 }
 
 /** `wordsFor`, and once any step of a whole fix ran, every step's outcome. */

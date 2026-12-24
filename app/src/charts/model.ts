@@ -44,6 +44,9 @@ export function xTime(kind: 'date' | 'month', value: string): number {
   return ms
 }
 
+/** Whether the days on a date axis fall in more than one year, so each says its own. */
+export const spansYears = (kind: ChartModel['x']['kind'], values: string[]): boolean => kind === 'date' && new Set(values.map(v => v.slice(0, 4))).size > 1
+
 /** Throws when the model's series don't line up with its x values, so a bad mapping never draws half a chart. */
 export function checkModel(model: ChartModel): void {
   const n = model.x.values.length

@@ -25,7 +25,7 @@ import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
 import { chatClosed, existsNow, matchesOrderRecord, refusal } from './exists.ts'
-import { collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
+import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
 import {
@@ -112,14 +112,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   const row = (id: string) => first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', id))
   const byInvocation = (chatId: string, toolUseId: string) =>
     first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE chat_id = ? AND tool_use_id = ?', chatId, toolUseId))
-  /** The waiting card that holds this payload: its own, or a whole fix's with it as one step. */
-  const waitingDup = async (chatId: string, payloadHash: string) => {
-    const dup = await first<OutboxActionRow>(db, stmt(
-      "SELECT * FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ? ORDER BY created_at_ms LIMIT 1",
-      chatId, payloadHash, d.now(),
-    ))
-    return dup && cardOfRow(db, dup)
-  }
   const holds = (e: Exists) => existsNow(db, e)
   const chatDeleted = (chatId: string) => holds({ sql: 'SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', params: [chatId] })
   const gateOpen = () => holds({ sql: GATE_OPEN, params: [] })
@@ -166,8 +158,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const prior = await byInvocation(ctx.chatId, ctx.invocation.toolUseId)
       if (prior) return sameCall(prior, h) ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
     }
-    const dup = await waitingDup(ctx.chatId, h.card)
-    if (dup) return { outcome: 'waiting', action: dup, existing: true }
+    const dup = await alreadyWaiting(db, ctx, h.card, d.now())
+    if (dup) return dup
     const closed = await chatClosed(db, ctx.chatId)
     return closed && refusedRequest(closed)
   }
@@ -401,8 +393,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (closed) return refusedRequest(closed)
       let v = await decide(facts, ctx, r, decideMode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
-      const dup = await waitingDup(ctx.chatId, hashes.card)
-      if (dup) return { outcome: 'waiting', action: dup, existing: true }
+      const dup = await alreadyWaiting(db, ctx, hashes.card, d.now())
+      if (dup) return dup
       if (!(v.verdict === 'run' && 'authority' in v)) {
         if ('refuse' in asCard) return refusedRequest(asCard.refuse.reason, asCard.refuse.detail)
         r = asCard
@@ -477,7 +469,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           const room = switchCapRoom({ accountId: r.accountId, turnId, nowMs })
           await runBatch(db, [
             insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: null, onSwitch: true, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [
-              { sql: GATE_OPEN, params: [] }, may, room, noWaitingDup(ctx.chatId, hashes.card, nowMs),
+              { sql: GATE_OPEN, params: [] }, may, room, noWaitingDup(ctx, hashes.card, nowMs),
             ]),
             hook(actionLine(
               { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict: 'run', origin: ctx.origin, records: r.records, units: r.units, authority: 'switch' } },

@@ -71,7 +71,9 @@ class World {
   hub = new FakeHub(() => this.now)
   async tick(d1: D1Database = db) {
     const task: DueTask = { id: TICK_ID, kind: TICK_KIND, gen: 1, dueAtMs: this.now, payload: null, attempts: 0 }
-    await routineTick(task, { ...this.h.ctx(this.now, d1), env: this.hub.env(d1) })
+    // As the BrandAgent answers it: a chat whose turn hasn't ended has a live run.
+    const status = (chatId: string) => ({ waiting: false, liveRunId: this.open().find(t => t.chatId === chatId)?.runId ?? null })
+    await routineTick(task, { ...this.h.ctx(this.now, d1), env: this.hub.env(d1), chats: { status } })
   }
   open = (): FakeTurn[] => [...this.h.runs.turns.values()].filter(t => !t.ended)
   async end(turn: FakeTurn, ok = true) {
@@ -259,6 +261,24 @@ it('a crash at any call of the pass starts it once, on the next pass or hours la
     expect((await firsts()).map(s => s.state), `a crash at call ${n}`).not.toContain('claimed')
     expect(await firsts(), `a crash at call ${n}`).toHaveLength(1)
   }
+})
+
+it('a crash right after the start, then the check switched off: its turn keeps its claim, and no second one starts (failure 1)', async () => {
+  const w = new World()
+  const crashing = wrapD1(db)
+  w.h.runs.afterSubmit = () => crashing.kill()
+  await w.tick(crashing.db)
+  w.h.runs.afterSubmit = undefined
+  expect((await firsts()).map(brief)).toEqual([[firstCheckKey(T0), 'claimed']])
+  await switchTo(false, w.now)
+  w.now = T0 + MIN
+  await w.tick()
+  expect((await firsts()).map(brief)).toEqual([[firstCheckKey(T0), 'claimed']])
+  await switchTo(true, w.now)
+  w.now = T0 + 2 * MIN
+  await w.tick()
+  expect((await firsts()).map(brief)).toEqual([[firstCheckKey(T0), 'started']])
+  expect(w.h.runs.turns.size).toBe(1)
 })
 
 // Any order of what can happen, against rules written here from the issue: per connection at most one start ever; none

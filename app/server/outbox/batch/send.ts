@@ -337,10 +337,11 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
   if (after?.stamp !== stamp) return
   // #509: counted against what the approval covered (items 1 to `approved_upto`), as endBatchStmts does: items an
   // earlier answer moved on (or that went out from that other card) were never this approval's.
-  const counts = await first<{ sent: number; left: number }>(db, stmt(
-    `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left
+  const counts = await first<{ sent: number; unclear: number; failed: number; left: number }>(db, stmt(
+    `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(action_id = ? AND state IN ('needs_check', 'sending')) AS unclear,
+       SUM(action_id = ? AND state = 'failed') AS failed, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left
      FROM outbox_items WHERE action_id = ? OR moved_from = ?`,
-    batch.id, stamp, batch.id, batch.id, batch.id,
+    batch.id, batch.id, batch.id, stamp, batch.id, batch.id, batch.id,
   ))
   if (batch.approved_upto === null) throw new Error(`outbox: batch ${batch.id} stopped while sending with no approval`)
   const left = counts?.left ?? 0
@@ -351,7 +352,7 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
     const because = batch.group_id !== null ? restNotRunText(reason) : (how === 'withdraw' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
     await notifyAll(d.notify, [{
       kind: 'approval_lapsed', to: batch.approver, actionId: moved ? newId : cardIdOf(batch), key: batch.group_id !== null ? `stopped:${batch.group_id}` : `stopped:${batch.id}:${batch.attempt}`,
-      body: batchStoppedText({ sent: counts?.sent ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
+      body: batchStoppedText({ sent: counts?.sent ?? 0, unclear: counts?.unclear ?? 0, failed: counts?.failed ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
     }])
   }
 }

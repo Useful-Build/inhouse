@@ -306,6 +306,11 @@ export interface TurnEndPayload {
   structuredOutput: unknown
   apiStatus?: number
   ownLimit?: OwnLimit
+  /**
+   * On a `done` end only: how many of the connected apps' read tools it called had failed at their last answer, so what
+   * they hold went unread. Absent when none had.
+   */
+  failedReads?: number
 }
 
 // ---------- PR 6: the P6 seams (p6-design section 14, asks 3-5) and P8 C1's person data ----------

@@ -7,7 +7,7 @@ import type { Resolved } from '../permissions/types.ts'
 import { ADMINS_APPROVER } from './card.ts'
 import type { StoredCard } from './card.ts'
 import { detailJson } from './detail.ts'
-import { CHAT_TAKES_ACTIONS, routineColumns } from './sql.ts'
+import { CHAT_TAKES_ACTIONS, routineColumns, waitingWith } from './sql.ts'
 import type { Exists } from './sql.ts'
 import { SWITCH_APPROVER } from './switch.ts'
 import { timing } from './timing.ts'
@@ -67,8 +67,9 @@ export function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
     n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail), ...routineColumns(n.ctx),
     n.step !== undefined && n.step.itemsN > 0 ? 'batch' : 'single', n.step?.itemsN ?? 0, n.step?.groupId ?? null, n.step?.n ?? null, reports ? null : 'none',
   ]
+  const held = waitingWith(n.ctx, [n.r.payloadHash], n.nowMs)
   const conds = [
-    `NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)`,
+    `NOT EXISTS (${held.sql})`,
     CHAT_TAKES_ACTIONS,
     ...also.map(e => `EXISTS (${e.sql})`),
   ]
@@ -77,6 +78,6 @@ export function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
      SELECT ${INSERT_COLUMNS.map(() => '?').join(', ')}, ${approved ? '(SELECT epoch FROM outbox_gate WHERE id = 1)' : 'NULL'}
      WHERE ${conds.join(' AND ')}
      ON CONFLICT DO NOTHING`,
-    ...values, n.ctx.chatId, n.r.payloadHash, n.nowMs, n.ctx.chatId, ...also.flatMap(e => e.params),
+    ...values, ...held.params, n.ctx.chatId, ...also.flatMap(e => e.params),
   )
 }

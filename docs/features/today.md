@@ -366,7 +366,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
-            two products share, and a routine. A save is one Activity line under the person's name, needs no approval, and
+            two products share, and a routine. When a save replaces values saved before, its answer lists them (the product,
+            the old value, who set it and when; 200 products at most, those with their own terms first, then a count), and
+            `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             works today's card out again. The demo's Busy morning shows the card with every fact
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
@@ -376,7 +378,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
-            not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
+            not cleared by the agent (`saveSupply` can, `supply_save` doesn't take it yet). A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
@@ -737,15 +739,22 @@ Today: last week's line on Mondays, and Results
             "You approved" only when every yes was this person's, else "Your team approved". The server counts it all from stored records, never an
             estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change
             counts record by record and only on a person's yes (a standing permission's is no one's yes), and a connected tool's read that
-            asked first is no change; a fix held when
+            asked first is no change; a fix counts from when all its changes had gone through, whatever its task
+            changes later (`today_fixes.fixed_at_ms`), and never for a purchase order (its stock is on the way) or while it has orders on hold: those
+            count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
             be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
-            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done. The arrows stop at the first
+            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
+            server/today/fix-close.test.ts (what counts as a fix), server/migrations/0945.test.ts,
             src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
             e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
-  Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
+  Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a fix whose outcome had moved on
+            before migration 0945 stays out of Results, as does one from before it whose line now shows an order held later, and one the
+            previous release closed in the minutes between that migration and the new release going live; a hold released in Shopify itself or
+            from another task isn't seen, so its fix stays out of Results; when the card a stopped batch's changes moved to is
+            answered in part and then stops too before any of it went out, the changes that answer left out aren't counted on the first yes; a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
             records may have more, so a fix of it that isn't seen again by name reads "Can't tell"; an approval that lapsed before anything went
             out waits for a new yes, so the first one isn't counted
 
