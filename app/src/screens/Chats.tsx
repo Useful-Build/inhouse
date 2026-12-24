@@ -24,6 +24,7 @@ import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AskedHere, useFromSlack } from './chat/from-slack'
 import { QueuedChip } from './chat/QueuedChip'
+import { DraftNote } from './chat/DraftNote'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
@@ -752,6 +753,7 @@ function Thread() {
           {/* The chat's long job, its progress and Cancel, then how it ended. */}
           <Suspense fallback={null}><JobStatus chatId={openId} view={view} /></Suspense>
           {notices}
+          <DraftNote row={noteRow} />
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
           <AskedHere chatId={openId} slack={history?.slack}><Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? newTaskComposer : undefined} /></AskedHere>

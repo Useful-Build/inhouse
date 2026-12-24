@@ -8,7 +8,7 @@ import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
-import { activeRuns, chatSteps, runsHealth, traceOf } from './runs-read.ts'
+import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
@@ -117,6 +117,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   // ---------- reads (routes 32, 33; the runs signal; runs-read.ts) ----------
 
   activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
+  failedTools(turnId: string): string[] { return failedTools(this.sql, turnId) }
   readTrace(id: string, scope: RunScope, asked: readonly number[] = []): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets, asked) }
   /** Route 24's steps summaries (`chatSteps`), beside its runs. */
   chatSteps(chatId: string, scope: RunScope, before: number | null, rows: number): Record<string, StepsSummary> {

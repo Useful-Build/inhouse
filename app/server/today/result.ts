@@ -7,6 +7,7 @@ import { currencyDigits } from '../../shared/currency-digits.ts'
 import type { EndSlot } from '../routines/results.ts'
 import { intlZone } from '../routines/slots.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
+import { clockWords } from './view.ts'
 
 /** The brand's currency as an ISO code: `s:currency` holds a label such as `USD ($)`; unset is the default, USD. */
 export async function brandCurrency(db: D1Database): Promise<string> {
@@ -53,14 +54,19 @@ export function kindsReadFrom(gaps: readonly string[]): ProblemKey[] {
   return KIND_KEYS.filter(k => PROBLEM_KINDS[k].reads.some(u => units.has(u)))
 }
 
+/** How many days back a run's cards are still kept from: past a week between two valid checks, an old find says too little. */
+const KEPT_DAYS = 7
+
 /**
  * Dedupe rule 4: an incomplete run keeps the earlier cards it couldn't re-read, and any run keeps the earlier cards of
- * the kinds it found past the cap (`more`, which still hold). The previous shown run of the same local
- * date (the newest valid slot claimed before this one) hands its items of the kinds read from `gaps` (any `(tool, area)`
+ * the kinds it found past the cap (`more`, which still hold). The previous valid run (the newest slot claimed before
+ * this one, of this local date or the `KEPT_DAYS` before it, so days with no check or only failed ones lose nothing) hands its items of the kinds read from `gaps` (any `(tool, area)`
  * unit, so a run that read one tool keeps every other tool's cards when it names their units) and of `more` to this slot, so
  * Today, which shows one run's items, still lists them. Runs after the item upserts in the same batch: a card this run
  * found itself is already this slot's and isn't touched. The rows keep their run and text (what found them). A kind of
  * `more` was found by this run too, so its `found_claimed_at_ms` moves; one it couldn't read wasn't, and keeps its own.
+ * A card from another day has an id of its own, so one this run found again itself is left behind, and so is one a fix
+ * closed since it was found: Today shows that fix's result for a day only, and the card would come back after it.
  * Accepted: when runs overlap (a Run now beside a scheduled check), a run claimed earlier that ends later never moves a
  * newer run's cards, so a card carried onto the newer run stays until the next check, even if the late run read that
  * area and didn't find it.
@@ -69,11 +75,23 @@ export function carryForward(db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'r
   const kinds = [...new Set([...kindsReadFrom(gaps), ...more])]
   if (kinds.length === 0) return null
   return db.prepare(
-    `UPDATE today_items SET slot_key = ?, claimed_at_ms = ?, found_claimed_at_ms = CASE WHEN key IN (SELECT value FROM json_each(?)) THEN ? ELSE found_claimed_at_ms END
-      WHERE local_date = ? AND key IN (${kinds.map(() => '?').join(', ')}) AND slot_key = (
-        SELECT slot_key FROM routine_slots WHERE routine_id = ? AND local_date = ? AND ${VALID_SLOT} AND claimed_at_ms < ?
-          ORDER BY claimed_at_ms DESC LIMIT 1)`,
-  ).bind(slot.slot_key, slot.claimed_at_ms, JSON.stringify(more), slot.claimed_at_ms, slot.local_date, ...kinds, slot.routine_id, slot.local_date, slot.claimed_at_ms)
+    `UPDATE today_items SET slot_key = ?1, claimed_at_ms = ?2, found_claimed_at_ms = CASE WHEN key IN (SELECT value FROM json_each(?3)) THEN ?2 ELSE found_claimed_at_ms END
+      WHERE key IN (SELECT value FROM json_each(?4)) AND slot_key = (
+          SELECT slot_key FROM routine_slots WHERE routine_id = ?5 AND local_date BETWEEN ?7 AND ?6 AND ${VALID_SLOT} AND claimed_at_ms < ?2
+            ORDER BY claimed_at_ms DESC LIMIT 1)
+        AND NOT EXISTS (SELECT 1 FROM today_items n WHERE n.slot_key = ?1 AND n.key = today_items.key)
+        AND (local_date = ?6 OR key IN (SELECT value FROM json_each(?3)) OR NOT EXISTS (
+          SELECT 1 FROM today_fixes f WHERE f.kind = today_items.key AND f.line IS NOT NULL AND f.closed_at_ms > COALESCE(today_items.found_claimed_at_ms, today_items.claimed_at_ms)))`,
+  ).bind(slot.slot_key, slot.claimed_at_ms, JSON.stringify(more), JSON.stringify(kinds), slot.routine_id, slot.local_date, new Date(Date.parse(`${slot.local_date}T00:00:00Z`) - KEPT_DAYS * 86_400_000).toISOString().slice(0, 10))
+}
+
+const dayWords = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+/** A card the shown run kept without reading its tool again (`carryForward`): the check that last found it was claimed before the one it stands on. */
+export const isKept = (row: { claimed_at_ms: number; found_claimed_at_ms: number | null }): boolean => row.found_claimed_at_ms !== null && row.found_claimed_at_ms < row.claimed_at_ms
+/** What a kept card says of its age, in the brand's day and clock: `still open from Mon, Jun 1, not checked again`, or `from 7:30 AM` for a check of the same day. */
+export function keptWords(foundMs: number, today: string, zone: (ms: number) => { date: string; time: string }): string {
+  const { date, time } = zone(foundMs)
+  return `still open from ${date === today ? clockWords(time) : dayWords.format(Date.parse(`${date}T00:00:00Z`))}, not checked again`
 }
 
 /**

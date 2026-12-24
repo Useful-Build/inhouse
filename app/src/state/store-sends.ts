@@ -1,4 +1,8 @@
 // What the store remembers of the messages sent from this tab: the order a chat's sends go in, and the ids each was shown under.
+import { agent } from '../agent'
+import { logFailure } from './store-helpers'
+import { own } from './store-types'
+import type { SetUi } from './store-types'
 
 export function sendOrder() {
   /** The sends of each chat still on their way (a file uploading, the agent not answering yet), as one promise: done once all are. */
@@ -45,5 +49,28 @@ export function shownIds() {
     takeBack: (id: string) => { takenBack.add(firstShown(id)) },
     /** Whether a message (`<turnId>.…`, or a question's own `local-…`) is of a question that was taken back. */
     isTakenBack: (id: string) => takenBack.has(id) || takenBack.has(firstShown(`${id.split('.')[0]}.u`)),
+  }
+}
+
+/** The messages the agent is taking out of its own queue. Each keeps its row until it is out, its buttons off: a second press would ask it twice. */
+export function takingOut(set: SetUi) {
+  /** By turn id: whether the agent took it out, once it answers. */
+  const out = new Map<string, Promise<boolean>>()
+  const mark = (cid: string, id: string, sending: true | undefined) => set(s => {
+    const r = own(s.runs, cid)
+    return r ? { runs: { ...s.runs, [cid]: { ...r, sent: r.sent.map(q => (q.id === id ? { ...q, sending } : q)) } } } : {}
+  })
+  return {
+    of: (id: string): Promise<boolean> | undefined => out.get(id),
+    start(cid: string, id: string): void {
+      out.set(id, agent.stop(id).then(() => true, e => {
+        // Its row works again (the agent's notice told the person).
+        out.delete(id)
+        mark(cid, id, undefined)
+        logFailure('could not take the message out of the queue')(e)
+        return false
+      }))
+      mark(cid, id, true)
+    },
   }
 }

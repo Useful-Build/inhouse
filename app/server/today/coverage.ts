@@ -4,7 +4,7 @@
 // The guard: a card or lead is kept only when the turn made an allowed call to each tool its kind needs. Shopify's eight
 // kinds and Shopify's leads keep the backstop they had before other tools were read (a turn with no store call at all
 // makes every Shopify area a gap and drops the leads, but keeps its cards beside the "couldn't read everything" card),
-// so a Shopify-only brand's check reads as it always did.
+// so a Shopify-only brand's check reads as it always did. A store area with no answered read of its own is a gap too.
 import type { ToolInfo } from '../../hub/index/contract.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import type { TodaySkippedTool } from '../../shared/contract/today.ts'
@@ -41,15 +41,38 @@ export function toolOwners(tools: readonly Pick<ToolInfo, 'name' | 'connector'>[
   return owners
 }
 
+type Call = { tool: string; decision: string }
+/** The hub tools of the allowed calls, by their own names. */
+const allowedApps = (calls: readonly Call[]) => calls.flatMap(c => (c.decision === 'allow' && c.tool.startsWith(APPS) ? [c.tool.slice(APPS.length)] : []))
+
 /** The check tools a turn read: each with at least one allowed call to a hub tool of its own (a script reads none by name). */
-export function toolsRead(calls: readonly { tool: string; decision: string }[], owners: ReadonlyMap<string, CheckTool>): Set<CheckTool> {
+export function toolsRead(calls: readonly Call[], owners: ReadonlyMap<string, CheckTool>): Set<CheckTool> {
   const read = new Set<CheckTool>()
-  for (const c of calls) {
-    if (c.decision !== 'allow' || !c.tool.startsWith(APPS)) continue
-    const owner = owners.get(c.tool.slice(APPS.length))
+  for (const name of allowedApps(calls)) {
+    const owner = owners.get(name)
     if (owner !== undefined) read.add(owner)
   }
   return read
+}
+
+/** The store's areas and the reads that count as reading each: any one of them that answered. */
+const STORE_AREA_READS: readonly { gap: StoredGap; reads: readonly string[] }[] = [
+  { gap: 'orders', reads: ['orders_search'] },
+  { gap: 'products', reads: ['products_search'] },
+  { gap: 'inventory', reads: ['products_search', 'inventory_levels_get'] },
+  { gap: 'refunds', reads: ['refunds_search'] },
+  { gap: 'returns', reads: ['returns_search'] },
+]
+
+/**
+ * The store's areas none of these calls read, and whether a read of one was tried and failed (`failed`: the calls that
+ * never answered), rather than never made.
+ */
+export function unreadAreas(answered: readonly Call[], failed: readonly Call[], owners: ReadonlyMap<string, CheckTool>): { gaps: StoredGap[]; failed: boolean } {
+  const storeReads = (calls: readonly Call[]) => new Set(allowedApps(calls).filter(name => owners.get(name) === 'shopify'))
+  const [read, tried] = [storeReads(answered), storeReads(failed)]
+  const unread = STORE_AREA_READS.filter(a => !a.reads.some(r => read.has(r)))
+  return { gaps: unread.map(a => a.gap), failed: unread.some(a => a.reads.some(r => tried.has(r))) }
 }
 
 const LEGACY: ReadonlySet<string> = new Set(PROBLEM_KEYS)

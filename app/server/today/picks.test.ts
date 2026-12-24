@@ -12,7 +12,6 @@
 //     connection list stores anything instead of throwing so the end is retried.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ToolInfo } from '../../hub/index/contract.ts'
 import { PicksSchema } from '../../shared/contract/picks.ts'
 import type { Picks } from '../../shared/contract/picks.ts'
 import { TodayAnswerSchema } from '../../shared/contract/today.ts'
@@ -22,6 +21,7 @@ import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler, wrapD1 } from '../routines/test-kit.ts'
 import { quietStock } from '../stock/testing/support.ts'
+import { SHOPIFY, STORE_TOOLS, hubWith, storeCalls, tool } from './test-kit.ts'
 import { todayStore } from './store.ts'
 
 const db = env.DB
@@ -30,9 +30,6 @@ const DAY = '2026-06-01'
 const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the default zone)
 
-const tool = (connector: string): ToolInfo => ({ name: 'orders_list', connector, description: 'x', inputSchema: {} })
-const hubWith = (tools: ToolInfo[]) => ({ listTools: async () => ({ ok: true as const, value: tools }) })
-const SHOPIFY = hubWith([tool('shopify')])
 
 /** One of a connection's tools as the hub lists it, offered for reading unless `over` says otherwise. */
 const hubTool = (name: string, over: Record<string, unknown> = {}) => ({ name, hubName: `x_${name}`, defHash: 'a'.repeat(64), mode: 'read', hidden: null, ...over })
@@ -77,7 +74,7 @@ async function addSlot(over: { claimed: number; kind?: 'scheduled' | 'manual'; s
      VALUES (?, ?, ?, ?, ?, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
   ).bind(key, ROUTINE, kind, DAY, kind === 'scheduled' ? '06:00' : null, over.claimed, over.claimed + 600_000, `rc_picks${id}`, `rs_picks${id}`, over.claimed, turnId).run()
   if (over.storeCall !== false) {
-    await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_picks${id}`).run()
+    await storeCalls(turnId, `rc_picks${id}`)
   }
   await quietStock(over.claimed)
   return { key, turnId, runId: `r_picks_${id}` }
@@ -130,9 +127,9 @@ describe('the tools the picks ask about (failure 6)', () => {
     await storeSales()
     // The turn read Stripe and Klaviyo too: a connected tool it never read would make the run incomplete.
     for (const [i, name] of ['payments_list', 'email_list'].entries()) {
-      await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'rc_picks', 'm_system', 'pre', ?, 'allow', 1, 'x', 1)").bind(s.turnId, i + 1, `mcp__apps__${name}`).run()
+      await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'rc_picks', 'm_system', 'pre', ?, 'allow', 1, 'x', 1)").bind(s.turnId, i + 10, `mcp__apps__${name}`).run()
     }
-    const hub = hubWith([tool('shopify'), { ...tool('mcp:payments'), name: 'payments_list' }, { ...tool('mcp:email'), name: 'email_list' }])
+    const hub = hubWith([...STORE_TOOLS, { ...tool('mcp:payments'), name: 'payments_list' }, { ...tool('mcp:email'), name: 'email_list' }])
     await deliver(s, result(), at('2026-06-01T10:03:00Z'), {}, hub, db, listing([SLACK, STRIPE, KLAVIYO]))
     const picks = await served()
     // Late orders is on Today; the strongest open lead stands in the middle, each other tool's first starter beside it.
@@ -154,7 +151,7 @@ describe('the tools the picks ask about (failure 6)', () => {
       connection('drifted', 'https://mcp.slack.com/mcp', { tools: [hubTool('a', { hidden: 'changed' }), hubTool('b', { hidden: 'gone' }), hubTool('c', { hidden: 'rejected' })] }),
       { accountId: 'mcp:broken', unreadable: 'internal' },
     ]
-    await deliver(s, result({ items: [], leads: [] }), at('2026-06-01T10:03:00Z'), {}, hubWith([tool('shopify'), tool('mcp:mine')]), db, listing(notReadable))
+    await deliver(s, result({ items: [], leads: [] }), at('2026-06-01T10:03:00Z'), {}, hubWith([...STORE_TOOLS, tool('mcp:mine')]), db, listing(notReadable))
     const picks = await served()
     expect(picks!.sets.flat().every(c => c.tool === null || c.tool === 'shopify')).toBe(true)
     expect(ids(picks)![0]).toEqual(['starter:shopify:2', 'starter:shopify:1', 'starter:shopify:0', 'starter:shopify:3', 'routine:monday-review'])
