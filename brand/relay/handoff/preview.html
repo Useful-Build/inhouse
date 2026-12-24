@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inhouse • Handoff</title>
+<style>
+body{background:#19191c;color:#ededef;font:16px system-ui;margin:3vw auto;width:min(1280px,94%)}header,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}strong{margin-right:auto}button,select{background:#242429;color:inherit;border:1px solid #41414a;font:inherit;border-radius:8px;padding:8px 14px;cursor:pointer}main svg{width:100%;height:auto;display:block}main{margin:18px 0;border-radius:14px;overflow:hidden}input{flex:1;accent-color:#7b9ef0}output{min-width:80px;text-align:right;font-variant-numeric:tabular-nums}small{color:#9898a2}
+</style>
+<header><strong>Inhouse / Handoff</strong><small>Startup → sidebar</small><select id="size" aria-label="Starting size"><option value="88">88 → 22 px</option><option value="48">48 → 22 px</option><option value="104">104 → 22 px</option></select><button id="theme">Light mode</button></header>
+<main aria-label="Illustrative app startup"></main>
+<footer><button id="toggle">Replay</button><input id="time" type="range" min="0" max="1850" value="0" aria-label="Elapsed time"><output></output><select id="speed" aria-label="Speed"><option value="1">1×</option><option value=".4">0.4×</option></select></footer>
+<script src="handoff.js"></script><script src="study.js"></script>
+<script>
+const $=s=>document.querySelector(s),btn=$('#toggle'),range=$('#time')
+let t=0,last,raf,dark=true,playing=false
+function paint(){
+ $('main').innerHTML=frame(t,dark,1050,Number($('#size').value))
+ range.value=t;$('output').textContent=Math.round(t)+' ms'
+ btn.textContent=playing?'Pause':t>=1850?'Replay':'Play'
+}
+function tick(now){
+ t=Math.min(1850,t+Math.max(0,now-last)*Number($('#speed').value));last=now
+ playing=t<1850;paint();if(playing)raf=requestAnimationFrame(tick)
+}
+function start(){cancelAnimationFrame(raf);playing=true;last=performance.now();paint();raf=requestAnimationFrame(tick)}
+function reset(){cancelAnimationFrame(raf);playing=false;if(matchMedia('(prefers-reduced-motion: reduce)').matches){t=900;paint()}else{t=0;start()}}
+btn.onclick=()=>{if(playing){cancelAnimationFrame(raf);playing=false;paint()}else{if(t>=1850)t=0;start()}}
+range.oninput=()=>{cancelAnimationFrame(raf);playing=false;t=Number(range.value);paint()}
+$('#theme').onclick=()=>{dark=!dark;$('#theme').textContent=dark?'Light mode':'Dark mode';reset()}
+$('#size').onchange=reset;reset()
+</script></html>
