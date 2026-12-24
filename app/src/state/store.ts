@@ -111,6 +111,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** The agent's socket for each chat's run: one attach per chat at a time. */
   const attached = new Map<string, () => void>()
   const detachRun = (chatId: string) => { attached.get(chatId)?.(); attached.delete(chatId); liveWords.drop(chatId) }
+  /** Runs of a chat listed while another of its runs is followed here (an ended one not stored yet, then the live one): followed once that one ends. */
+  const laterRuns = new Map<string, { runId: string; chatId: string }[]>()
   /** Tokens of runs that finished, and of runs dropped here while their send was still on its way: what a late send answer needs to know. */
   const ended = new Set<number>()
   /** Which saved files open the side panel by themselves: only a turn a send from this tab asked for (side-panel.ts). */
@@ -147,7 +149,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
-    detachRun(chatId); cards.forget(chatId)
+    detachRun(chatId); cards.forget(chatId); laterRuns.delete(chatId)
     set(s => ({ started: unnamed(s.started, chatId) })) // its run.finished never comes here: the title bar stops waiting
     if (r) {
       // A send still on its way: when its answer comes, the turn it made is stopped (nobody is following it).
@@ -259,6 +261,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
     if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid); set(s => ({ started: unnamed(s.started, cid) })) }
+    const later = done ? laterRuns.get(cid) : undefined
+    if (later) { laterRuns.delete(cid); void followRuns(later).catch(logFailure('could not follow the answer being written')) }
     if (done && demoControls) nameStartedChat(cid)
   }
   /**
@@ -275,6 +279,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const follow = (cid: string, token: number, runId: string) => {
     attachSeen(runId)
     detachRun(cid)
+    const later = laterRuns.get(cid)
+    if (later) laterRuns.set(cid, later.filter(x => x.runId !== runId))
     // The detach is filed first: the replay can end the run inside `attach`, before it has returned.
     let off: (() => void) | null = null
     let over = false
@@ -290,14 +296,22 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   // Answers still being written on the agent's side (the page reloaded, or another tab sent): follow each from its first event.
   // Messages are keyed by id, so what the history already shows isn't added twice. The reload note was about a run that
   // stopped; this one didn't, so its note goes.
-  /** Follows each run from its first event, unless its chat is already answering here or isn't one the agent has. */
+  /** Follows each run from its first event, unless its chat isn't one the agent has. One at a time per chat: another waits for the end of the one followed. */
   const followRuns = async (list: readonly { runId: string; chatId: string }[]) => {
     if (list.length) await loadChat()
     // A chat whose history this tab read is one the agent has, whether or not the list's first page holds it (an older
     // chat opened by its link): its run is followed like any other.
     const known = new Set([...agent.allChatIds(), ...Object.keys(get().history)])
-    for (const r of list) {
-      if (own(get().runs, r.chatId) || !known.has(r.chatId)) continue
+    for (const [i, r] of list.entries()) {
+      if (!known.has(r.chatId)) continue
+      const cur = own(get().runs, r.chatId)
+      if (cur) {
+        // The list is oldest first: a run it names before the one followed is older, and its rows would land under newer ones.
+        const older = list.slice(i).some(x => x.runId === cur.runId)
+        const later = laterRuns.get(r.chatId) ?? []
+        if (!older && !later.some(x => x.runId === r.runId)) laterRuns.set(r.chatId, [...later, r])
+        continue
+      }
       const token = ++askSeq
       set(s => ({ runs: { ...s.runs, [r.chatId]: { runId: r.runId, turnId: null, token, sent: [], sends: 0, asked: null } } }))
       updateChat(r.chatId, c => ({ ...c, extras: c.extras.filter(m => !(m.role === 'event' && m.text === RELOAD_NOTE)) }))
