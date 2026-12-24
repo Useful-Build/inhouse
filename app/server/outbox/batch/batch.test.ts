@@ -26,6 +26,7 @@ import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, ta
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
 import { OPERATIONS } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
+import { aroundBatch } from '../group/test-support.ts'
 import { insertItemsStmt } from './rows.ts'
 import { stopBatch } from './send.ts'
 import { timing } from '../timing.ts'
@@ -142,6 +143,53 @@ describe('collecting (failure 1)', () => {
     expect(again).toMatchObject({ outcome: 'collected', existing: true, item: { n: 1 } })
     if (again.outcome === 'collected') expect(again.action.id).not.toBe(b.id)
     expect((await itemsOf(db, b.id)).length).toBe(1)
+  })
+
+  describe('a call already waiting as an item on a collected card', () => {
+    const restock = (item: number, o: { collect?: true; script?: true } = {}) => outbox(db, clock).request(
+      requestCtx({ nowMs: now }), { operation: 'shopify.inventory.restock', args: { inventoryItemId: `gid://shopify/InventoryItem/${item}`, locationId: 'gid://shopify/Location/1', quantity: 5 } }, { mode: 'tool', ...o })
+    const actions = async () => (await db.prepare('SELECT id, state FROM outbox_actions').all<{ id: string; state: string }>()).results
+    /** Six restocks a script proposed: one card, with no single card waiting. */
+    async function six(): Promise<OutboxActionRow> {
+      await ceiling(db, 'shopify.inventory.restock', { enabled: true, perDayMax: 500, loweredRev: 1, unitsMax: 100, bulkThreshold: 5 })
+      for (let k = 1; k <= 5; k++) await restock(k, { collect: true, script: true })
+      const last = await restock(6, { collect: true, script: true })
+      if (last.outcome !== 'collected') throw new Error(last.outcome)
+      expect(await actions()).toEqual([{ id: last.action.id, state: 'waiting' }])
+      return last.action
+    }
+
+    it('asked again by itself gets no second card and never runs under a permission', async () => {
+      const b = await six()
+      const same = { outcome: 'collected', existing: true, action: { id: b.id }, item: { n: 1 } }
+      expect(await restock(1)).toMatchObject(same)
+      await insertGrant(db, {
+        id: 'pg_restockAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.inventory.restock', scopeKey: b.scope_key,
+        perDay: 100, unitsMax: 50, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+      })
+      expect(await restock(1)).toMatchObject(same)
+      expect(await actions()).toEqual([{ id: b.id, state: 'waiting' }])
+      // Another one is its own change, and runs.
+      expect((await restock(7)).outcome).toBe('approved')
+      // Once the card is answered, the same change can be asked for again.
+      await outbox(db, clock).answer(ME, b.id, { choice: 'deny', ifRev: b.rev, upTo: 6, totals: await totals(b.id, 6) })
+      expect((await restock(1)).outcome).toBe('approved')
+    })
+
+    it('one that joins the card between the look and the insert still gets no second card', async () => {
+      const b = await six()
+      let joined = false
+      const racing = aroundBatch(db, { before: async () => {
+        if (joined) return
+        joined = true
+        expect(await restock(7, { collect: true, script: true })).toMatchObject({ outcome: 'collected', existing: false })
+      } })
+      const args = { inventoryItemId: 'gid://shopify/InventoryItem/7', locationId: 'gid://shopify/Location/1', quantity: 5 }
+      const r = await outbox(racing, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.inventory.restock', args }, { mode: 'tool' })
+      expect(joined).toBe(true)
+      expect(r).toMatchObject({ outcome: 'collected', existing: true, action: { id: b.id }, item: { n: 7 } })
+      expect(await actions()).toEqual([{ id: b.id, state: 'waiting' }])
+    })
   })
 
   it('a full batch stops collecting; the next call is refused `batch_full` until it is answered', async () => {

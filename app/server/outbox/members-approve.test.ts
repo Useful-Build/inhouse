@@ -44,6 +44,7 @@ import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { openStores } from '../db/stores.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting, person } from '../permissions/test-support.ts'
 import { MEMBERS_APPROVE_KEY } from '../permissions/members-approve.ts'
+import type { Proposed } from '../permissions/types.ts'
 import { claimStmt, whyRefused } from './claim.ts'
 import { syncGate } from './gate.ts'
 import { sweepOutbox } from './sweep.ts'
@@ -470,8 +471,8 @@ describe('a card made before the mark, and a role change, never strand a card (R
 })
 
 describe('a refund an Admin asked for never waits on someone who can no longer approve it', () => {
-  const REFUND = { operation: 'shopify.refund.create', args: { orderId: 'gid://shopify/Order/9001', lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } }
-  const asked = async (proposed: { operation: string; args: unknown }) => {
+  const REFUND: Proposed = { operation: 'shopify.refund.create', args: { orderId: 'gid://shopify/Order/9001', lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } }
+  const asked = async (proposed: Proposed) => {
     const r = await port(T0).request(requestCtx({ nowMs: T0, asker: AN_ADMIN }), proposed, { mode: 'tool' })
     if (r.outcome !== 'waiting') throw new Error(`no card: ${JSON.stringify(r)}`)
     expect(r.action).toMatchObject({ approver_kind: 'person', approver: ADMIN })
