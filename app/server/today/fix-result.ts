@@ -32,6 +32,10 @@ export interface FixStep {
   hold: { order: string; release: boolean } | null
   /** Why the hub refused a hold or a release, where that says what is true of the order. */
   holdRefused: (typeof HOLD_ANSWERS)[number] | null
+  /** Proposed before the fix was last started again. */
+  earlierTry?: boolean
+  /** Each order of a change to several, as `<operation> <order number>`: what a later change must name to stand for a refused one. */
+  orders?: readonly string[]
 }
 
 export type Part = 'done' | 'unclear' | 'inPart' | 'toolError' | 'failed' | 'declined' | 'sentBack' | 'withdrawn' | 'expired' | 'already' | 'open'
@@ -86,10 +90,25 @@ interface Counts {
   waits: { open: boolean; unclear: boolean }
 }
 
+/**
+ * Whether a change of an earlier try is over: it sent nothing, and the fix was started again and has proposed something
+ * since. The new try read the records afresh, so what it proposes stands for all of it, however different. What Shopify
+ * said of an order whose hold may stand isn't a try given up, so it stays.
+ */
+const givenUp = (s: FixStep, all: readonly FixStep[]): boolean =>
+  s.earlierTry === true && s.partial === null && SENT_NOTHING.has(partOf(s)) && all.some(later => later.earlierTry !== true)
+  && !(s.holdRefused !== null && all.some(o => o.hold !== null && o.hold.order === s.hold?.order && !SENT_NOTHING.has(partOf(o))))
+
+/** The orders a call refused that no change of a newer try names. */
+const stillRefused = (s: FixStep, refused: readonly string[], all: readonly FixStep[]): number => refused.filter(order => {
+  const key = s.earlierTry === true ? s.orders?.find(o => o.endsWith(` ${order}`)) : undefined
+  return key === undefined || !all.some(later => later.earlierTry !== true && later.orders?.includes(key))
+}).length
+
 function count(all: readonly FixStep[]): Counts {
   const n: Record<Part, number> = { done: 0, unclear: 0, inPart: 0, toolError: 0, failed: 0, declined: 0, sentBack: 0, withdrawn: 0, expired: 0, already: 0, open: 0 }
   // The person asked for another version: whatever was proposed since stands for it. A card that already waited beside it doesn't.
-  const steps = all.filter(s => partOf(s) !== 'sentBack' || !all.some(later => later.atMs > s.sentBackAtMs!))
+  const steps = all.filter(s => !givenUp(s, all) && (partOf(s) !== 'sentBack' || !all.some(later => later.atMs > s.sentBackAtMs!)))
   const ended = new Map(steps.flatMap((s, i) => (endsHold(s) ? [[s.hold!.order, i] as const] : [])))
   const orders = new Map<string, FixStep[]>()
   steps.forEach((s, i) => {
@@ -102,7 +121,7 @@ function count(all: readonly FixStep[]): Counts {
     // The tool said which orders of the call went out and which it refused; a person's answer covers only the unclear ones.
     if (s.partial !== null) {
       n.done += s.partial.sent.length
-      n.failed += s.partial.refused.length
+      n.failed += stillRefused(s, s.partial.refused, all)
       n[part] += s.partial.unclear.length
     // Made again exactly, the later card stands for it even when that one was then replaced.
     } else if (!SENT_NOTHING.has(part) || !all.slice(all.indexOf(s) + 1).some(later => later.same === s.same)) n[part] += s.records
@@ -171,7 +190,7 @@ export function fixResult(steps: readonly FixStep[]): { verdict: FixVerdict; lin
   return { verdict, held, line: notes.length === 0 ? said : `${said} ${notes.join(', ')}.` }
 }
 
-interface StepRow { chat_id: string; state: string; expires_at_ms: number; item_state: string | null; records: number; same: string; tool_error: number | null; already: number | null; partial: string | null; in_part: number; at_ms: number; sent_back_at_ms: number | null; operation: string; order_id: string | null; hold_refused: FixStep['holdRefused'] }
+interface StepRow { chat_id: string; state: string; expires_at_ms: number; item_state: string | null; records: number; same: string; tool_error: number | null; already: number | null; partial: string | null; in_part: number; at_ms: number; sent_back_at_ms: number | null; operation: string; order_id: string | null; order_ids: string | null; earlier_try: number; hold_refused: FixStep['holdRefused'] }
 
 // Only the flags of a stored result: a connected tool's own answer sits beside them, and it's the asker's alone.
 export const stepFlags = (r: string) => `json_extract(${r}, '$.toolError') AS tool_error, json_extract(${r}, '$.already') AS already, CASE ${HOLD_ANSWERS.map(a => `WHEN json_extract(${r}, '$.${a}') THEN '${a}'`).join(' ')} END AS hold_refused, json_extract(${r}, '$.partial') AS partial, json_extract(${r}, '$.part') IS NOT NULL AS in_part`
@@ -179,16 +198,19 @@ export const stepFlags = (r: string) => `json_extract(${r}, '$.toolError') AS to
 const SENT_BACK = `CASE WHEN a.state = 'denied' AND (SELECT c.change_note FROM outbox_actions c WHERE c.id = COALESCE(a.group_id, a.id)) IS NOT NULL
   THEN a.final_at_ms END AS sent_back_at_ms`
 
+/** Proposed at `at`, before its fix was last started. */
+const EARLIER_TRY = (at: string) => `COALESCE(${at} < (SELECT f.started_at_ms FROM today_fixes f WHERE f.chat_id = a.chat_id), 0) AS earlier_try`
+
 /** The steps of each of these tasks, oldest first, a whole fix's in the order they run (they're proposed at one moment). A card past its expiry can't be answered, swept yet or not. */
 export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs: number): Promise<Map<string, FixStep[]>> {
   const steps = new Map<string, FixStep[]>()
   if (chatIds.length === 0) return steps
   const chats = JSON.stringify(chatIds)
   const rows = await all<StepRow>(db, stmt(
-    `SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, ${stepFlags('a.result_json')}, ${SENT_BACK}, a.operation, json_extract(a.args_json, '$.orderId') AS order_id, a.created_at_ms AS at_ms, COALESCE(a.group_id, a.id) AS card, a.group_step AS step, 0 AS n
+    `SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, ${stepFlags('a.result_json')}, ${SENT_BACK}, a.operation, json_extract(a.args_json, '$.orderId') AS order_id, json_extract(a.args_json, '$.orderIds') AS order_ids, ${EARLIER_TRY('a.created_at_ms')}, a.created_at_ms AS at_ms, COALESCE(a.group_id, a.id) AS card, a.group_step AS step, 0 AS n
        FROM outbox_actions a WHERE a.kind = 'single' AND a.chat_id IN (SELECT value FROM json_each(?))
      UNION ALL
-     SELECT a.chat_id, a.state, a.expires_at_ms, i.state, i.records, i.payload_hash, ${stepFlags('i.result_json')}, ${SENT_BACK}, a.operation, json_extract(i.args_json, '$.orderId'), i.created_at_ms, COALESCE(a.group_id, a.id), a.group_step, i.n
+     SELECT a.chat_id, a.state, a.expires_at_ms, i.state, i.records, i.payload_hash, ${stepFlags('i.result_json')}, ${SENT_BACK}, a.operation, json_extract(i.args_json, '$.orderId'), json_extract(i.args_json, '$.orderIds'), ${EARLIER_TRY('i.created_at_ms')}, i.created_at_ms, COALESCE(a.group_id, a.id), a.group_step, i.n
        FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id WHERE a.kind = 'batch' AND a.chat_id IN (SELECT value FROM json_each(?))
      ORDER BY at_ms, card, step, n`, chats, chats))
   for (const r of rows) {
@@ -202,6 +224,8 @@ export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs
       inPart: r.in_part === 1, atMs: r.at_ms, sentBackAtMs: r.sent_back_at_ms,
       hold: holding === undefined ? null : { order: r.order_id!, release: holding === 'release' },
       holdRefused: r.hold_refused,
+      earlierTry: r.earlier_try === 1,
+      ...(r.order_ids === null ? {} : { orders: (JSON.parse(r.order_ids) as string[]).map(id => `${r.operation} ${id.slice(id.lastIndexOf('/') + 1)}`) }),
     }
     steps.set(r.chat_id, [...(steps.get(r.chat_id) ?? []), step])
   }

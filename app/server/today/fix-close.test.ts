@@ -182,6 +182,65 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     expect(await state(LATER + 2)).toBe('answered')
   })
 
+  describe('started again after a try that did not go through', () => {
+    const AGAIN = LATER + STARTING_MS
+    /** What the fix says once the new try's agent is done. */
+    const retried = async (chat: string, retry: () => Promise<void>) => {
+      expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
+      expect(await start('late-orders', ANA, AGAIN)).toBe(chat)
+      await retry()
+      await settleFix(db, chat, { finished: true, endedAtMs: AGAIN + 60_000 }, idle, AGAIN + 60_000)
+      return row(chat)
+    }
+
+    it.each(['expired', 'denied', 'withdrawn', 'failed'])('a change of the first try that was %s gives way to the different one approved since', async state => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, state)
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1 }))).toMatchObject({ outcome: 'done', line: '1 change done.' })
+    })
+
+    it('the refused items of a batch give way to one call for them, and what went out still counts', async () => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, 'sent', { items: [['sent', 1], ['sent', 1], ['failed', 1], ['failed', 1]] })
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1 }))).toMatchObject({ outcome: 'done', line: 'All 3 changes done.' })
+    })
+
+    it('a call that went out for some orders keeps the refused ones no later change names', async () => {
+      const gid = (n: number) => `gid://shopify/Order/${n}`
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, 'sent', { args: { orderIds: [1, 2, 3].map(gid) }, result: { partial: { sent: ['1'], refused: ['2', '3'], unclear: [] } } })
+      const one = await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1, args: { orderIds: [gid(2)] } }))
+      expect(one).toMatchObject({ outcome: null })
+      expect((await today.read(AGAIN + 60_000, false, ANA)).fixes![await itemId('late-orders', DAY)]!.result!.line).toBe('2 of 3 done. 1 didn’t go out.')
+      await action(chat, 'sent', { atMs: AGAIN + 2, args: { orderIds: [gid(3)] } })
+      await settleFix(db, chat, { finished: true, endedAtMs: AGAIN + 90_000 }, idle, AGAIN + 90_000)
+      expect(await row(chat)).toMatchObject({ outcome: 'done', line: 'All 3 changes done.' })
+    })
+
+    it('keeps the first try while nothing new is proposed, and always one that came back with an error', async () => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, 'expired')
+      await action(chat, 'sent', { result: { toolError: true } })
+      const line = async () => (await today.read(AGAIN + 60_000, false, ANA)).fixes![await itemId('late-orders', DAY)]!.result!.line
+      await retried(chat, async () => { expect(await line()).toBe('0 of 2 done. 1 came back with an error, 1 wasn’t answered in time.') })
+      await action(chat, 'sent', { atMs: AGAIN + 1 })
+      expect(await line()).toBe('1 of 2 done. 1 came back with an error.')
+    })
+
+    it("keeps what Shopify said of an order's hold, so a hold it says is gone isn't called on hold", async () => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      const hold = (state: string, order: string, atMs: number, result?: unknown) => action(chat, state, { op: 'shopify.order.hold', args: { orderId: order }, atMs, ...(result === undefined ? {} : { result }) })
+      await hold('sent', '1', NOW)
+      await hold('failed', '1', NOW, { nothing_to_hold: true })
+      expect(await retried(chat, () => hold('sent', '2', AGAIN + 1))).toMatchObject({ outcome: null })
+    })
+  })
+
   it('an answer written just before the press is forgotten by it (failure 9)', async () => {
     await found(['low-stock'], NOW)
     const chat = await start('low-stock')
