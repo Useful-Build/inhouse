@@ -138,8 +138,8 @@ for (const theme of ['light', 'dark'] as const) {
     const card = log(page).locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: '3 changes in Shopify', exact: true }) })
     await expect(card).toHaveAttribute('data-action-card', 'failed', { timeout: 15_000 })
     await expect(card.locator('[data-card-kicker]')).toHaveText('Stopped at step 2')
-    await expect(card).toContainText('1 of 3 steps is done. 1 failed. 1 didn’t run.')
-    await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Not all done$/, /Didn't run$/])
+    await expect(card).toContainText('1 of 3 steps is done. 1 was only partly done. 1 didn’t run.')
+    await expect(card.locator('[data-step-word]')).toHaveText([/Done$/, /Partly done$/, /Didn't run$/])
     // Said without opening the step.
     await expect(step(card, 2).locator('[data-step-why]')).toContainText('3 of 4 went out')
     await expect(step(card, 3).locator('[data-step-why]')).toHaveText('A step before it didn’t finish, so this one didn’t run.')

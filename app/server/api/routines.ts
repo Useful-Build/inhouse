@@ -20,7 +20,7 @@ import type { HandlerContext } from '../routes.ts'
 import { freqAndDay, parseTime } from '../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../routines/slots.ts'
 import type { ChatRun, ListedOutcome, ListedRoutine, RunSlot } from '../routines/store.ts'
-import { mayReadRoutineTrace, resultWords, runOutcome } from '../routines/store.ts'
+import { mayReadRoutineTrace, notRunOf, resultWords, runOutcome } from '../routines/store.ts'
 import type { SlotRow } from '../routines/rows.ts'
 import { systemDescription } from '../routines/prompts.ts'
 import { RESULT_HANDLERS } from '../routines/results.ts'
@@ -61,6 +61,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   const next = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
   if (!next) throw new Error('routineDef: a schedule with no run in the next 32 days')
   const ended = r.last_state !== null && r.last_ended_at_ms !== null
+  const notRun = notRunOf(r)
   const lastReadable = r.last_creator_id !== null && r.last_creator_personal !== null
     && mayReadRunChat({ turn_id: r.last_turn_id, creator_id: r.last_creator_id, creator_personal: r.last_creator_personal }, viewer.memberId)
   // The last finished run's steps name its tools and write, only for a viewer who may read it.
@@ -91,6 +92,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
         ...(r.last_ask_of !== null ? { openQuestion: openQuestion(r.last_ask_of, r.last_ask_name, viewer) } : {}),
       },
     } : {}),
+    ...(notRun === null ? {} : { notRun: { at: instant(notRun.atMs), result: notRun.result } }),
     // A system routine is Inhouse's own; a team routine names its maker, unless they're a former member.
     ...(r.origin === 'system' ? { builtIn: true as const, by: 'Inhouse' } : r.creator_name !== null ? { by: r.creator_name } : {}),
     drafts: r.drafted === 1,

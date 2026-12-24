@@ -63,8 +63,8 @@ test('S2: A fix that stops halfway says what was done, what failed and what neve
   await waiting(page, '3 changes in Shopify').getByRole('button', { name: 'Approve all 3 steps' }).click()
 
   const stopped = named(page, log(page).locator('[data-action-card="failed"]'), '3 changes in Shopify')
-  await expect(stopped).toContainText('1 of 3 steps is done. 1 failed. 1 didn’t run.', { timeout: 15_000 })
-  await expect(stopped.locator('[data-step-word]')).toHaveText([/Done$/, /Not all done$/, /Didn't run$/])
+  await expect(stopped).toContainText('1 of 3 steps is done. 1 was only partly done. 1 didn’t run.', { timeout: 15_000 })
+  await expect(stopped.locator('[data-step-word]')).toHaveText([/Done$/, /Partly done$/, /Didn't run$/])
   await look(stopped.locator('[data-step="2"] [data-step-why]'))
   await look(stopped.locator('[data-step="3"] [data-step-why]'))
 

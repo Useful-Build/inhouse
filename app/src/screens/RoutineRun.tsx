@@ -1,5 +1,5 @@
 // One routine run, opened from its line in Last runs or from a link to it (#/routines/<id>/runs/<chatId>): what the run
-// wrote (route 175), read-only, the files it saved and the approvals it drafted. The run's chat is the team's, so nobody
+// wrote (route 175), read-only, the files it saved, the approvals it drafted and the changes it made. The run's chat is the team's, so nobody
 // types into it; "Ask about this" starts the person's own chat with the report as its quote. Run chats never show in
 // Recent chats: they belong to the routine principal, and this is the one way in.
 import { Suspense, lazy, useEffect, useState } from 'react'
@@ -97,10 +97,10 @@ function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; t
 }
 
 /**
- * A drafted approval as one compact row: its tool's mark, its title, and the tool with where the card got to, in the card's
+ * A drafted approval, or a change it made with nobody asked, as one compact row: its tool's mark, its title, and the tool with where the card got to, in the card's
  * own words and colour (`kickerOf`). The run is the team's, so a teammate's card says whose it is ("Waiting for Dana Kim").
  */
-function DraftedApproval({ card, whose, tap }: { card: ActionCard; whose: Whose; tap?: string }) {
+function RunCard({ card, whose, tap }: { card: ActionCard; whose: Whose; tap?: string }) {
   const go = useUi(s => s.go)
   return (
     <li data-run-approval className="flex items-center gap-2.5 border-b border-divider py-3 last:border-b-0">
@@ -117,6 +117,22 @@ function DraftedApproval({ card, whose, tap }: { card: ActionCard; whose: Whose;
         Open in Approvals<Icon name="chevron_right" size={14} />
       </button>
     </li>
+  )
+}
+
+/** The run's cards of one kind under their heading. Nothing for none. */
+function RunCards({ id, title, note, cards, whose, tap }: { id: string; title: string; note: string; cards: ActionCard[]; whose: (a: ActionCard) => Whose; tap?: string }) {
+  if (cards.length === 0) return null
+  return (
+    <section aria-labelledby={id} className="mt-7">
+      <div className="flex items-baseline gap-3 px-0.5">
+        <h3 id={id} className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">{title}</h3>
+        <span className="text-sm text-muted-foreground">{note}</span>
+      </div>
+      <ul className="m-0 mt-3 list-none p-0">
+        {cards.map(a => <RunCard key={a.id} card={a} whose={whose(a)} tap={tap} />)}
+      </ul>
+    </section>
   )
 }
 
@@ -165,7 +181,10 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
   const { data } = useCtx()
   const meId = agent.me()?.memberId
   const whose = (a: ActionCard) => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name)
-  const chips = runChips(approvals.length, files.length)
+  const drafted = approvals.filter(a => !a.unasked).length
+  // A change that failed, or whose tool answered with an error, has its row and its words, never a count of what was made.
+  const made = approvals.filter(a => a.unasked && !a.toolError && (a.state === 'approved' || a.state === 'sending' || a.state === 'sent')).length
+  const chips = runChips(drafted, made, files.length)
   return (
     <>
       <Button variant="ghost" size="sm" onClick={onBack} className={cn('-ml-2.5 gap-1 px-2.5 text-muted-foreground', tap)}>
@@ -175,7 +194,7 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
       {line && <p data-run-meta className="mt-1.5 text-base text-foreground-3 tabular-nums">{runMeta(line)}</p>}
       {chips.length > 0 && (
         <div data-run-chips className="mt-3 flex flex-wrap gap-1.5">
-          {chips.map((c, i) => <Badge key={c} variant="secondary" className={cn(i === 0 && approvals.length > 0 && 'bg-brand-tint text-brand-text')}>{c}</Badge>)}
+          {chips.map((c, i) => <Badge key={c} variant="secondary" className={cn(i === 0 && drafted > 0 && 'bg-brand-tint text-brand-text')}>{c}</Badge>)}
         </div>
       )}
 
@@ -229,17 +248,8 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
               </section>
             )}
 
-            {rows.length > 0 && (
-              <section aria-labelledby="run-approvals" className="mt-7">
-                <div className="flex items-baseline gap-3 px-0.5">
-                  <h3 id="run-approvals" className="flex-1 text-xs font-semibold tracking-kicker text-muted-foreground uppercase">Drafted approvals</h3>
-                  <span className="text-sm text-muted-foreground">Nothing is sent until someone approves</span>
-                </div>
-                <ul className="m-0 mt-3 list-none p-0">
-                  {rows.map(a => <DraftedApproval key={a.id} card={a} whose={whose(a)} tap={tap} />)}
-                </ul>
-              </section>
-            )}
+            <RunCards id="run-approvals" title="Drafted approvals" note="Nothing is sent until someone approves" cards={rows.filter(a => !a.unasked)} whose={whose} tap={tap} />
+            <RunCards id="run-changes" title="Changes" note="Already allowed, so nobody was asked" cards={rows.filter(a => a.unasked)} whose={whose} tap={tap} />
           </>
         )}
       </div>

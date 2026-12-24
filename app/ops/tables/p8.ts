@@ -5,5 +5,6 @@ import type { TableEntry } from './types.ts'
 export const p8Tables: readonly TableEntry[] = [
   { kind: 'r2', name: 'backups/', retention: 'backup', personKeys: [], export: false },
   { kind: 'r2', name: 'restore/', retention: 'backup', personKeys: [], export: false },
-  { kind: 'r2', name: 'deletion-log/', retention: 'audit', personKeys: [], export: true },
+  // Not exported: the nightly cleanup adds entries for good, and an export reads each one within a single request's budget.
+  { kind: 'r2', name: 'deletion-log/', retention: 'audit', personKeys: [], export: false },
 ]

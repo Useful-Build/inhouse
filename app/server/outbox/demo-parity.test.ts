@@ -172,7 +172,9 @@ describe("the demo's actions say what the server says", () => {
     const own = (label: string) => ({ id: 'ac_x', title: 'T', lines: [], tool: { accountId: label, label }, records: 1, reachesCustomer: false, reversible: true }) as unknown as ActionCard
     const labels = ['Shopify', 'Gorgias', 'Shopify']
     const can = {} as ActionCard['can']
-    const group = { steps: labels.map(l => ({ card: own(l), items: [] })) }
+    // The second step is a bulk one: stopped there, most of its changes went out.
+    const items = [1, 2, 3].map(n => ({ n, line: `Order ${n}`, row: { ref: `Order ${n}`, change: 'add VIP' }, state: 'pending' as const }))
+    const group = { steps: labels.map((l, i) => ({ card: own(l), items: i === 1 ? items : [] })) }
     const asked = groupCard(group, can)
     expect(asked.title).toBe(stepsTitle(3, labels))
     const words = { sent: demo.resolved.sent!, failed: demo.resolved.failed!, stepStopped: demo.withdrawn.step_stopped }
@@ -180,6 +182,7 @@ describe("the demo's actions say what the server says", () => {
       for (let done = 0; done <= 3; done++) {
         const { card } = runGroup(answeredGroup(asked, 'approved', can), { ...group, ...(stopAt ? { stopAt } : {}), approved: { atMs: 0, rev: 6 } }, done * STEP_SEND_MS, words)
         expect(card.result, `${stopAt} ${done}`).toBe(stepsResult(card.steps!.items))
+        if (stopAt === 2 && done >= 2) expect(card.result).toBe('1 of 3 steps is done. 1 was only partly done. 1 didn’t run.')
         for (const s of card.steps!.items) if (s.state === 'not_run') expect(s.lapsed).toBe(stepNotRunText('step_stopped'))
       }
     }

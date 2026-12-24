@@ -41,6 +41,8 @@ export const TEXT = {
   status: (id: string, state: ActionState) => `Approval ${id} is ${STATE_WORDS[state]}.`,
   /** Only part of it was done: what was, in the outbox's words. */
   partly: (id: string, part: string) => `Approval ${id} was only partly done. ${part}`,
+  /** A batch some of whose changes didn't go out: the outbox's own count of those that did. */
+  notAll: (id: string, count: string) => `Approval ${id}: ${count}. Never tell the person that all of it was done.`,
   /** A declined approval whose approver asked for a change: their words are in the data, never here. */
   changeAsked: (id: string) => `Approval ${id} didn't go out: the approver asked for a change, in change_note. Draft it again with that change if you haven't yet; if it needs an OK, it gets a new card.`,
   /** A connected tool's call that went out, with that tool's own answer in `result` (data, never these words). */

@@ -48,9 +48,16 @@ describe('an order held or released in part', () => {
     for (const detail of ['part held; holds 501', 'part released; holds 501; missing write_third_party_fulfillment_orders']) {
       const json = stored(detail)
       expect(sentText(json)).toBe(needsCheckText(json))
-      expect(partForAgent(json)).toContain(`${sentText(json)} Tell the person exactly that, never that all of it was done or that nothing was changed.`)
+      for (const state of ['needs_check', 'sent']) expect(partForAgent(state, json)).toContain(`${sentText(json)} Tell the person exactly that, never that all of it was done or that nothing was changed.`)
     }
-    for (const json of [null, '{"ref":"order 1"}', '{"partial":{"sent":["1"],"refused":["2"],"unclear":[]}}']) expect(partForAgent(json)).toBeNull()
+    for (const json of [null, '{"ref":"order 1"}']) expect(partForAgent('sent', json)).toBeNull()
+  })
+  it('a call that did some orders and not others says which, once nothing about it is unclear', () => {
+    const split = (unclear: string[]) => JSON.stringify({ partial: { sent: ['1'], refused: ['2'], unclear } })
+    for (const state of ['needs_check', 'sent', 'failed']) expect(partForAgent(state, split([]))).toContain('Order 1 went out. Order 2 didn’t.')
+    expect(partForAgent('needs_check', split(['3']))).toBeNull()
+    expect(partForAgent('sent', split(['3']))).toContain('Orders 1, 3 went out. Order 2 didn’t.')
+    expect(partForAgent('failed', split(['3']))).toContain('Order 1 went out. Orders 2, 3 didn’t.')
   })
 })
 

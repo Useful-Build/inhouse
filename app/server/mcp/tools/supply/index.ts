@@ -11,6 +11,8 @@ import { closeOrder } from '../../../stock/on-order.ts'
 import { newestStockRead } from '../../../stock/plan.ts'
 import type { StockedVariant } from '../../../stock/plan.ts'
 import { saveSupply } from '../../../stock/supply.ts'
+import type { ReplacedFact } from '../../../stock/supply.ts'
+import { nameFlags, nameShown } from '../../../people/fold.ts'
 import { brandZone } from '../../../today/result.ts'
 import { openRules } from '../../../today/rules-store.ts'
 import type { PinnedRule } from '../../../today/rules.ts'
@@ -23,6 +25,8 @@ export const NOT_READ_TEXT = "Inhouse hasn't read this store's sales and stock i
 
 const SAVE_MAX = 200
 const GET_MAX = 100
+/** The most products one save's answer lists under the values it replaced. */
+const REPLACED_MAX = 200
 
 const supplierName = z.string().trim().min(1).max(120).refine(s => !/[\p{Cc}<>]/u.test(s), 'a plain name on one line')
 const facts = {
@@ -49,6 +53,47 @@ function amountOf({ minor, currency }: Money): { amount: string; currency: strin
   return { amount: digits === 0 ? s : `${s.slice(0, -digits)}.${s.slice(-digits)}`, currency }
 }
 
+const at = (ms: number): string => new Date(ms).toISOString()
+
+/** Who gave a product's saved facts and when: the facts one save gave are one entry. */
+function savedBy(saved: StockedVariant['saved']) {
+  const groups = new Map<string, { facts: SupplyFact[]; by: string; at: string }>()
+  for (const f of SUPPLY_FACTS) {
+    const s = saved[f]
+    if (s === undefined) continue
+    const key = `${s.atMs} ${s.by}`
+    const g = groups.get(key) ?? { facts: [], by: s.by, at: at(s.atMs) }
+    g.facts.push(f)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+}
+
+/** The replaced values, alike ones together: the fewest products first, so a product's own terms come before a whole supplier's. */
+function replacedOf(replaced: readonly ReplacedFact[]) {
+  const alike = new Map<string, ReplacedFact[]>()
+  for (const r of replaced) {
+    const key = JSON.stringify([r.fact, r.was, r.by, r.atMs])
+    const group = alike.get(key)
+    if (group === undefined) alike.set(key, [r])
+    else group.push(r)
+  }
+  let room = REPLACED_MAX
+  return [...alike.values()].sort((x, y) => x.length - y.length).flatMap(group => {
+    const products = group.slice(0, room).map(r => ({ variant_id: r.variantId, sku: r.sku, title: r.title }))
+    room -= products.length
+    const { fact, was, by, atMs } = group[0]!
+    return products.length === 0 ? [] : [{ fact, was: fact === 'unit_cost' ? amountOf(was as Money) : was, by, at: at(atMs), products, products_total: group.length }]
+  })
+}
+
+/** The names behind these member ids, each only when it's one the agent may be shown (as member_find). */
+async function peopleOf(db: D1Database, ids: Iterable<string>): Promise<Record<string, string>> {
+  const { results } = await db.prepare('SELECT id, name FROM members WHERE id IN (SELECT value FROM json_each(?)) AND name IS NOT NULL AND pseudonymised_at_ms IS NULL')
+    .bind(JSON.stringify([...new Set(ids)])).all<{ id: string; name: string }>()
+  return Object.fromEntries(results.filter(m => nameShown(m.name) && nameFlags(m.name).length === 0).map(m => [m.id, m.name]))
+}
+
 /**
  * The words of the team's rule that leaves this product off its stock card: low stock's, or sold out's at exactly none left.
  * An oversold product has a card of another kind, whose rules (a preorder) say nothing about buying more, so none holds it back.
@@ -67,7 +112,7 @@ function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
   const known = { supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost && amountOf(unitCost) } satisfies Record<SupplyFact, unknown>
   return {
     variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: line.missing,
-    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), sold_14_days: v.stock.sold,
+    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), saved_by: savedBy(v.saved), sold_14_days: v.stock.sold,
     ...(teamRule === undefined ? {} : { team_rule: teamRule }),
     // A product whose stock Shopify doesn't count has none to run out, so there is no plan for it.
     ...(v.tracked ? {
@@ -104,7 +149,8 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const orders = read.orders.map(o => ({
         order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
       }))
-      return answer(text, { as_of: read.today, total: found.length, products, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
+      const people = await peopleOf(deps.db, products.flatMap(p => p.saved_by.map(s => s.by)))
+      return answer(text, { as_of: read.today, total: found.length, products, people, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
     },
   }),
   supply_save: tool({
@@ -119,7 +165,15 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       else { const { name, ...given } = a.whole_supplier; input = { supplier: name, facts: given } }
       const o = await saveSupply(deps.db, input, scope)
       if ('why' in o) return refusal('invalid', `Nothing was saved. ${o.why}`)
-      return answer(`Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`, { saved: o.saved })
+      const text = `Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`
+      const total = o.replaced.length
+      if (total === 0) return answer(text, { saved: o.saved })
+      const replaced = replacedOf(o.replaced)
+      const left = total - replaced.reduce((n, g) => n + g.products.length, 0)
+      return answer(
+        `${text} It replaced ${total} ${total === 1 ? 'value' : 'values'} saved before: \`replaced\` has each with whose it was and when, and saving it again puts it back.${left === 0 ? '' : ` ${left} of them aren't listed.`}`,
+        { saved: o.saved, replaced_total: total, replaced, people: await peopleOf(deps.db, replaced.map(g => g.by)) },
+      )
     },
   }),
   purchase_order_close: tool({

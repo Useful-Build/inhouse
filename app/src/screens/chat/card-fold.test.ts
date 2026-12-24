@@ -60,6 +60,15 @@ describe('cardFoldOf', () => {
     expect(cardFoldOf(part)).toBeNull()
   })
 
+  it('a sent batch that stopped before all of it ran stays where it was asked', async () => {
+    const part = { type: 'ask', actionId: A } as const
+    const { agent, cardFoldOf } = await load()
+    vi.spyOn(agent, 'action').mockResolvedValue({ ...card('sent', 3), batch: { itemCount: 12, notRunCount: 9 } } as ActionCard)
+    cardFoldOf(part)
+    await flush()
+    expect(cardFoldOf(part)).toBeNull()
+  })
+
   it('a sent batch with failed items stays where it was asked, live and after a reload; a clean one folds', async () => {
     const batch = (failedCount?: number) => ({ ...card('sent', 3), batch: { itemCount: 12, ...(failedCount ? { failedCount } : {}) } }) as ActionCard
     const part = { type: 'ask', actionId: A } as const
