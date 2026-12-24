@@ -119,12 +119,20 @@ describe('stock_levels_page', () => {
     ])
   })
 
-  const pages = [{ variants: L.variants, levels: L.levels }, ...L.fewer, { variants: 1, levels: L.allLevels }]
-  it.each(pages.slice(0, -1).map((p, i) => [p.variants, p.levels, pages[i + 1]!.variants] as const))('on a page of %i, a variant at more than %i locations has no incoming sum until it is read on a page of %i', async (variants, levels, fewer) => {
-    const client = clientOf([], [product(1, { incoming: Array.from({ length: levels + 1 }, () => 2) }), ...Array.from({ length: variants - 1 }, (_, i) => product(i + 2, { incoming: Array.from({ length: levels }, () => 1) }))])
-    const incoming = async (n: number) => (await read<Levels>('stock_levels_page', { ids: Array.from({ length: n }, (_, i) => vid(i + 1)) }, client)).items.map(i => i.incoming)
+  /** Product 1 is at one location more than a page of `variants` reads, the rest at exactly as many as it does. */
+  const incomingOf = (variants: number, levels: number) => {
+    const client = clientOf([], Array.from({ length: variants }, (_, i) => product(i + 1, { incoming: Array.from({ length: levels + (i === 0 ? 1 : 0) }, () => 1) })))
+    return async (n: number) => (await read<Levels>('stock_levels_page', { ids: Array.from({ length: n }, (_, i) => vid(i + 1)) }, client)).items.map(i => i.incoming)
+  }
+  it('a variant at more locations than a page reads has no incoming sum until it is read alone', async () => {
+    const incoming = incomingOf(L.variants, L.levels)
+    expect(await incoming(L.variants)).toEqual([null, ...Array<number>(L.variants - 1).fill(L.levels)])
+    expect(await incoming(1)).toEqual([L.levels + 1])
+  })
+  it.each([[10, 40, 3], [3, 140, 1]])('a page of at most %i variants reads %i locations of each, and a page of %i reads more', async (variants, levels, fewer) => {
+    const incoming = incomingOf(variants, levels)
     expect(await incoming(variants)).toEqual([null, ...Array<number>(variants - 1).fill(levels)])
-    expect(await incoming(fewer)).toEqual([2 * (levels + 1), ...Array<number>(fewer - 1).fill(levels)])
+    expect(await incoming(fewer)).toEqual([levels + 1, ...Array<number>(fewer - 1).fill(levels)])
   })
 
   const node = (n: number, amount = '4.50') => ({
