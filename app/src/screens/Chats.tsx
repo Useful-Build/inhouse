@@ -110,7 +110,8 @@ const firstWords = (text: string): string => {
 }
 
 /** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). */
+ *  After a failed send or a reload it waits paused: only Send now sends it (D). Edit waits while another message is being
+ *  edited (F), and all three while the message is on its way to the agent. */
 function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
   const phone = useUi(s => s.phone)
   const words = firstWords(q.text)
@@ -119,9 +120,9 @@ function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg;
       <Icon name={q.paused ? 'pause' : 'schedule_send'} size={16} className="flex-none text-muted-foreground" />
       <span className="flex-none text-muted-foreground">{q.paused ? 'Paused' : 'Queued'}</span>
       <span className="ellipsis min-w-0 flex-1 text-foreground-2">{q.text}</span>
-      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
-      <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>
-      <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
+      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing || q.sending} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
+      <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} disabled={q.sending} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>
+      <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" disabled={q.sending} onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
     </div>
   )
 }
@@ -212,7 +213,7 @@ function Thread() {
     const send = document.querySelector<HTMLButtonElement>('[data-composer] [data-composer-send][aria-label="Send"]')
     const away = !window.matchMedia(PHONE_QUERY).matches ? document.querySelector<HTMLElement>('[data-composer] textarea')
       : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] button[aria-label^="Attach"]')
-    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]`) ?? away
+    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]:not(:disabled)`) ?? away
     target?.focus()
   }, [queue])
   const chipAction = (q: QueuedMsg, button: 'send' | 'remove') => {

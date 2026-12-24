@@ -282,6 +282,40 @@ describe('a reload keeps what is the person\'s own', () => {
   })
 })
 
+describe('a message queued over a running answer', () => {
+  /** The stored chat answering on `page`, a follow-up typed (with `atts`) and queued in it. */
+  const queue = (page: Awaited<ReturnType<typeof load>>, atts: UiState['atts'] = []) => {
+    page.store.useUi.setState({
+      page: 'chats', chatId: CHAT, fresh: false,
+      runs: { [CHAT]: { runId: 'r_x', turnId: null, token: 1, sent: [], sends: 0, asked: null } },
+    })
+    page.ui().patch({ chatDraft: 'Only the outlet', atts })
+    page.ui().queueMessage()
+    expect(page.ui().chatDraft, 'the composer is free for the next one').toBe('')
+  }
+
+  test('its words survive a reload while its file uploads', async () => {
+    const page = await load()
+    const { keepFile } = await import('./pending-files')
+    vi.spyOn((await import('../agent')).agent, 'uploadFile').mockReturnValue(new Promise(() => {}))
+    queue(page, [{ name: 'stock.csv', meta: '2 KB', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }])
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
+    expectContentFree(saved(), ME_ID)
+  })
+
+  test('and after its send failed: it waits paused, before and after the reload', async () => {
+    const page = await load()
+    const { AgentError } = await import('../agent/types')
+    vi.spyOn((await import('../agent')).agent, 'send').mockRejectedValue(new AgentError('offline', 'x'))
+    queue(page)
+    await page.until(u => u.extras.some(m => m.role === 'agent' && m.part.type === 'error'))
+    expect(page.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
+  })
+})
+
 describe('words typed in New Task and not sent', () => {
   test('are there again after a look at another task or page, and after pressing New Task twice', async () => {
     const page = await load()

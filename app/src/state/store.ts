@@ -23,10 +23,10 @@ import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side
 import { chatSourceOf, historyActions } from './store-history'
 import { attachSeen, lateCards, startLive } from './store-live'
 import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
-import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
+import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds, TURN_ID } from './store-helpers'
+import { LOCAL, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds, TURN_ID } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, afterChatsRead } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -108,6 +108,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const updateChat = (chatId: string, fn: (c: ChatAdds) => ChatAdds) => set(s => withAdds(s, chatId, fn(chatAddsOf(s, chatId))))
   /** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */
   const addTo = (chatId: string, m: ChatMessage) => updateChat(chatId, c => ({ ...c, extras: upsert(c.extras, m) }))
+  /** Rewrites the messages chat `chatId` holds that the agent doesn't have (`queued`). */
+  const editQueue = (chatId: string, fn: (list: QueuedMsg[]) => QueuedMsg[]) => set(s => {
+    const list = fn(own(s.queued, chatId) ?? [])
+    return { queued: list.length ? { ...s.queued, [chatId]: list } : without(s.queued, chatId) }
+  })
   /** The agent's socket for each chat's run: one attach per chat at a time. */
   const attached = new Map<string, () => void>()
   const detachRun = (chatId: string) => { attached.get(chatId)?.(); attached.delete(chatId); liveWords.drop(chatId) }
@@ -262,6 +267,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
+    // The stream names a message whose send hasn't answered yet: it waits in the run now, not here as well.
+    if (ev.type === 'turn.queued' && ev.source === undefined && !sentModels.has(ev.turnId)) {
+      const mine = own(get().queued, cid)?.find(x => x.sending && x.text === ev.text)
+      if (mine) editQueue(cid, l => l.filter(x => x !== mine))
+    }
     if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid); set(s => ({ started: unnamed(s.started, cid) })) }
     const later = done ? laterRuns.get(cid) : undefined
     if (later) { laterRuns.delete(cid); void followRuns(later).catch(logFailure('could not follow the answer being written')) }
@@ -356,10 +366,24 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // This chat's tools switched off as the message is sent: its turn neither lists nor calls them. A retry sends the
     // first try's list under its key, whatever the switches say now (another list is another payload).
     const off = o.connectionsOff ?? connectionsOff(ctxNow(), get().toolOff[cid] ?? {})
-    const local = `local-${key}`
+    const local = `${LOCAL}${key}`
     if (o.failedLine) { const gone = o.failedLine; updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== gone) })) }
+    // Over a running answer the message waits above the composer, and is saved, until the agent has it: its words are never
+    // only in a send on its way. Named by the send's key, so sent again after a failure it is the same send.
+    const waits = before !== undefined && priority !== 'now'
+    const chip = (as: Pick<QueuedMsg, 'paused' | 'sending'>): QueuedMsg => ({ id: local, text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, model: mode?.id ?? o.model, ...as })
+    const setChip = (as: Pick<QueuedMsg, 'paused' | 'sending'>) => editQueue(cid, l => l.map(x => (x.id === local ? chip(as) : x)))
+    const dropChip = () => editQueue(cid, l => l.filter(x => x.id !== local))
+    const hasChip = () => own(get().queued, cid)?.some(x => x.id === local) === true
+    if (hasChip()) dropChip()
+    if (busy) editQueue(cid, l => [...l, chip(waits ? {} : { sending: true })])
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
     const failed = (text: string, retry = true) => {
+      if (busy) {
+        // The run's stream named it meanwhile (`takeFrame`): the agent has the message, only the send's answer was lost.
+        if (!hasChip()) return
+        setChip({ paused: true })
+      }
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
       addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
     }
@@ -386,10 +410,13 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // goes first). The demo names a made-up id and keeps nothing.
     const showAtts = (list: Attachment[]) => { if (!busy) updateChat(cid, c => ({ ...c, extras: c.extras.map(m => (m.id === local && m.role === 'user' ? { ...m, atts: list.length ? list : undefined } : m)) })) }
     try {
-      if (before && priority !== 'now') {
+      if (waits) {
         await before
-        // Its chat was deleted meanwhile, or what it followed was taken back: nobody would follow its answer.
-        if (own(get().runs, cid)?.token !== token && !ended.has(token)) { dropUnsent(); return }
+        // Taken back while it waited (Remove, Edit, Send now).
+        if (busy && !hasChip()) { dropUnsent(); return }
+        // Its chat was deleted meanwhile: nobody would follow its answer.
+        if (own(get().runs, cid)?.token !== token && !ended.has(token)) { if (busy) setChip({ paused: true }); dropUnsent(); return }
+        if (busy) setChip({ sending: true })
       }
       createAgain(cid)
       const lib0 = await loadChat()
@@ -433,6 +460,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         sending.done()
       }
       failedSends.delete(`${local}.f`)
+      if (hasChip()) dropChip()
       // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
       // If the run's own `turn.queued` already put it in (the socket was attached to that run), the local copy just goes.
       const rename = () => {
@@ -470,6 +498,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       console.warn('Inhouse: the agent did not take the message.', e)
       if (e instanceof AgentError && e.reason === REASON.sessionDamaged) set(s => ({ views: { ...s.views, [cid]: { ...(own(s.views, cid) ?? emptyView()), damaged: true } } }))
       dropUnsent()
+      if (o.key !== undefined && e instanceof AgentError && e.reason === REASON.keyReused) {
+        // Sent again under its key, though not word for word (it goes now, or a reload left its quote behind), and refused for
+        // that: the agent took it the first time. Its turn is in the run's stream or in the stored thread.
+        if (busy) dropChip(); else updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== local) }))
+        if (!own(get().runs, cid)) staleThreads(id => id === cid)
+        readActive()
+        return
+      }
       failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED,
         !(e instanceof AgentError && chat && !chat.sendRetryable(e)))
     } finally {
@@ -584,7 +620,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (cid === null || !own(s.runs, cid) || !text) return
       const item = { text, quote: s.replyTo ?? undefined, atts: s.atts, model: s.modelSel }
       set(u => ({ chatDraft: '', atts: [], replyTo: null, drafts: dropDraft(u.drafts, cid) }))
-      // The agent queues it: it shows above the composer (`turn.queued`) and starts when the answer ends, or goes next.
+      // It shows above the composer until the answer ends: held here until the agent has it, then in the agent's own queue.
       void runAsk(cid, item.text, { quote: item.quote, atts: item.atts, model: item.model, priority: 'next' })
     },
     rowKeyOf: id => firstShown.get(id) ?? id,
@@ -597,23 +633,24 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         agent.stop(id).catch(logFailure('could not take the message out of the queue'))
         return waiting
       }
-      const list = own(get().queued, cid)
-      const item = list?.find(x => x.id === id)
-      if (!list || !item) return undefined
-      const rest = list.filter(x => x.id !== id)
-      set(s => ({ queued: rest.length ? { ...s.queued, [cid]: rest } : without(s.queued, cid) }))
+      const item = own(get().queued, cid)?.find(x => x.id === id)
+      if (!item || item.sending) return undefined
+      editQueue(cid, l => l.filter(x => x.id !== id))
+      // The line about its failed send goes with it.
+      if (failedSends.delete(`${id}.f`)) updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== `${id}.f`) }))
       return item
     },
     sendQueuedNow: id => {
       const cid = openChatKey(get(), agent.read())
-      const queuedItem = get().unqueue(id)
-      if (cid === null || !queuedItem) return
-      // Sent, it waits for nothing any more.
-      const { paused: _paused, ...item } = queuedItem
+      const failed = failedSends.get(`${id}.f`)
+      const item = get().unqueue(id)
+      if (cid === null || !item) return
+      // One whose send failed goes again under its key, with what it was sent with: if the agent did take it, it isn't asked twice.
+      const key = item.paused && id.startsWith(LOCAL) ? id.slice(LOCAL.length) : undefined
       // On the model it was queued with; one this tab didn't send, on the composer's pick.
       const model = item.model ?? sentModels.get(id) ?? get().modelSel
       // Send now ends what is running (E) and goes next in the same run; with nothing answering it is simply asked.
-      void runAsk(cid, item.text, { quote: item.quote, atts: item.atts ?? [], model, priority: own(get().runs, cid) ? 'now' : 'next' })
+      void runAsk(cid, item.text, { ...failed?.o, ...(key === undefined ? {} : { key }), quote: item.quote, atts: item.atts ?? [], model, priority: own(get().runs, cid) ? 'now' : 'next' })
     },
     startEdit: (m, hide) => {
       const s = get()

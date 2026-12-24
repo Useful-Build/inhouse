@@ -112,8 +112,9 @@ export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'vi
   return key !== null && chatAnswering(s, key)
 }
 /** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now.
- *  `paused`: Stop (or a reload) stopped the answer it waited for, so it goes only by Send now (D). */
-export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true }
+ *  `paused`: its send failed, or Stop or a reload stopped the answer it waited for, so it goes only by Send now (D).
+ *  `sending`: its send is on its way to the agent, too late to take it back. */
+export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true; sending?: true }
 /** Editing a question already sent (M11): it goes in place of the question and its answer. `saved` is what the composer
  *  held before, put back on cancel and after sending. */
 export interface EditingMsg { chatId: string; id: string; hide: string[]; saved: { text: string; atts: Attachment[]; replyTo: string | null } }
@@ -231,7 +232,7 @@ export interface UiState {
   views: Record<string, ChatView>
   /** What the agent holds of a chat's past (`getChat`), by chat id: read when a chat that has no seed turns opens. Not saved. */
   history: Record<string, ChatHistory>
-  /** Messages waiting for a chat's answer to end, by chat id, oldest first. Saved (D7): after a reload they wait paused. */
+  /** Messages waiting for a chat's answer to end that the agent doesn't hold (it hasn't answered their send, or it failed), by chat id, oldest first. Saved (D7): after a reload they wait paused. */
   queued: Record<string, QueuedMsg[]>
   /** The question being edited in the composer, or null. */
   editMsg: EditingMsg | null

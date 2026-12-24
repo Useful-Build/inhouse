@@ -553,7 +553,9 @@ describe('a message sent while the one before it is still uploading a file', () 
     void l.ui().ask(Q, { fromComposer: true })
     await settle()
     const queue = async (text: string) => { l.ui().patch({ chatDraft: text }); l.ui().queueMessage(); await settle() }
-    return { l, sent, queue, land: () => land({ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'stock.csv' }), fail: (e: unknown) => fail(e) }
+    // The page's own class: the store tells a refusal by it, and this file's import is from before the page loaded.
+    const { AgentError: PageError } = await import('../agent/types')
+    return { l, sent, queue, land: () => land({ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'stock.csv' }), fail: (code: 'offline' | 'invalid') => fail(new PageError(code, 'x')) }
   }
   /** Nothing is answering, and the last question in the thread has its answer under it. */
   const expectAnswered = (l: Loaded, question: string) => {
@@ -576,11 +578,12 @@ describe('a message sent while the one before it is still uploading a file', () 
     expectAnswered(l, 'Only the outlet')
   })
 
-  test.each([['the upload fails', new AgentError('offline', 'x')], ['the file is refused', new AgentError('invalid', 'x')]])('%s: the follow-up is still sent, followed and answered', async (_name, error) => {
+  test.each([['the upload fails', 'offline', "Your Inhouse agent couldn't finish this answer. Nothing was changed."], ['the file is refused', 'invalid', 'stock.csv']] as const)('%s: the follow-up is still sent, followed and answered', async (_name, error, says) => {
     const { l, sent, queue, fail } = await uploading()
     await queue('Only the outlet')
     fail(error)
     await settle()
+    expect(texts(l).some(t => t.includes(says)), 'the first one says why it did not go').toBe(true)
     expect(sent).toEqual(['Only the outlet'])
     expect(l.ui().runs[open(l)]?.runId, 'its run is followed').toMatch(/^r_/)
     await run(60_000)
@@ -597,17 +600,114 @@ describe('a message sent while the one before it is still uploading a file', () 
     expectAnswered(l, 'Only the outlet')
   })
 
+  test('a queued follow-up taken back while it waits is never sent', async () => {
+    const { l, sent, queue, land } = await uploading()
+    await queue('Only the outlet')
+    const chip = l.ui().queued[open(l)]![0]!
+    expect(l.ui().unqueue(chip.id)?.text).toBe('Only the outlet')
+    land()
+    await run(60_000)
+    expect(sent).toEqual([Q])
+  })
+
   test("a message that goes at once is the run's own: the upload failing after it leaves that run on screen", async () => {
     const { l, sent, fail } = await uploading()
     void l.ui().ask('Any refunds today?')
     await settle()
     expect(sent, 'asked now, it waits for nothing').toEqual(['Any refunds today?'])
     const runId = l.ui().runs[open(l)]!.runId
-    fail(new AgentError('invalid', 'x'))
+    fail('invalid')
     await settle()
     expect(l.ui().runs[open(l)]?.runId).toBe(runId)
     await run(60_000)
     expectAnswered(l, 'Any refunds today?')
+  })
+})
+
+// A message queued over a running answer, until the agent has it. Ways it fails: it shows nowhere; a failed send shows an
+// error without the words; it shows twice once the run's stream names it; sent again, it is asked twice.
+describe('a queued message whose send has not answered', () => {
+  const NEXT = 'And which are over $500?'
+  const waiting = (l: Loaded) => { const cid = open(l); return [...(l.ui().runs[cid]?.sent ?? []), ...(l.ui().queued[cid] ?? [])].map(q => q.text) }
+  async function answering() {
+    const l = await load()
+    void l.ui().ask(Q)
+    await run(1000)
+    return { l, cid: open(l), queue: () => { l.ui().patch({ chatDraft: NEXT }); l.ui().queueMessage() } }
+  }
+
+  test('waits above the composer from the moment it is queued, and once: also when the stream names it before the send answers', async () => {
+    const { l, cid, queue } = await answering()
+    const real = l.mock.send.bind(l.mock)
+    let answer!: () => void
+    vi.spyOn(l.mock, 'send').mockImplementationOnce(async (chatId, input) => { const r = await real(chatId, input); await new Promise<void>(res => { answer = res }); return r })
+    queue()
+    expect(waiting(l)).toEqual([NEXT])
+    await settle()
+    expect(l.ui().runs[cid].sent.map(q => q.text), 'the stream named it').toEqual([NEXT])
+    expect(waiting(l)).toEqual([NEXT])
+    answer()
+    await settle()
+    expect(waiting(l)).toEqual([NEXT])
+    await run(60_000)
+    expect(waiting(l)).toEqual([])
+  })
+
+  test('a send that fails leaves it paused with its words, and Send now sends it once', async () => {
+    const { l, cid, queue } = await answering()
+    const send = vi.spyOn(l.mock, 'send').mockRejectedValueOnce(new AgentError('offline', 'x'))
+    queue()
+    await settle()
+    expect(l.ui().queued[cid]?.map(q => [q.text, q.paused])).toEqual([[NEXT, true]])
+    expect(texts(l).filter(t => t === "Your Inhouse agent couldn't finish this answer. Nothing was changed.")).toHaveLength(1)
+    l.ui().sendQueuedNow(l.ui().queued[cid]![0]!.id)
+    await run(60_000)
+    expect(waiting(l)).toEqual([])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, NEXT])
+    expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'error'), 'the failed line went with it').toBe(false)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  test('Try again on the failed line sends it too, and its paused copy goes', async () => {
+    const { l, queue } = await answering()
+    vi.spyOn(l.mock, 'send').mockRejectedValueOnce(new AgentError('offline', 'x'))
+    queue()
+    await settle()
+    const line = l.ui().extras.find(m => m.role === 'agent' && m.part.type === 'error')!
+    l.ui().retryAnswer(line.id, '', NEXT)
+    await run(60_000)
+    expect(waiting(l)).toEqual([])
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, NEXT])
+  })
+
+  test('one the agent has, though its send failed on the way back: no failed line and no copy to send again', async () => {
+    const { l, queue } = await answering()
+    const real = l.mock.send.bind(l.mock)
+    vi.spyOn(l.mock, 'send').mockImplementationOnce(async (chatId, input) => { await real(chatId, input); throw new AgentError('offline', 'x') })
+    queue()
+    await settle()
+    expect(waiting(l)).toEqual([NEXT])
+    expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'error')).toBe(false)
+    await run(60_000)
+    expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text)).toEqual([Q, NEXT])
+  })
+
+  test('sent again under the same key, one the agent took without this tab knowing is not an error, and its answer is looked for', async () => {
+    const { l, cid, queue } = await answering()
+    const { AgentError: PageError } = await import('../agent/types')
+    const send = vi.spyOn(l.mock, 'send').mockRejectedValueOnce(new PageError('offline', 'x'))
+      .mockRejectedValueOnce(new PageError('conflict', 'x', { reason: 'key_reused' }))
+    queue()
+    await settle()
+    const active = vi.spyOn(l.mock, 'activeRuns')
+    l.ui().sendQueuedNow(l.ui().queued[cid]![0]!.id)
+    await settle()
+    expect(send.mock.calls[1]![1].clientTurnKey).toBe(send.mock.calls[0]![1].clientTurnKey)
+    expect(waiting(l)).toEqual([])
+    expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'error')).toBe(false)
+    expect(active).toHaveBeenCalled()
+    await run(60_000)
+    expect(Object.keys(l.ui().runs), 'the answer that was running ends as before').toEqual([])
   })
 })
 

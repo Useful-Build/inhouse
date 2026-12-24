@@ -8,7 +8,7 @@ import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
 import { NEW_TASK, openChatKey, without, composerKey, own } from './store-types'
 import type { AttachedCard, ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedStep, UiState } from './store-types'
-import { demoTime, initialUi, msgId } from './store-helpers'
+import { LOCAL, demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { forgetChatSnapshot } from './chat-snapshot'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
@@ -19,7 +19,7 @@ import { forgetUnread } from './unread'
 // The demo keeps it until Reset demo: the chats they started, what they added to every chat, the composer drafts, the
 // model pick, their thumbs, the Library view and a card of questions answered part way. Its agent holds chats in memory only, so they live here. Runs aren't
 // saved: a chat that was answering gets RELOAD_NOTE when the page loads again.
-// The product keeps ids, drafts and view choices only: the composer drafts, the words of the person's paused queue, the
+// The product keeps ids, drafts and view choices only: the composer drafts, the words of the queue the server doesn't hold, the
 // model pick, their thumbs, the Library view, which messages they deleted and a card of questions answered part way (its
 // options by index, never the agent's words). A chat started here stays (id, title, time)
 // only until the server confirms its create, and a question whose send hasn't answered is kept as its chat's draft, so a
@@ -401,10 +401,8 @@ export function restoreSession(saved: SavedSession | null): { ui: Partial<UiStat
 const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'todayAbout', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued', 'questionSteps'] as const
 /** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
 const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
-/** A question shown before its send answered has a local id (store.ts `runAsk`): the stable one replaces it then. */
-const UNSENT = 'local-'
 /** The questions of these messages still waiting for their send's answer, as one key. */
-const unsentKey = (extras: ChatMessage[]) => extras.filter(m => m.role === 'user' && m.id.startsWith(UNSENT)).map(m => m.id).join()
+const unsentKey = (extras: ChatMessage[]) => extras.filter(m => m.role === 'user' && m.id.startsWith(LOCAL)).map(m => m.id).join()
 /** The product saves no message: the open chat's live parts schedule no save, only a question's send answering does. */
 const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'extras')
 /** Whether a store change changes what is saved, so a save is scheduled. */
@@ -425,11 +423,11 @@ export function sessionOf(s: UiState): SavedSession {
   const product = demo === null
   // The product: a question whose send hasn't answered is its chat's draft (unless the composer holds one), so a reload then loses nothing.
   if (product) for (const [id, c] of Object.entries(chats)) {
-    const q = c.extras.find(m => m.role === 'user' && m.id.startsWith(UNSENT))
+    const q = c.extras.find(m => m.role === 'user' && m.id.startsWith(LOCAL))
     if (q?.role === 'user' && !own(drafts, id)?.text) drafts[id] = { text: q.text, atts: [] }
   }
   // The demo: a message sent into a run waits in the run until its turn starts, saved at the front of its chat's queue.
-  // The product's server holds those (its runs go on through a reload): only the person's own paused queue is saved.
+  // The product's server holds those (its runs go on through a reload): only the queue it doesn't hold yet is saved.
   const queued: Record<string, QueuedMsg[]> = {}
   for (const id of new Set([...Object.keys(s.runs), ...Object.keys(s.queued)])) {
     const list = [...(product ? [] : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]

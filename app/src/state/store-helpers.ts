@@ -14,6 +14,8 @@ import type { ChatEntry, UiState, ChatAdds } from './store-types'
 export const chatSession = Date.now().toString(36)
 let msgSeq = 0
 export const msgId = () => `m-${chatSession}-${++msgSeq}`
+/** What the id of a message starts with until its send answers, before the send's key: a question in the thread, or a message queued above the composer. */
+export const LOCAL = 'local-'
 /** A turn id the agent made (its answers carry it as their trace), as opposed to a recorded trace key on a seeded answer. */
 export const TURN_ID = /^t_/
 /** Now on the client entry's clock: the demo clock in the demo, the real clock in the product (agent/index.ts). */
