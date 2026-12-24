@@ -11,9 +11,14 @@ const dayMs = (d: string) => {
   const ms = Date.parse(`${d}T00:00:00.000Z`)
   return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== d ? null : ms
 }
-/** One message's text, cut so one page stays readable. */
+/** One message's text, cut so one page stays readable, from `offset`; a cut one says how to read on. Never cuts inside a character. */
 const MAX_TEXT = 4000
-const cut = (s: string) => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}… (cut)` : s)
+function cut(m: { pos: number; text: string }, offset: number): string {
+  const rest = m.text.slice(offset)
+  if (rest.length <= MAX_TEXT) return rest
+  const part = rest.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, '')
+  return `${part}… (cut: call history_read with from_position ${m.pos} and text_offset ${offset + part.length} to read on)`
+}
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const who = (role: 'user' | 'agent') => (role === 'user' ? 'Person' : 'Agent')
 
@@ -46,19 +51,24 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({
       chat_id: ChatIdSchema.describe('The `chat_id` that history_search returned.'),
       from_position: z.number().int().min(0).default(0).describe('Read on from this position (the previous page\'s `next_position`).'),
+      text_offset: z.number().int().min(0).default(0).describe('Start this many characters into the message at `from_position` (the `text_offset` a cut message names).'),
       limit: z.number().int().min(1).max(50).default(20).describe('At most this many messages (1 to 50).'),
     }).strict(),
-    async call({ chat_id, from_position, limit }, scope, deps) {
+    async call({ chat_id, from_position, text_offset, limit }, scope, deps) {
       const chat = await storeOf(deps).read(scope.memberId, chat_id, { fromPos: from_position, limit })
       if (!chat) return refusal('not_found', `No past chat of this person has chat_id "${chat_id}". Use history_search to find it.`)
-      const lines = chat.messages.map(m => `${who(m.role)} (${day(m.atMs)}): ${cut(m.text)}`)
+      if (text_offset > 0 && !chat.messages.some(m => m.pos === from_position && text_offset < m.text.length)) {
+        return refusal('invalid_offset', `There is no text ${text_offset} characters into a message at position ${from_position}. Use the from_position and text_offset a cut message names, or leave text_offset out.`)
+      }
+      const messages = chat.messages.map(m => ({ ...m, text: cut(m, m.pos === from_position ? text_offset : 0) }))
+      const lines = messages.map(m => `${who(m.role)} (${day(m.atMs)}): ${m.text}`)
       const head = `"${chat.title}", started ${day(chat.createdAtMs)}, last ${day(chat.lastAtMs)}.`
       const body = lines.length === 0 ? 'No messages from that position.' : lines.join('\n\n')
       const more = chat.nextPos === null ? '' : `\n\nMore: call history_read with from_position ${chat.nextPos}.`
       return answer(`${head}\n\n${body}${more}`, {
         chat_id: chat.id,
         title: chat.title,
-        messages: chat.messages.map(m => ({ position: m.pos, role: m.role, text: cut(m.text), at: new Date(m.atMs).toISOString() })),
+        messages: messages.map(m => ({ position: m.pos, role: m.role, text: m.text, at: new Date(m.atMs).toISOString() })),
         next_position: chat.nextPos,
       })
     },
