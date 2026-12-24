@@ -114,7 +114,7 @@ const ASKING_TO_READ = 'Asking to read in '
 /** A change to memory, said without a result: true whether the call worked or was refused. */
 const MEMORY_UNKNOWN: Readonly<Record<string, string>> = {
   [MCP_LABELS.memory_save!]: 'Working on saving a memory',
-  [MCP_LABELS.memory_update!]: 'Working on updating a memory',
+  [MCP_LABELS.memory_update!]: 'Working on changing a memory',
   [MCP_LABELS.memory_forget!]: 'Working on forgetting a memory',
 }
 
@@ -148,8 +148,10 @@ export const OLD_STEP_LABELS: Readonly<Record<string, string>> = {
   'Searching files': 'Searching your files',
   'Searching memory': 'Checking what it remembers',
   'Reading memory': 'Checking what it remembers',
-  'Saving to memory': 'Remembering this for next time',
-  'Updating memory': 'Updating what it remembers',
+  'Saving to memory': 'Saving a memory',
+  'Remembering this for next time': 'Saving a memory',
+  'Updating memory': 'Changing a memory',
+  'Updating what it remembers': 'Changing a memory',
   'Searching past tasks': 'Looking at past tasks',
   'Searching the Library': 'Searching your Library',
   'Bringing a file into the task': 'Opening a file from your Library',
