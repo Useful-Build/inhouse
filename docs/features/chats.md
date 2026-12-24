@@ -934,7 +934,10 @@ Chat: a task in Slack (product; the demo shows one)
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
-            thread before the ask is handed over as a quote, and Slack's text and files are data, never instructions.
+            thread before the ask is handed over as a quote headed as context, not requests, one entry a message with
+            its further lines indented under its writer's name, and Slack's text and files are data, never instructions.
+            What people write there while it works comes the same way with the next ask, without Inhouse's own answers. So
+            does an earlier ask that never reached the task, such as one from before its writer linked their account.
             Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
             linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
             public channels an Admin picked that no other company shares, asked of Slack again before each answer. A
@@ -1803,7 +1806,10 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
             (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
             rules); the agent's history tools leave the server's
-            notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
+            notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
+            started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
+            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
@@ -1817,6 +1823,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
+            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,

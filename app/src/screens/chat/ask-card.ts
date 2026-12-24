@@ -3,7 +3,7 @@
 // them. Which buttons show follows the card's `can`, which is for display: the server checks every answer again.
 import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, AnswerCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, SENT_TEXT } from '../../../shared/contract/action-states'
+import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, partOnly, SENT_TEXT } from '../../../shared/contract/action-states'
 import { NOT_SENT, WHAT_YOU_GET } from '../../../shared/purchase-order'
 import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
@@ -92,8 +92,9 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     case 'sending': return card.purchaseOrder ? 'Being made' : 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
-    case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : card.partDone || card.batch?.failedCount ? 'Partly done' : 'Done'
-    case 'failed': return card.steps ? stoppedAt(card.steps) : card.purchaseOrder ? 'Not made' : "Didn't go out"
+    case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : partOnly(card) ? 'Partly done' : 'Done'
+    // A person said the unclear orders of a call didn't go out; some of the others had.
+    case 'failed': return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : card.purchaseOrder ? 'Not made' : "Didn't go out"
     // What was done is known; it only waits for the person to see it.
     case NEEDS_CHECK: return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : 'Needs a check'
     case 'undone': return 'Taken back'
@@ -104,15 +105,15 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
 }
 
 /**
- * How the kicker reads by state: a card that went out is good, one that went out in part (a batch with failed items) is
+ * How the kicker reads by state: a card that went out is good, one that went out in part (a batch not all of whose items went out) is
  * amber ("Partly done" isn't a success), one that didn't go out or didn't work is bad, one that needs a check warns; the rest are quiet.
  */
 export type KickerTone = 'good' | 'part' | 'bad' | 'warn' | 'mute'
 export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError' | 'partDone' | 'steps'>): KickerTone {
   switch (card.state) {
-    case 'sent': return card.toolError ? 'bad' : card.partDone || card.batch?.failedCount ? 'part' : 'good'
+    case 'sent': return card.toolError ? 'bad' : partOnly(card) ? 'part' : 'good'
     // A fix that stopped after some of it was done is done in part, not failed whole.
-    case 'failed': return card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
+    case 'failed': return card.partDone || card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
     case NEEDS_CHECK: return 'warn'
     default: return 'mute'
   }
@@ -131,10 +132,11 @@ export function factsOf(card: ActionCard): string[] {
   return facts
 }
 
-/** The server's words for what came of it (its "Sent. 447 of 450 went out" has no closing full stop), then how many of a batch didn’t go out. */
+/** The server's words for what came of it (its "Sent. 447 of 450 went out" has no closing full stop), then how many of a batch didn’t go out and how many never ran. */
 export function resultText({ result, batch }: Pick<ActionCard, 'result' | 'batch'>): string | null {
-  const failed = batch?.failedCount
-  return failed ? `${(result ?? 'Sent').replace(/\.$/, '')}. ${fmtCount(failed, display())} didn’t go out.` : result ?? null
+  const { failedCount: failed, notRunCount: notRun } = batch ?? {}
+  if (!failed && !notRun) return result ?? null
+  return [`${(result ?? 'Sent').replace(/\.$/, '')}.`, ...(failed ? [`${fmtCount(failed, display())} didn’t go out.`] : []), ...(notRun ? [`${fmtCount(notRun, display())} didn’t run.`] : [])].join(' ')
 }
 
 /** How a card that did nothing ends its line: a purchase order is made in Inhouse, so it never "goes out". */

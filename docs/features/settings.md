@@ -181,9 +181,10 @@ Settings: Slack notifications
             list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
             person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
-            the run person's bell while Slack posts are off (every deployable build, N2), or while Slack isn't connected
-            or no one can approve it, with the agent told it didn't go to Slack; a brand Admin marking a channel for
-            alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope
+            the run person's bell (the chat's owner; for a team routine, its creator only; the Admins for a system
+            routine) while Slack posts are off (every deployable build, N2), or while Slack isn't connected or no one can
+            approve it (with that person no longer active it's refused, and no bell gets it), with the agent told it
+            didn't go to Slack; a brand Admin marking a channel for alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope
             and daily limit; moving the mark off takes it back; a mark while the operation is off or Slack isn't
             connected gives none), and the server's own fixed notices (an approval is waiting: a new card; a routine
             failed) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
@@ -376,7 +377,8 @@ Settings: Data and privacy
             personal memories, personal settings, photo or chats, and members as the Members page shows them (no sign-in
             subject, no service row); the export's chats and requester ids are the caller's own
             (ops/export/brand-for-caller.ts); the export includes shared connector status and listed Slack channels
-            without attribution and excludes credentials and delivery history; a brand too big for one request or
+            without attribution and excludes credentials, delivery history and the internal log of what each cleanup
+            removed (it grows every night, so it never counts toward the size limit); a brand too big for one request or
             storage down shows a plain toast in the app, no download and no audit line; in the demo it downloads a small
             invented sample in the same shape with a toast saying so; the delete row says Inhouse support does it and
             shows the support address (`shared/support-contact.ts`) as plain text, nothing to click; on a phone it reads

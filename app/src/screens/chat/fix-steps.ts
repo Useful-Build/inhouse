@@ -48,7 +48,7 @@ export type StepMark = 'number' | 'going' | 'done' | 'part' | 'failed' | 'check'
  * ended with no step run (the card's own line says that once for all of them).
  */
 export function stepStatus(card: Pick<ActionCard, 'state'>, s: ActionStep): { mark: StepMark; word: string | null; why: string | null } {
-  if (s.partDone) return { mark: 'part', word: 'Partly done', why: s.result ?? null }
+  if (s.partDone) return { mark: 'part', word: 'Partly done', why: resultText(s) }
   switch (s.state) {
     case 'waiting': return { mark: 'number', word: null, why: null }
     case 'queued': return { mark: 'number', word: 'Waiting its turn', why: null }

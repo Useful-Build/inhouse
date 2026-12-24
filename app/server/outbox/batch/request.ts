@@ -24,8 +24,9 @@ import { BATCH_FIRST_LINES } from '../../../shared/contract/actions.ts'
 import type { ActionDetail } from '../../../shared/contract/actions.ts'
 import type { StoredCard } from '../card.ts'
 import { detailJson } from '../detail.ts'
+import { cardOfRow } from '../group/read.ts'
 import type { OperationEntry } from '../operations/types.ts'
-import { actionLine, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse } from '../sql.ts'
+import { actionLine, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse, waitingWith } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
@@ -132,11 +133,11 @@ const BATCH_MAX = 'SELECT batch_max FROM permission_ceiling WHERE operation = ?'
 /** Way 1's batch fits `batch_max`. */
 export const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
 
-/** No waiting card in this chat holds the same payload (as M2's insert: a retry finds the card already there). */
-export const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => ({
-  sql: "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)",
-  params: [chatId, payloadHash, nowMs],
-})
+/** No waiting card in this chat (a routine's: in any of its runs') holds the same payload (as M2's insert: a retry finds the card already there). */
+export const noWaitingDup = (from: { chatId: string; origin: string }, payloadHash: string, nowMs: number): Exists => {
+  const held = waitingWith(from, [payloadHash], nowMs)
+  return { sql: `SELECT 1 WHERE NOT EXISTS (${held.sql})`, params: held.params }
+}
 
 export type OneCallBatch = { kind: 'run'; grantId: string; tz: string } | { kind: 'exact' }
 
@@ -157,7 +158,7 @@ export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBat
   const row = (state: 'waiting' | 'approved', verdict: 'run' | 'exact', guardrail: string | null, grantId: string | null, also: Exists[]) => insertBatchRow(c, {
     id, state, verdict, guardrail, toolUseId: c.ctx.invocation?.toolUseId ?? null, args: c.r.args, payloadHash: c.r.payloadHash,
     records: c.r.records, units: c.r.units, card, grantId, itemsN: items.length, coalesceKey: null, nowMs: d.nowMs, stamp,
-  }, [noWaitingDup(c.ctx.chatId, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
+  }, [noWaitingDup(c.ctx, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
   const line = (verdict: 'run' | 'exact', guardrail: 'bulk' | null, permissionId: string | null) => d.hook(actionLine({
     atMs: d.nowMs, actorId: asker.memberId, requestId: d.requestId,
     args: {
@@ -206,6 +207,17 @@ async function collected(db: D1Database, item: OutboxItemRow, existing: boolean)
   const action = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', item.action_id))
   if (!action) throw new Error(`outbox: item ${item.item_id} sits in no batch`)
   return { outcome: 'collected', action, item, existing }
+}
+
+/** What already waits in the chat (a routine's: in any of its runs') for this payload: its own card, the whole fix it is a step of, or its item on a shared card. */
+export async function alreadyWaiting(db: D1Database, from: { chatId: string; origin: string }, payloadHash: string, nowMs: number): Promise<OutboxRequestResult | null> {
+  const held = waitingWith(from, [payloadHash], nowMs)
+  const row = await first<OutboxActionRow>(db, stmt(`SELECT * FROM outbox_actions WHERE id IN (${held.sql}) ORDER BY created_at_ms LIMIT 1`, ...held.params))
+  if (!row) return null
+  if (row.group_id !== null || row.payload_hash === payloadHash) return { outcome: 'waiting', action: await cardOfRow(db, row), existing: true }
+  const item = await first<OutboxItemRow>(db, stmt("SELECT * FROM outbox_items WHERE action_id = ? AND payload_hash = ? AND state = 'pending' ORDER BY n LIMIT 1", row.id, payloadHash))
+  // Answered between the two reads: it waits no more.
+  return item && collected(db, item, true)
 }
 
 /** A collected call's replay: its item wherever it sits now, or null. */

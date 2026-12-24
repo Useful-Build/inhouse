@@ -33,6 +33,9 @@ export function stepPart(row: Pick<StepRow, 'state' | 'kind' | 'result_json' | '
   return partDoneText(row.state, row.result_json, names)
 }
 
+/** A batch that ended with some of its changes out and others not: neither done nor failed whole. Its result counts them. */
+const someWentOut = (row: Pick<StepRow, 'kind' | 'state' | 'done'>): boolean => row.kind === 'batch' && row.state === 'sent' && row.done === 0
+
 function stepOf(row: StepRow, card: ActionCard): ActionStep {
   const lapsed = stepLapsed(row)
   const part = stepPart(row, orderNamesOf(card.detail ?? null))
@@ -41,7 +44,7 @@ function stepOf(row: StepRow, card: ActionCard): ActionStep {
     n: row.group_step, id: card.id, rev: card.rev, state: stepState(row), title: card.title, lines: card.lines, summary: card.says ?? card.title,
     tool: card.tool, records: card.records, reachesCustomer: card.reachesCustomer, reversible: card.reversible,
     ...(card.guardrail !== undefined ? { guardrail: card.guardrail } : {}), ...(card.batch !== undefined ? { batch: card.batch } : {}),
-    ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(result !== undefined ? { result } : {}), ...(part !== null ? { partDone: true as const } : {}),
+    ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(result !== undefined ? { result } : {}), ...(part !== null || someWentOut(row) ? { partDone: true as const } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}), canResolve: card.can.resolve,
   }
 }
