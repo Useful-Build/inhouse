@@ -7,6 +7,7 @@ import { checkGrantedScopes } from '../../scope/scopes'
 import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
 import { SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
+import { RefundCreateArgsSchema } from './write/ops/refund-create'
 import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset } from './test-kit'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 
@@ -343,6 +344,13 @@ describe('planted cases on the hand dataset', () => {
     const v = await value<{ order: { cancelled: boolean; total: unknown } }>('order_get', { name: '#1005' })
     expect(v.order.cancelled).toBe(true)
     expect(v.order.total).toEqual({ minor: 0, currency: 'USD' })
+  })
+
+  it('order_get: a refund can name an order and its items by what it returns', async () => {
+    const { order } = await value<{ order: any }>('order_get', { name: '#1006' })
+    expect(new Set(order.lines.map((l: { id: string }) => l.id)).size).toBe(order.lines.length)
+    const args = { orderId: order.id, lines: order.lines.map((l: { id: string }) => ({ lineItemId: l.id, quantity: 1 })), amount: { minor: 100, currency: 'USD' }, restock: false, notifyCustomer: false }
+    expect(RefundCreateArgsSchema.safeParse(args).error).toBeUndefined()
   })
 
   it('order_get: over every nested cap, with the more flags set', async () => {
