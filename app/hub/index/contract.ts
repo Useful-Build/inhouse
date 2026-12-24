@@ -553,6 +553,17 @@ export type CardFactsRequest = {
   orderIds: string[]
   /** Variants, or products as a whole (`gid://shopify/Product/…`), for their titles. */
   variantIds: string[]
+  /** A refund about to be asked for: checked against the store as it is before the send, so nobody approves one it would refuse. */
+  refund?: RefundAsk
+}
+
+/** What a refund's check reads of its arguments. */
+export type RefundAsk = {
+  orderId: string
+  lines: { lineItemId: string; quantity: number }[]
+  shippingMinor?: number | undefined
+  amount: { minor: number; currency: string }
+  restock: boolean
 }
 
 /**
@@ -578,7 +589,22 @@ export type CardVariantFacts =
  * `read_products`. Orders need only `write_orders` (it grants reads); their customers need `read_customers` as well,
  * and Shopify's protected customer data access for the name.
  */
-export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null }
+export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null; refund?: CardRefundFacts }
+
+/** One line of an order, as it was sold, and the units `left` to refund. `found: false`: the store answered nothing for that id. */
+export type CardLineFacts =
+  | { id: string; found: true; product: string; variant: string; sku: string | null; left: number }
+  | { id: string; found: false }
+
+/**
+ * Why the store would refuse a refund as it's asked. `order`: no such order. `currency`: it wasn't paid in the shop's
+ * currency. `quantity`: more units than are left. `amount_changed`: another amount than Shopify's own for these lines.
+ * `transactions`: no payment to refund it to. `restock_part_fulfilled`: a line to restock has shipped and unshipped units.
+ */
+export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled'
+
+/** `suggestedMinor`: what Shopify would refund for these lines and this shipping, tax and discounts counted, in the asked currency. */
+export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[] }
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */
 export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64 } as const

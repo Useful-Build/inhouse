@@ -4,7 +4,8 @@
 // wrong, written first:
 // - the same idempotency key twice changes stock or refunds twice; a call with no key reaches Shopify;
 // - a refund goes out when Shopify's suggested amount isn't the approved amount, in another currency, or for an order
-//   placed in another presentment currency; its transactions don't carry the amount; a line is restocked the wrong way;
+//   placed in another presentment currency; its transactions don't carry the amount; a line is restocked the wrong
+//   way, or with no location, which Shopify refuses;
 // - a refund lookup that failed says `sent: 'unknown'` (a query changes nothing) or is followed by the mutation;
 // - a refund that came back with another amount says `ok`;
 // - a token granted before `write_inventory` existed refuses a stock change until it expires;
@@ -22,7 +23,7 @@ import { CURRENCY_MAX_AGE_MS, CURRENCY_RETRY_AFTER_MS, ShopifyWriteCore, type Wr
 import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
 import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
-import { REFUND_CREATE_MUTATION, RefundCreateArgsSchema } from '../packs/ecommerce-shopify/write/ops/refund-create'
+import { decideRefund, REFUND_CREATE_MUTATION, RefundCreateArgsSchema } from '../packs/ecommerce-shopify/write/ops/refund-create'
 import {
   createShopifyWriteUpstream,
   SHOPIFY_WRITE_SHOP,
@@ -58,6 +59,7 @@ const reduce = (o: Record<string, unknown> = {}) => ({ inventoryItemId: ITEM(800
 const refund = (o: Record<string, unknown> = {}) => ({
   orderId: ORDER(9001), lines: [{ lineItemId: LINE(90011), quantity: 2 }], amount: { minor: 2490, currency: 'USD' }, restock: false, notifyCustomer: false, ...o,
 })
+const BACK = { restock: true, restockLocationId: LOCATION(601) }
 
 const req = (operation: ShopifyWriteKey, args: unknown, overrides: Partial<WriteRequest> = {}): WriteRequest => ({
   actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA',
@@ -270,13 +272,13 @@ describe('shopify.refund.create', () => {
     const w = world()
     const args = refund({
       lines: [{ lineItemId: LINE(90011), quantity: 1 }, { lineItemId: LINE(90012), quantity: 2 }], shippingMinor: 500,
-      amount: { minor: 1245 + 1000 + 500, currency: 'USD' }, restock: true, notifyCustomer: true,
+      amount: { minor: 1245 + 1000 + 500, currency: 'USD' }, ...BACK, notifyCustomer: true,
     })
     expect(await w.run(req('shopify.refund.create', args))).toEqual({ ok: true, value: { ref: 'refund 5001 on order 9001: 27.45 USD' } })
     expect(w.fake.writes[0]!.variables).toMatchObject({
       input: {
         notify: true,
-        refundLineItems: [{ lineItemId: LINE(90011), quantity: 1, restockType: 'RETURN' }, { lineItemId: LINE(90012), quantity: 2, restockType: 'CANCEL' }],
+        refundLineItems: [{ lineItemId: LINE(90011), quantity: 1, restockType: 'RETURN', locationId: LOCATION(601) }, { lineItemId: LINE(90012), quantity: 2, restockType: 'CANCEL', locationId: LOCATION(601) }],
         shipping: { amount: '5.00' },
         transactions: [{ amount: '27.45' }],
       },
@@ -289,8 +291,8 @@ describe('shopify.refund.create', () => {
     const first = await w.run(req('shopify.refund.create', refund()))
     expect(first.ok).toBe(true)
     // The outbox never resends an unclear call; a second attempt only follows a throttle, which ran nothing. Even so, a
-    // second call can't refund again: Shopify's suggestion for those lines is now nothing.
-    expect(await w.run(req('shopify.refund.create', refund(), { attempt: 2 }))).toMatchObject({ ok: false, error: { message: 'upstream rejected the request: amount_changed' }, sent: 'no' })
+    // second call can't refund again: those lines have nothing left.
+    expect(await w.run(req('shopify.refund.create', refund(), { attempt: 2 }))).toMatchObject({ ok: false, error: { message: 'upstream rejected the request: quantity' }, sent: 'no' })
     expect(w.fake.refunds).toHaveLength(1)
     expect(w.fake.writes).toHaveLength(1)
     // The mutation itself under the same key: Shopify answers the first refund again and refunds nothing.
@@ -312,6 +314,25 @@ describe('shopify.refund.create', () => {
     expect(w.fake.refunds).toEqual([])
   })
 
+  it('a free item refunded elsewhere since is refused, though the amount is still the one approved', () => {
+    const args = RefundCreateArgsSchema.parse(refund({ shippingMinor: 500, amount: { minor: 500, currency: 'USD' } }))
+    const five = { shopMoney: { amount: '5.00', currencyCode: 'USD' }, presentmentMoney: { amount: '5.00', currencyCode: 'USD' } }
+    const decided = (left: number) => decideRefund({
+      order: { id: ORDER(9001), currencyCode: 'USD', presentmentCurrencyCode: 'USD', suggestedRefund: {
+        amountSet: five, suggestedTransactions: [{ amountSet: five, gateway: 'manual', kind: 'SUGGESTED_REFUND', parentTransaction: { id: 'gid://shopify/OrderTransaction/1' } }] } },
+      lineItems: [{ id: LINE(90011), refundableQuantity: left, unfulfilledQuantity: 0 }],
+    }, args)
+    expect(decided(2).ok).toBe(true)
+    expect(decided(0)).toMatchObject({ ok: false, result: { error: { message: 'upstream rejected the request: quantity' }, sent: 'no' } })
+  })
+
+  it('a restock approved before one named its location still goes to Shopify as it was approved', async () => {
+    const w = world()
+    await w.run(req('shopify.refund.create', refund({ restock: true })))
+    expect(w.fake.writes[0]!.variables).toMatchObject({ input: { refundLineItems: [{ lineItemId: LINE(90011), quantity: 2, restockType: 'RETURN' }] } })
+    expect(JSON.stringify(w.fake.writes[0]!.variables)).not.toContain('locationId')
+  })
+
   it('refuses another currency than the order\'s, and an order placed in another presentment currency, before any write', async () => {
     const w = world()
     expect(await w.run(req('shopify.refund.create', refund({ amount: { minor: 2490, currency: 'EUR' } })))).toMatchObject({ ok: false, error: { message: 'upstream rejected the request: currency' }, sent: 'no' })
@@ -326,10 +347,10 @@ describe('shopify.refund.create', () => {
     const w = world()
     expect(await w.run(req('shopify.refund.create', refund({ orderId: ORDER(4242) })))).toMatchObject({ ok: false, error: { message: 'upstream rejected the request: order' }, sent: 'no' })
     expect(await w.run(req('shopify.refund.create', refund({ lines: [{ lineItemId: LINE(90011), quantity: 3 }], amount: { minor: 3735, currency: 'USD' } }))))
-      .toMatchObject({ ok: false, error: { message: 'upstream rejected the request: amount_changed' }, sent: 'no' })
+      .toMatchObject({ ok: false, error: { message: 'upstream rejected the request: quantity' }, sent: 'no' })
     // Line 90012 has 3 unfulfilled units; 1 fulfilled then makes a 3-unit refund part fulfilled, part not.
     w.fake.refundOrders.get(ORDER(9001))!.lines[1]!.unfulfilled = 2
-    expect(await w.run(req('shopify.refund.create', refund({ lines: [{ lineItemId: LINE(90012), quantity: 3 }], amount: { minor: 1500, currency: 'USD' }, restock: true }))))
+    expect(await w.run(req('shopify.refund.create', refund({ lines: [{ lineItemId: LINE(90012), quantity: 3 }], amount: { minor: 1500, currency: 'USD' }, ...BACK }))))
       .toMatchObject({ ok: false, error: { message: 'upstream rejected the request: restock_part_fulfilled' }, sent: 'no' })
     expect(w.fake.writes).toEqual([])
   })
@@ -341,7 +362,7 @@ describe('shopify.refund.create', () => {
     const w = world()
     const line = () => w.fake.refundOrders.get(ORDER(9004))!.lines[0]!
     for (const quantity of [1, 2, 3, 5]) {
-      const r = await w.run(req('shopify.refund.create', refund({ orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity }], amount: { minor: 1000 * quantity, currency: 'USD' }, restock: true })))
+      const r = await w.run(req('shopify.refund.create', refund({ orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity }], amount: { minor: 1000 * quantity, currency: 'USD' }, ...BACK })))
       expect(r, String(quantity)).toEqual({ ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: restock_part_fulfilled' }, sent: 'no' })
     }
     expect(w.fake.writes).toEqual([])
@@ -358,13 +379,26 @@ describe('shopify.refund.create', () => {
     const line = () => w.fake.refundOrders.get(ORDER(9004))!.lines[0]!
     // The 2 shipped units refunded first (no restock): the 3 left are all unshipped.
     expect((await w.run(req('shopify.refund.create', refund({ orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 2 }], amount: { minor: 2000, currency: 'USD' } })))).ok).toBe(true)
-    const cancel = await w.run(req('shopify.refund.create', refund({ orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 1 }], amount: { minor: 1000, currency: 'USD' }, restock: true }), { idempotencyKey: 'ac_CCCCCCCCCCCCCCCCCCCCCC:1' }))
+    const cancel = await w.run(req('shopify.refund.create', refund({ orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 1 }], amount: { minor: 1000, currency: 'USD' }, ...BACK }), { idempotencyKey: 'ac_CCCCCCCCCCCCCCCCCCCCCC:1' }))
     expect(cancel.ok, JSON.stringify(cancel)).toBe(true)
     expect(w.fake.writes[1]!.variables).toMatchObject({ input: { refundLineItems: [{ restockType: 'CANCEL' }] } })
     expect(line()).toMatchObject({ refunded: 3, unfulfilled: 2 })
     // Line 90011 of order 9001 is all shipped: a return.
-    expect((await w.run(req('shopify.refund.create', refund({ restock: true }), { idempotencyKey: 'ac_DDDDDDDDDDDDDDDDDDDDDD:1' }))).ok).toBe(true)
+    expect((await w.run(req('shopify.refund.create', refund({ ...BACK }), { idempotencyKey: 'ac_DDDDDDDDDDDDDDDDDDDDDD:1' }))).ok).toBe(true)
     expect(w.fake.writes[2]!.variables).toMatchObject({ input: { refundLineItems: [{ restockType: 'RETURN' }] } })
+  })
+
+  it('a line whose unshipped units were cancelled earlier goes back as a return, and a count that makes no sense refuses the restock', async () => {
+    const w = world()
+    const line = w.fake.refundOrders.get(ORDER(9004))!.lines[0]!
+    const back = refund({ orderId: ORDER(9004), lines: [{ lineItemId: LINE(90041), quantity: 1 }], amount: { minor: 1000, currency: 'USD' }, ...BACK })
+    // 5 sold, 2 shipped; the 3 that hadn't were cancelled and refunded.
+    Object.assign(line, { refunded: 3, unfulfilled: -1 })
+    expect(await w.run(req('shopify.refund.create', back))).toMatchObject({ ok: false, error: { message: 'upstream unavailable: lookup' }, sent: 'no' })
+    expect(w.fake.writes).toEqual([])
+    line.unfulfilled = 0
+    expect((await w.run(req('shopify.refund.create', back))).ok).toBe(true)
+    expect(w.fake.writes[0]!.variables).toMatchObject({ input: { refundLineItems: [{ restockType: 'RETURN' }] } })
   })
 
   it.each([
@@ -421,6 +455,7 @@ describe('shopify.refund.create', () => {
   it('refuses every argument outside the shape before any request', async () => {
     const w = world()
     for (const args of [
+      refund({ restockLocationId: LOCATION(601) }), refund({ ...BACK, restockLocationId: '601' }),
       refund({ amount: { minor: 2490, currency: 'usd' } }),
       refund({ amount: { minor: 0, currency: 'USD' } }),
       refund({ amount: { minor: 24.9, currency: 'USD' } }),
@@ -523,7 +558,7 @@ describe('#489: the fake answers only the exact document of an operation it know
     note: fc.option(fc.stringMatching(/^[a-z ]{1,20}$/), { nil: undefined }),
   }).map(a => (a.note === undefined ? { lines: a.lines } : a))
   const refundArgs = fc.record({ q: fc.integer({ min: 1, max: 2 }), restock: fc.boolean(), notifyCustomer: fc.boolean(), shipping: fc.boolean() })
-    .map(r => refund({ lines: [{ lineItemId: LINE(90011), quantity: r.q }], restock: r.restock, notifyCustomer: r.notifyCustomer, ...(r.shipping ? { shippingMinor: 500 } : {}), amount: { minor: 1245 * r.q + (r.shipping ? 500 : 0), currency: 'USD' } }))
+    .map(r => refund({ lines: [{ lineItemId: LINE(90011), quantity: r.q }], ...(r.restock ? BACK : {}), notifyCustomer: r.notifyCustomer, ...(r.shipping ? { shippingMinor: 500 } : {}), amount: { minor: 1245 * r.q + (r.shipping ? 500 : 0), currency: 'USD' } }))
 
   test.prop([fc.oneof(
     tagArgs.map(a => ['shopify.order.tag_add', a] as const),

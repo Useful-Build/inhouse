@@ -1,6 +1,7 @@
 // The demo's agent actions as sample-data/actions.json holds them, before mock-actions.ts makes cards and permissions of them.
 import actionsRaw from '@sample/actions.json'
 import type { ActionCard, ActionResolution, CeilingRow, MessagePart } from './types'
+import type { ActionDetailRow } from '../../shared/contract/actions'
 import type { NEEDS_CHECK } from '../../shared/contract/action-states'
 import type { SampleRunRef } from './mock-routine-run'
 
@@ -49,7 +50,7 @@ export type RawCeiling = Omit<CeilingRow, 'rev' | 'updatedAt' | 'updatedBy'>
 export type RawMessage = { id: string; role: 'user' | 'agent'; text?: string; part?: MessagePart; trace?: string; model?: string; at: string; turnId: string; runId: string }
 export const raw = actionsRaw as {
   tool: string; shop: string; batches: RawBatch[]; batchResult: string
-  refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
+  refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; items: ActionDetailRow[]; result: string }
   /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
   closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; arguments: Record<string, unknown>; title: string; lines: string[]; askedAt: string }
   ceilingSetAt: string

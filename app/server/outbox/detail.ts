@@ -10,7 +10,7 @@
 // tool result, an audit line or a notice. They're Shopify's text, which a customer can choose (a name): a person reads
 // them as data on a card; the agent never reads them at all.
 import { z } from 'zod'
-import type { CardFactsRequest } from '../../hub/index/contract.ts'
+import type { CardFactsRequest, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
 import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
@@ -18,13 +18,19 @@ import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
 import type { OperationEntry } from './operations/types.ts'
 
 /** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's, for its title). */
-export interface FactsWanted { orderIds: string[]; variantIds: string[] }
+export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk }
 
 /** One order's facts, cleaned. */
 export interface OrderFacts { found: true; name: string | undefined; customer: string | undefined; amount: string | undefined; currency: string | undefined }
 /** One variant's facts, cleaned. */
 export interface VariantFacts { found: true; product: string | undefined; sku: string | undefined }
 type NotFound = { found: false }
+/** What the store says of a refund before it's asked for, cleaned. */
+export interface RefundFacts {
+  problem: RefundProblem | null
+  suggestedMinor: number | null
+  lines: ({ id: string } & ((VariantFacts & { left: number }) | NotFound))[]
+}
 
 /**
  * The store's answer as the entries read it: each id asked, found or not. `undefined` for an id it didn't answer (that
@@ -33,6 +39,8 @@ type NotFound = { found: false }
 export interface CardFactsView {
   order(id: string): OrderFacts | NotFound | undefined
   variant(id: string): VariantFacts | NotFound | undefined
+  /** Absent when no refund was asked about or it wasn't read. */
+  refund?: RefundFacts
 }
 
 /**
@@ -42,6 +50,7 @@ export interface CardFactsView {
 export interface CleanCardFacts {
   orders: ({ id: string } & (OrderFacts | NotFound))[] | null
   variants: ({ id: string } & (VariantFacts | NotFound))[] | null
+  refund?: RefundFacts
 }
 
 /** Reads the facts for one request; null when the store didn't answer. Never throws. */
@@ -51,7 +60,7 @@ export type CardFactsReader = (req: CardFactsRequest) => Promise<CardFactsView |
 export function factsView(c: CleanCardFacts): CardFactsView {
   const orders = new Map((c.orders ?? []).map(({ id, ...f }) => [id, f as OrderFacts | NotFound]))
   const variants = new Map((c.variants ?? []).map(({ id, ...f }) => [id, f as VariantFacts | NotFound]))
-  return { order: id => orders.get(id), variant: id => variants.get(id) }
+  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}) }
 }
 
 /**
@@ -96,6 +105,7 @@ export function amountWords(amount: string, currency: string): string | undefine
 // The hub's answer, read strictly (written out: no hub runtime import in the product; hub/index/schemas.ts is the hub's).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
 const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
+const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
 const CURRENCY = /^[A-Z]{3}$/
 const Answer = z.discriminatedUnion('ok', [
   z.object({
@@ -112,6 +122,14 @@ const Answer = z.discriminatedUnion('ok', [
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable() }),
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
       ])).max(20).nullable(),
+      refund: z.object({
+        problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled']).nullable(),
+        suggestedMinor: z.number().int().min(0).nullable(),
+        lines: z.array(z.discriminatedUnion('found', [
+          z.object({ id: z.string().regex(LINE_GID), found: z.literal(true), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable(), left: z.number().int().min(0) }),
+          z.object({ id: z.string().regex(LINE_GID), found: z.literal(false) }),
+        ])).max(50),
+      }).optional(),
     }),
   }),
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
@@ -119,19 +137,28 @@ const Answer = z.discriminatedUnion('ok', [
 
 /** Shopify's name for a variant that is the product's only one: not worth showing. */
 const DEFAULT_VARIANT = 'Default Title'
+const VARIANT_TEXT_MAX = 60
 
 /**
  * The hub's answer for `req`, every string cleaned; null when it doesn't parse, is an error, or answers other ids than
  * the ones asked (an answer about anything else is never shown). `why` names the reason for the log (a closed word).
  */
-export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderIds' | 'variantIds'>): { facts: CleanCardFacts } | { facts: null; why: string } {
+export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderIds' | 'variantIds' | 'refund'>): { facts: CleanCardFacts } | { facts: null; why: string } {
   const parsed = Answer.safeParse(raw)
   if (!parsed.success) return { facts: null, why: 'malformed' }
   if (!parsed.data.ok) return { facts: null, why: parsed.data.error.code.replace(/[^a-z_]/g, '').slice(0, 40) || 'hub_error' }
-  const { orders, variants } = parsed.data.value
+  const { orders, variants, refund } = parsed.data.value
   const same = (asked: readonly string[], got: readonly { id: string }[] | null) =>
     got === null || (got.length === asked.length && got.every((x, i) => x.id === asked[i]))
-  if (!same(req.orderIds, orders) || !same(req.variantIds, variants)) return { facts: null, why: 'other_ids' }
+  if (!same(req.orderIds, orders) || !same(req.variantIds, variants)
+    || (refund !== undefined && !same(req.refund?.lines.map(l => l.lineItemId) ?? [], refund.lines))) return { facts: null, why: 'other_ids' }
+  const named = (v: { product: string; variant: string; sku: string | null }) => {
+    // A long product name gives way to its variant: two sizes must never read the same.
+    const of = v.variant === DEFAULT_VARIANT ? undefined : cardText(v.variant, VARIANT_TEXT_MAX)
+    const variant = of === undefined ? '' : `, ${of}`
+    const product = cardText(v.product, DETAIL_TEXT_MAX.product - [...variant].length)
+    return { found: true as const, product: product === undefined ? undefined : cardText(`${product}${variant}`, DETAIL_TEXT_MAX.product), sku: v.sku === null ? undefined : cardText(v.sku, DETAIL_TEXT_MAX.sku) }
+  }
   return {
     facts: {
       orders: orders === null ? null : orders.map(o => (!o.found ? { id: o.id, found: false as const } : {
@@ -142,11 +169,8 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
         amount: o.total ? amountWords(o.total.amount, o.total.currencyCode) : undefined,
         currency: o.total?.currencyCode,
       })),
-      variants: variants === null ? null : variants.map(v => {
-        if (!v.found) return { id: v.id, found: false as const }
-        const title = v.variant.trim() === '' || v.variant === DEFAULT_VARIANT ? v.product : `${v.product}, ${v.variant}`
-        return { id: v.id, found: true as const, product: cardText(title, DETAIL_TEXT_MAX.product), sku: v.sku === null ? undefined : cardText(v.sku, DETAIL_TEXT_MAX.sku) }
-      }),
+      variants: variants === null ? null : variants.map(v => (v.found ? { id: v.id, ...named(v) } : { id: v.id, found: false as const })),
+      ...(refund ? { refund: { ...refund, lines: refund.lines.map(l => (l.found ? { id: l.id, ...named(l), left: l.left } : { id: l.id, found: false as const })) } } : {}),
     },
   }
 }
@@ -180,6 +204,15 @@ export function variantRow(f: CardFactsView, variantId: string, quantity?: numbe
   if (v === undefined) return undefined
   if (!v.found) return row({ ref, quantity, notFound: true })
   return row({ ref, product: v.product, sku: v.sku, quantity })
+}
+
+/** A refunded line's row: what was sold, its SKU and how many. Undefined when the store wasn't asked or didn't answer. */
+export function refundLineRow(f: CardFactsView, lineItemId: string, quantity: number): ActionDetailRow | undefined {
+  const l = f.refund?.lines.find(x => x.id === lineItemId)
+  const ref = `Line ${gidNumber(lineItemId)}`
+  if (l === undefined) return undefined
+  if (!l.found) return { ref, quantity, notFound: true }
+  return row({ ref, product: l.product, sku: l.sku, quantity })
 }
 
 /** Rows as a detail: only when every id has one (a part-read list is never shown as if whole). */

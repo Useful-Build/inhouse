@@ -7,11 +7,12 @@
 //  4. a deleted product, a guest order or a store that didn't answer breaks the card or refuses the write;
 //  5. the facts are asked for the wrong store or ids, or not captured for the fetch leak check (or a failed capture
 //     still shows them);
-//  6. an audit line names the customer.
+//  6. an audit line names the customer;
+//  7. a person is asked to approve a refund the store would refuse, or can't tell what it refunds.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema, ActionItemsPageSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
-import type { CardFactsRequest } from '../../hub/index/contract.ts'
+import type { CardFactsRequest, CardRefundFacts } from '../../hub/index/contract.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -43,7 +44,7 @@ const grantOf = (turnId: string): RunGrant => ({
 })
 
 /** The store's answer as BrandAgent's `cardFacts` hands it back: the hub's facts, cleaned (readCardFacts). */
-function clean(raw: unknown, req: Pick<CardFactsRequest, 'orderIds' | 'variantIds'>): CleanCardFacts {
+function clean(raw: unknown, req: Pick<CardFactsRequest, 'orderIds' | 'variantIds' | 'refund'>): CleanCardFacts {
   const r = readCardFacts(raw, req)
   if (r.facts === null) throw new Error(`facts didn't read: ${r.why}`)
   return r.facts
@@ -229,11 +230,83 @@ describe('a draft order names its products (#488, failure 4)', () => {
 
 describe('a refund shows the refund amount, not the order total', () => {
   it('names the order and customer with the approved amount', () => {
-    const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null })
+    const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null, refund: { problem: null, suggestedMinor: 500, lines: [] } })
     const args = OPERATIONS['shopify.refund.create'].args.parse({
       orderId: ORDER(9001), lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false,
     })
     expect(OPERATIONS['shopify.refund.create'].detail!(args, f)).toEqual({ rows: [{ ref: 'Order 9001', order: '#9001', customer: 'Alex Moore', amount: '$5.00', currency: 'USD' }] })
+  })
+})
+
+describe('a refund is checked with the store before anyone is asked (failure 7)', () => {
+  const LINE = (n: number) => `gid://shopify/LineItem/${n}`
+  const args = { orderId: ORDER(9001), lines: [{ lineItemId: LINE(1), quantity: 2 }, { lineItemId: LINE(2), quantity: 1 }], amount: { minor: 5000, currency: 'USD' }, restock: false, notifyCustomer: false }
+  const says = (o: Partial<CardRefundFacts> = {}) => {
+    const { notifyCustomer: _, ...refund } = args
+    return clean({ ok: true, value: { orders: [order(9001, 'Alex Moore')], variants: null, refund: {
+      problem: null, suggestedMinor: 5000,
+      lines: [{ id: LINE(1), found: true, product: `Linen shirt ${HOSTILE}`, variant: 'M', sku: 'LIN-M', left: 2 }, { id: LINE(2), found: false }],
+      ...o,
+    } } }, { orderIds: [ORDER(9001)], variantIds: [], refund })
+  }
+  const asks = async (answer: CleanCardFacts | null) => {
+    await db.prepare("UPDATE connector_accounts SET currency = 'USD' WHERE account_id = 'shopify:store'").run()
+    await ceiling(db, 'shopify.refund.create', { enabled: true, perDayMax: 50_000, loweredRev: 1, unitsMax: 50_000 })
+    const w = setup()
+    w.rpc.cardFactsAnswer = answer
+    const before = (await latest())?.id
+    const r = await w.call('shopify_refund_create', args)
+    const row = await latest()
+    return { said: JSON.stringify(r), isError: r.isError, asked: w.rpc.cardFactsAsked, card: row !== null && row.id !== before ? await cardOf(row.id) : null }
+  }
+
+  it('its card names each item by the store and says so of one the store does not return; the agent reads no name', async () => {
+    const r = await asks(says())
+    expect(r.asked[0]).toMatchObject({ refund: { orderId: ORDER(9001), lines: args.lines, amount: args.amount, restock: false } })
+    expect(r.card?.detail?.rows).toEqual([
+      { ref: 'Order 9001', order: '#9001', customer: 'Alex Moore', amount: '$50.00', currency: 'USD' },
+      { ref: 'Line 1', product: `Linen shirt ${HOSTILE}, M`, sku: 'LIN-M', quantity: 2 },
+      { ref: 'Line 2', quantity: 1, notFound: true },
+    ])
+    expect(r.said).not.toContain('Linen')
+  })
+
+  it.each([
+    ['another amount than the store’s own', { problem: 'amount_changed', suggestedMinor: 4320 }, '$43.20 (4320 in minor units)'],
+    ['nothing left to refund', { problem: 'amount_changed', suggestedMinor: 0 }, 'nothing to refund'],
+    ['more units than are left', { problem: 'quantity', lines: [{ id: LINE(1), found: true, product: 'X', variant: '', sku: null, left: 1 }, { id: LINE(2), found: false }] }, 'line 1 has 1 left to refund, not 2'],
+    ['an order in another currency', { problem: 'currency' }, 'wasn’t paid in the shop’s own currency'],
+    ['payments that do not fit the amount', { problem: 'transactions' }, 'couldn’t match that amount to the order’s payments'],
+    ['a part-shipped restock', { problem: 'restock_part_fulfilled' }, 'without a restock'],
+    ['an order the store does not have', { problem: 'order' }, 'no such order'],
+  ] as const)('%s: no card is made and the agent is told why', async (_what, o, why) => {
+    const r = await asks(says(o as Partial<CardRefundFacts>))
+    expect(r.card).toBeNull()
+    expect(r.isError).toBe(true)
+    expect(r.said).toContain(why)
+    expect(r.said).toContain('nothing was asked or sent')
+  })
+
+  it.each([
+    ['anything', () => null, []],
+    ['the refund only', () => ({ ...says(), refund: undefined }), [{ ref: 'Order 9001', order: '#9001', customer: 'Alex Moore', amount: '$50.00', currency: 'USD' }]],
+  ])('a store that does not answer %s still makes the card, which says the items and the amount were not checked', async (_what, answer, rows) => {
+    expect((await asks(answer())).card?.detail).toEqual({ rows, note: 'Shopify couldn’t be asked for the items’ names or to check the amount.' })
+  })
+
+  it('two sizes of a product with a very long name still read apart', () => {
+    const line = (n: number, variant: string) => ({ id: LINE(n), found: true, product: 'Shirt '.repeat(20).trim(), variant, sku: null, left: 1 })
+    const f = clean({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 1, lines: [line(1, 'M'), line(2, 'Long sleeve L')] } } },
+      { orderIds: [], variantIds: [], refund: { ...args, lines: [{ lineItemId: LINE(1), quantity: 1 }, { lineItemId: LINE(2), quantity: 1 }] } })
+    const names = f.refund!.lines.map(l => (l.found ? l.product! : ''))
+    expect(names.map(n => n.slice(n.lastIndexOf(', ')))).toEqual([', M', ', Long sleeve L'])
+    expect(names.every(n => [...n].length <= 120)).toBe(true)
+  })
+
+  it('an answer about other lines than the ones asked is not used', () => {
+    const { notifyCustomer: _, ...refund } = args
+    expect(readCardFacts({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 5000, lines: [{ id: LINE(7), found: false }] } } }, { orderIds: [], variantIds: [], refund }))
+      .toEqual({ facts: null, why: 'other_ids' })
   })
 })
 

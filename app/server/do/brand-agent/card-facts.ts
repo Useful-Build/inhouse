@@ -8,7 +8,7 @@
 //
 // Fail closed to "no facts": a slow hub (past `CARD_FACTS_TIMEOUT_MS`), an error, an answer that doesn't read, or a
 // capture that fails answers null, and the card shows its ids only. A card is never refused for want of them.
-import type { CallerScope, CardFactsRequest, ConnectGateway } from '../../../hub/index/contract.ts'
+import type { CallerScope, CardFactsRequest, CardRefundFacts, ConnectGateway } from '../../../hub/index/contract.ts'
 import { readCardFacts } from '../../outbox/detail.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import { safeError } from '../../safe-error.ts'
@@ -51,12 +51,15 @@ export async function cardFactsVia(d: CardFactsDeps, req: CardFactsRequest): Pro
     d.log({ event: 'card_facts_unread', why: read.why })
     return null
   }
+  if (req.refund !== undefined && read.facts.refund === undefined) d.log({ event: 'card_facts_unread', why: 'refund' })
   try {
     // The orders' part as it came (before cleaning), so every token of an order the store sent is captured: its id, name,
     // customer and total are customer and order data (decision L2). The variants' part is catalogue data (product and
-    // variant ids, titles, SKUs), which L2 keeps fetchable, so it isn't captured.
-    const orders = (raw as { value: { orders: unknown } }).value.orders
-    if (orders !== null) await d.captureTaint(JSON.stringify({ orders }))
+    // variant ids, titles, SKUs), which L2 keeps fetchable, so it isn't captured. Of a refund, its amount and lines' ids are
+    // the order's; what the lines sold is catalogue data too.
+    const { orders, refund } = (raw as { value: { orders: unknown; refund?: CardRefundFacts } }).value
+    const ofOrder = refund && { suggestedMinor: refund.suggestedMinor, lines: refund.lines.map(l => l.id) }
+    if (orders !== null || ofOrder !== undefined) await d.captureTaint(JSON.stringify({ orders, refund: ofOrder }))
   } catch (err) {
     d.log({ event: 'card_facts_unread', why: 'taint', error: safeError(err) })
     return null

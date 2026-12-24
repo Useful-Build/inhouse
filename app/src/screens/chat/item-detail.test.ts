@@ -4,7 +4,7 @@
 //  - a part of a list, a deleted order or product, or a note-only detail reads as something else;
 //  - a draft order's row names variants by id when the products were read.
 import { describe, expect, test } from 'vitest'
-import { cardTitle, detailRows, detailWords, NOT_IN_STORE, rowView } from './item-detail'
+import { cardTitle, detailRows, detailWords, NOT_IN_STORE, plainLines, rowView } from './item-detail'
 
 /** An order's name ("#" and its number), built so no literal reads as a colour to the token check. */
 const name = (n: number) => `#${n}`
@@ -69,6 +69,21 @@ describe('cardTitle', () => {
     ['several orders', 'Add a tag to 2 orders', { rows: [order(9001), order(9002)] }],
   ])('%s keeps the server\'s title', (_what, title, detail) => {
     expect(cardTitle({ title, detail })).toBe(title)
+  })
+})
+
+describe('a refund', () => {
+  const sold = { ref: 'Line 90011', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }
+  const lines = ['3 items, shipping $0.00.', '2 × line 90011', '1 × line 90012', 'Restock the items: no.']
+  test('names its order in the title and each item in a row, one the store no longer has included', () => {
+    const detail = { rows: [order(9001), sold, { ref: 'Line 90012', quantity: 1, notFound: true as const }] }
+    expect(cardTitle({ title: 'Refund $24.90 (USD) on order 9001', detail })).toBe(`Refund $24.90 (USD) on order ${name(3901)}`)
+    expect(detailRows(detail)).toEqual([{ ref: name(3901), main: 'Alex Moore', amount: '$642.10' }, { ref: '', main: '2 × Linen shirt, M', sub: 'LIN-M' }, { ref: '', main: '1 × Line 90012 (not in the store now)' }])
+  })
+  test('its lines by number go only where a row names them', () => {
+    expect(plainLines({ lines, detail: { rows: [order(9001), sold] } })).toEqual([lines[0], lines[2], lines[3]])
+    expect(plainLines({ lines, detail: { rows: [], note: 'Not read.' } })).toEqual(lines)
+    expect(plainLines({ lines })).toEqual(lines)
   })
 })
 

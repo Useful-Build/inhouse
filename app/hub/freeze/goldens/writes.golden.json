@@ -199,6 +199,72 @@
           "type": "string",
           "pattern": "^gid:\\/\\/shopify\\/Product(?:Variant)?\\/[1-9][0-9]{0,19}$"
         }
+      },
+      "refund": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+          },
+          "lines": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lineItemId": {
+                  "type": "string",
+                  "pattern": "^gid:\\/\\/shopify\\/LineItem\\/[1-9][0-9]{0,19}$"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                }
+              },
+              "required": [
+                "lineItemId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "shippingMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "amount": {
+            "type": "object",
+            "properties": {
+              "minor": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "required": [
+              "minor",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "restock": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orderId",
+          "lines",
+          "amount",
+          "restock"
+        ],
+        "additionalProperties": false
       }
     },
     "required": [

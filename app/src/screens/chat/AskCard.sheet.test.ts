@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A batch's answer from its full list, against the card that opened it. Ways it could break, written first: the card
 // draws the count it grew to over the answer that went out, or the list stays open after its answer.
+// And a refund's card, whose Approve could be pressed with an item or a line only in its panel.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { createElement } from 'react'
 import { act } from 'react'
@@ -69,4 +70,16 @@ test('an answer from the full list leaves the card drawing the answers it was op
   expect(buttons()).toContain('Approve all 12')
   expect(buttons()).not.toContain('Approve all 14')
   expect(document.querySelector('[data-batch-sheet]')).toBeNull()
+})
+
+test('a refund shows every item and every line beside its Approve, with nothing behind Show more', async () => {
+  const lines = ['3 items, shipping $5.00.', '2 × line 90011', '1 × line 90012', 'Restock the items: no.', 'The customer gets Shopify’s refund email: yes.']
+  const refund: ActionCard = {
+    ...batch(1), batch: undefined, guardrail: 'money', title: 'Refund $42.00 (USD) on order 9001', lines, approverKind: 'admins', reversible: false,
+    detail: { rows: [{ ref: 'Order 9001', order: 'KES-3901', customer: 'Alex Moore', amount: '$42.00', currency: 'USD' }, { ref: 'Line 90011', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }, { ref: 'Line 90012', product: 'Canvas tote', quantity: 1 }] },
+  }
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { actionId: AC, initial: refund }))))
+  expect([...host.querySelectorAll('[data-card-detail] [data-row]')].map(r => r.textContent)).toEqual(['KES-3901Alex Moore$42.00', '2 × Linen shirt, MLIN-M', '1 × Canvas tote'])
+  expect([...host.querySelectorAll('[data-card-rows] li')].map(l => l.textContent)).toEqual([lines[0], lines[3], lines[4]])
+  expect(host.querySelector('[data-card-more]')).toBeNull()
 })

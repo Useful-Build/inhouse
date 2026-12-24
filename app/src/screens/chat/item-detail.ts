@@ -39,13 +39,19 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
 }
 
 /**
- * A single card's detail as rows: one per order ("#1042 · Alex Moore · $642.10") or per draft line ("2 × Linen shirt, M"
- * with its SKU), or none when only the note is there (`detailNote`).
+ * A single card's detail as rows: one per order ("#1042 · Alex Moore · $642.10"), per draft line or per refunded line
+ * ("2 × Linen shirt, M" with its SKU), or none when only the note is there (`detailNote`).
  */
 export function detailRows(detail: ActionDetail): RowView[] {
   return detail.rows.map(r => (isOrder(r)
     ? { ref: r.order ?? r.ref, main: r.notFound ? NOT_IN_STORE : r.customer ?? '', ...(r.amount ? { amount: r.amount } : {}) }
     : { ref: '', main: productText(r), ...(r.sku ? { sub: r.sku } : {}) }))
+}
+
+/** A single card's own lines, without a refund's "2 × line 90011" once a row of the store's names that line. */
+export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[] {
+  const named = new Set(card.detail?.rows.map(r => r.ref))
+  return card.lines.filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
 }
 
 /** The words a search over a row reads beyond the item's own: the order names, customers and products. */
@@ -63,7 +69,9 @@ export const detailWords = (detail?: ActionDetail | null): string[] =>
 export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend'>): string {
   // A spend with a price that still stands says it first. The server's own title never holds one: it would go out of date.
   if (card.spend?.price !== undefined) return spendTitle(card.spend, { credits: card.spend.price.credits }) ?? card.title
-  const rows = card.detail?.rows ?? []
+  const all = card.detail?.rows ?? []
+  // A refund's order comes with its lines' rows.
+  const rows = all.some(isOrder) ? all.filter(isOrder) : all
   const row = rows.length === 1 ? rows[0] : undefined
   const [, kind, id] = /^(Order|Variant|Product) (\d+)$/.exec(row?.ref ?? '') ?? []
   if (row?.product !== undefined && (kind === 'Variant' || kind === 'Product')) {

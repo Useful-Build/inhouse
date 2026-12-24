@@ -569,10 +569,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
   // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
-  // So does one whose rows say what a spend makes. Never one that moves real money: it shows every input (as many as the
-  // panel opens with), since any of them may be how much or who gets it.
+  // So does one whose rows say what a spend makes. Never one that moves real money, a refund too: it shows every row (as many
+  // as the panel opens with), since any of them may be how much, for what or who gets it.
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
-  const rowCap = said ? 0 : card.movesMoney ? ARGS_SHOWN : CARD_ROWS
+  const rowCap = said ? 0 : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : CARD_ROWS
   // A purchase order's products are a table while it's open, and one line once it's answered.
   const order = gone ? undefined : card.purchaseOrder
   const singleHidden = batch || steps ? 0 : order ? (phase === 'done' ? 0 : Math.max(0, order.lines.length - ORDER_ROWS)) : Math.max(0, singleCount(card, args) - rowCap)
