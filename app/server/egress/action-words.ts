@@ -28,8 +28,9 @@ export const ACTION_WORDS = {
   sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   /** A purchase order: made here, so it never "goes out", and the message to its supplier is still to write. */
   orderMade: (ref: string) => `Done. ${ref} Its file is in this task and the Library. ${ORDER_NEXT}.`,
-  orderFailed: "The order wasn't made, and nothing was saved.",
   denied: 'The person said no.',
+  /** A card for the admins: the one who said no isn't the person the agent is talking to. */
+  deniedByAdmin: 'An admin said no.',
   /** A No with a change asked for: the approver's words, credited to them. */
   changeAsked: (note: string, laterWait: boolean) => `It didn't go out. ${changeAskedWords(note, laterWait)}`,
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
@@ -133,20 +134,22 @@ export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'
 /** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   if (row.operation === OWN_OPERATION && row.state === 'sent') return ACTION_WORDS.orderMade(refOf(row.result_json) ?? '')
-  if (row.operation === OWN_OPERATION && row.state === 'failed') return ACTION_WORDS.orderFailed
   const part = partForAgent(row.state, row.result_json)
   if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {
     case 'sent':
       if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
       return toolErrored(row.result_json) ? ACTION_WORDS.sentError(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
-    case 'denied': return row.change_note === null ? ACTION_WORDS.denied : ACTION_WORDS.changeAsked(row.change_note, laterWait)
+    case 'denied':
+      if (row.change_note !== null) return ACTION_WORDS.changeAsked(row.change_note, laterWait)
+      return row.approver_kind === 'admins' ? ACTION_WORDS.deniedByAdmin : ACTION_WORDS.denied
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
     case 'failed': {
       const because = failedWhyForAgent(row)
-      return because === null ? ACTION_WORDS.failed : `${ACTION_WORDS.failed} ${because}`
+      if (because === null) return ACTION_WORDS.failed
+      return row.operation === OWN_OPERATION ? because : `${ACTION_WORDS.failed} ${because}`
     }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
     case 'undone': return ACTION_WORDS.undone(name)

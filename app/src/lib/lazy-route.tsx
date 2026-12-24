@@ -42,6 +42,12 @@ export function lazyRoute<M>(c: Chunk<M>, pick: (m: M) => ComponentType): Compon
 export function useChunk<M extends object>(c: Chunk<M>, want = true): M | undefined {
   const [m, setM] = useState(c.get)
   // A failed load leaves the caller as it is, and the next one to mount loads again (`chunk` forgets a failure).
-  useEffect(() => { if (want && m === undefined) void c.load().then(setM, (e: unknown) => { console.warn('Inhouse: could not load part of this page.', e) }) }, [c, want, m])
+  useEffect(() => {
+    if (!want || m !== undefined) return
+    // A module that comes in after the caller left the page is only remembered (`chunk`): there is nothing to draw again.
+    let here = true
+    void c.load().then(loaded => { if (here) setM(loaded) }, (e: unknown) => { console.warn('Inhouse: could not load part of this page.', e) })
+    return () => { here = false }
+  }, [c, want, m])
   return m
 }

@@ -1,7 +1,8 @@
 // A purchase order on its card: every product with its units and cost, the total and the day it's expected; once the card is
 // answered, the same in one line. The card (`limit`) shows the first products and its panel all of them; the total is
 // always the whole order's.
-import { NOT_SENT, orderTotal, orderUnits, WHAT_YOU_GET } from '../../../shared/purchase-order'
+import { deliveryText, NOT_SENT, orderTotal, orderUnits, WHAT_YOU_GET } from '../../../shared/purchase-order'
+import { plusDays } from '../../../shared/reorder'
 import type { ActionCard } from '../../agent/types'
 import { cardWords, daysUntil, fmtCount, fmtMoney, fmtWeekday } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
@@ -14,15 +15,24 @@ export const ORDER_ROWS = 10
 const dayOf = (date: string) => fmtWeekday(`${date}T00:00Z`, { ...display(), timeZone: 'UTC' })
 function awayText(date: string): string {
   const days = daysUntil(date, nowOf(), display())
-  return days < 0 ? '' : days === 0 ? ', today' : days === 1 ? ', tomorrow' : `, ${fmtCount(days, display())} days from today`
+  return days < 0 ? ', already passed' : days === 0 ? ', today' : days === 1 ? ', tomorrow' : `, ${fmtCount(days, display())} days from today`
 }
 
-/** An answered order in one line: "3 items, $34,470, expected Mon, Nov 30". */
+/** When a waiting order should arrive. Delivery days count from the approval, so the day moves on while the card waits. */
+function expectedText({ expectedOn, deliveryDays }: Order): string {
+  if (deliveryDays === undefined) return `${dayOf(expectedOn)}${awayText(expectedOn)}`
+  return `${dayOf(plusDays(expectedOn, deliveryDays - daysUntil(expectedOn, nowOf(), display())))}, if approved today`
+}
+
+/**
+ * An answered order in one line: "3 items, $34,470, expected Mon, Nov 30". One whose day the approval set says how long
+ * after it instead: the day itself is in what became of it.
+ */
 export function OrderLine({ order }: { order: Order }) {
   const n = order.lines.length
   return (
     <p className="m-0 mt-2 text-approval-row text-muted-foreground tabular-nums" data-order-line>
-      {`${fmtCount(n, display())} ${n === 1 ? 'item' : 'items'}, ${cardWords(display()).money({ minor: orderTotal(order), currency: order.currency })}, expected ${dayOf(order.expectedOn)}`}
+      {`${fmtCount(n, display())} ${n === 1 ? 'item' : 'items'}, ${cardWords(display()).money({ minor: orderTotal(order), currency: order.currency })}, expected ${order.deliveryDays === undefined ? dayOf(order.expectedOn) : `${deliveryText(order.deliveryDays)} after approval`}`}
     </p>
   )
 }
@@ -62,7 +72,7 @@ export function OrderRows({ order, limit }: { order: Order; limit?: number }) {
         </tfoot>
       </table>
       <dl className="m-0 flex gap-x-3 border-t border-divider py-2" data-order-expected>
-        <dt className="flex-1 text-approval-meta text-muted-foreground">Expected</dt><dd className="m-0">{dayOf(order.expectedOn)}{awayText(order.expectedOn)}</dd>
+        <dt className="flex-1 text-approval-meta text-muted-foreground">Expected</dt><dd className="m-0">{expectedText(order)}</dd>
       </dl>
       {/* The answers' caption says it to the eye only. */}
       <p className="sr-only">{NOT_SENT} {WHAT_YOU_GET}</p>

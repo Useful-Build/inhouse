@@ -32,6 +32,8 @@ export const ReorderLineSchema = z.strictObject({
   missing: z.array(z.enum(SUPPLY_FACTS)),
   /** An order of ours still open past its day, so it no longer counts in `onWay`. Its stock may be in: only a person can say. */
   overdue: z.strictObject({ order: z.number().int(), expectedOn: LocalDateSchema }).optional(),
+  /** `sold` may be of fewer days than `soldDays` (reorder.ts `paceMayBeLow`), so it may run out sooner and need more. */
+  paceLow: z.literal(true).optional(),
 })
 export type ReorderLine = z.infer<typeof ReorderLineSchema>
 

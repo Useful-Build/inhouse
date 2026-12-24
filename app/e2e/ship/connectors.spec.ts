@@ -309,8 +309,8 @@ test('S4: With Act stored, an alert to a listed Slack channel reaches the bell o
       { timeout: 60_000, message: "the person's bell holds the new alert" }).toBe(1)
     // What the person sees. The bell reads its notices when the app starts and on a page change; the alert came from the agent's own tool,
     // not from a notice the bell was told about, so the person goes to another page as they would, and the product's own page-change read
-    // brings it in. The popup's row is the notice's headline, "Message from your Inhouse agent", on both desktop and phone; the body is
-    // read through the API above, not in the popup.
+    // brings it in. The popup shows the notice's headline, "Message from your Inhouse agent", and under it what the agent wrote, on both
+    // desktop and phone.
     const unread = ((await apiOk(page, '/api/notifications')).items as { unread: boolean }[]).filter(i => i.unread).length
     expect(unread, 'the new alert is unread').toBeGreaterThan(0)
     await goTo(page, '#/today')
@@ -319,6 +319,7 @@ test('S4: With Act stored, an alert to a listed Slack channel reaches the bell o
     await expect(bell, 'the bell counts what the server holds').toHaveAccessibleName(`Notifications, ${unread} unread`)
     await bell.click()
     await expect(page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /^Message from your Inhouse agent/ }).first()).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Notifications' }).getByText(NOTICE_TEXT).first()).toBeVisible()
     await shot(page, 'S4-bell')
   } finally {
     // Put back what the brand had; a failure here is attached, never thrown over the test's own error.

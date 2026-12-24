@@ -56,4 +56,10 @@ export const taskLine = (origin: string, chatId: string) => ({ type: 'context', 
 export const openTask = (origin: string, chatId: string) => linkButton('Open in Inhouse', taskUrl(origin, chatId))
 export const lostText = (origin: string, chatId: string) => says('Slack didn’t take the answer. It’s in Inhouse.', openTask(origin, chatId))
 export const filesRefusedText = (names: readonly string[], origin: string, chatId: string) => says(`Slack didn’t take ${names.join(', ').slice(0, 500)}. You’ll find ${names.length === 1 ? 'it' : 'them'} in Inhouse.`, openTask(origin, chatId))
+/** Files the agent made that Inhouse didn't keep; `more` counts those past the ones named. */
+export const notSavedText = (names: readonly string[], more: number) => {
+  const named = names.slice(0, 10), rest = names.length - named.length + more
+  const one = names.length + more === 1
+  return `Inhouse couldn’t save ${named.join(', ').slice(0, 500)}${rest > 0 ? ` and ${rest} more` : ''}, so ${one ? 'it isn’t' : 'they aren’t'} here. The task in Inhouse says why.`
+}
 export const workingText = (origin: string, chatId: string) => says('Working on it.', taskLine(origin, chatId))

@@ -14,7 +14,7 @@ import { chatSource, eachFileOnce } from '../screens/chat/notes'
 import { preloadMarkdown } from '../screens/chat/markdown'
 import { HistoryKeep, READS_AHEAD_AT_ONCE } from './history-keep'
 import { forgetViews } from '../ui/agent/view-memory'
-import { logFailure, newestPageInto } from './store-helpers'
+import { addsAfterGap, logFailure, newestPageInto } from './store-helpers'
 import { openChatKey, own, without } from './store-types'
 import type { GetUi, SetUi, UiActions } from './store-types'
 
@@ -86,13 +86,18 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       code.seedCards(page.messages, page.cards, leftAt)
       set(s => {
         const cur = own(s.history, chatId)
-        if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), slack: page.slack, files: eachFileOnce([...page.files, ...cur.files]) } } }
+        // The thread starts over from this page: what this tab saw live before a gap doesn't belong under it.
+        const startsOver = () => addsAfterGap(s, chatId, sorted[0], page.nextCursor !== null)
+        if (again && cur) {
+          const next = newestPageInto(cur, older, page.nextCursor)
+          return { ...(next.messages === older ? startsOver() : {}), history: { ...s.history, [chatId]: { ...cur, ...next, slack: page.slack, files: eachFileOnce([...page.files, ...cur.files]) } } }
+        }
         const more = mode === 'older'
         // A read again replaced the thread while this page was out: it is older than a page no longer shown, so it would
         // land in front of the new one with the turns between missing. The next ask reads on from the new cursor.
         if (more && cur && cur.next !== cursor) return { history: { ...s.history, [chatId]: { ...cur, state: 'ready' } } }
         const files = more ? eachFileOnce([...page.files, ...(cur?.files ?? [])]) : page.files
-        return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, slack: page.slack, state: 'ready' } } }
+        return { ...(more ? {} : startsOver()), history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, slack: page.slack, state: 'ready' } } }
       })
       landed = true
     }

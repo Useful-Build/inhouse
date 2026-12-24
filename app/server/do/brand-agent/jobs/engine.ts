@@ -15,7 +15,7 @@
 // Timings come through `timing(name, fallback)`, so a test build can shorten them.
 import { timing } from '@test-controls'
 import type { ChatEvent, SendTurnResult } from '../../../../shared/contract/runs.ts'
-import type { Job, JobOutcome } from '../../../../shared/contract/jobs.ts'
+import type { Job, JobEndCause, JobOutcome } from '../../../../shared/contract/jobs.ts'
 import type { Actor, OnEnd, Refusal, SubmitTurn, UsageLedgerPort } from '../ports.ts'
 import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
@@ -26,7 +26,6 @@ import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { MAX_BUSY, MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, PERSON_MESSAGE_ENDS_JOB, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
-import type { EndCause } from './rules.ts'
 import type { CutCause, JobDeps, JobRow, StoredProgress } from './types.ts'
 import { jobNoticeId } from './notice.ts'
 
@@ -130,7 +129,7 @@ export class JobEngine {
     // will set it if the answer comes now. The stored one is from before the wait.
     const deadline = j.state === 'waiting' && j.waiting_since_ms !== null ? j.deadline_ms + Math.max(0, this.h.now() - j.waiting_since_ms) : j.deadline_ms
     return {
-      jobId: j.job_id, chatId: j.chat_id, rootTurnId: j.root_turn_id, state: j.state, outcome: j.outcome,
+      jobId: j.job_id, chatId: j.chat_id, rootTurnId: j.root_turn_id, state: j.state, outcome: j.outcome, ...(j.end_cause === null ? {} : { cause: j.end_cause }),
       startedAt: instant(j.started_at_ms), deadlineAt: instant(deadline),
       endedAt: j.ended_at_ms === null ? null : instant(j.ended_at_ms),
       progress: p === null ? null : { label: p.label, helpers: p.running.length },
@@ -318,7 +317,7 @@ export class JobEngine {
    * job's question closed (on every end, not only at the deadline), `job-end` for the ledger and the notice, then the
    * chat's run. Once per job.
    */
-  endJob(jobId: string, outcome: JobOutcome, spare?: string, cause?: EndCause): boolean {
+  endJob(jobId: string, outcome: JobOutcome, spare?: string, cause?: JobEndCause): boolean {
     const job = this.job(jobId)
     if (!job || job.state === 'ended') return false
     const now = this.h.now()
@@ -330,7 +329,7 @@ export class JobEngine {
     if (changed === 0) return false
     this.h.scheduler.cancel(stepTaskId(jobId, job.pending_n))
     this.h.scheduler.cancel(deadlineTaskId(jobId))
-    this.h.emitChat(job.chat_id, { type: 'job.ended', jobId, outcome, durationMs: Math.max(0, now - job.started_at_ms), cost: money(cost) })
+    this.h.emitChat(job.chat_id, { type: 'job.ended', jobId, outcome, ...(cause === undefined ? {} : { cause }), durationMs: Math.max(0, now - job.started_at_ms), cost: money(cost) })
     for (const t0 of turns) {
       if (t0.turn_id === spare) continue
       const t = this.h.turn(t0.turn_id)
@@ -567,7 +566,7 @@ export class JobEngine {
     if (this.deps === null) return { retryAtMs: this.h.now() + backoffMs(attempts), error: 'no job ports' }
     try {
       await this.h.usage.closeJob(jobId)
-      await this.deps.notify({ id: jobNoticeId(jobId), jobId, chatId: job.chat_id, ownerId: job.owner_id, outcome: job.outcome!, cause: job.end_cause === 'month_cap' ? 'month_cap' : null, atMs: job.ended_at_ms! })
+      await this.deps.notify({ id: jobNoticeId(jobId), jobId, chatId: job.chat_id, ownerId: job.owner_id, outcome: job.outcome!, cause: job.end_cause, atMs: job.ended_at_ms! })
       this.h.changed(['notifications'], null)
     } catch (err) {
       console.error({ event: 'job_end_failed', jobId, error: safeError(err) })

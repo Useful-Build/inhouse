@@ -1523,7 +1523,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             connection to the admins (a personal connection's owner) naming the connection by its current name and the
             count ("Larkdesk has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a
-            notice stored under the rule before renders in the same words). M4-T: the agent's read
+            notice stored under the rule before renders in the same words). When a working connection's login or key ends,
+            the sync that sees it sends the same people one bell notice per login ("Larkdesk needs someone to sign in again.
+            Your Inhouse agent can't use it until then", or "... needs a new key. ..."), opening the tool's page; an Admin
+            replacing its app sends none (server/db/tool-connections.test.ts). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
             as `<slug>_<tool>`, with our line naming the connection before its quoted description (the leak check reads
             that description as the server wrote it too, so an id after a line break or tab in it is still that

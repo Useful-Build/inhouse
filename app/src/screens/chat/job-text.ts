@@ -1,7 +1,7 @@
 // The words about a long job (Stage 1 M1-D, N3): its progress row and its result card (JobStatus.tsx). The bell
 // notice says the same outcome in the server's words (server/do/brand-agent/jobs/notice.ts). House voice: contractions,
 // no dashes, plain outcomes (standing decision 5).
-import type { JobOutcome } from '../../../shared/contract/jobs'
+import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
 
 /** The live line while a continuation reads the chat back (the store shows it until the first step). */
 export const JOB_THINKING = 'Carrying on with this task…'
@@ -18,7 +18,7 @@ export const JOB_CANCEL_FAILED = "Couldn't cancel the job. Try again."
 export const jobEndTitle = (outcome: JobOutcome): string => (outcome === 'done' ? 'Long job finished' : 'Long job stopped')
 
 /** Why the job ended, in the person's words (the bell's stopped-job lines, said to the person who sees the chat). */
-export const JOB_END_TEXT: Readonly<Record<JobOutcome, string>> = {
+const JOB_END_TEXT: Readonly<Record<JobOutcome, string>> = {
   done: 'Your Inhouse agent finished this task. Its answer is above.',
   failed: 'Something went wrong, so it stopped. You can ask again.',
   budget: 'It reached the most one job may spend. An admin can raise the per-job limit in Settings.',
@@ -27,6 +27,14 @@ export const JOB_END_TEXT: Readonly<Record<JobOutcome, string>> = {
   stuck: 'It stopped making progress, so it was stopped.',
   taken_over: 'A new message in the task took over.',
 }
+
+/** What ended a job whose own budget had room: the limit an admin would raise. */
+const JOB_CAUSE_TEXT: Readonly<Record<JobEndCause, string>> = {
+  month_cap: 'Your team reached its monthly spending limit. An admin can raise the monthly spending limit in Settings.',
+}
+
+/** The result card's words. */
+export const jobEndText = (outcome: JobOutcome, cause?: JobEndCause): string => (cause === undefined ? JOB_END_TEXT[outcome] : JOB_CAUSE_TEXT[cause])
 
 /** "1 helper", "3 helpers". */
 export const helpersText = (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`
