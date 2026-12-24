@@ -191,6 +191,32 @@ describe('what is asked and made (failures 2, 3)', () => {
     await db.prepare('DELETE FROM stock_sales_days').run()
     expect(await orderArgs(db, input(5), NOW)).toMatchObject({ why: expect.stringContaining("hasn't read this store's stock") })
   })
+  it('refuses a product already on an order nobody has answered, whichever task asked, until that one is answered or runs out', async () => {
+    const other = (nowMs = NOW) => orderArgs(db, { lines: [...input(5).lines] }, nowMs, { chatId: 'c_other', toolUseId: 'tu_other' })
+    const waiting = { why: 'Nothing was asked: an order for Ridge 30L Pack is already waiting to be approved, so another would buy it twice. Leave it off this order, and tell the person.' }
+    const first = await ask(input(996))
+    expect(await other()).toEqual(waiting)
+    // The same task the next day: another expected day, so another payload.
+    expect(await orderArgs(db, input(996), NOW + DAY_MS, { chatId: CHAT, toolUseId: 'tu_later' })).toEqual(waiting)
+    // The very same call or the very same order there is the card itself, which the outbox answers with.
+    expect(await orderArgs(db, input(996), NOW + DAY_MS, { chatId: CHAT, toolUseId: first.tool_use_id! })).toHaveProperty('args')
+    expect(await orderArgs(db, input(996), NOW, { chatId: CHAT, toolUseId: 'tu_later' })).toHaveProperty('args')
+    await save(variant(2), 'delivery_days', 14)
+    expect(await orderArgs(db, input(5, 2), NOW, { chatId: 'c_other', toolUseId: 'tu_other' })).toHaveProperty('args')
+    await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, first.id, { choice: 'deny', ifRev: first.rev })
+    expect(await other()).toHaveProperty('args')
+    // Approved and not made yet: still one order for the same need.
+    const second = await ask(input(996))
+    await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, second.id, { choice: 'approve', ifRev: second.rev })
+    expect(await other()).toEqual(waiting)
+    await send(second.id, NOW)
+    expect(await other()).toHaveProperty('args')
+    const third = await ask(input(50))
+    const late = third.expires_at_ms
+    await readStock(late, [PACK])
+    expect(await other(late - 1)).toEqual(waiting)
+    expect(await other(late)).toHaveProperty('args')
+  })
   it('needs no connected tool, and never goes to the hub', async () => {
     await db.prepare('DELETE FROM connector_accounts').run()
     const a = await ask(input(12))

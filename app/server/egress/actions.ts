@@ -514,7 +514,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const admitted = await admit(d, grant, name, args, connected ? [{ target: connected.target, args }] : [])
   if ('refused' in admitted) return admitted.refused
   // The agent names the products and how many; what each is, who it's from and what it costs are filled in here.
-  const order = ownOrder ? await orderArgs(d.db, args, d.now()) : null
+  const order = ownOrder ? await orderArgs(d.db, args, d.now(), admitted) : null
   if (order !== null && 'why' in order) return refused('invalid_args', order.why)
   const proposed = connected ? connected.proposed : { operation: operation!, args: order === null ? args : order.args }
   const who = await askerFor(d.db, admitted)

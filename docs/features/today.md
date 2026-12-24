@@ -380,7 +380,9 @@ Today: the purchase order (made in Inhouse, sent by a person)
             `[data-order-line]` once answered); the file chip under the answer; `[data-md-message]` with "Copy message"
   Expected: the agent names the products and how many, and the day when the person gave one. The server fills in the
             supplier, SKU, title, unit cost and expected day from what `supply_get` shows, and refuses, with nothing
-            asked, an order with a fact missing, two suppliers or two currencies, saying which. The tool is there once the
+            asked, an order with a fact missing, two suppliers or two currencies, saying which. It also refuses a product on
+            another order that waits for its answer or is being made, in any task (low stock and sold out are fixed in tasks
+            of their own), without saying whose. The tool is there once the
             store's stock was read. The card is always an exact approval ("Approve" or "No", never "Always allow"), the
             asker's own to answer, and says each line, the total, the expected day and "Nothing is sent to the supplier.
             You get the file and a message to send."
