@@ -105,7 +105,11 @@ export function Clear({ groups, title, took, notices, off, onFix, next, nextWhen
                     <ul className="m-0 list-none p-0">
                       {g.rows.map(r => (
                         <li key={r.key} data-receipt={r.key} data-state={r.state} className="flex min-h-8.5 items-center gap-2.5 border-b border-border py-1 pl-9.5 text-sm">
-                          <span className="min-w-0 flex-1 text-foreground-2">{r.label}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-foreground-2">{r.label}</span>
+                            {/* "None" is only true of the check's own limit: orders paid yesterday still wait to ship. */}
+                            {r.state === 'clear' && r.note === null && !r.leftOut && r.thresholdNote && <span className="block text-note text-muted-foreground">{r.thresholdNote}</span>}
+                          </span>
                           <span className={cn('flex-none text-right', r.state === 'notRead' && !r.leftOut ? 'text-warning-text' : 'text-muted-foreground')}>{standing(r)}</span>
                         </li>
                       ))}

@@ -98,6 +98,11 @@ describe('route 42', () => {
     await setSetting('s:cap', '$10')
     const view = { month: '2026-11', current: true, capMicro: 250_000_000, alertPct: 80, spentMicro: 249_800_000, conversations: 0, questions: 0, jobsRun: 0, dailyMicro: [], people: [], jobs: [], models: [], months: ['2026-11'] }
     expect(toUsageData(view).capReached).toBe(true)
+    // A month that stopped there closed just under its cap: finished, it still reads as reached. One with no cap doesn't.
+    const finished = { ...view, month: '2026-10', current: false, capMicro: 150_000_000 }
+    expect(toUsageData({ ...finished, spentMicro: 149_900_000 }).capReached).toBe(true)
+    expect(toUsageData({ ...finished, spentMicro: 149_700_000 }).capReached).toBe(false)
+    expect(toUsageData({ ...finished, capMicro: 0, spentMicro: 0 }).capReached).toBe(false)
   })
 
   it('a refused reserve leaves no empty month in the picker', async () => {

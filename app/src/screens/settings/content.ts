@@ -339,7 +339,8 @@ export function settingsPage(tab: string, env: Env): Page {
   const now = nowOf()
   const forgetRows = (lines: MemoryLine[]) =>
     lines.filter(l => !agent.forgot[l.key]).map(l => R(l.text, memorySource(l, now), 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key)))
-  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines) }))
+  // A team rule is an Admin's to forget (route 45), as it is to approve; a person's own is always theirs.
+  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines).map(r => ({ ...r, can: 'approveMemory' as const })) }))
   // What waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.
   const w = env.me?.can.approveMemory ? env.waiting : undefined
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'

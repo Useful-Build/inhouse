@@ -10,7 +10,8 @@ Routines: the list (Wave 4)
             "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
-            (Run now, Pause or Resume, Edit in a task, Delete)
+            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
+            "Restore <name>")
   Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
@@ -27,12 +28,16 @@ Routines: the list (Wave 4)
             "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
             question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
             question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
-            "Private to Sam" for anyone else (`last.privateTo`); the next run shows only while it's on; the client
+            "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
+            until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
+            lists the deleted routines in their own section under the others, however they were deleted, each with
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
-  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`),
+  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
+            src/screens/Routines.test.ts (the Deleted section and Restore),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
@@ -467,7 +472,9 @@ Tools: list and pages
             with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
             the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
-            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
+            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again; in the
+            product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
+            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
@@ -1835,7 +1842,8 @@ Usage
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
             capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             `usageSummary` uses the real month length from `monthKey` and guards empty `daily` arrays and `$0` caps
-            without `$NaN`. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
+            without `$NaN`; a finished month that closed with under $0.25 left (new work is refused from there) says
+            "Reached your $150 limit", and no finished month says that nothing was paused. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
             run: Jobs run counts it (one run per chat, so a run that parks on a question and resumes is still one run,
             while its spend counts every turn), the Job tab lists one row per routine with its spend and runs, the
             routine's chat counts as a conversation (Conversations = Questions asked + Jobs run when each person's chat
