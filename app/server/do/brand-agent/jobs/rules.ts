@@ -1,7 +1,7 @@
 // The job engine's rules as pure functions over stored rows: which turn becomes a job, what a job turn's
 // end means for its job, which crashed job turn keeps its session (spike variant A), and what a person's message does
 // to a running job (Wasim's Q4 = B: the agent answers, the job carries on). No storage here: engine.ts applies them.
-import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
+import type { JobEndCause, JobOutcome } from '../../../../shared/contract/jobs.ts'
 import { JOB_DONE_LINE, endsWithDoneLine } from '../../../../shared/job-done-line.ts'
 import type { CutCause } from './types.ts'
 
@@ -29,10 +29,7 @@ export interface TurnEnd {
  * - `again`: the turn never ran for a passing reason (`budget_busy`, `pool_full`): tried again, not counted;
  * - `{ end }`: the job ends with that outcome.
  */
-export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | { end: JobOutcome; cause?: EndCause }
-
-/** Why a job ended `budget`: the brand's monthly cap, not the job's own budget (the notice says which to raise). */
-export type EndCause = 'month_cap'
+export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | { end: JobOutcome; cause?: JobEndCause }
 
 const CARRY = new Set(['max_turns', 'turn_budget'])
 const RETRY = new Set(['session_crashed', 'protocol', 'store', 'unknown'])

@@ -9,6 +9,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import { JOB_STOPPED_BODY, MONTH_CAP_BODY } from '../do/brand-agent/jobs/notice.ts'
 import type { TaskContext } from '../do/brand-agent/scheduler.ts'
 import { inboxDeps } from './inbox.ts'
 import { GIVE_UP_MS, sweepInbox } from './inbox-task.ts'
@@ -404,6 +405,17 @@ describe('the end of a turn (failure 6)', () => {
     })
     for (let i = 0; i < 2; i++) expect(await ends(chatId, { jobId: 'j_1', deferred: true, waits: false })).toEqual([])
     expect(said(ts)).toEqual(['Go on?', expect.stringContaining('stopped')])
+  })
+
+  it.each([['month_cap', MONTH_CAP_BODY], [null, JOB_STOPPED_BODY.budget]])('a job that ran out of budget (%s) names the limit that stopped it', async (cause, words) => {
+    const { ts, chatId } = await ask()
+    const jobId = `j_${chatId.slice(-20)}`
+    await runInDurableObject(brandAgent(env), async (_i, st) => {
+      st.storage.sql.exec(`INSERT INTO jobs (job_id, chat_id, owner_id, root_turn_id, last_turn_id, state, outcome, end_cause, pending_n, started_at_ms, deadline_ms, ended_at_ms)
+        VALUES (?, ?, ?, 't_root', ?, 'ended', 'budget', ?, 1, 1, 2, 2)`, jobId, chatId, ada, turnOf(chatId), cause)
+    })
+    await ends(chatId, { jobId, deferred: true, waits: false })
+    expect(said(ts)).toEqual([words])
   })
 
   it('a task that is not from Slack is left alone', async () => {

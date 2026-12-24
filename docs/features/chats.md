@@ -940,6 +940,7 @@ Chat: a task in Slack (product; the demo shows one)
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
             instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
+            A job the monthly spending limit ended says so, not the per-job limit.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
@@ -1766,7 +1767,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
   Expected: while the job runs, the row shows its last progress (or that it keeps going on its own, or waits for an
             answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, the row
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
-            budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
+            budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
             (route 100) is read again when the followed turn or run ends, when a chat notice names it, after a reconnect and when the tab comes
             back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save

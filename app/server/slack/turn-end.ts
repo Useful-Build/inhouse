@@ -4,12 +4,12 @@
 // A turn that ends in a Slack task schedules `slack-answer:<turnId>` (`slackTurnFinal`). The task waits for the turn's rows
 // and files to be in D1, then sends beside the scheduler, which runs one task at a time: a slow upload never holds up
 // another turn. Until everything is said the task stays as its own backstop, and each message is said once (say.ts).
-import type { JobOutcome } from '../../shared/contract/jobs.ts'
+import type { JobEndCause, JobOutcome } from '../../shared/contract/jobs.ts'
 import { MessagePartSchema } from '../../shared/contract/chat.ts'
 import { withoutJobDoneLine } from '../../shared/job-done-line.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
-import { JOB_STOPPED_BODY } from '../do/brand-agent/jobs/notice.ts'
+import { jobStoppedBody } from '../do/brand-agent/jobs/notice.ts'
 import { SILENT_CANCELS } from '../do/brand-agent/projection.ts'
 import type { Scheduler, TaskContext, TaskHandler } from '../do/brand-agent/scheduler.ts'
 import { fileStore } from '../files-io/store.ts'
@@ -101,16 +101,16 @@ async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: T
   const thread = await d.store.threadOf(t.chat_id)
   const { on, channels } = await d.store.setup()
   if (thread === null || on === null) return
-  const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome }>('SELECT outcome FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
+  const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome | null; end_cause: JobEndCause | null }>('SELECT outcome, end_cause FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
   const turns = turnsOf(ctx, t)
   if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
     const up = await writable(d, channels, thread)
-    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, waits: ctx.chats.status(t.chat_id).waiting })
+    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, cause: job?.end_cause ?? null, waits: ctx.chats.status(t.chat_id).waiting })
   }
   await takeBackWorking(d, thread, isOver(t, turns))
 }
 
-async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; waits: boolean }): Promise<void> {
+async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; cause: JobEndCause | null; waits: boolean }): Promise<void> {
   const say = (key: string, send: () => Promise<string>) => once(d, { key, chatId: thread.chatId, turnId: t.turn_id }, send)
   // A job that ended while it waited for an answer: this turn has asked its question already, so only the end is new.
   const endedWaiting = t.deferred === 1 && o.outcome !== null
@@ -124,7 +124,7 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   // The task waits on its question, which is still on its way to the table. One it gave up on never gets there.
   if (asks && question === null && o.waits) throw new TryAgain('question')
 
-  const stopped = o.outcome !== null ? (o.outcome === 'done' ? null : JOB_STOPPED_BODY[o.outcome]) : t.outcome === 'done' ? null
+  const stopped = o.outcome !== null ? (o.outcome === 'done' ? null : jobStoppedBody(o.outcome, o.cause)) : t.outcome === 'done' ? null
     : t.outcome === 'failed' ? 'Couldn’t finish this. The task in Inhouse says why.' : 'This was stopped before it finished.'
   const sent = files.filter(f => f.bytes <= SLACK_FILE_MAX).slice(0, FILES_MAX)
   const notes = [
