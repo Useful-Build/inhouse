@@ -99,9 +99,11 @@ Approvals: a routine's card names its run (Wave 4)
             (#/routines/<id>/runs/<chatId>, Back walking run, routine, list); for a viewer who may not read the run
             (its maker holds a personal connection) the server names no run's chat and the line opens the routine; a
             card from a person's task has no such line; the run's report lists the run's cards with their live status
-            and "Open in Approvals"
+            and "Open in Approvals"; a later run that asks for a change its routine already has waiting gets that card, not
+            a second one, and a run can look up what its own routine asked for in any run (nobody else's cards)
   Covered:  src/screens/approvals/routine-link.test.ts, src/screens/routine-lines.test.ts, server/api/routines.test.ts
-            (the card's `runAt` and run chat by viewer)
+            (the card's `runAt` and run chat by viewer), server/outbox/routine-grants.test.ts (the same change from a later
+            run), server/mcp/tools/approvals/tools.test.ts (what a run can look up)
 
 Approvals: a draft with no text
   Path:     Approvals -> Edit on a draft with no text
@@ -304,7 +306,13 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             its list again once (new cards join the end); No covers what it showed too; an approved batch goes out at once, as a
             single card does; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
-            answers go once the card stops waiting; each row carries the store's facts when they were read (Stage 1 M3
+            answers go once the card stops waiting; a batch stopped before all of it ran is "Partly done", stays in view in its
+            chat and says how many never ran apart from those that failed ("Sent. 3 of 12 went out. 1 didn’t go out. 8 didn’t
+            run."), and its notice counts what needs a check and what didn’t go out; one call whose orders partly went out,
+            with none unclear, names them ("Order 1 went out. Order 2 didn’t.") and takes only "Got it"; a change already
+            waiting, on its own card or on a shared one, never gets a second card and never goes out under a permission
+            meanwhile: asking again answers with the card that waits; `approval_get` and `approval_list` give the agent how many
+            went out, failed and never ran, and why a change failed; each row carries the store's facts when they were read (Stage 1 M3
             card details, display only, never the agent's): the order's own name in the record slot ("#3901", not the
             id), the customer in place of the change with the change quiet under it, and the order's total as the amount
             ("#3901 · Alex Moore · $642.10"); a draft order's row names its products; without facts the record is "Order
@@ -482,7 +490,7 @@ demo's Larkdesk ticket chat)
             Approve and No (still no Allow once or Always allow). Only `mcp.tool.call` reads the mark. The mark moved or
             removed hands each member's waiting card it no longer covers to the admins in the same write (a new rev;
             their Approve is a 403, the card reads "Waiting for an admin" with Withdraw, and it stays the admins' if the
-            mark comes back); a card made before the mark stays the admins'. Removed before the claim, the send is
+            mark comes back); a refund's card is handed over the same way when the Admin it waits on becomes a Member; a card made before the mark stays the admins'. Removed before the claim, the send is
             stopped and the card waits again as the admins', lapsed `approver_not_allowed` ("The approver can no longer
             approve this, so it needs approval again."); any other lapse back to waiting (a Pause, a stale approval, a
             restore hold, a lowered limit) hands such a card over too, its notice still to the member who approved, and
@@ -632,8 +640,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             don't depend on it; when the tool gave an answer, the resume names `approval_get` and the approval id, and
             `approval_get` returns that answer framed as the tool's data (the waiter's envelope, `error` marked) and
             captured as that connection's while it is still the one the call went to (not removed, the same
-            generation); otherwise it's captured as nobody's own. Only the person who asked can read it, so a routine's resume (run as
-            Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
+            generation); otherwise it's captured as nobody's own. Only the person who asked can read that answer (a routine's run reads
+            its approvals' states, never a tool's answer), so a routine's resume (run as Inhouse) gets no pointer: it says the run can't read the action with `approval_get`, so the agent doesn't
             call it for that action or guess at the answer, and a routine never uses the data of a call approved after
             its run stopped waiting (by design: the outcome only). A failed send's resume says why in Activity's words
             for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A Shopify
@@ -686,7 +694,7 @@ Approvals and chat: a whole fix on one card (product and demo)
             reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
             Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",
             "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at
-            step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done", "Needs
+            step N", the server's counted line, and on each step, unopened, "Failed", "Not all done", "Partly done" (a step of many records some of which went out too), "Needs
             a check" or "Didn't run" with why. A step the store needed nothing for is
             Done and says so unopened ("The order was already on hold in Shopify."). An unclear step is answered on the step
             ("It went out", "It didn't go out"; an item each in a batch, which opens by itself, once its list is read; an item says its outcome once, then any reason); a partly done one takes only "Got it".

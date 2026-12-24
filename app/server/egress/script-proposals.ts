@@ -35,7 +35,7 @@ import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.t
 import type { Proposed } from '../permissions/types.ts'
 import type { ConnectionWriteTools, HubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { safeError } from '../safe-error.ts'
-import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
+import { approverName, askerFor, cardFactsReader, connectedCall, connectedWrites, isFinal, itemWords, laterNoteFor, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
 export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun' | 'markScriptPlain'> }
@@ -238,12 +238,13 @@ export async function requestProposals(
     }
     const name = await approverName(d.db, action)
     const laterWait = await laterItemsWait(d.db, action, d.now())
+    const later = laterNoteFor(action, admitted.chatId)
     if (r.outcome === 'collected') {
       const state = itemState(r.item, action)
-      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name, laterWait)}${isFinal(state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id, item: r.item.n }
+      outcomes[a.i] = { n, tool, status: state, message: `${itemWords(r.item, action, name, laterWait)}${isFinal(state) || later === undefined ? '' : ` ${later}`}`, approval_id: action.id, item: r.item.n }
       continue
     }
-    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name, laterWait)}${isFinal(action.state) ? '' : ` ${ACTION_WORDS.laterNote}`}`, approval_id: action.id }
+    outcomes[a.i] = { n, tool, status: action.state, message: `${wordsFor(action, name, laterWait)}${isFinal(action.state) || later === undefined ? '' : ` ${later}`}`, approval_id: action.id }
   }
   d.log({ event: 'script_proposals', turnId: admitted.turnId, proposals: proposals.length, asked: asked.length })
   return answerSame()

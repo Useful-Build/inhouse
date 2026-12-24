@@ -153,7 +153,13 @@ describe('the order (failure 1)', () => {
     const failing = stepHub(db, req => (req.item?.n === 2 ? 'no' : 'ok'))
     await drain(db, other.id, failing.gateway, clock)
     expect(failing.calls.map(c => c.step)).toEqual([1, 1, 1, 1])
-    expect(await view(other.id)).toMatchObject({ state: 'failed', result: '0 of 2 steps are done. 1 failed. 1 didn’t run.', steps: { items: [{ state: 'failed' }, { state: 'not_run' }] } })
+    expect(await view(other.id)).toMatchObject({ state: 'failed', result: '0 of 2 steps are done. 1 was only partly done. 1 didn’t run.', steps: { items: [{ state: 'failed', partDone: true, result: 'Sent. 3 of 4 went out', batch: { failedCount: 1 } }, { state: 'not_run' }] } })
+    // One none of whose changes went out did fail.
+    const none = await approved([tag(range(4, 40)), tag([49])])
+    await drain(db, none.id, stepHub(db, () => 'no').gateway, clock)
+    const failed = await view(none.id)
+    expect(failed.result).toBe('0 of 2 steps are done. 1 failed. 1 didn’t run.')
+    expect(failed.steps!.items[0]!.partDone).toBeUndefined()
   })
 })
 
@@ -269,7 +275,8 @@ describe('a stop (failures 1, 2 and 6)', () => {
         },
       }, clock)
       const step = (await view(card.id)).steps!.items[1]!
-      expect(step.partDone, said).toBeUndefined()
+      // With no order unclear, what came of it is known: there is only that to say.
+      expect(step.partDone, said).toBe(said.includes('unclear') ? undefined : true)
       await port(db, clock).resolve(ME, step.id, { outcome, ifRev: step.rev })
       const seen = await view(card.id)
       expect(seen.steps!.items[1], said).toMatchObject({ state })

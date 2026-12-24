@@ -24,12 +24,14 @@
 // member's waiting card to the admins (`REROUTE_TO_ADMINS_SQL`), as an unmarked tool's card would have been, each with
 // its `action.handed_over` line (`handedOverLines`). It stays theirs if the mark comes back. A switch row is never a
 // card, so it is never handed over: it is withdrawn instead.
-// Only `mcp.tool.call` reads the mark: no other operation, whatever its account.
+// Only `mcp.tool.call` reads the mark: no other operation, whatever its account. The hand-over is wider: any card only an
+// Admin may approve (a refund) goes to the admins once the person it waits on is a member.
 import { CONNECTION_ID_PATTERN as CONNECTION_ID, MEMBERS_APPROVE_SETTING, membersApproveTools as toolsOfStored } from '../../shared/contract/settings-table.ts'
 import { first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { ADMINS_APPROVER } from '../outbox/card.ts'
 import { HALFWAY } from '../outbox/group/sql.ts'
+import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 
 export const MEMBERS_APPROVE_KEY = MEMBERS_APPROVE_SETTING
 /** The one operation the mark covers: a write to a tool connected by address. */
@@ -103,17 +105,21 @@ export async function membersApproveTools(db: D1Database): Promise<readonly stri
 export const markCovers = (mark: MembersApproveMark | null, row: { account_id: string; operation: string; mark_rev: number | null }): boolean =>
   mark !== null && row.mark_rev === mark.rev && membersMayApprove(mark.tools, row.account_id, row.operation)
 
+/** The operations only an Admin approves (`memberMay: false`): a refund, and a connected tool's write unless the mark covers it. */
+const ADMIN_ONLY = OPERATION_KEYS.filter(k => !OPERATIONS[k].memberMay)
+
 /**
- * A row of `outbox_actions` that is a member's own card for a connected tool's write which the mark no longer covers: a
+ * A row of `outbox_actions` that is a member's own card for something only an Admin approves (one they asked for while an
+ * Admin, or a connected tool's write the mark no longer covers): a
  * person card (no grant) asked by someone whose role is now member, that the mark doesn't cover (`membersApproveSql`: it
- * names another tool or none, or was written since the card was made). Nobody could answer it (the member's Approve is
+ * names another tool or none, or was written since the card was made; it never covers another operation). Nobody could answer it (the member's Approve is
  * refused, and it isn't an admins card), so it goes to the admins. Never a switch row (`verdict = 'run'`: a connected
  * tool's write has no grant, so `run` is only ever the switch's), which is withdrawn rather than handed over. Holds no
  * parameter.
  * One card for a whole fix has one approver for all its steps, so a step takes every other step of its group with it, in
  * whichever statement hands it over. A fix already under way is withdrawn, never handed over (outbox/group/sql.ts).
  */
-const uncovered = (a: string): string => `(${a}.operation = '${MEMBERS_APPROVE_OPERATION}'
+const uncovered = (a: string): string => `(${a}.operation IN (${ADMIN_ONLY.map(k => `'${k}'`).join(', ')})
   AND ${a}.grant_id IS NULL AND ${a}.verdict <> 'run'
   AND EXISTS (SELECT 1 FROM members rtm WHERE rtm.id = ${a}.asked_by AND rtm.role = 'member')
   AND NOT ${membersApproveSql(a)})`
