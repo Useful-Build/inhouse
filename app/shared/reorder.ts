@@ -99,6 +99,9 @@ export function reorderAction({ lines }: Reorder): string {
   return first === undefined ? 'Prepare the order' : `Add ${FACT_NAMES[first].toLowerCase()}`
 }
 
+/** An order-by day whose time has gone says so ("Nov 21, passed"): on its own it reads as a day still to come. */
+const orderDay = (day: string, today: string, say: CardWords): string => `${say.day(day)}${day < today ? ', passed' : ''}`
+
 /** The face's facts, and whether each is the one to look at: a date that has come, or a fact nobody saved. */
 export function reorderFacts({ today, lines }: Reorder, say: CardWords): { label: string; value: string; warn: boolean }[] {
   const lead = lines[0]!
@@ -106,7 +109,7 @@ export function reorderFacts({ today, lines }: Reorder, say: CardWords): { label
   if (lead.orderBy === null || lead.need === null) {
     return [fact('In stock', units(lead.available)), fact('Sells', lead.sold < SOLD_DAYS ? `${lead.sold} in ${SOLD_DAYS} days` : `${pace(lead.sold)} a day`), fact(FACT_NAMES.delivery_days, NOT_KNOWN, true)]
   }
-  const by = fact('Order by', lead.orderBy === today ? `Today, ${say.day(today)}` : say.day(lead.orderBy), lead.orderBy <= today)
+  const by = fact('Order by', lead.orderBy === today ? `Today, ${say.day(today)}` : orderDay(lead.orderBy, today, say), lead.orderBy <= today)
   if (lead.quantity === null) return [by, fact('Short by', units(lead.need)), fact(unknown(lead, ['min_order', 'pack_size']), NOT_KNOWN, true)]
   return [by, fact('Order', units(lead.quantity)), lead.cost === null ? fact(FACT_NAMES.unit_cost, NOT_KNOWN, true) : fact('Cost', say.money(lead.cost))]
 }
@@ -142,7 +145,7 @@ function nextOf(lead: ReorderLine): string {
 }
 
 /** One other variant that needs an order: its name, and when it does. */
-const alsoRow = (l: ReorderLine, say: CardWords): [string, string] => [cut(l.title, 80), l.orderBy === null ? `${days(l.daysLeft)} of stock left` : `Order by ${say.day(l.orderBy)}`]
+const alsoRow = (l: ReorderLine, today: string, say: CardWords): [string, string] => [cut(l.title, 80), l.orderBy === null ? `${days(l.daysLeft)} of stock left` : `Order by ${orderDay(l.orderBy, today, say)}`]
 
 /**
  * The card's words, all from its lines: the same in the product and the demo. `number` is the lead's days of stock left.
@@ -157,7 +160,7 @@ export function reorderCard(reorder: Reorder, say: CardWords) {
     number: lead.daysLeft,
     cost: null, costNote: '',
     next: cut(nextOf(lead), 140),
-    found: [...reorderFacts(reorder, say).map(f => [f.label, f.value]), ...lines.slice(1, 4).map(l => alsoRow(l, say))],
+    found: [...reorderFacts(reorder, say).map(f => [f.label, f.value]), ...lines.slice(1, 4).map(l => alsoRow(l, reorder.today, say))],
     sources: lines.slice(0, 10).map(l => ({
       n: cut(l.sku || l.title, 40),
       text: cut(`${cut(l.title, 70)}: ${count(l.available)} available${l.onWay > 0 ? `, ${count(l.onWay)} on the way` : ''}, ${count(l.sold)} sold in ${SOLD_DAYS} days`, 160),
@@ -172,13 +175,13 @@ export interface SumRow { label: string; value: string; note?: string; rule?: tr
  * The card's back: the lead's sum, a line each in the order it's worked out. It stops at a fact nobody saved, and `stop`
  * says what can't be worked out without it. `also`: the other variants that need an order.
  */
-export function reorderSteps({ lines, total }: Reorder, say: CardWords): { rows: SumRow[]; stop: string | null; lasts: string; also: [string, string][]; more: number } {
+export function reorderSteps({ today, lines, total }: Reorder, say: CardWords): { rows: SumRow[]; stop: string | null; lasts: string; also: [string, string][]; more: number } {
   const lead = lines[0]!
   const { sold, available, onWay, daysLeft, deliveryDays, need, quantity, cost, unitCost, minOrder, packSize, supplier } = lead
   const rows: SumRow[] = [{ label: 'Sells a day', value: pace(sold), note: `${count(sold)} in ${SOLD_DAYS} days` }]
   const answer = (stop: string | null) => ({
     rows, stop, lasts: `${units(available + onWay)} ${available + onWay === 1 ? 'lasts' : 'last'} ${days(daysLeft)} at that pace, to ${say.day(lead.runOut)}.`,
-    also: lines.slice(1).map(l => alsoRow(l, say)), more: total - lines.length,
+    also: lines.slice(1).map(l => alsoRow(l, today, say)), more: total - lines.length,
   })
   const notKnown = (facts: readonly SupplyFact[], note?: string) => {
     for (const f of facts) if (lead.missing.includes(f)) rows.push({ label: FACT_NAMES[f], value: NOT_KNOWN, rule: true, warn: true, ...(note === undefined ? {} : { note }) })
