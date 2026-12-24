@@ -21,7 +21,7 @@ It's built for ecommerce first, with connectors such as Shopify, ShipBob, Slack 
 
 ![A chat: three stuck orders found, then a drafted Slack post and a new morning routine.](docs/images/readme/chat-light.png)
 
-### Nothing changes without a yes
+### See the exact change before you approve it
 
 ![Approvals: each request shows the exact change, with Allow once, Change something and No.](docs/images/readme/approvals-light.png)
 
