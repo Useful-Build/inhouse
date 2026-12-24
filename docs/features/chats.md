@@ -1921,6 +1921,16 @@ Chat: the product's chat (real client)
             which chats are read: src/screens/chat/history.test.ts (`chatSource`); the first question beside the save:
             src/agent/http/chat-client.test.ts, server/api/runs.test.ts
 
+Chat: a turn that can't start or whose runner dies (the product)
+  Path:     a chat -> send while every runner is busy, during a restart, or as the runner's container dies
+  Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
+            saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh); a message
+            waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
+            ahead of it doesn't count against them
+  Covered:  server/do/brand-agent/core.test.ts, server/do/brand-agent/jobs/engine.test.ts,
+            server/do/brand-agent/jobs/rules.test.ts, server/do/runner/pool.test.ts
+  Gaps:     the fourth message and later behind one slow container start wait for the next pass, on a fresh clock
+
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench
   Selector: `performance.getEntriesByName("ih:send")` and the other `ih:` marks (`src/lib/marks.ts`); no screen

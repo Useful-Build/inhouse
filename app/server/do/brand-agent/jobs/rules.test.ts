@@ -1,7 +1,7 @@
 // The job rules as tables written from N3's "after each job turn" table and the spike's recover rule (N4,
 // variant A). Ways they can fail: an end in N3's table maps to the wrong verdict; a timeout with no cut is retried
 // (inactivity must fail); a person's stop that raced the cut carries on; the recover rule keeps a mirror error, a
-// non-job turn, a fresh session or a changed checkpoint resumable, or refuses either crash path.
+// fresh session or a changed checkpoint resumable, or refuses either crash path, or a turn outside a job.
 import { describe, expect, it } from 'vitest'
 import { endsWithDoneLine, idle, judge, promotable, recoverable } from './rules.ts'
 import type { TurnEnd } from './rules.ts'
@@ -119,7 +119,7 @@ describe('promotable', () => {
 })
 
 describe('recoverable (N4, variant A)', () => {
-  const t = { job_id: 'j_x', session_id: 's1', query_ran: 1, saw_checkpoint: 0, mirror_error: 0, outcome: 'failed', failure: 'session_crashed', cut_cause: null }
+  const t = { session_id: 's1', query_ran: 1, saw_checkpoint: 0, mirror_error: 0, outcome: 'failed', failure: 'session_crashed', cut_cause: null }
   const f = { expect: { mainEntries: 27 }, session: 'resumable', sessionId: 's1', checkpointMainEntries: 27, tokensClosed: true }
   it('either crash path, a release with no terminal event, a timeout after a cut', () => {
     expect(recoverable(t, f)).toBe(true)
@@ -129,7 +129,6 @@ describe('recoverable (N4, variant A)', () => {
   })
   it('damaged otherwise', () => {
     expect(recoverable({ ...t, mirror_error: 1 }, f)).toBe(false)
-    expect(recoverable({ ...t, job_id: null }, f)).toBe(false)
     expect(recoverable({ ...t, saw_checkpoint: 1 }, f)).toBe(false)
     expect(recoverable({ ...t, query_ran: 0 }, f)).toBe(false)
     expect(recoverable(t, { ...f, expect: null })).toBe(false)

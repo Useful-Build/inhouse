@@ -6,8 +6,8 @@
 //  2. a continuation is submitted twice, under an old gen, past the cap, without `openJob` first, without the job on
 //     its start hold, or with the person's own source;
 //  3. a job turn's end is judged wrong (N3's table), the no-progress guard or the retry bound never fires;
-//  4. recovery (N4, variant A): a killed job turn on either crash path damages the chat, or a mirror error, a non-job
-//     turn or a turn with no prior checkpoint keeps it resumable; `session_damaged` is ever bypassed;
+//  4. recovery (N4, variant A): a killed turn on either crash path damages the chat, or a mirror error or a turn with
+//     no prior checkpoint keeps it resumable; `session_damaged` is ever bypassed;
 //  5. the cap, Cancel, Pause, a person's stop or a removed owner leave a turn running or a continuation pending;
 //  6. a person's message ends the job (Q4 = B says it carries on) or runs as the job's own turn;
 //  7. `job.ended` or the notice comes twice or never; a reload can't see the job; progress is lost.
@@ -382,7 +382,7 @@ describe('recovery (N4, the spike\'s variant A)', () => {
     expect(jobsOf(h)).toEqual([])
   }))
 
-  it('a non-job turn killed after a checkpoint still damages the chat (P3\'s rule, unchanged)', () => inAgent(async h => {
+  it('a turn outside a job killed after a checkpoint keeps the chat at that checkpoint too, and starts no job', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     wireJobs(h)
     const a = await h.submit(CHAT, 'key-first01')
@@ -394,7 +394,9 @@ describe('recovery (N4, the spike\'s variant A)', () => {
     if (!('turnId' in b)) throw new Error('refused')
     h.push(b.turnId, ev.started(), ev.tool('Bash'), ev.failed('session_crashed'), ev.released(null, true))
     await settle()
-    expect(h.sql.exec('SELECT session FROM chat_state').one().session).toBe('damaged')
+    expect(h.turn(b.turnId)).toMatchObject({ outcome: 'failed', failure: 'session_crashed', recovered: 1 })
+    expect(h.sql.exec('SELECT session, checkpoint_main_entries FROM chat_state').one()).toEqual({ session: 'resumable', checkpoint_main_entries: 3 })
+    expect(jobsOf(h)).toEqual([])
   }))
 
   it('three infrastructure retries in a row, then the job ends failed', () => inAgent(async h => {

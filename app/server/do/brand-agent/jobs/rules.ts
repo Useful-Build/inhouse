@@ -1,5 +1,5 @@
 // The job engine's rules as pure functions over stored rows: which turn becomes a job, what a job turn's
-// end means for its job, which crashed job turn keeps its session (spike variant A), and what a person's message does
+// end means for its job, which crashed turn keeps its session (spike variant A), and what a person's message does
 // to a running job (Wasim's Q4 = B: the agent answers, the job carries on). No storage here: engine.ts applies them.
 import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
 import { JOB_DONE_LINE, endsWithDoneLine } from '../../../../shared/job-done-line.ts'
@@ -168,17 +168,18 @@ export interface RecoverFacts {
 }
 
 /**
- * N4 with the spike's variant A: a job turn that crashed after its query ran and before any checkpoint keeps the
- * chat `resumable` at the checkpoint it started from, on either crash path (fenced with the grace over, or ended
- * unfenced through `terminal()`: `endTurn` runs only once the attempt is over on both). Everything else is `damaged`
- * as before: a turn with a mirror error (the tail may have a gap), a non-job turn, a turn that started a fresh session,
- * a failure outside the retry class.
+ * N4 with the spike's variant A: a turn that crashed after its query ran and before any checkpoint keeps the chat
+ * `resumable` at the checkpoint it started from, on either crash path (fenced with the grace over, or ended unfenced
+ * through `terminal()`: `endTurn` runs only once the attempt is over on both). A person's turn as much as a job's: the
+ * facts below say the checkpoint is still good, whoever's turn came after it, and `damaged` would throw the task's
+ * memory away for a container that died. Everything else is `damaged`: a turn with a mirror error (the tail may have a
+ * gap), a turn that started a fresh session, a failure outside the retry class.
  */
 export function recoverable(
-  t: { job_id: string | null; session_id: string | null; query_ran: number; saw_checkpoint: number; mirror_error: number; outcome: string | null; failure: string | null; cut_cause: string | null },
+  t: { session_id: string | null; query_ran: number; saw_checkpoint: number; mirror_error: number; outcome: string | null; failure: string | null; cut_cause: string | null },
   f: RecoverFacts,
 ): boolean {
-  if (t.job_id === null || t.query_ran !== 1 || t.saw_checkpoint !== 0 || t.mirror_error !== 0 || !f.tokensClosed) return false
+  if (t.query_ran !== 1 || t.saw_checkpoint !== 0 || t.mirror_error !== 0 || !f.tokensClosed) return false
   if (f.expect === null || f.expect.mainEntries < 1) return false
   if (f.session !== 'resumable' || f.sessionId === null || f.sessionId !== t.session_id) return false
   if (f.checkpointMainEntries !== f.expect.mainEntries) return false

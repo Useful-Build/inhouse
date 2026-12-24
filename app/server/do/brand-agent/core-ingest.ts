@@ -59,9 +59,9 @@ export class AgentCoreIngest extends AgentCoreStart {
   protected endTurn(t: TurnRow, noCheckpointMeansDamage: boolean) {
     const now = this.d.now()
     if (noCheckpointMeansDamage && t.query_ran === 1 && t.saw_checkpoint === 0 && t.mirror_error === 0) {
-      // N4, the spike's variant A: a job turn killed after its checkpoint-to-be keeps the chat `resumable` at the
-      // checkpoint it started from (the store as it is; the next continuation resumes with the same `expect`). Every
-      // route of the attempt closes first, in this same step; anything else is `damaged`, as before.
+      // N4, the spike's variant A: a turn killed after its checkpoint-to-be keeps the chat `resumable` at the checkpoint
+      // it started from (the store as it is; the chat's next turn resumes with the same `expect`). Every route of the
+      // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
       if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
       else this.damage(t)

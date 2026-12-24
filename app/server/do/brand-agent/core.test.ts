@@ -769,6 +769,24 @@ describe('the watchdog (1.3)', () => {
     expect(ok(await h.submit('c1', 'key-wd002')).position).toBe('starting')
   }))
 
+  it('a container that dies during a follow-up leaves the task at its last saved answer: the turn failed, the next message carries on from there', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-died1'))
+    await settle()
+    h.push(a.turnId, ...fullAnswer('one', 2))
+    const b = ok(await h.submit('c1', 'key-died2'))
+    await settle()
+    h.push(b.turnId, ev.started(), ev.text('half'))
+    h.pool.runnerTurns.set('runner-0', [b.turnId])
+    h.core.containerExited('runner-0', 1, true)
+    await h.tick(GRACE_MS)
+    expect(h.turn(b.turnId)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'session_crashed', recovered: 1 })
+    expect(h.sql.exec('SELECT session, checkpoint_main_entries AS m FROM chat_state').one()).toEqual({ session: 'resumable', m: 2 })
+    expect(h.events(b.runId).some(e => e.type === 'notice' && e.code === 'session_damaged')).toBe(false)
+    const c = ok(await h.submit('c1', 'key-died3'))
+    await settle()
+    expect(JSON.parse(h.turn(c.turnId).start_json!)).toMatchObject({ resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 } })
+  }))
+
   it('the ambiguous path: a stop that rejects goes on to status; two unreachable with the container gone fail it (H3)', () => inAgent(async h => {
     h.pool.placeAnswer = { ambiguous: 'runner-0' }
     h.pool.stop = async (runner, turnId) => { h.pool.calls.push({ method: 'stop', args: [runner, turnId] }); throw new Error('container gone') }
