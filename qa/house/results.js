@@ -1,5 +1,5 @@
 // House: "Results" against the brand's own records (docs/features/today.md). Read-only. Every number of the month's
-// sentence opens a list as long as the number says, the money adds up from its rows, and no line claims money saved.
+// sentence opens a list that adds up to it, and no line claims money saved.
 const pg = await qa.open("__TARGET__/#/results");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
@@ -9,7 +9,24 @@ const rows = proof.locator("[data-results-row]");
 const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 const leading = (t) => Number(/\d[\d,]*/.exec(t)?.[0].replace(/,/g, "") ?? NaN);
 
-/** Opens every number of the sentence on screen, at most four: the list behind each is as long as it says. */
+/**
+ * What the list adds up to. Problems and fixes are one row each. A change's row says what became of it ("It went
+ * through."), and a request that covered several records says so for each ("3 went through, 1 didn't happen."), as the
+ * sentence counts them. Behind "went through", a row counts only what went through.
+ */
+async function total(name) {
+  const done = /went through/.test(name);
+  if (!done && !/\bchanges?$/.test(name)) return rows.count();
+  return (await rows.allInnerTexts()).reduce((sum, row) => {
+    const line = row.split("\n").find((l) => /^Approved .* by /.test(l)) ?? "";
+    const parts = [...line.matchAll(/(\d[\d,]*) (went through|didn't happen|to check|on the way)/g)]
+      .filter((p) => !done || p[2] === "went through");
+    if (parts.length > 0) return sum + parts.reduce((n, p) => n + leading(p[1]), 0);
+    return sum + (!done || line.trimEnd().endsWith("It went through.") ? 1 : 0);
+  }, 0);
+}
+
+/** Opens every number of the sentence on screen, at most four: the list behind each adds up to it. */
 async function prove() {
   const numbers = sentence.getByRole("button");
   const n = Math.min(await numbers.count(), 4);
@@ -17,7 +34,7 @@ async function prove() {
     const name = await says(numbers.nth(i));
     await qa.click(numbers.nth(i), name);
     await qa.waitFor(rows.first(), "The records behind it", { timeout: 8000 });
-    await qa.check(`"${name}" lists ${leading(name)}`, async () => (await rows.count()) === leading(name));
+    await qa.check(`"${name}" lists ${leading(name)}`, async () => (await total(name)) === leading(name));
     await qa.hold(600);
     await pg.keyboard.press("Escape");
     await qa.waitFor(proof, "The list closes", { state: "hidden", timeout: 4000 });
