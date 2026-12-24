@@ -115,6 +115,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const cancelledSends = new Set<number>()
   /** The upload of a send that is still putting its files on the server, by the send's token: Stop ends it. */
   const uploadAborts = new Map<number, AbortSet>()
+  /** The same for a message waiting above the composer, by its id: taking it back ends its upload. */
+  const chipUploads = new Map<string, AbortController>()
   const ids = shownIds()
   /** Questions shown here whose send hasn't answered yet, by local id: the run's own `turn.queued` may come first (a socket already attached to the chat's run). */
   const pendingLocal = new Map<string, { cid: string; text: string }>()
@@ -326,7 +328,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const dropChip = () => editQueue(cid, l => l.filter(x => x.id !== local))
     const hasChip = () => own(get().queued, cid)?.some(x => x.id === local) === true
     if (hasChip()) dropChip()
-    if (busy) editQueue(cid, l => [...l, chip(waits ? {} : { sending: true })])
+    if (busy) editQueue(cid, l => [...l, chip({})])
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
     const failed = (text: string, retry = true, modelOff = false) => {
       // Its model was turned off: sent again, it goes on the one the composer has then.
@@ -373,7 +375,6 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         if (busy && !hasChip()) { dropUnsent(); return }
         // Its chat was deleted meanwhile: nobody would follow its answer.
         if (own(get().runs, cid)?.token !== token && !ended.has(token)) { if (busy) setChip({ paused: true }); dropUnsent(); return }
-        if (busy) setChip({ sending: true })
       }
       createAgain(cid)
       const lib0 = await loadChat()
@@ -387,10 +388,13 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         const set0 = uploadAborts.get(token) ?? new lib0.AbortSet()
         uploadAborts.set(token, set0)
         const ctl = set0.add()
+        if (busy) chipUploads.set(local, ctl)
         let at: Awaited<ReturnType<typeof lib0.attemptUpload>>
         try {
-          at = await lib0.attemptUpload(asked, { fileOf: heldFile, upload: (f, signal) => agent.uploadFile(cid, f, signal), signal: ctl.signal }, dropFile)
-        } finally { set0.remove(ctl); if (!set0.size) uploadAborts.delete(token) }
+          at = await lib0.attemptUpload(asked, { fileOf: heldFile, upload: (f, signal) => agent.uploadFile(cid, f, signal), signal: ctl.signal,
+            // Each file that lands is the message's at once: taken back halfway, it keeps it.
+            onUploaded: (a, ref) => { o = { ...o, atts: o.atts.map(x => (x === a ? { ...a, pending: undefined, fileId: ref.fileId } : x)) }; if (hasChip()) setChip({}) } }, dropFile)
+        } finally { chipUploads.delete(local); set0.remove(ctl); if (!set0.size) uploadAborts.delete(token) }
         o = { ...o, atts: at.atts }
         showAtts(at.atts)
         if (at.kind === 'cancelled') throw new lib0.UploadStopped()
@@ -404,6 +408,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         refs = at.refs
       }
       rememberAttachments(o.atts)
+      if (busy) {
+        // Taken back meanwhile; from here on it can't be.
+        if (!hasChip()) { dropUnsent(); return }
+        setChip({ sending: true })
+      }
       const sending = sentFiles.sending(cid)
       let result: Awaited<ReturnType<typeof agent.send>>
       try {
@@ -602,6 +611,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const item = own(get().queued, cid)?.find(x => x.id === id)
       if (!item || item.sending) return undefined
       editQueue(cid, l => l.filter(x => x.id !== id))
+      chipUploads.get(id)?.abort()
       // The line about its failed send goes with it.
       if (failedSends.delete(`${id}.f`)) updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== `${id}.f`) }))
       return item
