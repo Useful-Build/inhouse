@@ -46,6 +46,29 @@ describe('callSays', () => {
     expect(callSays('http_request', 'Larkdesk', { method: 'POST', path: '/posts/42/publish' })).toBe('Publish post 42 in Larkdesk.')
   })
 
+  test('recipients are everyone the message goes to, cc and bcc too, and a list it can\'t count says nothing', () => {
+    const one = ['a@example.test']
+    expect(callSays('send_email', 'Acme', { to: one, bcc: ['b@example.test'], body: 'Hi' })).toBe('Send an email to 2 recipients in Acme.')
+    expect(callSays('send_email', 'Acme', { to: one, cc: ['b@example.test', 'c@example.test'], bcc_emails: ['d@example.test'] })).toBe('Send an email to 4 recipients in Acme.')
+    expect(callSays('send_email', 'Acme', { to: one, cc: [], bcc: null })).toBe('Send an email to 1 recipient in Acme.')
+    // One entry that may be several people, a single string, and two lists that may name the same people.
+    expect(callSays('send_email', 'Acme', { to: one, bcc: 'b@example.test, c@example.test' })).toBeNull()
+    expect(callSays('send_email', 'Acme', { to: ['a@example.test, b@example.test'] })).toBeNull()
+    expect(callSays('send_email', 'Acme', { to: one, cc: [{ list: 'vip' }] })).toBeNull()
+    expect(callSays('send_email', 'Acme', { to: one, recipients: one })).toBeNull()
+  })
+
+  test('a path the sentence can\'t say whole says nothing: what happens sits earlier in it, an id has no name, or a POST runs something', () => {
+    const says = (method: string, path: string) => callSays('http_request', 'Acme', { method, path })
+    for (const path of ['/v1/send/email', '/v1/send-email', '/send', '/messages/send/123', '/campaigns/12/triggers', '/orders/5/refunds', '/workflows/7/run']) {
+      expect(says('POST', path), path).toBeNull()
+    }
+    for (const path of ['/campaigns/12/actions/34', '/campaigns/12/34', '/campaigns/{campaign_id}']) expect(says('DELETE', path), path).toBeNull()
+    // A call it can say whole still is.
+    expect(says('GET', '/campaigns/12/triggers')).toBe('Read triggers of campaign 12 in Acme.')
+    expect(says('DELETE', '/campaigns/12/variants/34')).toBe('Delete variant 34 in Acme.')
+  })
+
   test('a name that needs quotes, runs over a line or is too long isn\'t quoted, and the id is said instead', () => {
     for (const name of ['Say "hi"', 'two\nlines', 'x'.repeat(61)]) {
       expect(callSays('create_campaign', 'Larkdesk', { name, campaign_id: 'c-1' })).toBe('Create campaign c-1 in Larkdesk.')
@@ -78,11 +101,15 @@ describe('callSays', () => {
     'a request tool\'s sentence never shows the method or the path, and any id it names is in the path', (method, steps, id) => {
       const path = `/${[...steps, String(id)].join('/')}`
       const says = callSays('http_request', 'Klaviyo', { method, path })
-      // No sentence (the card keeps its rows) only when a path's last named step is what happens and the method isn't POST.
+      // No sentence (the card keeps its rows) only when the path says what happens in a step, or holds an id right after
+      // something that names nothing (here "api", a version, another id, or the start).
+      const all = path.split('/').slice(1)
+      const unnamed = all.some((s, i) => /^\d+$|^01HXY/.test(s) && (i === 0 || !/^(campaigns|lists|members|send)$/.test(all[i - 1]!)))
       if (says === null) {
-        expect(method.toUpperCase()).not.toBe('POST')
+        expect(all.includes('send') || unnamed).toBe(true)
         return
       }
+      expect(unnamed).toBe(false)
       expect(says).not.toMatch(/\b(GET|POST|PUT|PATCH|DELETE)\b|\//)
       expect(says).toMatch(/^[A-Z].* in Klaviyo\.$/)
       for (const token of says.match(/\b\d[\dA-Z]*\b/g) ?? []) expect(path.split('/')).toContain(token)

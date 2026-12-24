@@ -130,8 +130,11 @@ function quotable(v: unknown): string | null {
 
 /** Names whose value is what the new thing is called. */
 const NAME_KEYS = new Set(['name', 'title', 'subject', 'label'])
-/** Names whose value lists who a message goes to. */
+/** Names whose value lists who a message goes to; one with "cc" or "bcc" in it adds to them. */
 const RECIPIENT_KEYS = new Set(['to', 'recipients', 'recipient', 'emails'])
+const isCopy = (w: string[]): boolean => w.includes('cc') || w.includes('bcc')
+/** One entry of such a list that is surely one recipient: a string with nothing in it that could part two. */
+const oneRecipient = (v: unknown): boolean => typeof v === 'string' && !/[,;\n]/.test(v)
 
 /** The value of the one argument whose name reads as `words` exactly (`ticket_id` for [ticket, id]), or undefined. */
 function argNamed(args: Record<string, unknown>, match: (w: string[]) => boolean): unknown {
@@ -151,6 +154,8 @@ const METHOD_KEYS = new Set(['method', 'http method', 'verb'])
 const PATH_KEYS = new Set(['path', 'url', 'endpoint', 'route', 'uri'])
 /** Path steps that say nothing of what is changed. */
 const PATH_NOISE = new Set(['api', 'rest', 'actions', 'action', 'admin'])
+/** A last path step a POST runs, though it isn't a verb we say ("POST /campaigns/12/triggers" sends the campaign): "Add to" would be wrong. */
+const RUNS = new Set(['activate', 'activation', 'capture', 'charge', 'dispatch', 'execute', 'execution', 'launch', 'refund', 'run', 'send', 'trigger'])
 /** An id in a path: digits, or letters and digits together (a uuid, `01HXY...`), or a template step (`{id}`, `:id`). */
 const isId = (step: string): boolean => /^\d+$/.test(step) || /^(?=.*\d)[A-Za-z0-9_-]{6,}$/.test(step)
 const isIdStep = (step: string): boolean => isId(step) || /^[{:<]/.test(step) || /^v\d+$/i.test(step)
@@ -158,7 +163,8 @@ const isIdStep = (step: string): boolean => isId(step) || /^[{:<]/.test(step) ||
 /**
  * A generic request tool's call (`method` and `path` arguments, as `http_request` or `api_call` take them) in plain words:
  * the method as what it does, and the path's last named step as the thing ("DELETE /v2/campaigns/123" -> "Delete
- * campaign 123"; "POST /campaigns/123/actions/send" -> "Send a campaign"). Null when the call isn't one.
+ * campaign 123"; "POST /campaigns/123/actions/send" -> "Send campaign 123"). Null when the call isn't one, or when the
+ * sentence would leave out or misname a part of the path that says what happens: the card keeps its rows in view instead.
  */
 function requestPhrase(args: Record<string, unknown>): string | null {
   const method = argNamed(args, w => METHOD_KEYS.has(w.join(' ')))
@@ -170,8 +176,12 @@ function requestPhrase(args: Record<string, unknown>): string | null {
   // The steps that name things, each with the id that follows it, if any.
   const named: { word: string; id: string | null }[] = []
   for (const [i, step] of steps.entries()) {
+    const prev = steps[i - 1]
+    // An id after nothing we name ("actions/34", "12/34"), or one whose value sits elsewhere in the call ("{id}").
+    if (/^[{:<]/.test(step) || (isId(step) && (prev === undefined || isIdStep(prev) || PATH_NOISE.has(prev.toLowerCase())))) return null
     if (isIdStep(step) || PATH_NOISE.has(step.toLowerCase())) continue
     const w = toolWords(step)
+    if (w && w.length > 1 && VERBS.has(w[0]!.toLowerCase())) return null
     if (!w || w.length !== 1 || !/^[a-z]{2,16}$/i.test(w[0]!)) return words.none
     const next = steps[i + 1]
     named.push({ word: w[0]!.toLowerCase(), id: next !== undefined && isId(next) ? next : null })
@@ -179,13 +189,17 @@ function requestPhrase(args: Record<string, unknown>): string | null {
   const last = named.at(-1)
   if (!last) return words.none
   const before = named.at(-2)
+  const post = method.trim().toUpperCase() === 'POST'
+  // What happens sits earlier in the path ("send/email"), or has an id of its own or nothing before it.
+  if (named.slice(0, -1).some(s => VERBS.has(s.word)) || (VERBS.has(last.word) && (last.id !== null || !before))) return null
   // A last step that is itself what happens ("send", "cancel"), on the thing named before it: only for a POST, which runs
   // it. Under another method the step is what the call reads or removes ("DELETE .../schedule" unschedules), so a sentence
   // could say the opposite of the call: the card keeps its rows in view instead.
   if (VERBS.has(last.word) && before) {
-    if (method.trim().toUpperCase() !== 'POST') return null
+    if (!post) return null
     return `${cap1(last.word)} ${before.id ? `${singular(before.word)} ${before.id}` : `${article(before.word)} ${singular(before.word)}`}`
   }
+  if (post && RUNS.has(singular(last.word))) return null
   if (last.id) return `${words.one} ${singular(last.word)} ${last.id}`
   return before?.id ? `${words.many} ${last.word} of ${singular(before.word)} ${before.id}` : `${words.many} ${last.word}`
 }
@@ -210,11 +224,17 @@ function namePhrase(name: string, connection: string, args: Record<string, unkno
   return cap1(`${verb} ${thing}${called !== null ? ` called “${called}”` : ''}`)
 }
 
-/** "to 3 recipients": the one list of who a message goes to, by its length. */
-function recipientsText(args: Record<string, unknown>): string {
-  const to = argNamed(args, w => RECIPIENT_KEYS.has(w.join(' ')))
-  if (!Array.isArray(to) || to.length === 0) return ''
-  return ` to ${to.length} ${to.length === 1 ? 'recipient' : 'recipients'}`
+/**
+ * "to 3 recipients": everyone a message goes to, its cc and bcc too. Null when they can't be counted for sure (not a plain
+ * list, or two lists that may name the same people): a sentence that says fewer than it reaches would mislead.
+ */
+function recipientsText(args: Record<string, unknown>): string | null {
+  const given = Object.entries(args).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => ({ w: keyWords(k), v }))
+  const main = given.filter(({ w }) => RECIPIENT_KEYS.has(w.join(' ')))
+  const lists = [...main, ...given.filter(({ w }) => isCopy(w))].map(({ v }) => v)
+  if (main.length > 1 || !lists.every(l => Array.isArray(l) && l.every(oneRecipient))) return null
+  const n = (lists as string[][]).reduce((sum, l) => sum + l.length, 0)
+  return n === 0 ? '' : ` to ${n} ${n === 1 ? 'recipient' : 'recipients'}`
 }
 
 /** The second sentence: whether the call notifies someone, from a yes or no argument named "notify ..." . */
@@ -232,12 +252,14 @@ function notifyText(args: Record<string, unknown>): string {
  * tool's name and the call's arguments alone ("Create a campaign called “Holiday Promo” in Klaviyo.", "Close ticket 5102 in
  * Larkdesk. It notifies the customer.", "Delete campaign 123 in Klaviyo."). The method, path and every raw input stay
  * on the card's rows, behind Show more. Null when it can't say more than the card's title already does (a name it can't
- * read, or one with nothing to add from the arguments): that card keeps its rows in view instead.
+ * read, or one with nothing to add from the arguments) or can't say the call right (a path or recipients it would only say
+ * in part): that card keeps its rows in view instead.
  */
 export function callSays(name: string, connection: string, args: Record<string, unknown>): string | null {
   const phrase = requestPhrase(args) ?? namePhrase(name, connection, args)
-  if (phrase === null) return null
-  const says = `${phrase}${recipientsText(args)} in ${connection}.${notifyText(args)}`
+  const recipients = recipientsText(args)
+  if (phrase === null || recipients === null) return null
+  const says = `${phrase}${recipients} in ${connection}.${notifyText(args)}`
   return bare(says) === bare(`${plainTitle(name, connection, args)}.`) ? null : says
 }
 

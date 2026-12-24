@@ -705,6 +705,26 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(document.querySelector('[data-card-sheet]')?.textContent).toContain(says)
     expect(document.querySelectorAll('[data-card-sheet] [data-arg]')).toHaveLength(4)
   })
+  const caption = () => host.querySelector('[data-card-caption]')?.textContent
+  test('a card that says its call in plain words still shows how much, first, and says the rest is behind Show more', async () => {
+    const says = 'Refund order 1001 in Acme.'
+    await show({ actionId: AC, initial: write({ title: 'Refund order in Acme', says, lines: ['order_id: 1001', 'reason: "late"', 'amount: 500'] }) })
+    expect([host.querySelector('[data-card-says]')?.textContent, args()]).toEqual([says, [['Amount', '500']]])
+    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 2 moreShow 2 more')
+    expect(caption()).toBe('It goes out now. The rest of what it sends is behind Show more.')
+  })
+  test('without a sentence, how much is never one of the inputs behind Show more', async () => {
+    await show({ actionId: AC, initial: write({ lines: ['order_id: 1001', 'reason: "late"', 'note: "x"', 'refund.amount: "25.00"'] }) })
+    expect(args()).toEqual([['Amount', '"25.00"'], ['Order id', '1001']])
+  })
+  test('Approve says "exactly as shown" only where every input is: on a card with none hidden, and in the panel', async () => {
+    await show({ actionId: AC, initial: write({ says: 'Close ticket 4821 in Kestrel Desk.' }) })
+    expect(caption()).toBe('It goes out now. The rest of what it sends is behind Show more.')
+    await openPanel('Show more')
+    expect(document.querySelector('[data-card-sheet] [data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.')
+    await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', lines: ARGS.slice(0, 2) }) })
+    expect(caption()).toBe('It goes out now, exactly as shown.')
+  })
   test('Show N more opens the side panel with every argument, and Approve and No are there too', async () => {
     await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
     expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status'])

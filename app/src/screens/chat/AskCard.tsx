@@ -48,7 +48,7 @@ import { SheetDetails, singleCount, SingleRows, singleTake } from './card-rows'
 import { ORDER_ROWS, OrderLine, OrderRows } from './OrderRows'
 import { FixSteps, StepsLogos } from './FixSteps'
 import { stepsRisk } from './fix-steps'
-import { amountFirst, pricedNow } from './spend-words'
+import { amountFirst, pricedNow, saysAmount } from './spend-words'
 import { SpendRows } from './SpendRows'
 import { argRows, ARGS_SHOWN, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
@@ -572,7 +572,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   // So does one whose rows say what a spend makes. Never one that moves real money, a refund too: it shows every row (as many
   // as the panel opens with), since any of them may be how much, for what or who gets it.
   const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
-  const rowCap = said ? 0 : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : CARD_ROWS
+  // On a tool nobody has reviewed, how much stays on the card, whatever the sentence leaves out.
+  const amounts = unreviewed ? Math.min(ARGS_SHOWN, card.lines.filter(saysAmount).length) : 0
+  const folds = said && amounts === 0
+  const rowCap = said ? amounts : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : Math.max(CARD_ROWS, amounts)
   // A purchase order's products are a table while it's open, and one line once it's answered.
   const order = gone ? undefined : card.purchaseOrder
   const singleHidden = batch || steps ? 0 : order ? (phase === 'done' ? 0 : Math.max(0, order.lines.length - ORDER_ROWS)) : Math.max(0, singleCount(card, args) - rowCap)
@@ -670,10 +673,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       {!batch && !steps && !card.purchaseOrder && <SingleRows card={card} args={args} limit={rowCap} />}
       {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
-        <MoreLine text={said ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
+        <MoreLine text={folds ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
           <button type="button" className={MORE_LINK} onClick={openSingle} aria-haspopup="dialog"
-            aria-label={`${said ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
-            {said ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
+            aria-label={`${folds ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
+            {folds ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
           </button>
         </MoreLine>
       )}
@@ -719,7 +722,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
                 onCancel={() => { flushSync(() => setChange(c => ({ ...c, open: false }))); focusChange(foldRef.current) }} />
             ) : <>
             {/* The going answer isn't busy: it keeps its arrow out at full strength while the line says it goes. */}
-            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hints={hints} busy={busy && phase !== 'going'} unread={unread}
+            <CardAnswers card={drawn?.card ?? priced} answers={answers} place="card" hides={singleHidden > 0} hints={hints} busy={busy && phase !== 'going'} unread={unread}
               kept={!answerable(card)} pressed={pressed?.key ?? null} going={drawn !== null && phase !== 'wait'}
               onPress={pressAnswer} pressStart={pressStart} labelOf={labelOf} />
             </>}

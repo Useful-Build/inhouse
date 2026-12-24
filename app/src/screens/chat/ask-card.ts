@@ -343,9 +343,10 @@ const POINTER_CAPTION = "It goes out now. This card only shows an id, so ask wha
 /**
  * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
  * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so
- * an answer never shows without its sentence.
+ * an answer never shows without its sentence. `hides`: the card keeps some of what goes out behind Show more, so
+ * Approve's can't claim to show it all.
  */
-export function captionOf(card: ActionCard, key: string): { lead: string; text: string } {
+export function captionOf(card: ActionCard, key: string, hides = false): { lead: string; text: string } {
   const plain = (text: string) => ({ lead: '', text })
   if (card.purchaseOrder) {
     switch (key) {
@@ -359,7 +360,7 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
   switch (key) {
     case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
     case 'once': return plain('Just this one. It asks again next time.')
-    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.'))
+    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : hides ? 'It goes out now. The rest of what it sends is behind Show more.' : 'It goes out now, exactly as shown.'))
     case 'level': {
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)

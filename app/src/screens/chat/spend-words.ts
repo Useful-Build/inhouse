@@ -2,7 +2,7 @@
 // values are the tool's own quote, cleaned by the server and shown as plain text beside our labels, never as our words.
 import type { ActionCard } from '../../../shared/contract/actions'
 import { creditAmount, creditsText } from '../../../shared/spend'
-import { humanize } from './unreviewed'
+import { humanize, isUnreviewed } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 
 /** The words of a card that spends, by its tool's name: "Higgsfield". */
@@ -22,9 +22,12 @@ export function saysAmount(line: string): boolean {
   return at > 0 && FIGURE.test(line.slice(at + 2)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
 }
 
-/** A payment's inputs with how much first, so it is read first and a long call never hides it; any other card's as they came. */
-export const amountFirst = (card: Pick<ActionCard, 'movesMoney' | 'lines'>): string[] =>
-  card.movesMoney ? [...card.lines.filter(saysAmount), ...card.lines.filter(l => !saysAmount(l))] : card.lines
+/**
+ * The inputs of a payment, or of a tool nobody has reviewed (which may be one), with how much first, so it is read first
+ * and a long call never hides it; any other card's as they came.
+ */
+export const amountFirst = (card: Pick<ActionCard, 'movesMoney' | 'lines' | 'guardrail' | 'batch'>): string[] =>
+  card.movesMoney || isUnreviewed(card) ? [...card.lines.filter(saysAmount), ...card.lines.filter(l => !saysAmount(l))] : card.lines
 
 /**
  * A payment's rows by their whole path in plain words, never shortened, so each says what it is of: `transfer.amount` reads

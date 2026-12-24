@@ -438,8 +438,12 @@ demo's Larkdesk ticket chat)
             plain sentences from the tool's name and the call's arguments, with no model call ("Close ticket 5102 in Larkdesk.
             It notifies the customer."; a generic request tool's method and path read as what it does, "Delete campaign 123 in
             Klaviyo"); a card with it shows no argument rows, only "N inputs" and "Show more", and the panel shows the sentence
-            over every input; when the sentence would say no more than the title ("Notes write in Notes desk") there is none
-            and the rows below stay; `[data-card-unreviewed]` (one sentence:
+            over every input; an input that says how much ("Amount 500") always stays on the card, first, with "Show N
+            more" for the rest; recipients count to, cc and bcc together; when the sentence would say no more than the
+            title ("Notes write in Notes desk"), or can't say the whole call (recipients it can't count, a path that names
+            what happens earlier on, has an id with no name or runs something) there is none and the rows below stay;
+            Approve's caption is "It goes out now, exactly as shown." only when no input is hidden, else "It goes out
+            now. The rest of what it sends is behind Show more."; `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
