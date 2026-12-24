@@ -16,8 +16,8 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
-import { notSavedLine, restartLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
-import { startNotes, type StartNotes } from './start-notes.ts'
+import { notSavedLine, restartLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import { ownLines } from './start-notes.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
 import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
@@ -399,19 +399,8 @@ export class AgentCoreStart extends AgentCoreState {
     // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
     // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
     // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
-    let time: string | null = null, slack: string | null = null
-    if (reads.facts !== null) {
-      const facts = await reads.facts()
-      if (facts.ok) [time, slack] = [timeLine(this.d.now(), facts.value), slackLine(facts.value.slack)]
-      else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
-    }
-    // The saved notes, in what the message leaves of the runner's cap. Whether they are sent is settled with the session.
-    let notes: StartNotes | null = null, othersRead = true
-    if (reads.notes !== null) {
-      const saved = await reads.notes()
-      if (saved.ok) [notes, othersRead] = [await startNotes(saved.value, { text: t.text, quote: t.quote ?? undefined, attachments: atts }), saved.value.shared]
-      else console.error({ event: 'turn_notes_unread', turnId, error: safeError(saved.error) })
-    }
+    // The saved notes fit in what the message leaves of the runner's cap; whether they are sent is settled with the session.
+    const { time, slack, notes, othersRead } = await ownLines(turnId, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => this.d.now())
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
     let actions = false
