@@ -319,6 +319,18 @@ describe('on its way (failures 4, 5)', () => {
     await make('ac_1', 10, NOW)
     expect(cameIn((await readOn('2026-11-17', 2, { [TODAY]: 10 })).open)).toEqual([[1, 0, false]])
   })
+  it("a delivery between the stock read and a later day's order never counts as that order's", async () => {
+    await readOn(TODAY, 40, {})
+    const at = NOW + 10 * DAY_MS
+    await make('ac_1', 560, at)
+    const day = plusDays(TODAY, 11)
+    const sold = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [plusDays(TODAY, i), 10]))
+    const read = await readOn(day, 450, sold)
+    expect(cameIn(read.open)).toEqual([[1, null, false]])
+    await closeArrived(db, read.open, read.at)
+    expect(await orders()).toMatchObject([{ number: 1, closed_why: null }])
+    expect(onOrder(await openOrders(db, TZ, day), variant(1), day)).toEqual({ ordered: 560, overdue: null })
+  })
   // Each day: the stock read, what sold the days before, what the person says, and the units of an order made then.
   type Told = [order: number, why: 'arrived' | 'cancelled' | 'not_sent']
   const overlapping: [string, { stock: number; sold?: number; close?: Told; order?: number }[]][] = [

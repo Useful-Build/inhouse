@@ -405,7 +405,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
             one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
             whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
-            on its way until its day, and a person says when it came in. An order closes by itself at a check's end once
+            on its way until its day, and a person says when it came in. So does an order made on a later day than the stock
+            read it starts from: what landed between the two can't be told from its own units. An order closes by itself at a check's end once
             nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
             Activity line each; never in a routine)
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
@@ -417,8 +418,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             (the demo's Busy morning: the low stock card's button to the file and the message)
   Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
-            last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
-            can't be opened again
+            last tenth of an order the count closed, landing after its day, can count as a small new order's. So can stock
+            that lands on the order's own day, after that day's stock read. A closed order can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios

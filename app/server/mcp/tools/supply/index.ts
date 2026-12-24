@@ -104,7 +104,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         + `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out${age === 0 ? ': use them as they are' : ' from that day'}. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
         + (more ? ` There are ${found.length - next} more: read on with \`skip\` ${next}.` : '')
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
-        + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in overlaps another order of the product, so its deliveries can\'t be told apart: the person says when it came in, and you close it.' : '')
+        + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in can\'t be counted, since it overlaps another order of the product or was made on a later day than its stock was read: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({
         order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
       }))
