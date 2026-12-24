@@ -1801,9 +1801,12 @@ Usage
             while its spend counts every turn), the Job tab lists one row per routine with its spend and runs, the
             routine's chat counts as a conversation (Conversations = Questions asked + Jobs run when each person's chat
             holds one question), and it is not a question and not a row on the Person tab, so Person and Job together
-            add up to the month's spend and Model alone does too; the product has no Tool tab (the demo keeps it)
+            add up to the month's spend and Model alone does too; the Model tab puts each model call under the model it
+            ran on, so a helper's or a side call's cost shows under its own model, not the turn's; the product has no Tool
+            tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts
   Gaps:     a past month can show "Other routines" in place of a routine's name: routine slots are deleted after the
             steps retention period while usage turns are kept, so the name can no longer be found; a run whose first
-            turn is in an earlier month also shows there (follow-up filed)
+            turn is in an earlier month also shows there (follow-up filed); a turn settled before the split was kept shows
+            whole under the model it started on

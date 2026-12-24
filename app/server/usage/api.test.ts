@@ -183,6 +183,20 @@ describe('route 42', () => {
     expect(sum(u.breakdown.model)).toBe(u.total.minor)
   })
 
+  it('spend by model is each model\'s own part of a turn, helpers and side calls included, and an older turn is its own model\'s', async () => {
+    // June: no other test reads it. One Opus turn with a helper on Sonnet, and an Opus turn from before parts were kept.
+    const jun = Date.UTC(2026, 5, 10, 12)
+    await ledger.reserve(turnIn('t_jun_1', { memberId: 'm_u_ada', chatId: 'c_jun_1', nowMs: jun, model: 'claude-opus-5-6' }))
+    await ledger.settle('t_jun_1', 1_000_000, NOW, null, { 'claude-opus-5-6': 400_000, 'claude-sonnet-5-6': 600_000 })
+    const first = await usage('?month=2026-06')
+    expect(first.breakdown.model.map(r => [r.name, r.spent, r.conversations])).toEqual([['Sonnet 5.6', usd(60), 1], ['Opus 5.6', usd(40), 1]])
+    await ledger.reserve(turnIn('t_jun_2', { memberId: 'm_u_ben', chatId: 'c_jun_2', nowMs: jun, model: 'claude-opus-5-6' }))
+    await ledger.settle('t_jun_2', 500_000, NOW)
+    const u = await usage('?month=2026-06')
+    expect(u.breakdown.model.map(r => [r.name, r.spent, r.conversations])).toEqual([['Opus 5.6', usd(90), 2], ['Sonnet 5.6', usd(60), 1]])
+    expect(u.breakdown.model.reduce((n, r) => n + r.spent.minor, 0)).toBe(u.total.minor)
+  })
+
   it('refuses a future month, a bad month and an extra parameter (failure 4)', async () => {
     for (const q of ['?month=2026-12', '?month=2026-13', '?month=nov', '?month=2026-11&x=1', '?month=2026-11&month=2026-10']) {
       expect((await read(q)).status).toBe(400)

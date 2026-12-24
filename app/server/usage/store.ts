@@ -90,9 +90,15 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
         stmt(`SELECT t.member_id AS key, m.name AS name, SUM(t.settled_micro) AS micro, COUNT(DISTINCT t.chat_id) AS conversations, COUNT(*) AS questions
               FROM usage_turns t LEFT JOIN members m ON m.id = t.member_id WHERE t.month = ? AND t.final = 1 AND t.member_id <> ?
               GROUP BY t.member_id ORDER BY micro DESC, t.member_id`, month, SYSTEM_MEMBER_ID),
-        stmt(`SELECT model AS key, NULL AS name, SUM(settled_micro) AS micro, COUNT(DISTINCT chat_id) AS conversations,
+        // Each model's own part of its turns (a helper runs on another model than its turn); a turn with no parts kept is
+        // all its own model's.
+        stmt(`SELECT key, NULL AS name, SUM(micro) AS micro, COUNT(DISTINCT chat_id) AS conversations,
               COUNT(CASE WHEN member_id <> ? THEN 1 END) AS questions
-              ${settled} GROUP BY model ORDER BY micro DESC, model`, SYSTEM_MEMBER_ID, month),
+              FROM (SELECT p.key AS key, p.value AS micro, t.chat_id, t.member_id FROM usage_turns t, json_each(t.model_micro_json) p
+                    WHERE t.month = ? AND t.final = 1 AND t.model_micro_json IS NOT NULL
+                    UNION ALL
+                    SELECT model, settled_micro, chat_id, member_id ${settled} AND model_micro_json IS NULL)
+              GROUP BY key ORDER BY micro DESC, key`, SYSTEM_MEMBER_ID, month, month),
         // A refused reserve leaves an empty month row: only months with a turn or spend are offered.
         stmt(`SELECT month FROM usage_months m WHERE spent_micro > 0 OR EXISTS (SELECT 1 FROM usage_turns t WHERE t.month = m.month)
               ORDER BY month DESC LIMIT 24`),

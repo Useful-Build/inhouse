@@ -41,6 +41,7 @@ describe("W4's usage tasks on the BrandAgent", () => {
     expect(h.turn(b.turnId).state).toBe('live')
     await taskHandlers['usage-sweep'](SWEEP, { nowMs: h.clock.now, env, sql: h.sql, scheduler: h.sched } as unknown as TaskContext)
     expect(await turnRow(a.turnId)).toMatchObject({ final: 1, settled_micro: 40_000 })
+    expect(await env.DB.prepare('SELECT model_micro_json FROM usage_turns WHERE turn_id = ?').bind(a.turnId).first('model_micro_json')).toBe('{"claude-sonnet-5-6":40000}')
     expect(await turnRow(b.turnId)).toMatchObject({ final: 0 })
   }))
 

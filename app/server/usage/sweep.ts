@@ -5,6 +5,7 @@
 // books only what it can prove): the pass logs it and the held budget stays visible to the `usage_stranded` signal
 // (signal.ts). Replay uses the same `final = 0` settlement as a live turn: one batch moves the month and any linked
 // job, even if that job has closed. The sweep never tries to acquire a new hold.
+import type { ModelMicro } from '../do/brand-agent/ports.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { RUN_TOKEN_TTL_MS } from '../do/brand-agent/tokens.ts'
 import { createUsageLedger } from './ledger.ts'
@@ -18,7 +19,7 @@ import { safeError } from '../safe-error.ts'
  * live run, nothing queued), and for a turn it doesn't know. Synchronous: it reads the object's SQLite only. W1
  * implements it over `model_calls` (turn-calls.ts); the registry passes it to `createUsageSweep`.
  */
-export type TurnCallsReader = (sql: SqlStorage, turnId: string) => { micro: number } | null
+export type TurnCallsReader = (sql: SqlStorage, turnId: string) => { micro: number; byModel: ModelMicro } | null
 
 export const SWEEP_TASK_ID = 'usage-sweep'
 export const SWEEP_EVERY_MS = 60 * 60_000
@@ -61,7 +62,7 @@ export async function sweepOnce(o: { db: D1Database; sql: SqlStorage; nowMs: num
       try {
         const calls = o.turnCalls ? o.turnCalls(o.sql, row.turn_id) : null
         if (calls === null) { r.unsettled++; continue }
-        await ledger.settle(row.turn_id, calls.micro, o.nowMs)
+        await ledger.settle(row.turn_id, calls.micro, o.nowMs, null, calls.byModel)
         r.settled++
       } catch (err) {
         r.failed++

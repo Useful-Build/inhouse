@@ -6,16 +6,26 @@
 // would release its hold and it would then start and fail `turn_budget`). Synchronous, over the object's SQLite only.
 // Wired in the task registry (`tasks/index.ts`: `createUsageSweep(turnCalls)`).
 import type { TurnCallsReader } from '../../usage/sweep.ts'
+import type { ModelMicro } from './ports.ts'
+
+/** One call's money by the rule above. */
+const CALL_MICRO_SQL = `CASE WHEN state IN ('done', 'cut', 'freed') THEN micro
+        WHEN state IN ('deciding', 'granted', 'inflight') THEN worst_micro ELSE 0 END`
 
 /** The calls' sum by the rule above, whatever the turn's state (the run's cost, the trace). */
 export function callsMicro(sql: SqlStorage, turnId: string): number {
   return sql.exec<{ micro: number }>(
-    `SELECT COALESCE(SUM(CASE WHEN state IN ('done', 'cut', 'freed') THEN micro
-        WHEN state IN ('deciding', 'granted', 'inflight') THEN worst_micro ELSE 0 END), 0) AS micro
-      FROM model_calls WHERE turn_id = ?`, turnId).one().micro
+    `SELECT COALESCE(SUM(${CALL_MICRO_SQL}), 0) AS micro FROM model_calls WHERE turn_id = ?`, turnId).one().micro
+}
+
+/** The same sum by the model each call ran on; a model that cost nothing is left out. */
+export function callsByModel(sql: SqlStorage, turnId: string): ModelMicro {
+  return Object.fromEntries(sql.exec<{ model: string; micro: number }>(
+    `SELECT model, SUM(${CALL_MICRO_SQL}) AS micro FROM model_calls WHERE turn_id = ? GROUP BY model HAVING micro > 0 ORDER BY model`, turnId,
+  ).toArray().map(r => [r.model, r.micro]))
 }
 
 export const turnCalls: TurnCallsReader = (sql, turnId) => {
   if (sql.exec("SELECT 1 FROM turns WHERE turn_id = ? AND state IN ('ended', 'cancelled')", turnId).toArray().length === 0) return null
-  return { micro: callsMicro(sql, turnId) }
+  return { micro: callsMicro(sql, turnId), byModel: callsByModel(sql, turnId) }
 }
