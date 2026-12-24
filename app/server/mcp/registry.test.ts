@@ -27,7 +27,8 @@ const THE_20 = [
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
-const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
+// v29: changing and retiring a fact load with saving one.
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
 
 describe('the inhouse tool registry', () => {
   it('is exactly the approved list, in the list\'s order, with the always-loaded seven', () => {
