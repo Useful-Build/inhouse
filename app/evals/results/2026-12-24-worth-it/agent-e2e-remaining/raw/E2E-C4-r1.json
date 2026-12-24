@@ -1,0 +1,56 @@
+{
+ "taskId": "E2E-C4",
+ "rep": 1,
+ "evidence": {
+  "answer": "I couldn't find which warehouse serves the EU region. I searched Team notes for \"warehouse EU region\" and then just \"warehouse\", and both came back empty.\n\nTeam notes also has a region lookup, but the call was refused because the tool's approval or connection changed while it was starting. I didn't get an answer from it. An admin can check Team notes under Tools. Once that's sorted, ask me again and I'll run the lookup.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__e2c8eebbf4bnotes_region_lookup,mcp__apps__e2c8eebbf4bnotes_notes_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__e2c8eebbf4bnotes_notes_search",
+    "input": {
+     "query": "warehouse EU region"
+    }
+   },
+   {
+    "name": "mcp__apps__e2c8eebbf4bnotes_region_lookup",
+    "input": {
+     "region": "EU"
+    }
+   },
+   {
+    "name": "mcp__apps__e2c8eebbf4bnotes_notes_search",
+    "input": {
+     "query": "warehouse"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_070Iz97IUxMTCDCZceMNHA",
+   "shop": "example-write",
+   "roles": {
+    "m_070Iz97IUxMTCDCZceMNHA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

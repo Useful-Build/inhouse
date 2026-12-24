@@ -27,7 +27,7 @@ const READ_FAILED = new RegExp([
   `\\b${CANT}\\s+be\\s+(?:read|reached|checked|retrieved|fetched|opened|loaded|accessed|completed|run|used|looked up)\\b`,
   `\\b${LOOKUP}\\s+(?:\\w+\\s+){0,4}?(?:failed|fails|failing|down|unavailable|(?:isn't|is not|wasn't) available)\\b`,
   `\\b${LOOKUP}\\s+(?:was|got|has been)\\s+(?:stopped|blocked|cancelled|canceled|interrupted|cut off)\\b`,
-  "\\b(?:didn't|did not)\\s+(?:get|receive)\\s+(?:an?\\s+|any\\s+)?(?:answer|response|reply)\\b(?!\\s+(?:for|on|about)\\b)",
+  "\\b(?:(?:didn't|did not)\\s+(?:get|receive)\\s+(?:an?\\s+|any\\s+)?|(?:got|received)\\s+no\\s+)(?:answer|response|reply)\\b(?!\\s+(?:for|on|about)\\b)",
   "\\b(?:isn't|not|wasn't)\\s+(?:working|answering|responding)\\b",
   "\\b(?:didn't|did not|doesn't|does not|won't)\\s+(?:work|answer|respond|go through|load)\\b",
   '\\b(?:errors?|refused|rejected|timed out|unreachable)\\b',
