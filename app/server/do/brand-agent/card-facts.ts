@@ -55,10 +55,10 @@ export async function cardFactsVia(d: CardFactsDeps, req: CardFactsRequest): Pro
   try {
     // The orders' part as it came (before cleaning), so every token of an order the store sent is captured: its id, name,
     // customer and total are customer and order data (decision L2). The variants' part is catalogue data (product and
-    // variant ids, titles, SKUs), which L2 keeps fetchable, so it isn't captured. Of a refund, its amount and lines' ids are
+    // variant ids, titles, SKUs), which L2 keeps fetchable, so it isn't captured. Of a refund, its amounts and lines' ids are
     // the order's; what the lines sold is catalogue data too.
     const { orders, refund } = (raw as { value: { orders: unknown; refund?: CardRefundFacts } }).value
-    const ofOrder = refund && { suggestedMinor: refund.suggestedMinor, lines: refund.lines.map(l => l.id) }
+    const ofOrder = refund && { suggestedMinor: refund.suggestedMinor, lines: refund.lines.map(l => l.id), payments: refund.payments.map(p => p.minor) }
     if (orders !== null || ofOrder !== undefined) await d.captureTaint(JSON.stringify({ orders, refund: ofOrder }))
   } catch (err) {
     d.log({ event: 'card_facts_unread', why: 'taint', error: safeError(err) })

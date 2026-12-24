@@ -3,8 +3,8 @@
 // every operation. A dataset is a plain value: tests build variants by editing a copy, never by changing the fake.
 
 export type MoneyBag = { shopMoney: { amount: string; currencyCode: string } }
-/** `id`, `quantity` and `variant` are optional: without them a line has a number of its own, its current units and the variant its SKU names (server.ts). */
-export type LineNode = { id?: string; sku: string | null; title: string; quantity?: number; variant?: { id: string } | null; currentQuantity: number; unfulfilledQuantity: number; originalUnitPriceSet: MoneyBag }
+/** `id`, `quantity`, `variant` and the discounted price are optional: without them a line has a number of its own, its current units, the variant its SKU names and no discount (server.ts). */
+export type LineNode = { id?: string; sku: string | null; title: string; quantity?: number; variant?: { id: string } | null; currentQuantity: number; unfulfilledQuantity: number; originalUnitPriceSet: MoneyBag; discountedUnitPriceAfterAllDiscountsSet?: MoneyBag }
 export type RefundNode = {
   createdAt: string | null
   note: string | null
@@ -139,7 +139,7 @@ const order = obj({
   totalPriceSet: money,
   test: bool,
   currentSubtotalLineItemsQuantity: int,
-  lineItems: nodes(obj({ id: gid, sku: nullable(str), title: str, quantity: int, variant: nullable(obj({ id: gid })), currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money }, ['id', 'quantity', 'variant'])),
+  lineItems: nodes(obj({ id: gid, sku: nullable(str), title: str, quantity: int, variant: nullable(obj({ id: gid })), currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money, discountedUnitPriceAfterAllDiscountsSet: money }, ['id', 'quantity', 'variant', 'discountedUnitPriceAfterAllDiscountsSet'])),
   refunds: list(
     obj({
       createdAt: nullable(instant),

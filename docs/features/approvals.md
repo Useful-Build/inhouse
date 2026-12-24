@@ -154,8 +154,11 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a card's outcome names an order as the shop does ("Sent. order #1042: vip", "Orders #1042, #1043 went
             out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
-            says "refund on order #1042: 24.90 USD" with no refund id, a draft order its store name ("draft order #D12: 3
-            items") and a stock change only its quantity ("stock +20"), none with a location or item number; the
+            says "refund on order #1042: 24.90 USD" with no refund id (one to a manual payment goes on, for the agent too: "Shopify only
+            recorded it, so someone has to pay the customer 24.90 USD by hand"), a draft order its store name ("draft order #D12: 3
+            items") and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
+            refuses because apps can't change that item's stock says so ("It didn’t go out. Shopify doesn’t let apps change this
+            item’s stock. It may be a bundle."), any other refusal of one only "It didn’t go out."; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
             docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
@@ -230,7 +233,13 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             allow for this routine", a grant for that routine only; not seeded, so no demo spec's counts or baselines
             move; a reload drops the waiting card), and the test build can't seed a team routine's call, so the browser
             check of a routine's card adds its routine fields to the server's answer.
-            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). A
+            A refund that puts items back in stock, and a stock change, name the location by its number (#2658). That
+            refund's card also says which items haven't shipped, so are cancelled, and which have, so are counted as
+            returned (a refund with both names the items of each); if that changes, a line that shipped only in part
+            included, before it goes out, nothing is sent and the card says why (a card asked for before
+            cards said so goes out as before). A refund asked for before cards named manual payments, or while the store
+            couldn't be read, doesn't say beforehand that someone has to pay by hand; its sent words do. The split over
+            payments is the store's when asked: the send uses Shopify's own at that moment, for the same total. A
             restock of a shipped item, or on a store with several locations, isn't tried on a real store yet (#531); one of an
             unshipped item is.
 
@@ -327,9 +336,15 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
-            order or a refund (whose note says its amount wasn't checked either); a refund Shopify would refuse as it is
+            order or a refund (whose note says its amount wasn't checked either); a refund on an order paid by a manual
+            method (cash on delivery, a bank transfer, "Mark as paid": Shopify's own mark, not the method's name) says there
+            "Shopify only records this refund. Someone has to pay the customer $24.90 by hand.", or for a part "Shopify only
+            records $14.90 of this refund. Someone has to pay the customer that part by hand.", also under a closed step of a
+            whole fix and in Slack, and a refund that goes back to several payments has a row for each ("To Gift card",
+            $10.00), and its line on the customer's email says what is asked ("Shopify is asked to email the customer about the
+            refund: yes"), as whether the order has an address isn't read; a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
-            a restock of a line shipped in part, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
+            a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark),
@@ -337,7 +352,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             Approvals, the table, the sheet and its search, the send on the demo clock, No; both themes),
             e2e/visual.spec.ts (act-chat-batch, pop-batch-sheet, act-approvals), src/screens/chat/AskCard.test.ts,
             src/screens/chat/BatchSheet.test.ts, src/screens/chat/item-detail.test.ts,
-            server/outbox/card-details.test.ts, src/screens/chat/ask-card.property.test.ts,
+            server/outbox/card-details.test.ts, hub/packs/ecommerce-shopify/write/card-facts.test.ts (what a refund's payments say
+            before the yes and once sent), src/screens/chat/ask-card.property.test.ts,
             server/outbox/operations/operations.test.ts (rows and titles), src/agent/contract/agent.contract.test.ts
             (both targets: pages in order, an answer must name what it covers, stale totals refused)
 
@@ -505,8 +521,8 @@ demo's Larkdesk ticket chat)
             `approval_request` card). It reads the tool's list (route 168) and, only when the tool is still listed at
             that hash, not hidden and still on Needs approval (`ask`), approves this use ("Approved. Once it has gone
             out, <tool> is set to Always allow. Keep this page open until then."). The level waits for the use to settle
-            (sent, failed or checked), because a route 169 confirm moves the policy revision the approved
-            use is sent at and the hub would refuse it (`definition_changed`); then, read again and still the card's
+            (sent, failed or checked), because the hub stops a use already on its way when its tool's level moves, and
+            refuses an approved use of a read-only tool once the tool is a read; then, read again and still the card's
             tool on Needs approval, the tool is set to Always allow (`write` for a write tool, `read` for a read-only
             one; a level as its Permissions tab sets it, never a grant): "<tool> is always allowed now, so your Inhouse
             agent won't ask next time.". A tool changed, hidden, Blocked or already Always allow at the press changes nothing ("This tool
@@ -514,7 +530,9 @@ demo's Larkdesk ticket chat)
             is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
-            settles leaves the tool on Needs approval. A level changed while the agent is still working holds from its
+            settles leaves the tool on Needs approval. The tool's other waiting cards still go out once approved when a
+            write tool is set to Always allow; any other change of its level, and Always allow on a read-only tool, still
+            stops them (the card says it didn't go out). A level changed while the agent is still working holds from its
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
             the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
             which action to call, or that it can use it from the person's next message
