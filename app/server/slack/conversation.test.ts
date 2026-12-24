@@ -276,6 +276,13 @@ describe('the end of a turn (failure 6)', () => {
     expect(JSON.stringify(inThread(ts))).not.toMatch(/Raising|Here it is|Now the file/)
   })
 
+  it('a chart that is in the answer too comes once', async () => {
+    const { ts, chatId } = await ask()
+    const chart = '```chart\ntype: bar\ntitle: Left\nSize,Units\nSmall,4\n```'
+    await ends(chatId, { texts: [chart, `Small runs out.\n\n${chart}`] })
+    expect(inThread(ts)[0]!.blocks).toMatchObject([{ type: 'markdown', text: 'Small runs out.' }, { type: 'data_visualization' }, { type: 'context' }])
+  })
+
   it('its file is put in the thread', async () => {
     const { ts, chatId } = await ask()
     await env.FILES.put('files/slack-test', 'sku,units\nTEE-1,4\n')

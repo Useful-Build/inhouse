@@ -19,7 +19,7 @@ import type { OutboxActionRow } from '../outbox/types.ts'
 import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { cardsOf } from '../outbox/card.ts'
 import { inboxDeps } from './inbox.ts'
-import { showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
+import { cardMessage, showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
 
 const db = env.DB
@@ -93,6 +93,17 @@ describe('the card (failure 1)', () => {
     const said = JSON.stringify(cardsIn()[0]!.blocks)
     expect(said).toContain('Tag: order 9001\\nOrders: #1042, #1043')
     expect(said).not.toContain('Order 9001:')
+  })
+
+  it('names the orders of a list and of a fix’s steps too, each by its own row', async () => {
+    const card = (await cardsOf(db, [await waits()], { memberId: ASKER, role: 'admin' }, Date.now()))[0]!
+    const said = (o: Partial<typeof card>) => JSON.stringify(cardMessage({ card: { ...card, ...o }, came: null, appOnly: null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: true }).blocks)
+    const named = (id: number, order: string) => ({ rows: [{ ref: `Order ${id}`, order }] })
+    const list = said({ batch: { itemCount: 2, firstLines: ['Order 9001: add “vip”', 'Order 9002: add “vip”'], firstRows: [], totals: { records: 2, units: 0, unitsLabel: 'units' }, firstDetails: [named(9001, '#1042'), null] } })
+    expect(list).toContain('Order #1042: add “vip”\\nOrder 9002: add “vip”')
+    const step = (n: number, id: number, order: string) => ({ ...card, n, title: `Hold order ${id}`, lines: ['Reason: address'], detail: named(id, order) })
+    const fix = said({ steps: { items: [step(1, 9001, '#1042'), step(2, 9002, '#1043')] } } as unknown as Partial<typeof card>)
+    expect(fix).toContain('1. Hold order #1042\\n    Reason: address\\n2. Hold order #1043\\n    Reason: address')
   })
 
   it('a list too long for a card says how many more there are, with a way to them', async () => {
