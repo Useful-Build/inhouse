@@ -462,7 +462,8 @@ demo's Larkdesk ticket chat)
             `[data-card-tool]` "<connection>" and `[data-card-kicker]` "Needs an admin's approval", no sentence about the call
             (nothing worked out from its inputs: no count, no verb for a method, no `[data-card-says]`); what a person
             needs first comes first (a request's method and address, the path with its query string as sent, then sums of
-            money), then the rest in the tool's order; at least 2 rows show, more when those need it (up to 40), with "and N more" and "Show N more" for the rest; Approve's caption is "It goes out now, exactly as
+            money), ahead of anything inside a list, then the rest in the tool's order; at least 2 rows show, more when those
+            need it (up to 40), with "and N more" and "Show N more" for the rest; Approve's caption is "It goes out now, exactly as
             shown." only when every input is in view in full, else "It goes out now. The rest of what it sends is behind
             Show more.", or "It goes out now. Press Show all to see the rest." while a long value or the panel's long list
             is folded; a call that only may spend shows its rows the same way, and its spend caption

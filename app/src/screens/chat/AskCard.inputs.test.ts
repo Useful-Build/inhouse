@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
 import { runs } from '../../../shared/testing/prop-runs'
 import type { ActionCard, ActionStep } from '../../agent/types'
+import { neededFirst } from './unreviewed'
 
 vi.mock('../../agent', () => ({
   agent: { action: vi.fn(), onActionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined, subscribe: () => () => undefined, me: () => ({ role: 'admin' }) },
@@ -146,6 +147,31 @@ describe('the card of a tool nobody has reviewed', () => {
 
   fcTest.prop([fc.stringMatching(/^[a-z]{2,8}(_[a-z]{2,8}){0,2}$/), fc.dictionary(key, value, { maxKeys: 8 })], { numRuns: runs('default') })(
     'whatever a call carries, each value is in view or counted, and no sentence is added', (name, args) => holds(name, args))
+})
+
+describe('a long list in a call', () => {
+  const links = Array.from({ length: 40 }, (_, i) => `https://img.example.test/${i}`)
+
+  test.each([
+    ['a sum', { amount: 500, image_urls: links }, { label: 'Amount', value: '500' }],
+    ['the call\'s own address', { links: links.map(url => ({ url })), path: '/all' }, { label: 'Path', value: '/all' }],
+  ])('never pushes %s past the cut', async (_, args, first) => {
+    await show(card('run_batch', args))
+    expect(rows(host)).toHaveLength(40)
+    expect(rows(host)[0]).toEqual(first)
+  })
+
+  test('keeps each listed request\'s method beside its path, up to the cut', async () => {
+    await show(card('run_batch', { requests: Array.from({ length: 25 }, (_, i) => ({ method: 'PUT', body: 'x', path: `/items/${i}` })) }))
+    expect(rows(host).map(r => r.value)).toEqual(Array.from({ length: 20 }, (_, i) => ['PUT', `/items/${i}`]).flat())
+  })
+
+  fcTest.prop([fc.dictionary(key, value, { maxKeys: 8 }), fc.integer({ min: 1, max: 99_999 })], { numRuns: runs('default') })(
+    'a sum the call carries at the top is read before anything inside a list', (args, amount) => {
+      const { lines } = neededFirst(argumentLines({ ...args, amount }))
+      const listed = lines.findIndex(l => /\[\d+\]/.test(l.split(': ')[0]!))
+      if (listed >= 0) expect(lines.indexOf(`amount: ${amount}`)).toBeLessThan(listed)
+    })
 })
 
 describe('a step of a whole fix on a tool nobody has reviewed', () => {

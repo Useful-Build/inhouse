@@ -121,19 +121,23 @@ const CURRENCY = /[$€£¥₹₩]\s?\d|\d\s?[$€£¥₹₩]|\b(?:USD|EUR|GBP|J
 
 const wordsOf = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean).map(w => w.replace(/s$/, ''))
 
-/** How early a line is read: a request's method, its address, anything that reads as money, then the rest. */
-function rank(line: string): 0 | 1 | 2 | 3 {
+/**
+ * How early a line is read: the call's own method (0), its address (1), its sums (2), sums inside lists (3), methods and
+ * addresses inside lists (4), then the rest (5). A list can be long, so nothing in one goes ahead of the call's own. The
+ * listed methods and addresses share a place, so each request's two stay side by side as the tool sent them.
+ */
+function rank(line: string): 0 | 1 | 2 | 3 | 4 | 5 {
   const p = readPath(line)
-  if (!p) return 3
+  if (!p) return 5
   const name = wordsOf(p.path), value = line.slice(p.end + 2)
-  const own = name.at(-1)
-  if (own !== undefined && METHOD_NAMES.has(own)) return 0
-  if (own !== undefined && PATH_NAMES.has(own)) return 1
+  const listed = /\[\d/.test(p.path), own = name.at(-1) ?? ''
+  if (METHOD_NAMES.has(own)) return listed ? 4 : 0
+  if (PATH_NAMES.has(own)) return listed ? 4 : 1
   const money = /\d/.test(value) && (name.some(w => MONEY_NAMES.has(w))
     || (value.length <= 40 && CURRENCY.test(value))
     // A body sent as JSON text names its sums inside it.
     || (/^"[{[]/.test(value) && wordsOf(value).some(w => MONEY_NAMES.has(w))))
-  return money ? 2 : 3
+  return money ? (listed ? 3 : 2) : 5
 }
 
 /**
@@ -142,7 +146,7 @@ function rank(line: string): 0 | 1 | 2 | 3 {
  */
 export function neededFirst(lines: readonly string[]): { lines: string[]; needed: number } {
   const ranked = lines.map(line => ({ line, at: rank(line) })).sort((a, b) => a.at - b.at)
-  return { lines: ranked.map(r => r.line), needed: ranked.filter(r => r.at < 3).length }
+  return { lines: ranked.map(r => r.line), needed: ranked.filter(r => r.at < 5).length }
 }
 
 /**
