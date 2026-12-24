@@ -2,6 +2,7 @@
 // page are the real ones). It would fail if:
 //  - pressing a stopped fix's button didn't claim it and open the presser's own task;
 //  - a card whose change no Admin has allowed offered to try it, or didn't say who to ask;
+//  - a card whose change needs a permission the store hasn't given offered to try it, or named it only after a press;
 //  - a fix whose agent answered with nothing to change read as stopped, or could be started from its card;
 //  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
 //  - a whole fix's card couldn't be approved from the page with its count, didn't follow its steps to where they stopped, or
@@ -17,7 +18,7 @@ import { checkedStore } from '../support/clients/checked-store.js'
 import { actor, call, me } from '../api/kit.ts'
 import { writeSql } from '../api/db.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
-import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { fakeSet, hook, hubCall, requestAction, setCeiling, type FakeSwitches } from '../api/fakes-kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { dock, frontCard, turnTo } from '../support/today-ring.js'
@@ -184,6 +185,59 @@ test.describe('a fix from Today', () => {
       await fault('succeed')
       await setCeiling(request, TAG_ADD, false)
       await removals(false)
+    }
+  })
+
+  test("a permission the store hasn't given is named on the card before anyone presses, to a Member and an Admin; once it's given, the button is back", async ({ page, context, browser, request }) => {
+    const { memberId } = await me(request, dana)
+    const chatId = await createChat(request, dana)
+    writeSql('DELETE FROM today_fixes WHERE item_id = ?', ITEM)
+    await setCeiling(request, STOP, true)
+    await setCeiling(request, TAG_ADD, true, 10_000, { room: true })
+    /** What the store's owner gives the write app, and the hub knowing it: its old token is refused at the first card's read, and the second one's asks for a new grant. */
+    const withhold = async (scopes: NonNullable<NonNullable<FakeSwitches['shopifyWrite']>['withhold']>) => {
+      await fakeSet(request, { shopifyWrite: { withhold: scopes } })
+      for (const n of [1, 2]) {
+        const asked = await requestAction(request, { memberId, chatId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9001'], tags: [`grant-${n}-${Date.now().toString(36)}`] })
+        expect(asked.outcome, JSON.stringify(asked)).toBe('waiting')
+        expect((await call(request, dana, 'POST', `/api/actions/${asked.action.id}/answer`, { json: { choice: 'deny', ifRev: asked.action.rev } })).status).toBe(200)
+      }
+    }
+    const start = (p: Page) => dock(p).getByRole('button', { name: 'Stop overselling' })
+    const theirs = await browser.newContext()
+    try {
+      await signInAs(context, 'dana')
+      await checkedStore(page)
+      await open(page, 'dana', '#/today')
+      await turnTo(page, TITLE)
+      await expect(start(page)).toBeVisible()
+
+      await withhold(['write_products'])
+      // Nothing tells the page what changed in Shopify, so it's read again.
+      await page.reload()
+      await turnTo(page, TITLE)
+      await expect(noteWords(page)).toHaveText(/^Ask .+ to add the write_products permission to Inhouse’s write app in Shopify and approve it for the store\.$/)
+      await expect(start(page)).toHaveCount(0)
+
+      await signInAs(theirs, 'admin')
+      const sam = await theirs.newPage()
+      await checkedStore(sam)
+      await open(sam, 'admin', '#/today')
+      await turnTo(sam, TITLE)
+      await expect(noteWords(sam)).toHaveText('Add the write_products permission to Inhouse’s write app in Shopify and approve it for the store.')
+      await expect(dock(sam).getByRole('button', { name: 'Open Shopify' })).toBeVisible()
+      await expect(start(sam)).toHaveCount(0)
+      await sam.unrouteAll({ behavior: 'ignoreErrors' })
+
+      await withhold([])
+      await page.reload()
+      await turnTo(page, TITLE)
+      await expect(start(page)).toBeVisible()
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    } finally {
+      await theirs.close()
+      await withhold([])
+      await setCeiling(request, TAG_ADD, false)
     }
   })
 

@@ -810,6 +810,7 @@ Today: a problem being fixed (product contract)
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
             done, undone, unclear, in another store or on another variant; the store's permissions),
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
+            e2e/real/today-fix.spec.ts (the store takes a permission away: the card names it to a Member and an Admin before a press),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
             e2e/api/matrix.spec.ts (route 179); what the agent does with its instructions: evals/agent-e2e (the paid evals
             E2E-G1 to G7: two changes on one card, 11 orders on one card, a hold the store refused, 2 of 11 refused, a

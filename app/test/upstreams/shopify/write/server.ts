@@ -349,6 +349,15 @@ export class FakeShopifyWriteUpstream {
     return true
   }
 
+  /**
+   * The store's owner takes these optional permissions back (an empty list: gives them all). Every token ends with it, so
+   * the hub's next request is refused and the one after asks for a grant, which no longer lists them.
+   */
+  withhold(scopes: readonly (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number][]): void {
+    this.scope = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_GRANTED_OPTIONAL.filter(s => !scopes.includes(s))]
+    this.#tokens.clear()
+  }
+
   reset(): void {
     this.orders = new Map(INITIAL_WRITE_ORDERS.map(o => [o.id, { ...o, tags: [...o.tags] }]))
     this.drafts = []

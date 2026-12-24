@@ -26,6 +26,7 @@ import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { attachFakeStorage, mcpFixtures, notesMcp, shopifyIssuedTokens, shopifyRequests, shopifyWrite, slackMcp, slackWeb } from './index'
 import { FIXTURE_KEYS, type FixtureKeyName } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { SHOPIFY_WRITE_GRANTED_OPTIONAL } from '../../test/upstreams/shopify/write/server'
 import type { FakeStorage } from './write-store'
 
 /** Found in the hub's test bundle, never in the deployable one (scripts/check-hub-build.mjs reads it from here). */
@@ -86,6 +87,8 @@ const ShopifyWriteSwitchesSchema = z.strictObject({
   faults: z.strictObject({
     'shopify.order.tag_add': z.enum(['succeed', 'refuse', 'timeout', 'broken_body']).optional(),
   }).optional(),
+  /** The optional permissions the store doesn't give (`withhold`): the whole list, so an empty one gives them all back. */
+  withhold: z.array(z.enum(SHOPIFY_WRITE_GRANTED_OPTIONAL)).max(SHOPIFY_WRITE_GRANTED_OPTIONAL.length).optional(),
 })
 
 /**
@@ -294,6 +297,7 @@ function applySet(op: Extract<HubFakesOp, { op: 'set' }>): HubResult<{ set: true
   if (op.shopifyWrite?.faults) {
     Object.assign(shopifyWrite.faults, op.shopifyWrite.faults)
   }
+  if (op.shopifyWrite?.withhold) shopifyWrite.withhold(op.shopifyWrite.withhold)
   if (op.fixtures?.revokeKey) mcpFixtures.revokeKey(op.fixtures.revokeKey)
   if (tv) mcpFixtures.setToolsVersion(tv.address, tv.version)
   if (op.fixtures?.revokeLogins) mcpFixtures.revokeLogins()
