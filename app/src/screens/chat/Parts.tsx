@@ -212,7 +212,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
         <div className="box-border flex max-w-prose-measure items-center gap-3 text-base leading-normal">
           <Icon name="error" size={19} className="text-destructive" />
           <span className="min-w-0 flex-1">{part.text}</span>
-          {MODEL_OFF_TEXTS.includes(part.text) && !fromSlack && <Button variant="soft" onClick={() => openModelMenu()}>Pick another model</Button>}
+          {MODEL_OFF_TEXTS.some(t => part.text.startsWith(t)) && !fromSlack && <Button variant="soft" onClick={() => openModelMenu()}>Pick another model</Button>}
           {/* No question to ask again: the turn was the server's own (a job's or an action's), never the person's words. */}
           {part.retryQuestion !== '' && !fromSlack && <Button variant="soft" onClick={() => { retryAnswer(id, trace, part.retryQuestion) }}>Try again</Button>}
         </div>
