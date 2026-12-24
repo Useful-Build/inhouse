@@ -453,7 +453,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, a team rule counts right away when you tell it yourself. A rule the agent picks up while reading a file, a page or a tool waits for your OK. Rules from members, routines and shared Slack channels always wait for an admin, and so do rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
+      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, a team rule counts right away when an admin typed it in that message. Anything the agent picked up elsewhere waits for an Approve. So do rules from members, routines and shared Slack channels, and rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {
