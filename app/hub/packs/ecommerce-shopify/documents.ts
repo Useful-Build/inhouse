@@ -38,8 +38,9 @@ export const LIMITS = {
   // full"). Each page's calculated cost stays under Shopify's single-query limit of 1,000 (figures.test.ts).
   figures: { salesFirst: 250, refundsFirst: 25, waitingFirst: 250, refunds: 10 },
   // The server-only stock reads, under the same cost limit. lines and levels: read of each order and variant on a page;
-  // orderLines and allLevels: when one is read alone (an order with more lines, a variant at more locations).
-  stock: { ordersFirst: 40, lines: 10, orderLines: 250, variants: 30, levels: 10, allLevels: 250 },
+  // orderLines and allLevels: when one is read alone (an order with more lines, a variant at more locations). fewer: a
+  // page of at most `variants` reads more locations of each, so a store with many needs no read for every variant.
+  stock: { ordersFirst: 40, lines: 10, orderLines: 250, variants: 30, levels: 10, fewer: [{ variants: 10, levels: 40 }, { variants: 3, levels: 140 }], allLevels: 250 },
 } as const
 
 /** String caps, in bytes of the string's JSON encoding (escapes and multibyte characters counted), cut at a code point. */
@@ -186,7 +187,7 @@ export const FIGURES_WAITING_PAGE = `query FiguresWaitingPage($first: Int!, $aft
 
 // Server-only stock reads (docs read 2026-12-23: LineItem, ProductVariant, InventoryItem, `nodes`, rate limits). Units ordered per variant,
 // orders oldest first as the sales figures; and stock by variant id. A line's `quantity` counts what was ordered,
-// returned units too, so a closed day never changes.
+// returned units too, so only a cancellation changes a closed day.
 export const STOCK_SALES_PAGE = `query StockSalesPage($first: Int!, $after: String, $query: String!, $lines: Int!, $linesAfter: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
     nodes {

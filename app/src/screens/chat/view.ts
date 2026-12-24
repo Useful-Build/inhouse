@@ -14,7 +14,7 @@
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
 import type { Attachment, AttachmentRef, ChatMessage, Instant, Money } from '../../agent/types'
 import type { ChatEvent, TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
-import type { JobOutcome } from '../../../shared/contract/jobs'
+import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
 import { NOTICE_TEXT, STOPPED_NOTE, eachFileOnce, emptyView, upsert } from './notes'
@@ -55,6 +55,7 @@ export interface JobInfo {
   state: 'running' | 'ended'
   progress: { label: string; helpers: number } | null
   outcome: JobOutcome | null
+  cause?: JobEndCause
   /** When `job.ended` was sent, its length and its cost. */
   endedAt: Instant | null
   durationMs: number | null
@@ -366,7 +367,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'job.ended': {
       if (v.job?.state === 'ended' && v.job.jobId === ev.jobId) return v
       const base = v.job?.jobId === ev.jobId ? v.job : { jobId: ev.jobId, rootTurnId: '', progress: null }
-      return { ...v, job: { ...base, state: 'ended', outcome: ev.outcome, endedAt: at, durationMs: ev.durationMs, cost: ev.cost } }
+      return { ...v, job: { ...base, state: 'ended', outcome: ev.outcome, cause: ev.cause, endedAt: at, durationMs: ev.durationMs, cost: ev.cost } }
     }
     // Stage 1 M2-H: the card reads itself again (AskCard, through the client's `onActionUpdated`); the thread is unchanged.
     case 'action.updated':

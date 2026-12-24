@@ -19,8 +19,8 @@ import { cancelFocus, jobShown, takeStored } from './job-status'
 import type { CancelFocus, StoredJob } from './job-status'
 import type { ChatView } from './view'
 import {
-  JOB_CANCEL, JOB_CANCEL_FAILED, JOB_CANCELLING, JOB_END_TEXT, JOB_RUNNING_TEXT, JOB_RUNNING_TITLE, JOB_WAITING_TEXT, helpersText, jobAnnouncement,
-  jobEndTitle, jobFacts,
+  JOB_CANCEL, JOB_CANCEL_FAILED, JOB_CANCELLING, JOB_RUNNING_TEXT, JOB_RUNNING_TITLE, JOB_WAITING_TEXT, helpersText, jobAnnouncement,
+  jobEndText, jobEndTitle, jobFacts,
 } from './job-text'
 
 const BOX = 'flex items-start gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground'
@@ -130,13 +130,13 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
   } else if (shown?.kind === 'ended') {
     const done = shown.outcome === 'done'
     const facts = jobFacts(shown.durationMs)
-    said = jobAnnouncement(jobEndTitle(shown.outcome), JOB_END_TEXT[shown.outcome])
+    said = jobAnnouncement(jobEndTitle(shown.outcome), jobEndText(shown.outcome, shown.cause))
     body = (
       <section data-job-status="ended" data-job-outcome={shown.outcome} aria-labelledby={titleId} className={cn(BOX, 'mb-2')}>
         <Icon name={done ? 'check_circle' : 'info'} size={19} className={cn('mt-0.5 flex-none', done ? 'text-success' : 'text-muted-foreground')} />
         <div className="min-w-0 flex-1">
           <h2 id={titleId} ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">{jobEndTitle(shown.outcome)}</h2>
-          <p className="text-muted-foreground">{JOB_END_TEXT[shown.outcome]}</p>
+          <p className="text-muted-foreground">{jobEndText(shown.outcome, shown.cause)}</p>
           {facts && <p className="text-muted-foreground">{facts}</p>}
         </div>
       </section>

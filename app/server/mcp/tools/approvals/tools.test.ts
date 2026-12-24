@@ -29,6 +29,7 @@ import type { ApprovalsWiring } from './index.ts'
 import { dataOf } from '../../server/test-support.ts'
 import { OPERATIONS } from '../../../outbox/operations/index.ts'
 import type { OperationEntry } from '../../../outbox/operations/types.ts'
+import { DAY_PASSED } from '../../../outbox/words.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -248,6 +249,17 @@ describe('approval_get and approval_list (failure 4)', () => {
     expect(data(r)).toMatchObject({ approval_id: id, status: 'denied', change_note: 'Use wholesale' })
   })
 
+  it("one an Admin declined on a member's card says an admin did, wherever it's read back; the person's own No stays theirs", async () => {
+    const own = await made(1)
+    const admins = await made(2)
+    await db.prepare("UPDATE outbox_actions SET approver_kind = 'admins', approver = 'role:admin' WHERE id = ?").bind(admins).run()
+    await outbox(db, () => T0).answer({ memberId: ASKER, role: 'member' }, own, { choice: 'deny', ifRev: 1 })
+    await outbox(db, () => T0).answer({ memberId: ADMIN, role: 'admin' }, admins, { choice: 'deny', ifRev: 1 })
+    expect(text(await call('approval_get', { approval_id: own }, scope()))).toBe(`Approval ${own} is declined by the person.`)
+    expect(text(await call('approval_get', { approval_id: admins }, scope()))).toBe(`Approval ${admins} is declined by an admin.`)
+    expect(text(await call('approval_withdraw', { approval_id: admins }, scope()))).toBe(`Approval ${admins} is declined by an admin, so there's nothing to take back.`)
+  })
+
   it('one that did only part says which part, waiting to be seen and after', async () => {
     const id = await made(1)
     for (const state of ['needs_check', 'sent']) {
@@ -270,6 +282,22 @@ describe('approval_get and approval_list (failure 4)', () => {
       expect(text(got)).toContain(`Approval ${id} is finished, and it didn't go out. ${why}`)
       expect(data(got).why).toContain(why)
       expect((data(await call('approval_list', {}, scope())).approvals as { why: string }[])[0]!.why).toContain(why)
+    }
+  })
+
+  it("a purchase order that wasn't made says so in the order's own words, never a tool's: no tool was called", async () => {
+    const id = await made(1)
+    const args = { supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2027-01-10', lines: [{ variantId: 'gid://shopify/ProductVariant/1', sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 12, unitCost: 3850 }] }
+    await db.prepare("UPDATE outbox_actions SET operation = 'purchase_order.create', args_json = ? WHERE id = ?").bind(JSON.stringify(args), id).run()
+    for (const [code, why] of [
+      [DAY_PASSED, "The order wasn't made, and nothing was saved: the day it should arrive had passed. Ask the person for a new day."],
+      ['upstream_unavailable', "The order wasn't made, and nothing was saved."],
+    ] as const) {
+      await db.prepare("UPDATE outbox_actions SET state = 'failed', error_code = ? WHERE id = ?").bind(code, id).run()
+      const got = await call('approval_get', { approval_id: id }, scope())
+      expect(text(got)).toBe(`Approval ${id} is finished, and it didn't go out. ${why}`)
+      expect(data(got).why).toBe(why)
+      expect((data(await call('approval_list', {}, scope())).approvals as { why: string }[])[0]!.why).toBe(why)
     }
   })
 

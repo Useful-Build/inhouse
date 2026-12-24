@@ -2,7 +2,7 @@
 // what a person said about buying it (`product_supply`, whose word beats Shopify's). Nothing here calls the store, and a
 // day or a level nobody read makes the whole read null: never a plan from part of it.
 import type { Money } from '../../shared/contract/common.ts'
-import { SOLD_DAYS, plusDays } from '../../shared/reorder.ts'
+import { SOLD_DAYS, paceMayBeLow, plusDays } from '../../shared/reorder.ts'
 import { intlZone } from '../routines/slots.ts'
 import type { StockedItem, SupplyFact } from '../../shared/reorder.ts'
 import { onOrder, openOrders } from './on-order.ts'
@@ -11,15 +11,17 @@ import type { OpenOrder } from './on-order.ts'
 /** The date a check's stock is counted from, for its reads and its end alike: the brand's day when it was claimed. */
 export const checkDay = (tz: string, claimedAtMs: number): string => intlZone(tz)(claimedAtMs).date
 
-interface SoldDay { local_date: string; units_json: string }
-/** The closed days of `today`'s window read in this zone. */
+interface SoldDay { local_date: string; units_json: string; read_at_ms: number }
+/** The closed days of `today`'s window read in this zone, oldest first. */
 export const soldDays = async (db: D1Database, tz: string, today: string): Promise<SoldDay[]> =>
-  (await db.prepare('SELECT local_date, units_json FROM stock_sales_days WHERE tz = ? AND local_date >= ? AND local_date < ?').bind(tz, plusDays(today, -SOLD_DAYS), today).all<SoldDay>()).results
+  (await db.prepare('SELECT local_date, units_json, read_at_ms FROM stock_sales_days WHERE tz = ? AND local_date >= ? AND local_date < ? ORDER BY local_date').bind(tz, plusDays(today, -SOLD_DAYS), today).all<SoldDay>()).results
 
+type Units = Record<string, number>
+const unitsOf = (days: readonly SoldDay[]) => days.map(d => JSON.parse(d.units_json) as Units)
 /** Units by variant over the days; a variant that sold none isn't in it. */
 export function soldUnits(days: readonly SoldDay[]): Map<string, number> {
   const sold = new Map<string, number>()
-  for (const d of days) for (const [v, n] of Object.entries(JSON.parse(d.units_json) as Record<string, number>)) sold.set(v, (sold.get(v) ?? 0) + n)
+  for (const units of unitsOf(days)) for (const [v, n] of Object.entries(units)) sold.set(v, (sold.get(v) ?? 0) + n)
   return sold
 }
 
@@ -45,6 +47,7 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
   const days = await soldDays(db, tz, today)
   if (days.length < SOLD_DAYS) return null
   const sold = soldUnits(days)
+  const byDay = unitsOf(days)
   const ids = JSON.stringify([...sold.keys()])
   const [levels, facts] = await db.batch([
     db.prepare('SELECT * FROM stock_levels WHERE variant_id IN (SELECT value FROM json_each(?)) AND read_at_ms >= ?').bind(ids, sinceMs),
@@ -53,7 +56,7 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
   if (levels.results.length < sold.size) return null
   const saved = new Map<string, StockedVariant['saved']>()
   for (const f of facts.results) saved.set(f.variant_id, { ...saved.get(f.variant_id), [f.fact]: { value: JSON.parse(f.value_json), by: f.set_by, atMs: f.set_at_ms } })
-  const orders = await openOrders(db, tz, today)
+  const orders = await openOrders(db, tz, today, sinceMs)
   return {
     today, orders,
     variants: levels.results.filter(l => l.gone === 0).map(l => {
@@ -63,6 +66,7 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
       return {
         variantId: l.variant_id, sku: l.sku, title: l.title, tracked: l.tracked === 1, readAtMs: l.read_at_ms, saved: own,
         stock: { sold: sold.get(l.variant_id)!, available: l.available, incoming: l.incoming, ordered }, ...(overdue === null ? {} : { overdue }),
+        ...(l.tracked === 1 && paceMayBeLow(byDay.map(units => l.variant_id in units), l.available) ? { paceLow: true as const } : {}),
         supply: {
           supplier: said('supplier', l.vendor), deliveryDays: said('delivery_days', null), minOrder: said('min_order', null), packSize: said('pack_size', null),
           unitCost: said<Money>('unit_cost', l.unit_cost_minor === null ? null : { minor: l.unit_cost_minor, currency: l.currency }),

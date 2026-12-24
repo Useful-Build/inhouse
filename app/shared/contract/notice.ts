@@ -29,6 +29,11 @@ export const AgentNotificationSchema = z.object({
   icon: z.string(),
   text: z.string(),
   who: z.string(),
+  /**
+   * The notice's own words (the agent's message, or why a job stopped): plain text only, shown under `text` with no HTML,
+   * Markdown or links. Counted in code points, as the writer and the table count them, not UTF-16 units.
+   */
+  body: z.string().refine(s => { const n = [...s].length; return n >= 1 && n <= 4000 }, 'body is 1 to 4000 code points').optional(),
   /** A person's name when one did it: the bell shows their avatar. */
   person: z.string().optional(),
   at: InstantSchema,

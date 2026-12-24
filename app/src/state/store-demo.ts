@@ -1,6 +1,7 @@
 // The demo's saved switches and the store's setDemo action.
 import { agent, demo as demoControls } from '../agent'
 import type { Scenario } from '../agent/types'
+import { SCENARIOS } from '../agent/types'
 import { setSetupHidden } from './setup-hidden'
 import { openChatKey, own, without } from './store-types'
 import type { Ambient, UiState, SetUi, GetUi, UiActions } from './store-types'
@@ -10,6 +11,22 @@ export const AMBIENTS: Ambient[] = ['When Inhouse agent works', 'Always', 'Off']
 export type DemoSwitches = Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>
 /** Where a clean demo starts, and where Reset demo puts the scenario back. The demo has no stages, as the product. */
 export const DEFAULT_DEMO: DemoSwitches = { scenario: 'Normal', ambient: 'Always', animateMark: true, viewAs: 'admin' }
+/** Saved switches, keeping only values the app knows. */
+export const loadDemo = (): DemoSwitches => {
+  const d = DEFAULT_DEMO
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(DEMO_KEY) ?? '{}')
+    if (typeof raw !== 'object' || raw === null) return d
+    const r = raw as Record<string, unknown>
+    return {
+      scenario: SCENARIOS.find(x => x === r.scenario) ?? d.scenario,
+      // Earlier versions saved this switch as 'When Ava works' and then 'When agent works'.
+      ambient: AMBIENTS.find(x => x === (r.ambient === 'When Ava works' || r.ambient === 'When agent works' ? 'When Inhouse agent works' : r.ambient)) ?? d.ambient,
+      animateMark: typeof r.animateMark === 'boolean' ? r.animateMark : d.animateMark,
+      viewAs: r.viewAs === 'member' ? 'member' : d.viewAs,
+    }
+  } catch (e) { console.warn('Inhouse demo: could not read switches.', e); return d }
+}
 export const saveDemo = (d: DemoSwitches) => {
   try { localStorage.setItem(DEMO_KEY, JSON.stringify(d)) }
   catch (e) { console.warn('Inhouse demo: could not save switches.', e) }
