@@ -13,7 +13,7 @@ import { fixPressOf, takeFixPress } from './fix.ts'
 import { inboxDeps } from './inbox.ts'
 import { mentioned } from './read.ts'
 import { readSigned } from './signature.ts'
-import { slackStore } from './store.ts'
+import { messageKey, slackStore } from './store.ts'
 import type { SlackStore } from './store.ts'
 
 const jsonOf = (text: string): Record<string, unknown> | null => {
@@ -39,8 +39,7 @@ export const slackEvents: WebhookHandler = async c => {
   // A tag in a channel comes twice: as `app_mention`, which may leave out the files, and as `message`, which reaches only a
   // channel the bot is in. So where it was turned on the second one counts, and elsewhere the first, to say it isn't on.
   if (found.mention && channels.some(ch => ch.id === found.ask.channelId)) return apiJson({ ok: true })
-  // One key a message, so Slack's retry finds it taken.
-  const key = `message:${found.ask.channelId}:${found.ask.ts}`
+  const key = messageKey(found.ask.channelId, found.ask.ts)
   if (await store.receive(key, found.ask, c.nowMs)) {
     c.ctx.waitUntil(dealWith(inboxDeps(c.env, c.requestId), key))
   }
