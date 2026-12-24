@@ -1693,16 +1693,18 @@ Chat: queue and edit
             (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was
             answering). Stop ends that answer only and the queue carries on, and so does Undo of a Regenerate with a
             message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
-            refused because that model was turned off goes on the one picked since. Escape in an edit restores the
-            draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and
-            files. Send now ends the answer it replaces even before that one started (still getting its runner, or back
-            in the queue after a start that didn't take), a fix started from Today too, so it is never answered as
-            well; a long job's step it ends that way carries on after the answer; a message queued behind an answer
-            that asks a question waits too: it stays a chip (Remove only, no Send now or Edit), the task reads as
-            waiting for the person, and it runs after their answer's turn, or once the question expires or is given up;
-            removing one leaves the others waiting; however many wait, the answer gets in; a message sent after the
-            answer, while its turn still waits to start, queues behind it (Send now too) and the task says Getting
-            started, or what it waits for; a task put in the trash meanwhile never runs it
+            refused because that model was turned off goes on the one picked since. Send now, Edit and Remove on a
+            message the server holds count once: its buttons are off until the server has taken it out of its queue,
+            and come back if that fails (nothing is sent then). Escape in an edit restores the draft. Asked again after
+            a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
+            answer it replaces even before that one started (still getting its runner, or back in the queue after a
+            start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step
+            it ends that way carries on after the answer; a message queued behind an answer that asks a question waits
+            too: it stays a chip (Remove only, no Send now or Edit), the task reads as waiting for the person, and it
+            runs after their answer's turn, or once the question expires or is given up; removing one leaves the others
+            waiting; however many wait, the answer gets in; a message sent after the answer, while its turn still waits
+            to start, queues behind it (Send now too) and the task says Getting started, or what it waits for; a task
+            put in the trash meanwhile never runs it
   Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
             src/state/chat-queue.test.ts (the order behind an upload, also once the answer above has ended, a message
             taken back, Stop before a send, a failed send, the queue's model, Try again from the stored thread),
