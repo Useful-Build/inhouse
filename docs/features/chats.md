@@ -1905,7 +1905,8 @@ Chat: the product's chat (real client)
             once the markdown renderer is in too, so an answer never shows as raw markdown; the last 10 chats opened (and up to 5 read ahead) stay in the
             tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
             another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
-            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events; a
+            one follow-up, never in a pile, and what this tab saw live keeps its place in time, never under a newer answer;
+            the live socket stays the truth, so a kept page never hides newer events; a
             new chat's first question leaves beside the chat's save, not after it, carrying the chat's title, and the
             turn saves the chat when it gets there first (one chat either way; another person's chat id is still not
             found)

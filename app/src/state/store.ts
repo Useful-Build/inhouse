@@ -26,7 +26,7 @@ import { openChatKey, own, without, isAnswering, composerActions, dropDraft, com
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds, TURN_ID } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, afterChatsRead } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -105,10 +105,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
 
   // ---------- runs ----------
   /** One writer for a chat's additions: `extras`/`hidden` when it is open, else its stash entry (see `stashed`). */
-  const updateChat = (chatId: string, fn: (c: ChatAdds) => ChatAdds) => set(s => {
-    if (openChatKey(s, agent.read()) === chatId) return fn({ extras: s.extras, hidden: s.hidden })
-    return { stash: { ...s.stash, [chatId]: fn(own(s.stash, chatId) ?? { extras: [], hidden: {} }) } }
-  })
+  const updateChat = (chatId: string, fn: (c: ChatAdds) => ChatAdds) => set(s => withAdds(s, chatId, fn(chatAddsOf(s, chatId))))
   /** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */
   const addTo = (chatId: string, m: ChatMessage) => updateChat(chatId, c => ({ ...c, extras: upsert(c.extras, m) }))
   /** The agent's socket for each chat's run: one attach per chat at a time. */

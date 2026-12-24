@@ -59,12 +59,19 @@ export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
  * one or the other), then what happened in this tab that the history doesn't hold yet. A message is keyed by its stable id
  * (`<turnId>.u`, `<turnId>.<n>`), so one the history and the live stream both carry shows once, at its stored place; a reloaded
  * chat can therefore order its messages differently from the live stream that showed them first, and the stored order is the
- * one that stays.
+ * one that stays. A message the history doesn't hold keeps its place before the next one it does hold: a page read again
+ * may start after the oldest turns this tab saw, so what is missing from it isn't always newer.
  */
 export function mergeHistory(history: readonly ChatMessage[] | undefined, seed: readonly ChatMessage[], extras: readonly ChatMessage[]): ChatMessage[] {
   if (!history?.length) return seed.length ? [...seed, ...extras] : [...extras]
   const stored = new Set(history.map(m => m.id))
-  return [...history, ...seed, ...extras.filter(m => !stored.has(m.id))]
+  const before = new Map<string, ChatMessage[]>()
+  let waiting: ChatMessage[] = []
+  for (const m of extras) {
+    if (!stored.has(m.id)) waiting.push(m)
+    else if (waiting.length) { before.set(m.id, waiting); waiting = [] }
+  }
+  return [...history.flatMap(m => [...(before.get(m.id) ?? []), m]), ...seed, ...waiting]
 }
 
 /**
