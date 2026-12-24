@@ -12,6 +12,7 @@ import type { SocketAuthority } from './authority.ts'
 import type { SpanSink } from '../../trace/export.ts'
 import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
+import type { SavedNotes } from '../../mcp/tools/memory/notes.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
@@ -103,6 +104,8 @@ export interface TurnRow {
   asked_job_id: string | null
   // The price quotes its reads answered with (JSON list, quotes.ts), null for none.
   quotes_json: string | null
+  // The saved notes the session holds after this turn (a hash, schema.ts), null for none.
+  notes_stamp: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -111,6 +114,7 @@ export interface ChatStateRow {
   chat_id: string; owner_id: string; live_run_id: string | null; session_id: string | null; provider: string | null
   session: 'none' | 'resumable' | 'waiting' | 'damaged'; checkpoint_main_entries: number | null
   checkpoint_last_uuid: string | null; checkpoint_last_uuid_index: number | null; waiting_json: string | null
+  notes_stamp: string | null
 }
 
 /** `chat_state.waiting_json`: the question the chat waits on and the turn that parked it. */
@@ -150,6 +154,11 @@ export interface CoreDeps {
    * turn's prompt still ends with a line from Inhouse.
    */
   turnFacts?: (ownerId: string, chatId: string) => Promise<TurnFacts>
+  /**
+   * The saved facts the turn's owner may read in this chat, for the notes its message carries
+   * (server/mcp/tools/memory/notes.ts). Absent (tests), or a read that throws (logged): no notes, and the agent searches.
+   */
+  savedNotes?: (ownerId: string, chatId: string) => Promise<SavedNotes>
   /** D1, for the redacted `tool_calls` rows (8.7). */
   db: D1Database
   /** A new session id (a UUID); tests pass literal ones. */

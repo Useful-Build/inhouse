@@ -68,6 +68,9 @@
 // - `turns.titled`: 0 when the turn's start asked for the chat's short title (`titleFrom`), 1 once a usable one came.
 //   A chat's second turn asks again, once, when its first is still 0 (`titleFromOf`). NULL: no title asked, or a turn
 //   stored before it (never asked again).
+// - `turns.notes_stamp`: a hash of the saved notes the chat's session holds once this turn's checkpoint is in: its own
+//   when its message carried them, else the ones the session had. The checkpoint copies it to `chat_state.notes_stamp`,
+//   so a turn that ended before the model saw its notes leaves them to be sent again. NULL: the session holds none.
 // - `turns.ledger_reach_micro`: what the turn could hold in all as of the ledger's last word on its room (that room plus
 //   the turn's hold then: the reserve's answer, or a `headroom` read), and `ledger_reach_at_ms` when; the gate's quarter
 //   rule reads it instead of a read of its own while it's fresh (gate.ts). NULL: not known (a turn stored before it), so
@@ -144,6 +147,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('ledger_reach_at_ms')) sql.exec('ALTER TABLE turns ADD COLUMN ledger_reach_at_ms INTEGER')
   // The job a resume's asking turn was in, the same way (NULL on an older turn: in no job).
   if (!have.has('asked_job_id')) sql.exec('ALTER TABLE turns ADD COLUMN asked_job_id TEXT')
+  // The saved notes' mark, the same way (NULL on an older turn: its chat's next message carries them).
+  if (!have.has('notes_stamp')) sql.exec('ALTER TABLE turns ADD COLUMN notes_stamp TEXT')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')
@@ -178,6 +183,9 @@ export function createAgentTables(sql: SqlStorage): void {
     session TEXT NOT NULL DEFAULT 'none' CHECK (session IN ('none', 'resumable', 'waiting', 'damaged')),
     checkpoint_main_entries INTEGER, checkpoint_last_uuid TEXT, checkpoint_last_uuid_index INTEGER, waiting_json TEXT,
     next_pos INTEGER NOT NULL DEFAULT 0, last_at_ms INTEGER NOT NULL, last_input_tokens INTEGER, damaged_at_ms INTEGER)`)
+  if (!sql.exec("SELECT name FROM pragma_table_info('chat_state')").toArray().some(r => r.name === 'notes_stamp')) {
+    sql.exec('ALTER TABLE chat_state ADD COLUMN notes_stamp TEXT')
+  }
   sql.exec('CREATE TABLE IF NOT EXISTS flags (key TEXT PRIMARY KEY, value)')
   sql.exec(`CREATE TABLE IF NOT EXISTS turn_effects (turn_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
     json TEXT NOT NULL, PRIMARY KEY (turn_id, seq))`)

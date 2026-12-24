@@ -404,9 +404,9 @@ export class AgentCoreIngest extends AgentCoreStart {
       : null
     this.sql.exec(
       `UPDATE chat_state SET session = ?, session_id = ?, checkpoint_main_entries = ?, checkpoint_last_uuid = ?,
-        checkpoint_last_uuid_index = ?, waiting_json = ? WHERE chat_id = ?`,
+        checkpoint_last_uuid_index = ?, waiting_json = ?, notes_stamp = ? WHERE chat_id = ?`,
       waiting ? 'waiting' : 'resumable', fresh.session_id, cp.mainEntries, cp.lastUuid, cp.lastUuidIndex,
-      waitingJson, t.chat_id)
+      waitingJson, fresh.notes_stamp, t.chat_id)
     // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
     // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
     // same wait (the event, then `released`) schedules nothing.

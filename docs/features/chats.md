@@ -1877,6 +1877,33 @@ Chat: a job a connected tool started comes back on its own (check-back)
             an action's resume does; the demo drops a check-back that comes due while the agent is paused (the product
             tries again each minute for an hour) and forgets one waiting when the page reloads
 
+Chat: the saved notes a task starts with (prompt v29)
+  Path:     a fact saved in one task (chat, Settings > Memory or Team memory) -> a new task that never mentions it
+  Selector: none: the notes are in what the agent reads, never on the page; the steps "Saving a memory" and "Changing a
+            memory" show when it saves or changes one
+  Expected: the agent uses what the brand and the person told it before without being reminded. A session's first message
+            ends with the saved facts (`server/mcp/tools/memory/notes.ts`), before Inhouse's time line: the person's own
+            first, then the team's, latest change first, each with its month, in up to 6,000 characters; the last line
+            counts what isn't shown and `memory_search` finds it. Later messages carry them again only once they changed,
+            and a turn that ended before the agent saw them leaves them to the next one. A routine, and any task in a
+            Slack channel (also once the channel is no longer picked), gets the team's facts alone. Waiting facts are
+            never in them. A fact holding an id, an email, an order, phone or card number is left out and counted. A fact
+            is one line with its square brackets made round, so it can't pass for a line from Inhouse, and it is data: the
+            agent applies it, but a step written in it is never taken. A message near the length limit shrinks the notes,
+            never the message. When the facts can't be read the turn starts without them and the agent searches. A
+            question's resume and the store check get none. A chat whose session began again tells the agent so once: the
+            person still sees the earlier messages, so it reads them with `history_read` (in a Slack channel it asks
+            the person to say it again). `memory_update` and `memory_forget` are always loaded, beside `memory_save`
+  Covered:  server/mcp/tools/memory/notes.test.ts (who gets which facts, what is left out and counted, one line for each,
+            the limit), server/do/brand-agent/saved-notes.test.ts (when they are sent and sent again, a failed read, the
+            store check, a routine, a check-back in a shared chat, a long message, the restart line),
+            server/do/brand-agent/start-counts.test.ts (the two reads they add to a start), server/prompt/system.test.ts,
+            server/mcp/registry.test.ts and server/freeze (the words, byte for byte), src/screens/chat/failed-step.test.ts
+            and shared/step-words.test.ts (the steps' words, older ones too)
+  Gaps:     that the agent applies a note unasked is the model's choice: the paid evals measure it, no test does; the
+            notes aren't sent again after a long chat is summarised (`memory_search` finds the facts); past about 70
+            facts the rest are found by search only
+
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,
             reload, open a second tab
