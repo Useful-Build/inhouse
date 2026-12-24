@@ -50,11 +50,11 @@ Routines: runs that miss their time
             last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
             time a late or newer run took the place of, none while the agent is paused, and none for a built-in check;
             Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
-            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends
+            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
+            `routine_list` tells the agent the same
   Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
-            server/api/routines.test.ts (`notRun`), src/screens/routine-lines.test.ts (the row)
-  Gaps:     nothing goes to the Slack alerts channel for these; `routine_list` still gives the agent the last run
-            that ended, not a newer missed one; the demo has no routine that missed its time
+            server/api/routines.test.ts (`notRun`), server/mcp/tools/routines/tools.test.ts (`routine_list`), src/screens/routine-lines.test.ts (the row)
+  Gaps:     nothing goes to the Slack alerts channel for these; the demo has no routine that missed its time
 
 Routines: details and actions
   Path:     Routines -> a routine

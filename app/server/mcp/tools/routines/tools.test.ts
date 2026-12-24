@@ -230,6 +230,26 @@ describe('the routine tools (test 9)', () => {
     expect(data(await call('routine_list', { routine_id: id }, scope(ALEX))).error).toBe('not_found')
   })
 
+  it("routine_list gives a routine's newest run when that one never finished, until a newer one ends", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const listed = async () => {
+      const o = await call('routine_list', {}, scope(ALEX))
+      return { last: (data(o).routines as { last: unknown }[])[0]!.last, text: text(o) }
+    }
+    const ended = async (date: string, ms: number) => {
+      const s = await insertSlot({ routine_id: r.id, local_date: date, claimed_at_ms: ms, creator_id: ALEX })
+      await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(s.slot_key, r.id).run()
+    }
+    await ended('2026-05-29', NOW - 4500 * MIN)
+    expect((await listed()).text).not.toContain('It missed its time')
+    await insertSlot({ routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, creator_id: ALEX, state: 'missed', reason: 'late', outcome: null, started_at_ms: null, ended_at_ms: null })
+    const missed = await listed()
+    expect(missed.last).toEqual({ at: new Date(NOW - 1500 * MIN).toISOString(), result: 'It missed its time' })
+    expect(missed.text).toContain('; last: It missed its time')
+    await ended('2026-06-01', NOW - 60 * MIN)
+    expect((await listed()).text).not.toContain('It missed its time')
+  })
+
   it('routine_list shows the source chat only to the person who made it, newest first, 20 a page', async () => {
     const ids: string[] = []
     for (let i = 0; i < 21; i++) ids.push(await create(ALEX))

@@ -14,7 +14,7 @@ import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_M
 import type { DayOfMonth, Days } from '../../../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../../../routines/slots.ts'
 import { toolsOffNow } from '../../../routines/render.ts'
-import { createRoutine, deleteRoutine, listRoutines, mayManage, personAsking, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
+import { createRoutine, deleteRoutine, listRoutines, mayManage, notRunOf, personAsking, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
 import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
@@ -235,13 +235,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const checkKind = page.find(r => readsByToolSetting(r.kind))?.kind
       const off = checkKind === undefined ? [] : await toolsOffNow(deps.db, checkKind)
       const toolsOff = CHECK_OFF_TOOLS.filter(t => off.includes(t))
-      const items = page.map(r => ({
+      const items = page.map(r => ({ r, notRun: notRunOf(r) })).map(({ r, notRun }) => ({
         routine_id: r.id,
         name: r.name,
         schedule: words(r),
         enabled: r.enabled === 1,
         next: nextIso(r, tz, scope.nowMs),
-        last: r.last_state === null ? null : {
+        // A newer run that never finished comes before the last one that did: otherwise the routine reads as fine.
+        last: notRun !== null ? { at: new Date(notRun.atMs).toISOString(), result: notRun.result } : r.last_state === null ? null : {
           at: r.last_ended_at_ms === null ? null : new Date(r.last_ended_at_ms).toISOString(),
           result: resultWords({ state: r.last_state, result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
         },
