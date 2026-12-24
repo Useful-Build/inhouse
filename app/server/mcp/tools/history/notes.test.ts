@@ -1,7 +1,8 @@
 // The history tools and the server's own notes (the rule is in store.ts). Ways it
 // can fail, written first: a job's carry-on note or an action's result (a `user` row the server wrote, `extra_json.source`
 // `job` or `action`) comes back as the person's words, in a search hit (whose snippet can drop the note's "[Automatic
-// note ...]" prefix) or in a read; or a person's own message is left out with them.
+// note ...]" prefix) or in a read; or a person's own message is left out with them. A read
+// drops what the person sent with a message (the quote, the attached files).
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { historyStore } from './store.ts'
@@ -37,5 +38,31 @@ describe('the server\'s notes never come back as the person\'s words', () => {
     const text = r.content[0]!.text
     expect(text).toContain('Person (1970-01-01): Tag the pelican orders as wholesale')
     expect(text).not.toContain('Automatic note')
+  })
+})
+
+interface ReadMessage { position: number; text: string; quote?: string; attachments?: string[] }
+const read = async (args: { chat_id: string; from_position: number; limit: number }) => {
+  const scope = { memberId: ME, chatId: 'c_other', runId: 'r_x', turnId: 't_x', nowMs: 2000, requestId: 'req' } as ToolScope
+  const r = await handlers.history_read!.call(args, scope, { db })
+  expect(r.isError).toBeUndefined()
+  return { text: r.content[0]!.text, data: r.structuredContent as { messages: ReadMessage[]; next_position: number | null } }
+}
+const chatOf = (id: string) => db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Prices', 1, 1)").bind(id, ME).run()
+const messageIn = (chatId: string, pos: number, role: string, text: string, extra: string | null = null) =>
+  db.prepare('INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, extra_json, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(`${chatId}.${pos}`, chatId, 'r_hn', `${chatId}_t${pos}`, pos, role, text, extra, 1000 + pos).run()
+
+describe('what the person sent with a message comes back with it', () => {
+  it('the quote and the attached files\' names, marked apart from the person\'s own words', async () => {
+    await chatOf('c_hquote')
+    const quote = 'Said earlier in this Slack thread:\nBen: the heron price is 14'
+    await messageIn('c_hquote', 0, 'user', 'Is Ben right?', JSON.stringify({ quote, attachments: [{ fileId: 'f_1', name: 'price-list.csv' }, { fileId: 'f_2', name: 'heron.png' }] }))
+    await messageIn('c_hquote', 1, 'agent', 'Yes.', JSON.stringify({ trace: 't' }))
+    const { text, data } = await read({ chat_id: 'c_hquote', from_position: 0, limit: 10 })
+    expect(text).toContain(`Person (1970-01-01): Is Ben right?\n[Quoted with this message: ${JSON.stringify(quote)}]\n[Files attached: "price-list.csv", "heron.png"]`)
+    expect(data.messages[0]).toMatchObject({ text: 'Is Ben right?', quote, attachments: ['price-list.csv', 'heron.png'] })
+    expect(data.messages[1]).not.toHaveProperty('quote')
+    expect(data.messages[1]).not.toHaveProperty('attachments')
   })
 })

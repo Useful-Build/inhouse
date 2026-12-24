@@ -5,6 +5,7 @@ import { ChatIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
 import { historyStore } from './store.ts'
+import type { HistoryMessage } from './store.ts'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const dayMs = (d: string) => {
@@ -16,6 +17,12 @@ const MAX_TEXT = 4000
 const cut = (s: string) => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}… (cut)` : s)
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const who = (role: 'user' | 'agent') => (role === 'user' ? 'Person' : 'Agent')
+/**
+ * What came with a person's message, on lines of its own. As JSON strings, so nothing quoted (a line break, a quote
+ * mark) can end the quote and read as the person's or the agent's words. A send holds its quote to 4,000 characters.
+ */
+const sentWith = (m: HistoryMessage) =>
+  `${m.quote === null ? '' : `\n[Quoted with this message: ${JSON.stringify(m.quote)}]`}${m.attachments.length === 0 ? '' : `\n[Files attached: ${m.attachments.map(n => JSON.stringify(n)).join(', ')}]`}`
 
 const storeOf = (deps: ToolDeps, scope: ToolScope) => historyStore({ db: deps.db, chatId: scope.chatId })
 
@@ -51,14 +58,17 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     async call({ chat_id, from_position, limit }, scope, deps) {
       const chat = await storeOf(deps, scope).read(scope.memberId, chat_id, { fromPos: from_position, limit })
       if (!chat) return refusal('not_found', `No past chat of this person has chat_id "${chat_id}". Use history_search to find it.`)
-      const lines = chat.messages.map(m => `${who(m.role)} (${day(m.atMs)}): ${cut(m.text)}`)
+      const lines = chat.messages.map(m => `${who(m.role)} (${day(m.atMs)}): ${cut(m.text)}${sentWith(m)}`)
       const head = `"${chat.title}", started ${day(chat.createdAtMs)}, last ${day(chat.lastAtMs)}.`
       const body = lines.length === 0 ? 'No messages from that position.' : lines.join('\n\n')
       const more = chat.nextPos === null ? '' : `\n\nMore: call history_read with from_position ${chat.nextPos}.`
       return answer(`${head}\n\n${body}${more}`, {
         chat_id: chat.id,
         title: chat.title,
-        messages: chat.messages.map(m => ({ position: m.pos, role: m.role, text: cut(m.text), at: new Date(m.atMs).toISOString() })),
+        messages: chat.messages.map(m => ({
+          position: m.pos, role: m.role, text: cut(m.text), at: new Date(m.atMs).toISOString(),
+          ...(m.quote === null ? {} : { quote: m.quote }), ...(m.attachments.length === 0 ? {} : { attachments: m.attachments }),
+        })),
         next_position: chat.nextPos,
       })
     },
