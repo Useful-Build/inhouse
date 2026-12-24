@@ -11,6 +11,7 @@ import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { Refusal, SubmitTurn } from '../do/brand-agent/ports.ts'
+import { taintStore } from '../egress/taint.ts'
 import { answerQuestion } from '../questions/flow.ts'
 import type { QuestionAgent } from '../questions/flow.ts'
 import { isChoiceCard, stepsOf } from '../questions/types.ts'
@@ -28,13 +29,19 @@ import type { SayDeps } from './say.ts'
 import type { SlackThread, Workspace } from './store.ts'
 
 export interface SlackAgent { submit(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; questions: QuestionAgent }
-export interface InboxDeps extends SayDeps { db: D1Database; files: Pick<Stores['files'], 'saveInput'>; questions: Stores['questions']; agent: SlackAgent; requestId: string }
+export interface InboxDeps extends SayDeps {
+  db: D1Database; files: Pick<Stores['files'], 'saveInput'>; questions: Stores['questions']; agent: SlackAgent; requestId: string
+  /** Records what others wrote for the check on what the agent sends out (egress/taint.ts), as reading it with a tool would. */
+  capture(text: string): Promise<unknown>
+}
 
 export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HUB_DELIVERY' | 'BRAND_AGENT'>, requestId: string): InboxDeps {
   const stores = openStores(env)
   const agent = brandAgent(env)
+  const taint = taintStore(env.DB, env.AUDIT_HASH_KEY)
   return {
     db: env.DB, store: stores.slack, files: stores.files, questions: stores.questions, bot: slackBotOf(env, requestId), requestId, now: Date.now,
+    capture: text => taint.capture(text, { route: 'hub', tool: null }),
     agent: {
       submit: turn => agent.submitTurn(turn),
       submitFix: turn => agent.submitFix(turn),
@@ -110,6 +117,8 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
     model: settings.pickerId, attachments: files.kept,
   })
   if (!input.success) return stopBefore(d, ask, t, words.tooLongText())
+  // Before the agent can read it. A failure here starts nothing: the delivery is taken again.
+  if (quote !== '') await d.capture(quote)
   const sent = await d.agent.submit({ chatId: t.chatId, input: input.data, by: { kind: 'person', memberId: t.ownerId }, ...settings, requestId: d.requestId })
   if (!('refused' in sent)) await d.store.postIsFor(key, sent.turnId)
   else {
