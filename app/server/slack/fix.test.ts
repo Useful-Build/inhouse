@@ -189,7 +189,7 @@ describe('the button', () => {
     expect((await stores.slack.threadOf(chatId))!.opening).toBe(true)
     await sweep()
     const [opener] = w.slack.messages
-    expect(await stores.slack.threadOf(chatId)).toMatchObject({ opening: false, threadTs: opener!.ts, askedTs: opener!.ts, shared: true })
+    expect(await stores.slack.threadOf(chatId)).toMatchObject({ opening: false, threadTs: opener!.ts, askedTs: opener!.ts, seenTs: opener!.ts, shared: true })
     // One start wherever it's sent from: the agent takes the same key once.
     expect(w.agent.fixes.map(f => f.input.clientTurnKey)).toEqual([click.fix.turnKey])
   })
