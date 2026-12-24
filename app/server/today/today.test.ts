@@ -784,6 +784,30 @@ describe('more tools than the store', () => {
     expect((await todayStore({ db }).read(NOW)).escalatedIds).toEqual([])
   })
 
+  it('a card dismissed while amber comes back when a later run finds it red; dismissed again, it stays away though it is found red once more', async () => {
+    const run = async (hour: string, sev: string) => {
+      const s = await addSlot({ claimed: at(`2026-06-01T${hour}:00:00Z`), kind: 'manual' })
+      await stripeCall(s.turnId)
+      await deliverWith(s, result([], { items: [dispute(sev), item('c')] }), at(`2026-06-01T${hour}:03:00Z`))
+    }
+    const today = async (hour: string) => { const r = await todayStore({ db }).read(at(`2026-06-01T${hour}:30:00Z`)); return { listed: r.items.map(p => p.title), handled: r.handled.map(h => h.item.title), aside: r.aside } }
+    const dismiss = (id: string, hour: string, ifRev: number) => todayStore({ db }).setAside({ id, reason: 'dismissed', ifRev }, { actorId: MEMBER, nowMs: at(`2026-06-01T${hour}:20:00Z`), requestId: `req_${hour}` })
+    const TITLE = 'Title of dispute-deadline'
+    await run('10', '#b97a14')
+    const id = (await todayStore({ db }).read(at('2026-06-01T10:10:00Z'))).items.find(p => p.title === TITLE)!.id
+    expect(await dismiss(id, '10', 0)).toHaveProperty('ok')
+    expect(await today('10')).toMatchObject({ listed: ['Title of c'], handled: [TITLE] })
+    await run('11', '#b97a14')
+    expect(await today('11')).toMatchObject({ listed: ['Title of c'], handled: [TITLE] })
+    await run('12', '#b23c22')
+    const back = await today('12')
+    expect(back.listed).toContain(TITLE)
+    expect(back.handled).toEqual([])
+    expect(await dismiss(id, '12', back.aside[id]!.rev)).toHaveProperty('ok')
+    await run('13', '#b23c22')
+    expect(await today('13')).toMatchObject({ listed: ['Title of c'], handled: [TITLE] })
+  })
+
   it("a later run that couldn't read Stripe keeps Stripe's earlier card, moves none of the store's and names Stripe as skipped", async () => {
     const first = await addSlot({ claimed: at('2026-06-01T10:00:00Z'), kind: 'manual' })
     await stripeCall(first.turnId)
