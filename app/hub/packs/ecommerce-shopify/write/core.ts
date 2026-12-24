@@ -346,8 +346,8 @@ export class ShopifyWriteCore {
    * Stage 1 M3 (card details, #488): what an approval card shows beside the ids (card-facts.ts), read from the store the
    * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most three
    * queries (orders, variants, a refund's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
-   * only when it holds `read_products` or `write_products` (else `variants: null`). Any query that fails or doesn't read fails the whole
-   * answer: the card then shows its ids only.
+   * only when it holds `read_products` or `write_products` (else `variants: null`). Orders or variants that fail or don't read fail the whole
+   * answer: the card then shows its ids only. A refund's check that does is left out, and the card says it wasn't checked.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
     if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined) return { ok: true, value: { orders: null, variants: null } }
@@ -393,7 +393,7 @@ export class ShopifyWriteCore {
     if (req.refund === undefined) return { ok: true, value: { orders, variants } }
     const asked = req.refund
     const refund = await ask(refundLookup(asked), d => refundFacts(d, asked))
-    return refund.ok ? { ok: true, value: { orders, variants, refund: refund.value } } : refund
+    return { ok: true, value: { orders, variants, ...(refund.ok ? { refund: refund.value } : {}) } }
   }
 
   /**

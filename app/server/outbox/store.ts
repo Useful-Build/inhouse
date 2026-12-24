@@ -2,8 +2,7 @@
 // (answer, Undo, withdraw, resolve) or the dispatcher's (dispatch.ts, sweep.ts). Each write is one D1 batch: one
 // conditional update (or insert) that decides, then statements and audit lines that act only where its stamp is. The
 // rules on who may act sit in that update's WHERE, never only in a read before it.
-import { BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
-import type { ActionCard, ActionDetail, ActionFilter, ActionItemsPage } from '../../shared/contract/actions.ts'
+import { BATCH_FIRST_LINES, type ActionCard, type ActionDetail, type ActionFilter, type ActionItemsPage } from '../../shared/contract/actions.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
@@ -16,8 +15,7 @@ import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { collectScope, itemsPage } from './batch/rows.ts'
-import { ADMINS_APPROVER, cardsOf, kindOf, runActionRows } from './card.ts'
-import type { StoredCard, Viewer } from './card.ts'
+import { ADMINS_APPROVER, cardsOf, kindOf, runActionRows, type StoredCard, type Viewer } from './card.ts'
 import { spendOfCall, storedTitle } from './spend.ts'
 import { accountOf, brandTimeZone, cardFactsFor, type OutboxFacts } from './facts.ts'
 import { callDetail } from './detail.ts'

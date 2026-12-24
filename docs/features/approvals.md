@@ -313,14 +313,14 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             first 10 items." in `[data-sheet-detail-note]`); a call that may still become a card of its own is read as before; the sheet's search reads the names, customers and products too; a single
             card shows its order's row in `[data-card-detail]` under its lines (a refund: the refund's amount, then a row for each
             item, "2 × Linen shirt, M" with its SKU, named by the store in place of its line's number; one the store doesn't return
-            says so), and its
+            says so; every row of it is on the card, none behind Show more), and its
             title, side panel, folded line and Activity line name that order by the shop's name ("Add a tag to order #1311", not the id
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
             order or a refund (whose note says its amount wasn't checked either); a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
-            a restock of a line shipped in part) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
+            a restock of a line shipped in part, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark),

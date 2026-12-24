@@ -51,6 +51,7 @@ export async function cardFactsVia(d: CardFactsDeps, req: CardFactsRequest): Pro
     d.log({ event: 'card_facts_unread', why: read.why })
     return null
   }
+  if (req.refund !== undefined && read.facts.refund === undefined) d.log({ event: 'card_facts_unread', why: 'refund' })
   try {
     // The orders' part as it came (before cleaning), so every token of an order the store sent is captured: its id, name,
     // customer and total are customer and order data (decision L2). The variants' part is catalogue data (product and

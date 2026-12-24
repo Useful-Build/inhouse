@@ -137,6 +137,7 @@ const Answer = z.discriminatedUnion('ok', [
 
 /** Shopify's name for a variant that is the product's only one: not worth showing. */
 const DEFAULT_VARIANT = 'Default Title'
+const VARIANT_TEXT_MAX = 60
 
 /**
  * The hub's answer for `req`, every string cleaned; null when it doesn't parse, is an error, or answers other ids than
@@ -152,8 +153,11 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
   if (!same(req.orderIds, orders) || !same(req.variantIds, variants)
     || (refund !== undefined && !same(req.refund?.lines.map(l => l.lineItemId) ?? [], refund.lines))) return { facts: null, why: 'other_ids' }
   const named = (v: { product: string; variant: string; sku: string | null }) => {
-    const title = v.variant.trim() === '' || v.variant === DEFAULT_VARIANT ? v.product : `${v.product}, ${v.variant}`
-    return { found: true as const, product: cardText(title, DETAIL_TEXT_MAX.product), sku: v.sku === null ? undefined : cardText(v.sku, DETAIL_TEXT_MAX.sku) }
+    // A long product name gives way to its variant: two sizes must never read the same.
+    const of = v.variant === DEFAULT_VARIANT ? undefined : cardText(v.variant, VARIANT_TEXT_MAX)
+    const variant = of === undefined ? '' : `, ${of}`
+    const product = cardText(v.product, DETAIL_TEXT_MAX.product - [...variant].length)
+    return { found: true as const, product: product === undefined ? undefined : cardText(`${product}${variant}`, DETAIL_TEXT_MAX.product), sku: v.sku === null ? undefined : cardText(v.sku, DETAIL_TEXT_MAX.sku) }
   }
   return {
     facts: {

@@ -186,10 +186,12 @@ describe('a refund about to be asked for', () => {
     expect(await refundOf(world(), o as Partial<RefundAsk>)).toMatchObject({ problem })
   })
 
-  it('a line the store does not return is not found, and an answer that does not read says nothing', async () => {
+  it('a line the store does not return is not found, and an answer that does not read is left out, with the order still named', async () => {
     const w = world()
     expect(await refundOf(w, { lines: [{ lineItemId: LINE(99999), quantity: 1 }], amount: { minor: 500, currency: 'USD' }, shippingMinor: 500 })).toMatchObject({ lines: [{ id: LINE(99999), found: false }] })
     w.fake.faults['shopify.refund.suggestion'] = 'broken_body'
-    expect(await w.facts({ orderIds: [ORDER(9001)], refund: ask() })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    const r = await w.facts({ orderIds: [ORDER(9001)], refund: ask() })
+    expect(r).toMatchObject({ ok: true, value: { orders: [{ id: ORDER(9001), found: true }] } })
+    expect(r.ok && 'refund' in r.value).toBe(false)
   })
 })

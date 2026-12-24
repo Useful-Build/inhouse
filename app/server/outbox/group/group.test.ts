@@ -62,6 +62,19 @@ describe('storing the steps (failure 1)', () => {
     expect(await rows()).toBe(0)
   })
 
+  it('two steps that refund the same line, or the same shipping, store nothing: each was checked as if it were the only one', async () => {
+    await ceiling(db, 'shopify.refund.create', { enabled: true, perDayMax: 50_000, loweredRev: 1, unitsMax: 50_000 })
+    await db.prepare("UPDATE connector_accounts SET currency = 'USD' WHERE account_id = 'shopify:store'").run()
+    const refund = (line: number, quantity: number, shippingMinor = 0): Proposed => ({ operation: 'shopify.refund.create', args: {
+      orderId: 'gid://shopify/Order/9001', lines: [{ lineItemId: `gid://shopify/LineItem/${line}`, quantity }], shippingMinor, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } })
+    const ask = (steps: Proposed[]) => port(db, clock).requestSteps(requestCtx({ nowMs: now, chatId: FIX }), steps)
+    for (const steps of [[refund(1, 1), refund(1, 2)], [refund(1, 1, 500), refund(2, 1, 500)]]) {
+      expect(await ask(steps)).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: 2 })
+    }
+    expect(await rows()).toBe(0)
+    expect(await ask([refund(1, 1, 500), refund(2, 1)])).toMatchObject({ outcome: 'waiting' })
+  })
+
   it('each step is the row its own call would have made, in order, a step of many records a batch', async () => {
     const proposed = [tag([1]), tag(range(5, 10)), tag([2], 'late')]
     const card = await cardWith(db, clock, proposed)

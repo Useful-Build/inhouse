@@ -103,6 +103,11 @@ export interface OperationBase<A> {
    */
   problem?(a: A, f: CardFactsView): string | null
   /**
+   * What only one step of a card may take, by name: each step is checked against the store as it is now, so a second one
+   * can't see what the first will use up, and would fail after it went out.
+   */
+  oncePerCard?(a: A): string[]
+  /**
    * Stage 1 M3 (#575): the quiet note a card shows when the store couldn't be read for this call ("Product names couldn't
    * be read."), in place of rows. Absent: no note (the card shows its ids only). The request goes ahead either way.
    */

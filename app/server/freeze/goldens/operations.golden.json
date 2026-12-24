@@ -910,6 +910,7 @@
           "detail",
           "facts",
           "itemLine",
+          "oncePerCard",
           "problem",
           "records",
           "scope",

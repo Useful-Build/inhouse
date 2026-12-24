@@ -230,7 +230,7 @@ describe('a draft order names its products (#488, failure 4)', () => {
 
 describe('a refund shows the refund amount, not the order total', () => {
   it('names the order and customer with the approved amount', () => {
-    const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null })
+    const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null, refund: { problem: null, suggestedMinor: 500, lines: [] } })
     const args = OPERATIONS['shopify.refund.create'].args.parse({
       orderId: ORDER(9001), lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false,
     })
@@ -276,19 +276,31 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
     ['nothing left to refund', { problem: 'amount_changed', suggestedMinor: 0 }, 'nothing to refund'],
     ['more units than are left', { problem: 'quantity', lines: [{ id: LINE(1), found: true, product: 'X', variant: '', sku: null, left: 1 }, { id: LINE(2), found: false }] }, 'line 1 has 1 left to refund, not 2'],
     ['an order in another currency', { problem: 'currency' }, 'wasn’t paid in the shop’s own currency'],
-    ['no payment to refund', { problem: 'transactions' }, 'no payment'],
+    ['payments that do not fit the amount', { problem: 'transactions' }, 'couldn’t match that amount to the order’s payments'],
     ['a part-shipped restock', { problem: 'restock_part_fulfilled' }, 'without a restock'],
     ['an order the store does not have', { problem: 'order' }, 'no such order'],
   ] as const)('%s: no card is made and the agent is told why', async (_what, o, why) => {
     const r = await asks(says(o as Partial<CardRefundFacts>))
     expect(r.card).toBeNull()
     expect(r.isError).toBe(true)
-    expect(r.said).toMatch(new RegExp(why.replace(/[$()]/g, '\\$&')))
+    expect(r.said).toContain(why)
     expect(r.said).toContain('nothing was asked or sent')
   })
 
-  it('a store that does not answer still makes the card, which says the items and the amount were not checked', async () => {
-    expect((await asks(null)).card?.detail).toEqual({ rows: [], note: 'Shopify couldn’t be asked for the items’ names or to check the amount.' })
+  it.each([
+    ['anything', () => null, []],
+    ['the refund only', () => ({ ...says(), refund: undefined }), [{ ref: 'Order 9001', order: '#9001', customer: 'Alex Moore', amount: '$50.00', currency: 'USD' }]],
+  ])('a store that does not answer %s still makes the card, which says the items and the amount were not checked', async (_what, answer, rows) => {
+    expect((await asks(answer())).card?.detail).toEqual({ rows, note: 'Shopify couldn’t be asked for the items’ names or to check the amount.' })
+  })
+
+  it('two sizes of a product with a very long name still read apart', () => {
+    const line = (n: number, variant: string) => ({ id: LINE(n), found: true, product: 'Shirt '.repeat(20).trim(), variant, sku: null, left: 1 })
+    const f = clean({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 1, lines: [line(1, 'M'), line(2, 'Long sleeve L')] } } },
+      { orderIds: [], variantIds: [], refund: { ...args, lines: [{ lineItemId: LINE(1), quantity: 1 }, { lineItemId: LINE(2), quantity: 1 }] } })
+    const names = f.refund!.lines.map(l => (l.found ? l.product! : ''))
+    expect(names.map(n => n.slice(n.lastIndexOf(', ')))).toEqual([', M', ', Long sleeve L'])
+    expect(names.every(n => [...n].length <= 120)).toBe(true)
   })
 
   it('an answer about other lines than the ones asked is not used', () => {

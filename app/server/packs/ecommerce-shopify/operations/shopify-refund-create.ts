@@ -61,6 +61,8 @@ const shippingWords = (a: RefundArgs) => moneyWords({ minor: a.shippingMinor ?? 
 const restockWords = (a: RefundArgs) => (a.restockLocationId === undefined ? 'no' : `yes, at location ${num(a.restockLocationId)}`)
 const emailWords = (a: RefundArgs) => `The customer gets Shopify’s refund email: ${a.notifyCustomer ? 'yes' : 'no'}.`
 
+const UNCHECKED_NOTE = 'Shopify couldn’t be asked for the items’ names or to check the amount.'
+
 /** Why Shopify would refuse this refund as it is now, for the agent to put right or tell the person. */
 function refundProblem(a: RefundArgs, f: CardFactsView): string | null {
   const r = f.refund
@@ -78,7 +80,7 @@ function refundProblem(a: RefundArgs, f: CardFactsView): string | null {
     }
     case 'amount_changed': return r.suggestedMinor === null || r.suggestedMinor === 0 ? `Shopify has nothing to refund for that, ${nothing} It may be refunded already.`
       : `For exactly these items and this shipping, Shopify refunds ${moneyWords({ minor: r.suggestedMinor, currency: a.amount.currency })} (${r.suggestedMinor} in minor units), with tax and discounts counted, not ${moneyWords(a.amount)}, ${nothing} If that is what the person wants, propose it with that amount, and say it’s different from any amount they named.`
-    case 'transactions': return `Shopify has no payment on this order to refund that to, ${nothing} It has to be looked at in Shopify.`
+    case 'transactions': return `Inhouse couldn’t match that amount to the order’s payments, ${nothing} It has to be refunded in Shopify.`
     case 'restock_part_fulfilled': return `Some units of a line have shipped and some haven’t, so it isn’t clear which would go back in stock, ${nothing} Propose the refund without a restock, and the stock change on its own.`
   }
 }
@@ -118,12 +120,14 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
     orderIds: [a.orderId], variantIds: [],
     refund: { orderId: a.orderId, lines: a.lines, ...(a.shippingMinor !== undefined ? { shippingMinor: a.shippingMinor } : {}), amount: a.amount, restock: a.restock },
   }),
-  detail: (a, f) => detailOf([
-    orderRow(f, a.orderId, { words: moneyWords(a.amount), currency: a.amount.currency }),
-    ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity)),
-  ]),
-  unreadNote: 'Shopify couldn’t be asked for the items’ names or to check the amount.',
+  detail: (a, f) => {
+    const order = orderRow(f, a.orderId, { words: moneyWords(a.amount), currency: a.amount.currency })
+    if (f.refund === undefined) return order === undefined ? null : { rows: [order], note: UNCHECKED_NOTE }
+    return detailOf([order, ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity))])
+  },
+  unreadNote: UNCHECKED_NOTE,
   problem: refundProblem,
+  oncePerCard: a => [...a.lines.map(l => l.lineItemId), ...((a.shippingMinor ?? 0) > 0 ? [`shipping of ${a.orderId}`] : [])],
   effects: { money: true, customer: true, destructive: false, access: false, unreviewed: false },
   memberMay: false,
   reversible: false,

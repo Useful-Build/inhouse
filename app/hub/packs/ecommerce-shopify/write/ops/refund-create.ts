@@ -5,6 +5,7 @@
 //    shipping, and each line's refundable and unfulfilled quantities. The call is refused, `sent: 'no'`, when
 //    - the order isn't found (`order`), or it was placed in another currency than the approved one, or in a presentment
 //      currency other than the shop's (`currency`: Stage 1 refunds only single-currency orders);
+//    - a line has fewer units left than are asked (`quantity`);
 //    - the suggested amount isn't the approved amount (`amount_changed`: "the refund amount changed");
 //    - the suggestion names no transaction to refund, or its transactions don't add up to the amount (`transactions`);
 //    - a line to restock still has both shipped and unshipped units to refund (`restock_part_fulfilled`). A restock is a
@@ -55,7 +56,9 @@ export const RefundCreateArgsSchema = z.strictObject({
 })
   .refine(a => a.lines.length > 0 || (a.shippingMinor ?? 0) > 0, { path: ['lines'], message: 'Refund at least one line or the shipping' })
   .refine(a => !a.restock || a.lines.length > 0, { path: ['restock'], message: 'Nothing to restock' })
-  .refine(a => a.restock === (a.restockLocationId !== undefined), { path: ['restockLocationId'], message: 'A location goes with a restock, and only then' })
+  // A new restock always names its location (the server's schema); one asked for before that may still be waiting, and goes out
+  // as it was approved, for Shopify to take or refuse.
+  .refine(a => a.restock || a.restockLocationId === undefined, { path: ['restockLocationId'], message: 'A location goes only with a restock' })
 export type RefundCreateArgs = z.infer<typeof RefundCreateArgsSchema>
 
 type RestockType = 'NO_RESTOCK' | 'RETURN' | 'CANCEL'
@@ -138,8 +141,8 @@ function money(v: unknown, currency: string): number | null {
 const count = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null)
 const lineNodes = (data: Record<string, unknown>) => (Array.isArray(data.lineItems) ? data.lineItems.map(obj) : [])
 /** `lookup`: the answer doesn't read, which says nothing about the refund. */
-type Checked = { ok: true; value: Looked } | { ok: false; why: Exclude<RefundProblem, 'quantity'> | 'lookup' }
-const no = (why: Exclude<RefundProblem, 'quantity'> | 'lookup'): Checked => ({ ok: false, why })
+type Checked = { ok: true; value: Looked } | { ok: false; why: RefundProblem | 'lookup' }
+const no = (why: RefundProblem | 'lookup'): Checked => ({ ok: false, why })
 
 /** Reads the lookup: the facts the mutation is built from, or why it isn't sent. */
 export function decideRefund(data: Record<string, unknown>, a: RefundCreateArgs): LookupVerdict<Looked> {
@@ -150,7 +153,8 @@ export function decideRefund(data: Record<string, unknown>, a: RefundCreateArgs)
 /** What a card says of a refund before anyone is asked: whether it would be refused as things are, and each line by name. Null when the answer doesn't read. */
 export function refundFacts(data: Record<string, unknown>, a: RefundAsk): CardRefundFacts | null {
   const c = checkRefund(data, a)
-  if (!c.ok && c.why === 'lookup') return null
+  const problem = c.ok ? null : c.why
+  if (problem === 'lookup') return null
   const nodes = lineNodes(data)
   const lines = a.lines.map((l): CardLineFacts => {
     const n = nodes.find(x => x?.id === l.lineItemId)
@@ -159,10 +163,8 @@ export function refundFacts(data: Record<string, unknown>, a: RefundAsk): CardRe
     const text = (v: unknown, max: number) => (typeof v === 'string' ? cap({ truncated: false }, v, max) : null)
     return { id: l.lineItemId, found: true, product: cap({ truncated: false }, n.title, CARD_FACTS_CAPS.product), variant: text(n.variantTitle, CARD_FACTS_CAPS.variant) ?? '', sku: text(n.sku, CARD_FACTS_CAPS.sku), left }
   })
-  // Shopify's suggestion for more units than are left isn't documented, so its amount says nothing then.
-  const over = lines.some((l, i) => l.found && a.lines[i]!.quantity > l.left)
   return {
-    problem: c.ok ? (over ? 'quantity' : null) : over && c.why === 'amount_changed' ? 'quantity' : c.why as RefundProblem,
+    problem,
     suggestedMinor: money(obj(obj(obj(data.order)?.suggestedRefund)?.amountSet)?.shopMoney, a.amount.currency),
     lines,
   }
@@ -174,6 +176,10 @@ function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
   if (data.order === null) return no('order')
   if (!order || order.id !== a.orderId) return no('lookup')
   if (order.currencyCode !== currency || order.presentmentCurrencyCode !== currency) return no('currency')
+
+  // Before the amount: Shopify's suggestion for more units than are left isn't documented, and a free item changes no amount.
+  const nodes = lineNodes(data)
+  if (a.lines.some(l => l.quantity > (count(nodes.find(n => n?.id === l.lineItemId)?.refundableQuantity) ?? Infinity))) return no('quantity')
 
   const suggested = obj(order.suggestedRefund)
   const amountSet = obj(suggested?.amountSet)
@@ -202,13 +208,11 @@ function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
   const restockTypes: RestockType[] = []
   if (!a.restock) restockTypes.push(...a.lines.map((): RestockType => 'NO_RESTOCK'))
   else {
-    const nodes = lineNodes(data)
     for (const l of a.lines) {
       const node = nodes.find(n => n?.id === l.lineItemId)
       const unfulfilled = count(node?.unfulfilledQuantity)
       const refundable = count(node?.refundableQuantity)
       if (unfulfilled === null || refundable === null) return no('lookup')
-      if (l.quantity > refundable) return no('amount_changed')
       if (unfulfilled === 0) restockTypes.push('RETURN')
       else if (unfulfilled === refundable) restockTypes.push('CANCEL')
       else return no('restock_part_fulfilled')
