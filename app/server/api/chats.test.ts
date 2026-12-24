@@ -101,6 +101,29 @@ describe('route 22: list (failures 1, 2, 7)', () => {
     expect(ids(await list(me(bob)))).toEqual([`${p}-e`])
   })
 
+  it('a pinned chat older than the first page comes with that page, apart from it; a deleted one, another person\'s or one on the page doesn\'t', async () => {
+    const p = `c-${uniq()}`
+    // More pins than the BrandAgent takes ids in one statement.
+    for (let i = 0; i < 102; i++) await chat(`${p}-pin${i}`, alice, { lastAt: 1_000 + i })
+    await chat(`${p}-gone`, alice, { lastAt: 1_001, deleted: true })
+    await chat(`${p}-bob`, bob, { lastAt: 1_001 })
+    await chat(`${p}-top`, alice, { lastAt: 9_000 })
+    await db.prepare('UPDATE chats SET pinned = 1').run()
+    for (let i = 0; i < 50; i++) await chat(`${p}-new${i}`, alice, { lastAt: 5_000 + i })
+    const one = await list(me(alice))
+    expect(one.status).toBe(200)
+    expect(ids(one)).toHaveLength(50)
+    expect(ids(one)[0]).toBe(`${p}-top`)
+    const pins = (one.body.pinned as { id: string; pinned: boolean }[])
+    expect(pins.every(c => c.pinned)).toBe(true)
+    expect(pins.map(c => c.id)).toEqual(Array.from({ length: 102 }, (_, i) => `${p}-pin${101 - i}`))
+    // The page after goes on from the page's own last chat, and carries no pins of its own.
+    const two = await list(me(alice), `?limit=2&cursor=${one.body.nextCursor as string}`)
+    expect(ids(two)).toEqual([`${p}-new0`, `${p}-pin101`])
+    expect(two.body).not.toHaveProperty('pinned')
+    expect((await list(me(alice), '?deleted=true')).body).not.toHaveProperty('pinned')
+  })
+
   it('an Admin lists only their own chats, never a Member\'s, another Admin\'s or a routine run\'s', async () => {
     const p = `c-${uniq()}`
     // Far ahead of every other test's chats, so the first page is these.
@@ -263,7 +286,8 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
 
   it('reads the runs, then the page in one D1 batch (the order, not the clock)', async () => {
     const id = `c-${uniq()}`
-    await chat(id, alice)
+    // Active now: the retention sweep, which the BrandAgent starts in the background, deletes chats as old as the others here.
+    await chat(id, alice, { lastAt: Date.now() })
     await insertMessages(id, 2)
     // Each read says when it starts and when it ends, and lets the others that were started meanwhile run before it ends.
     const log: string[] = []

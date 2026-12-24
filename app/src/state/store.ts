@@ -25,7 +25,7 @@ import { attachSeen, lateCards, startLive } from './store-live'
 import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, demoSetupHidden, demoSwitches, loadDemo, saveDemo } from './store-demo'
-import { LOCAL, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds, TURN_ID } from './store-helpers'
+import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds, TURN_ID } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -682,7 +682,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // Every deleted chat that is answering, open or not, stops, and says so (Undo brings it back with the note).
       // The agent cancels what waits in them and stops what answers; here their runs are forgotten.
       for (const id of ids) { stopLive(id); parkRun(id, true) }
-      agent.deleteChats(ids).catch(logFailure('could not delete the chats'))
+      for (const some of batches(ids)) agent.deleteChats(some).catch(logFailure('could not delete the chats'))
       // The open chat was deleted: move to the newest chat left (or a new chat), and remember both for Undo.
       // A second delete keeps the first `from`, so Undo goes back to the chat the person was really on.
       let moved = earlier?.moved ?? null
@@ -694,7 +694,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       }
       const all = [...(earlier?.ids ?? []), ...ids]
       const undo = () => {
-        agent.restoreChats(all).catch(logFailure('could not restore the chats'))
+        for (const some of batches(all)) agent.restoreChats(some).catch(logFailure('could not restore the chats'))
         // Undo goes back to the deleted chat only if the person is still where the delete moved them.
         const u = get()
         const here = u.page === 'chats' && !u.chatList && (moved?.to === null ? u.fresh : !u.fresh && u.chatId === moved?.to)

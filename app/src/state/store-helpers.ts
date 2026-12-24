@@ -25,6 +25,11 @@ export const logFailure = (what: string) => (e: unknown) => {
   console.warn(`Inhouse: ${what}.`, e)
   reportError('failure', e, what)
 }
+/** The most chats one delete or restore takes (`ChatIdsInputSchema`). */
+const CHAT_IDS_MAX = 50
+/** `ids` in groups one delete or restore takes: Select all, or an Undo of several deletes, can hold more. */
+export const batches = (ids: readonly string[]): string[][] =>
+  Array.from({ length: Math.ceil(ids.length / CHAT_IDS_MAX) }, (_, i) => ids.slice(i * CHAT_IDS_MAX, (i + 1) * CHAT_IDS_MAX))
 let pendingChat: string | null = null
 /**
  * The id the next chat started gets, made ahead while a new chat's page is open, so the agent can start its session
