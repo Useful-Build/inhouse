@@ -314,7 +314,11 @@ Today: the store's figures (product, Today build 2 PR 3)
             order's time; a figure with any unread day is null, mixed currencies give null, a refused read leaves its
             figure null (logged) until the next check, an order with more than 10 refunds leaves those days' refunds
             null, and all three null writes no summary. Every run stores the sales days it fully passed, so a store too
-            big for one check fills over several. A paused hub writes nothing; a tool or argument the hub refuses as
+            big for one check fills over several. Once a day, after the new day and the summary are written, it reads the older
+            days' sales again, newest first, so an order cancelled since its day was stored leaves them, and writes the summary
+            again; whatever stops that keeps the rows there were. The day's picks are dealt after that run, so they agree with the
+            figures it ends with. Stored refunds are never read again: an order past 60 days
+            answers no longer, and its refund would vanish. A paused hub writes nothing; a tool or argument the hub refuses as
             ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
             no Shopify or a disconnected one the check clears it and the stored days (another shop reads its own), a paused
             store keeps them, and a failed turn on a store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
@@ -325,8 +329,9 @@ Today: the store's figures (product, Today build 2 PR 3)
             hub/packs/ecommerce-shopify/figures-store.test.ts, src/agent/http/today.test.ts, e2e/api/today.spec.ts,
             e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
   Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
-            short as the waiting orders can; a day's sales are as read the morning after, so an order cancelled later
-            isn't taken back out; a brand pointed at another shop with no check in between keeps the old shop's days
+            short as the waiting orders can; an order cancelled later on the day a check read its day's sales stays in until
+            the next day's first check; in a store too big for one run, cancellations found by a later run change the figures and
+            not the picks already dealt; a refund counted on an earlier day than its order was cancelled stays in; a brand pointed at another shop with no check in between keeps the old shop's days
             until the next check that finds no store (an operator step)
 
 Today: what to reorder (the low stock card, supply facts and the agent's supply tools)
@@ -336,14 +341,18 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
   Expected: the card is worked out in code, never by the model (a low stock item in its result is dropped). When a store
             check's turn is submitted, the `stock-reads` task starts beside it: it reads the units each variant sold on the
             closed brand-local days of D-14..D-1 not yet stored in this zone (`stock_sales_days`), then the stock of every
-            variant they sold (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
+            variant they sold or an open purchase order waits for (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
             `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
-            retry time, and each run stores the days it fully passed, so the next check reads on from there.
+            retry time, and each run stores the days it fully passed, so the next check reads on from there. Once a day it then
+            reads the older days again, newest first and at most 10 pages a run, so an order cancelled since its day was stored
+            stops counting; whatever stops that keeps the rows, and the plan, there were.
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
             today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
-            minimum order and then to whole packs; the cost is that times the unit cost. Amber, or red when any of them
+            minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale,
+            as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
+            faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
             lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
             count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
@@ -358,7 +367,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             connected any more loses its stored sales and stock, never what a person said.
             `supply_get` gives any chat or routine the same plan, what's due first, up to 100 products an answer and the rest
             page by page (`skip`); the card's button has the agent read every page before it asks or orders. Sales and stock always come from one
-            read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
+            read: until a check has both, it answers from the read before, as of that day. A read of an earlier day says how many
+            days old it is and that later sales and deliveries aren't in it, and one more than 3 days old makes no purchase order
+            until a store check reads the stock again. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
             two products share, and a routine. When a save replaces values saved before, its answer lists them (the product,
@@ -374,7 +385,12 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
             not cleared by the agent (`saveSupply` can, `supply_save` doesn't take it yet). A card that needs no order after a save stays until the next check. A person's saved price in
-            another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
+            another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
+            a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
+            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A pace that may read low is marked, not corrected, so the
+            product's card can come late: Inhouse keeps no record of the days it could sell. It isn't marked for a sell-out of a
+            day or two that is back in stock, or for a product with one selling day, and the card's back says it of its lead
+            product only. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"
@@ -384,7 +400,11 @@ Today: the purchase order (made in Inhouse, sent by a person)
             `[data-order-line]` once answered); the file chip under the answer; `[data-md-message]` with "Copy message"
   Expected: the agent names the products and how many, and the day when the person gave one. The server fills in the
             supplier, SKU, title, unit cost and expected day from what `supply_get` shows, and refuses, with nothing
-            asked, an order with a fact missing, two suppliers or two currencies, saying which. The tool is there once the
+            asked, an order with a fact missing, two suppliers or two currencies, saying which. It also refuses a product on
+            another order that waits for its answer or is being made, in any task (low stock and sold out are fixed in tasks
+            of their own), without saying whose. For this task's own waiting order it has the agent take that one back first, to
+            ask again with the change. A product on an open order made since the agent last read the plan is refused too, naming
+            the order: it reads the plan again and orders what is still short, or what the person still wants, so a top-up goes through. The tool is there once the
             store's stock was read. The card is always an exact approval ("Approve" or "No", never "Always allow"), the
             asker's own to answer, and says each line, the total, the expected day and "Nothing is sent to the supplier.
             You get the file and a message to send."
@@ -392,8 +412,11 @@ Today: the purchase order (made in Inhouse, sent by a person)
             spreadsheet, "PO-7 Kestrel Supply.xlsx", in the task and the Library, all or nothing; a second yes or a retry
             makes nothing more. No connected tool is called and nothing leaves Inhouse. The agent then writes the message
             to the supplier in the task, for the person to copy. While it waits the card is a table (item with its SKU, units,
-            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, 14 days from
-            today"; once answered it's one line ("3 items, $34,470, expected Mon, Nov 30"). It never says it goes out or
+            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, if approved today";
+            once answered it's one line ("3 items, $34,470, expected 14 days after approval") and what came of it ("PO-7 is ready,
+            expected Nov 30."). The delivery days count from the approval, for the order, its file and what is on its way. A day the
+            person named is kept ("Expected Mon, Nov 30, 14 days from today"); approved after that day has passed, no order is made
+            and the card says why. It never says it goes out or
             moves money: "Being made", "Not made", "You said no. No order was made." One that stopped halfway asks what became of
             it and takes only the answer Inhouse's own record of the order bears out. The message is a ` ```message ` block,
             drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
@@ -405,7 +428,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
             one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
             whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
-            on its way until its day, and a person says when it came in. An order closes by itself at a check's end once
+            on its way until its day, and a person says when it came in. So does an order made on a later day than the stock
+            read it starts from: what landed between the two can't be told from its own units. An order closes by itself at a check's end once
             nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
             Activity line each; never in a routine)
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
@@ -417,8 +441,9 @@ Today: the purchase order (made in Inhouse, sent by a person)
             (the demo's Busy morning: the low stock card's button to the file and the message)
   Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
-            last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
-            can't be opened again
+            last tenth of an order the count closed, landing after its day, can count as a small new order's. So can stock
+            that lands on the order's own day, after that day's stock read. Two orders for one
+            product asked for at the same instant can both get a card. A closed order can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios
