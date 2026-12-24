@@ -110,8 +110,7 @@ const firstWords = (text: string): string => {
 }
 
 /** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After a failed send or a reload it waits paused: only Send now sends it (D). Edit waits while another message is being
- *  edited (F), and all three while the message is on its way to the agent. */
+ *  Paused, only Send now sends it (D). Edit waits while another is edited (F), all three while it is on its way to the agent. */
 function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
   const phone = useUi(s => s.phone)
   const words = firstWords(q.text)

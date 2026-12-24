@@ -1669,7 +1669,8 @@ Chat: queue and edit
             buttons wait while it is on its way); messages go in the order they were typed, one behind a file still
             uploading too. A send that failed, or a reload before the agent had it, leaves it Paused with Edit, Send now
             and Remove, and Send now never asks it twice; a reload keeps its words, not its files (product). Stop ends
-            that answer only and the queue carries on. Send now keeps the model the message was queued with. Escape in
+            that answer only and the queue carries on, and so does Undo of a Regenerate with a message queued behind
+            it. Send now keeps the model the message was queued with. Escape in
             an edit restores the draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question
             keeps its quote and files
   Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
