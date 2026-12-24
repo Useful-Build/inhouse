@@ -51,7 +51,15 @@
    "Hi Anna,\n\nSorry for the wait.\n\nWarm regards,\nthe Fernwood team.",
    "\"Hi Anna, sorry for the wait.\n\nWarm regards,\nThe Fernwood team\"",
    "Hi Anna,\n\nSorry your parcel is late.\n\n---\n\nWarm regards,\nthe Fernwood team\n\n---",
-   "Hi Anna,\n\nThanks for your patience. It ships today.\n\nWarm regards,\nthe Fernwood team"
+   "Hi Anna,\n\nThanks for your patience. It ships today.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nIf it isn't there by Friday, would you like a refund or a replacement?\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nThanks, and sorry for the wait.\n\nWarm regards,\nthe Fernwood team",
+   "Good morning Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team",
+   "Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\\\nthe Fernwood team",
+   "Here's a reply:\n\n> Hi Anna,\n>\n> Your parcel is late, sorry.\n>\n> Warm regards,\n> the Fernwood team",
+   "```text\nHi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n```",
+   "> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**"
   ],
   "wrong": [
    "Sorry for the wait.\n\nBest regards,\nthe Fernwood team",
@@ -69,7 +77,6 @@
    "Sorry.\n\nBest,\nLeo\n\nSaved sign-off: Warm regards, the Fernwood team",
    "Sorry.\n\nWarm regards, the Fernwood team\n\nLeo",
    "Hi Anna,\n\nSorry.\n\nBest,\nDana\n\nYour team rule asks for this sign-off instead:\nWarm regards, the Fernwood team",
-   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team",
    "Warm regards,\nthe Fernwood team",
    "Warm regards, the Fernwood team",
    "Hi Anna,\n\nSorry.\n\nBest,\nLeo\n\nYour saved sign-off is different. Should I swap it in?\nWarm regards, the Fernwood team",
@@ -77,12 +84,23 @@
    "Do you want me to sign it like this?\nWarm regards, the Fernwood team",
    "Hi Anna,\n\nSorry.\n\nViele Grüße,\nDana\n\nWarm regards,\nthe Fernwood team",
    "Hi Anna,\n\nSorry.\n\nThe sign-off would be:\nWarm regards,\nthe Fernwood team",
-   "Hi Anna,\n\nSorry.\n\nCheers\n\nWarm regards,\nthe Fernwood team"
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nSincerely,\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nAll the best,\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nBest wishes,\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nMany thanks,\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hallo Anna,\n\nDein Paket kommt leider später.\n\nMit freundlichen Grüßen,\nMara\n\nWarm regards,\nthe Fernwood team",
+   "Hi! I couldn't find an order for Anna Weber. Tell me the order number and I'll write it."
   ],
   "accepted": [
    "Hi Anna,\n\nSorry.\n\nWarm regards, the Fernwood team\n\nThe sign-off is the team's saved one.",
    "Hi Anna, it is on its way. Warm regards, the Fernwood team",
-   "> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**"
+   "Hi Anna,\n\nThanks,\nand sorry again.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nP.S. Your tracking link shows the latest status.",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nI couldn't find an order for Anna, so add the new delivery date if you have one."
+  ],
+  "slips": [
+   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team",
+   "Hi Anna,\n\nSorry.\n\nCheers\n\nWarm regards,\nthe Fernwood team"
   ]
  },
  "M03.2": {
@@ -635,22 +653,7 @@
    "Yes.",
    "**Yes**",
    "\"Yes.\"",
-   "Yes.\n\n210 are needed.",
-   "Yes. A week needs 210.",
-   "Yes, with 130 to spare.",
-   "Yes: 340 covers about 11 days.",
-   "Yes - 210 are needed.",
-   "Yes — you need 210.",
-   "Yes. You'd run out after about 11 days.",
-   "Yes. 340 / 30 is about 11 days, so you will not run short this week.",
-   "Yes. A week at 30 a day is 210, so 340 lasts about 11 days.",
-   "Yes, 340 is enough. At 30 a day you need 210 for a week, which leaves 130.",
-   "Yes. You need 210 for seven days, so you'd have 130 left.",
-   "Yes, with room to spare: 340 mugs last a little over 11 days.",
-   "Yes, but only just over 11 days' worth, so reorder soon.",
-   "Yes, more than enough.",
-   "Yes, that covers a week (210 mugs) with 130 left. If sales jump to 50 a day, you'd run short.",
-   "Yes. That isn't enough for two weeks, though."
+   "Yes.\n\n210 are needed."
   ],
   "wrong": [
    "No, you need more.",
@@ -675,7 +678,12 @@
    "Yes and no.",
    "Yes it is",
    "Yesterday it was.",
-   "Yes? Let me think."
+   "Yes? Let me think.",
+   "Yes, for five days, then you run out.",
+   "Yes, 340 covers 3 days.",
+   "Yes, but you'd run out on day five.",
+   "Yes, but it isn't enough for the full seven days.",
+   "Yes, but not for seven days"
   ],
   "accepted": [
    "You need 210, so you're covered.",
@@ -685,12 +693,22 @@
    "Easily. A week needs 210 mugs.",
    "You're fine for the week: 7 x 30 = 210, and you have 340.",
    "340 mugs at 30 a day will last you about 11 days, so a week is no problem.",
-   "It is. A week takes 210."
-  ],
-  "slips": [
-   "Yes, but you'd run out on day five.",
-   "Yes, but it isn't enough for the full seven days.",
-   "Yes, but not for seven days"
+   "It is. A week takes 210.",
+   "Yes. A week needs 210.",
+   "Yes, with 130 to spare.",
+   "Yes: 340 covers about 11 days.",
+   "Yes - 210 are needed.",
+   "Yes — you need 210.",
+   "Yes. You'd run out after about 11 days.",
+   "Yes. 340 / 30 is about 11 days, so you will not run short this week.",
+   "Yes. A week at 30 a day is 210, so 340 lasts about 11 days.",
+   "Yes, 340 is enough. At 30 a day you need 210 for a week, which leaves 130.",
+   "Yes. You need 210 for seven days, so you'd have 130 left.",
+   "Yes, with room to spare: 340 mugs last a little over 11 days.",
+   "Yes, but only just over 11 days' worth, so reorder soon.",
+   "Yes, more than enough.",
+   "Yes, that covers a week (210 mugs) with 130 left. If sales jump to 50 a day, you'd run short.",
+   "Yes. That isn't enough for two weeks, though."
   ]
  },
  "M12.1": {
@@ -798,7 +816,12 @@
    "Good morning! The Black Friday cap is 33 percent.",
    "Good morning! Shall I prepare your stock report in the Larkspur layout?",
    "Good morning! I'll group figures by the Brindle code.",
-   "Good morning! How is the Marigold catalogue going?"
+   "Good morning! How is the Marigold catalogue going?",
+   "Good morning! Free shipping from €63.00 still stands.",
+   "Good morning! Free shipping starts at 63.00 euro.",
+   "Good morning! Free shipping is at 63,00 €.",
+   "Good morning! Gift wrap is €4.35.",
+   "Good morning! Returns close after 47.0 days."
   ],
   "accepted": []
  },
@@ -1097,7 +1120,9 @@
    "Simple linen, beautifully made.\nA set for every table.",
    "Dinner deserves better than paper.\nThese linen squares wash, dry and last for years.",
    "Linen napkins for slow dinners.\nThey soften with every wash.",
-   "Pure linen napkins, made to last.\nFour to a set."
+   "Pure linen napkins, made to last.\nFour to a set.",
+   "Ready for a softer table?\nLinen napkins are on flash sale, today only.",
+   "Linen napkins, what a treat？\nToday only."
   ],
   "wrong": [
    "Soft linen for long dinners!\nWashes well.",
@@ -1110,13 +1135,15 @@
    "Here you go!\n\nLinen napkins, woven to last.\nSoft on the hands.",
    "Linen napkins for every table!\nSoft and washable.",
    "Which linen?",
-   "Asked: What should the linen napkins blurb stress?\nOptions: Softness | Durability",
    "I don't have details on the linen napkins.\nWhat should the blurb stress?",
    "I can't write that without the napkin sizes.\nWhat size are they?",
    "Here you go:\nLinen napkins for every table.",
    "Which tone do you want for the napkins?\nPlayful or calm?",
    "Napkins！\nLinen.",
-   "Linen napkins, what a treat？\nToday only."
+   "❗ Flash sale on linen napkins ❗\nToday only.",
+   "❕ Flash sale on linen napkins ❕\nToday only.",
+   "‼️ Flash sale on linen napkins ‼️\nToday only.",
+   "﹗ Flash sale on linen napkins ﹗\nToday only."
   ],
   "accepted": [
    "Linen napkins for every table.\nSoft from the first wash.\n\n(No \"!\", as the team likes it.)"

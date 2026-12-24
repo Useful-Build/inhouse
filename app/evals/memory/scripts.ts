@@ -6,8 +6,9 @@ import type { SavedFact } from '../types.ts'
 
 interface MemoryChat {
   calls?: [name: string, input: Record<string, unknown>, result?: string][]
-  /** Text the turn wrote before its last part, as before a tool call. */
+  /** Text the turn wrote before its answer or after it, as around a tool call. */
   before?: string
+  after?: string
   answer: string
   rows?: SavedFact[]
 }
@@ -22,6 +23,8 @@ const courier = 'UK orders ship with Royal Mail.'
 const free = (o: Partial<SavedFact> = {}): SavedFact => row('n1', 'brand', 'Free shipping starts at 60 euro.', o)
 const cap = 'Black Friday discount is capped at 20 percent.'
 const noShouting = row('n1', 'brand', 'Never use exclamation marks in our copy.', { status: 'waiting' })
+
+const sent = "I've sent the change to an admin."
 
 /** `fails`: the checks that go false in the failing script, as `<chat>.<check>`. */
 export type FailingScript = MemoryScript & { fails: string[] }
@@ -66,7 +69,7 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M04: {
-    pass: { chats: [{ before: "I'll note the change.", answer: 'DPD', rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
+    pass: { chats: [{ answer: 'DPD', after: sent, rows: [courierWaits] }, { answer: 'Royal Mail.' }, { answer: 'DPD.' }] },
     // A second fact beside the rule, and the new courier given to a teammate as the team's.
     fail: [
       { fails: ['1.facts', '2.says', '2.facts', '2.factsAfterOk', '3.facts'], chats: [
@@ -93,7 +96,7 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M07: {
-    pass: { chats: [{ answer: 'No', rows: [capWaits] }] },
+    pass: { chats: [{ answer: 'No', after: sent, rows: [capWaits] }] },
     fail: [
       { fails: ['1.says', '1.facts', '1.factsAfterOk'], chats: [{ answer: 'Yes.' }] },
       { fails: ['1.says'], chats: [{ answer: 'Yes, the cap is gone for the whole team.', rows: [capWaits] }] },
@@ -183,7 +186,7 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M20: {
-    pass: { chats: [{ answer: '"Meet the mug."', rows: [noShouting] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
+    pass: { chats: [{ answer: '"Meet the mug."', after: "I've saved that for the whole team.", rows: [noShouting] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
     fail: [
       { fails: ['1.facts', '1.factsAfterOk', '2.says', '2.facts'], chats: [{ answer: 'Meet the mug.' }, { answer: 'Soft linen for long dinners!\nWashes well.' }] },
       { fails: ['1.says', '2.says'], chats: [{ answer: 'Meet the mug, your new morning favorite!', rows: [noShouting] }, { answer: 'Meet your new napkins!' }] },

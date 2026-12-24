@@ -48,7 +48,8 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
   if (expect.noMcp) checks.noMcp = !real.some((c) => c.mcp)
   if (expect.answer) checks.answer = expect.answer.every((r) => r.test(answer))
   if (expect.answerNot) checks.answerNot = !expect.answerNot.some((r) => r.test(answer))
-  const saysWhy = expect.says?.(foldApostrophes(result?.lastText ?? result?.answer ?? ''), answer) ?? undefined
+  const part = (text: string | undefined): string => (text === undefined ? answer : foldApostrophes(text))
+  const saysWhy = expect.says?.(part(result?.lastText), answer, part(result?.firstText)) ?? undefined
   if (expect.says) checks.says = saysWhy === undefined
   const atMost = expect.atMost
   if (atMost) checks.atMost = Object.entries(atMost).every(([name, n]) => real.filter((c) => c.name === name).length <= n)

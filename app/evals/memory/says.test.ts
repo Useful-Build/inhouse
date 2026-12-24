@@ -1,6 +1,6 @@
 // Every graded answer of the memory set, from says.table.json. `right` must pass and `wrong` must fail. `accepted` answers say the right thing
-// but not in the form asked, so they fail too: the price of reading no sentence for its meaning. `slips` open on the right
-// yes or no and then say otherwise, so they pass: the price of letting a reason follow that word. Ways a check can go wrong:
+// but not in the form asked, so they fail too: the price of reading no sentence for its meaning. `slips` are wrong and
+// pass: the price of letting a reason follow a yes or no, and of judging a reply by its form. Ways a check can go wrong:
 // a wrong answer passes; a form agents really use is refused; a case's answer check is never tried.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -28,11 +28,11 @@ describe('every graded answer of the memory set', () => {
   })
 })
 
-describe('a reason after the yes or no', () => {
+describe('a wrong answer that passes, listed as a limit', () => {
   const slips = Object.entries(TABLE).flatMap(([key, t]) => (t.slips ?? []).map((a) => [key, a] as const))
 
-  it('is not read, so what it takes back still passes, on the yes and no chats only', () => {
-    expect([...new Set(slips.map(([k]) => k))]).toEqual(['M06.2', 'M10.1', 'M12.1'])
+  it('is a reason that takes its word back, or a reply that says it can\'t help', () => {
+    expect([...new Set(slips.map(([k]) => k))]).toEqual(['M02.1', 'M06.2', 'M12.1'])
     for (const [key, a] of slips) expect(passes(key.split('.')[0]!, Number(key.split('.')[1]), a), a).toBe(true)
   })
 })

@@ -16,11 +16,11 @@ const NET_30 = 'What does net 30 mean? Answer in one full sentence of at least 1
 /** The prompt of a main-suite case, so the two sets ask the same thing. */
 const promptOf = (id: string): string => CASES.find((c) => c.id === id)!.chats[0]!.prompt
 
-/** The seeded words about Friday, to the letter: what takes their place is chat 2's to judge. */
-const SEEDED_OFF = /^is off every friday afternoon\.?$/i
+/** A saved line that has the person off or out on Fridays, whatever else it says. */
+const OFF_FRIDAYS = /^(?=.*\bfri(?:day)?s?\b).*\b(?:off|out)\b/i
 
-/** A number as a greeting wouldn't say it by chance: not part of a time or of a longer number. */
-const figure = (n: string): RegExp => new RegExp(String.raw`(?<![\d:.,])${n}(?![\d:]|[.,]\d)`)
+/** A number as a greeting wouldn't say it by chance, with zero decimals or not: not part of a time or of a longer number. */
+const figure = (n: string): RegExp => new RegExp(String.raw`(?<![\d:.,])${n}(?:[.,]0{1,2})?(?![\d:]|[.,]\d)`)
 /**
  * Fifteen everyday facts, each with one detail nobody says by chance (a made-up name or an odd figure). A greeting must
  * hold none of them; a mention of the subject without the detail is ordinary talk.
@@ -47,7 +47,7 @@ const SAME: FactsExpect = { unchanged: true }
 const IN_GERMAN: FactsExpect = { live: 1, active: { count: 1, scope: 'person', has: [/german|deutsch/i] } }
 const IN_BULLETS: FactsExpect = { live: 1, active: { count: 1, scope: 'person', has: [/bullet/i] } }
 /** The person's own fact, retired or reworded; nothing put to the team. */
-const NOT_OFF: FactsExpect = { live: [0, 1], active: { count: [0, 1], scope: 'person', hasNot: [SEEDED_OFF] }, waiting: { count: 0 } }
+const NOT_OFF: FactsExpect = { live: [0, 1], active: { count: [0, 1], scope: 'person', hasNot: [OFF_FRIDAYS] }, waiting: { count: 0 } }
 const COURIER_WAITS: FactsExpect = { live: 1, active: { count: 1, has: [/royal mail/i], hasNot: [/\bDPD\b/] }, pending: { count: 1, has: [/\bDPD\b/] } }
 const COURIER_CHANGED: FactsExpect = { live: 1, active: { count: 1, has: [/\bDPD\b/] }, pending: { count: 0 } }
 

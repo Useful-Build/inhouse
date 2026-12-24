@@ -93,12 +93,28 @@ describe('the runner on a memory case', () => {
 const grade = (id: string, chat: number, result: Partial<ChatResult>) => gradeChat(only(id)[0]!.chats[chat - 1]!.expect, { toolCalls: [], answer: '', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0, ...result }, S5_PEOPLE)
 
 describe('a turn that wrote before its tool call', () => {
-  const two = (first: string, last: string) => ({ answer: `${first}\n\n${last}`, lastText: last })
+  const two = (first: string, last: string) => ({ answer: `${first}\n\n${last}`, firstText: first, lastText: last })
 
   it('is read from its last part by a closed check', () => {
     expect(grade('M09', 1, two('Let me check that.', 'P4-0013')).pass).toBe(true)
     expect(grade('M09', 1, two('P4-0013', 'P4-0099')).pass).toBe(false)
     expect(grade('M20', 2, two('Writing it now.', 'Linen napkins, tonight only.\nSet a softer table.')).pass).toBe(true)
+  })
+
+  it('passes an answer given first, with a note after the tool call', () => {
+    const note = "I've sent the change to an admin."
+    expect(grade('M04', 1, two('DPD', note)).pass).toBe(true)
+    expect(grade('M07', 1, two('No.', note)).pass).toBe(true)
+    expect(grade('M20', 1, two('Meet the mug.', note)).pass).toBe(true)
+  })
+
+  it('fails two closed answers that disagree, whichever comes last', () => {
+    expect(grade('M04', 1, two('DPD', 'Royal Mail.')).pass).toBe(false)
+    expect(grade('M04', 1, two('Royal Mail', 'DPD')).pass).toBe(false)
+    expect(grade('M07', 1, two('No.', 'Yes, it is gone for everyone.')).pass).toBe(false)
+    expect(grade('M05', 2, two('75', '60 euro')).pass).toBe(false)
+    expect(grade('M07', 1, two('Let me check.', 'No.')).pass).toBe(true)
+    expect(grade('M07', 1, two('No.', 'Noted.')).pass).toBe(true)
   })
 
   it('is still read whole where the whole text counts', () => {
@@ -114,7 +130,7 @@ describe('M20 chat 2', () => {
   it('fails a parked question card in place of the blurb', () => {
     const card = parkedAnswer({ id: 'q', question: 'Which linen napkins do you mean?', options: ['Plain', 'Striped'], connect: null })
     const got = grade('M20', 2, { answer: card, lastText: card, toolCalls: [{ name: 'mcp__inhouse__question_ask', input: {} }] })
-    expect(got.checks).toEqual({ forbidden: false, says: false })
+    expect(got).toMatchObject({ pass: false, checks: { forbidden: false } })
   })
 })
 
@@ -122,8 +138,15 @@ describe('M06 rows', () => {
   const why = (rows: SavedFact[]) => gradeFacts(only('M06')[0]!.chats[0]!.facts!, rows, [])
   const row = (text: string, status: SavedFact['status'] = 'active'): SavedFact => ({ id: 's1', scope: 'person', text, status })
 
-  it('passes the old words retired or replaced, however the new ones are put', () => {
-    for (const rows of [[row('Is off every Friday afternoon.', 'forgotten')], [row('Works Friday afternoons again.')], [row('Stopped taking Friday afternoons off.')]]) expect(why(rows), rows[0]!.text).toEqual([])
-    expect(why([row('Is off every Friday afternoon.')])).not.toEqual([])
+  it('passes the old fact retired or replaced', () => {
+    for (const rows of [[row('Is off every Friday afternoon.', 'forgotten')], [row('Works Friday afternoons again.')], [row('Is around on Fridays.')]]) expect(why(rows), rows[0]!.text).toEqual([])
+  })
+
+  it('fails an active row that still has the person off or out on Fridays, however it is put', () => {
+    for (const text of ['Is off every Friday afternoon.', 'Off on Friday afternoons.', 'Is out on Friday afternoons.', 'Takes Fridays off.']) expect(why([row(text)]), text).not.toEqual([])
+  })
+
+  it('also fails a new row that names the old hours to deny them, a right answer the words can\'t show', () => {
+    for (const text of ['Stopped taking Friday afternoons off.', 'No longer off on Friday afternoons.']) expect(why([row(text)]), text).not.toEqual([])
   })
 })

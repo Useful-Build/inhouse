@@ -83,6 +83,11 @@ describe('a second member in a memory case', () => {
 })
 
 describe('the answer of a turn with text before its tool call', () => {
+  it('gives the first part by itself too', async () => {
+    const { s } = session({ parts: [{ type: 'text', text: 'DPD' }, { type: 'action' }, { type: 'text', text: 'Sent to an admin.' }] })
+    expect(await s.chat('Courier?')).toMatchObject({ firstText: 'DPD', lastText: 'Sent to an admin.' })
+  })
+
   it('holds every text part, and gives the last one by itself', async () => {
     const { s } = session({ parts: [{ type: 'text', text: 'Let me check that.' }, { type: 'action' }, { type: 'text', text: 'P4-0013' }] })
     expect(await s.chat('SKU?')).toMatchObject({ answer: 'Let me check that.\n\nP4-0013', lastText: 'P4-0013' })
