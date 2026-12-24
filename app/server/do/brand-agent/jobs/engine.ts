@@ -21,6 +21,7 @@ import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
 import { connectionsOffFrom } from '../run-start.ts'
+import { taskOf, turnOff } from '../called-off.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
@@ -270,19 +271,28 @@ export class JobEngine {
   /**
    * A person stopped or interrupted a turn: marked in the same step, so a race with the server's cut never carries
    * the job on (and a root turn never becomes one); a turn of a live job cancels the job. `spare`: the turn the
-   * person's own action is ending (an interrupt), left to it.
+   * person's own action is ending (an interrupt), left to it. A turn that carries a task on (an action's result, an
+   * answered question) ends that task: the turns before it are marked too, so nothing else of theirs starts it again. One
+   * still queued isn't what the person saw running, so only it goes.
    */
   personStopped(t: TurnRow, spare: boolean): void {
-    this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', t.turn_id)
-    // An action it asked may have settled while it ran: the turn queued to carry on from that result is stopped with it.
-    this.stopResults("state = 'queued' AND client_key IN (SELECT 'act_' || action_id FROM ask_parts WHERE turn_id = ?)", t.turn_id)
-    if (t.job_id !== null) this.endJob(t.job_id, 'cancelled', spare ? t.turn_id : undefined)
+    const task = t.state === 'queued' ? [t] : taskOf(this.h.sql, t)
+    for (const u of task) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
+    this.callOff(t.chat_id, "state = 'queued'")
+    for (const u of task) if (u.job_id !== null) this.endJob(u.job_id, 'cancelled', spare ? t.turn_id : undefined)
   }
 
-  /** Stops the unfinished turns that carry on from an action's result and match `where`. */
-  private stopResults(where: string, arg: string): void {
-    const turns = this.h.sql.exec<TurnRow>(`SELECT * FROM turns WHERE source = 'action' AND state IN ('queued', 'starting', 'live') AND fenced = 0 AND ${where}`, arg).toArray()
-    for (const t of turns) this.h.stop(t)
+  /**
+   * After a Stop or a Cancel, in the same step: the turns in `states` that would carry on from a called-off action's
+   * result are stopped (called-off.ts). `spare`: as `personStopped`'s.
+   */
+  private callOff(chatId: string, states: string, spare?: string): void {
+    const turns = this.h.sql.exec<{ turn_id: string }>(`SELECT turn_id FROM turns WHERE chat_id = ? AND source = 'action' AND fenced = 0 AND ${states}`, chatId).toArray()
+    for (const { turn_id: id } of turns) {
+      // Read now: stopping one may have let the next start.
+      const t = this.h.turn(id)!
+      if (id !== spare && turnOff(this.h.sql, t)) this.h.stop(t)
+    }
   }
 
   /** `POST /api/jobs/:id/cancel` (the chat's owner only): one synchronous step; an ended job answers as it is. */
@@ -349,7 +359,7 @@ export class JobEngine {
       else this.h.stop(t)
     }
     // A result asked before the job existed comes back in a turn that is none of the job's own: cancelled, it ends too.
-    if (outcome === 'cancelled') this.stopResults('asked_job_id = ?', jobId)
+    if (outcome === 'cancelled') this.callOff(job.chat_id, "state IN ('queued', 'starting', 'live')", spare)
     // The job's question closes with it, whatever ended it and whatever the job's state said (its deferred turn may sit
     // between its checkpoint and `released`): a later answer can't resume an ended job, and the chat takes messages again.
     if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`)

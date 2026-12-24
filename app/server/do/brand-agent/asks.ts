@@ -42,8 +42,10 @@ import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
 import { inSlack } from '../../slack/shared.ts'
-import type { AgentCore, TurnRow } from './core.ts'
+import type { AgentCore } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
+import { actionOff, askersOf, resumeKey, resumeKeyParts, turnOff } from './called-off.ts'
+export { resumeKey, resumeKeyParts } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
@@ -79,16 +81,6 @@ export const TURN_END_KIND = 'ask-turn-end'
 export const ASKS_SWEEP_KIND = 'asks-sweep'
 export const deliverTaskId = (actionId: string): string => `${DELIVER_KIND}:${actionId}`
 export const turnEndTaskId = (turnId: string): string => `${TURN_END_KIND}:${turnId}`
-/**
- * A resume turn's key: one per action and try, so a retried submit answers the same turn. The first try is `act_<id>`;
- * a try cancelled before it started (below) is followed by `act_<id>-<n>`.
- */
-export const resumeKey = (actionId: string, n = 0): string => (n === 0 ? `act_${actionId}` : `act_${actionId}-${n}`)
-/** The action and try a resume key names, or null. */
-export function resumeKeyParts(key: string): { actionId: string; n: number } | null {
-  const m = /^act_(ac_[A-Za-z0-9_-]{22})(?:-([1-9][0-9]?))?$/.exec(key)
-  return m ? { actionId: m[1]!, n: m[2] === undefined ? 0 : Number(m[2]) } : null
-}
 /**
  * Why a resume turn may be cancelled before it starts and still be owed: the brand was paused, the pool was full, or the
  * chat began waiting on a question while it was queued (`session_unusable`, as a job's continuation, jobs/rules.ts). Any
@@ -487,27 +479,20 @@ export class Asks {
       'SELECT DISTINCT p.action_id FROM ask_parts p JOIN turns t ON t.turn_id = p.turn_id WHERE t.chat_id = ?', chatId).toArray()) this.changed(r.action_id)
   }
 
-  /** The turn that asked for the action, the last one when a later turn asked for the same card again; null once its row is gone. */
-  private asker(row: ReportRow): TurnRow | null {
-    const last = this.p.sql.exec<{ turn_id: string }>('SELECT turn_id FROM ask_parts WHERE action_id = ? ORDER BY at_ms DESC, rowid DESC LIMIT 1', row.id).toArray()[0]
-    const id = last?.turn_id ?? row.turnId
-    return id === null ? null : this.p.core.turn(id)
-  }
-
   /**
-   * The job the action was asked in. Its own is stamped when its tool is called; a job's root turn asks before it becomes
-   * the job, so its actions name none, and the asking turn's own job stands in, or the job that turn was itself a resume of.
+   * The job whose task the result carries on: the newest asking turn's that isn't called off. The action's own job is the
+   * one its first asking turn was in; a job's root turn asks before it becomes the job, so its actions name none, and the
+   * turn's own job stands in, or the job that turn was itself a resume of.
    */
-  private jobOf(row: ReportRow, asking: TurnRow | null): string | null {
-    return row.jobId ?? asking?.job_id ?? asking?.asked_job_id ?? null
+  private jobOf(row: ReportRow): string | null {
+    const asking = askersOf(this.p.sql, row.id, row).find(t => !turnOff(this.p.sql, t))
+    if (asking === undefined) return row.jobId
+    return (asking.turn_id === row.turnId ? row.jobId : null) ?? asking.job_id ?? asking.asked_job_id
   }
 
-  /** The person ended the task the action was asked in: they stopped the turn that asked, or its job was cancelled. */
+  /** Whether the person ended the task the action was asked in: then no turn is started. */
   private calledOff(row: ReportRow): boolean {
-    const asking = this.asker(row)
-    if (asking?.person_stop === 1) return true
-    const jobId = this.jobOf(row, asking)
-    return jobId !== null && this.p.sql.exec("SELECT 1 FROM jobs WHERE job_id = ? AND outcome = 'cancelled'", jobId).toArray().length > 0
+    return actionOff(this.p.sql, row.id, row)
   }
 
   /** No one to tell: the chat deleted or not there, the asker no longer an active member, or the task called off. */
@@ -561,12 +546,14 @@ export class Asks {
     let answer: SendTurnResult | Refusal
     try {
       // The job it is the tail of (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
-      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: this.jobOf(row, asking) })
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: this.jobOf(row), admitIf: () => !actionOff(this.p.sql, row.id, row) })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'
     }
     if (!('refused' in answer)) return 'submitted'
+    // A Stop or a Cancel landed while it was being submitted.
+    if (this.calledOff(row)) return 'gone'
     const { code, reason } = answer.refused
     if (reason !== undefined && RETRY_REFUSALS.has(reason)) return 'retry'
     if (reason === 'session_damaged') return 'parked'
