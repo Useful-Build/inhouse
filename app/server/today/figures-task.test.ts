@@ -314,6 +314,37 @@ describe('figures: unread days are null, never 0', () => {
     expect(calls.map(c => c.name)).toEqual(['figures_waiting_page'])
   })
 
+  it('an order cancelled and refunded after its day was stored leaves sales and refunds alike from the next day on, and is read again once a day', async () => {
+    const kept = order(`${addDays(TODAY, -2)}T16:00:00Z`, 2500)
+    const live = order(`${addDays(TODAY, -1)}T16:00:00Z`, 9000)
+    await runCheck(fakeHub([kept, live]).hub, NOW)
+    expect((await stored())?.sales?.total).toEqual({ minor: 11_500, currency: 'USD' })
+    const cancelled: Order = { ...live, cancelledAt: `${TODAY}T18:00:00Z`, financial: 'REFUNDED', refunds: [{ createdAt: `${TODAY}T18:00:00Z`, amount: '90.00' }] }
+    const next = NOW + 86_400_000
+    const { hub, calls } = fakeHub([kept, cancelled])
+    await runCheck(hub, next)
+    expect(await stored()).toMatchObject({ sales: { total: { minor: 2500 } }, refunds: { total: { minor: 0 } } })
+    // The new day comes before the days read again.
+    expect(calls.map(c => [c.name, c.args.from, c.args.to])).toEqual([
+      ['figures_sales_page', TODAY, addDays(TODAY, 1)], ['figures_refunds_page', TODAY, addDays(TODAY, 1)], ['figures_waiting_page', undefined, undefined],
+      ['figures_sales_page', addDays(TODAY, -13), TODAY], ['figures_refunds_page', addDays(TODAY, -13), TODAY],
+    ])
+    const later = fakeHub([kept, cancelled])
+    await runCheck(later.hub, next + 3_600_000)
+    expect(later.calls.map(c => c.name)).toEqual(['figures_waiting_page'])
+  })
+
+  it('a store too big to read again in one check keeps the days it had, and has the new day', async () => {
+    const each = (n: number) => Array.from({ length: 14 }, (_, d) => Array.from({ length: n }, () => order(`${addDays(TODAY, -1 - d)}T16:00:00Z`, 100))).flat()
+    await runCheck(fakeHub(each(20)).hub, NOW)
+    const next = NOW + 86_400_000
+    const { runs } = await runCheck(fakeHub([...each(10), order(`${TODAY}T16:00:00Z`, 100)], { page: 1 }).hub, next)
+    expect(runs).toBe(MAX_RUNS)
+    const rows = (await dayRows()).filter(r => r.local_date > addDays(TODAY, -14))
+    expect([...new Set(rows.map(r => r.sales_minor))]).toEqual([1000, 2000, 100])
+    expect((await stored())?.sales).not.toBeNull()
+  })
+
   it('zero sales: the share is null and refunds still show', async () => {
     const store = [order(`${addDays(TODAY, -20)}T16:00:00Z`, 5000, { financial: 'PARTIALLY_REFUNDED', refunds: [{ createdAt: `${addDays(TODAY, -2)}T16:00:00Z`, amount: '12.00' }] })]
     const { hub } = fakeHub(store)

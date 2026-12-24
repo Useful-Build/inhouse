@@ -3,7 +3,9 @@
 // the hub's three server-only tools (PR 2), stores the closed days and writes the summary Today serves:
 //   1. sales: the closed days in D-14..D-1 with no sales read in this zone, from the earliest of them to D;
 //   2. refunds: the same for refunds;
-//   3. waiting: read at every check.
+//   3. waiting: read at every check;
+//   4. once a day, the older days of 1 and 2 again: an order cancelled since its day was stored counts in neither. The rows
+//      stay until new ones replace them, so a store too big to finish keeps what it had.
 // A run reads at most RUN_PAGES pages. A scan it couldn't finish (a big store, or a rate limit) re-arms the task with
 // its cursor and sums in the payload, after REARM_MS or the hub's retry time, at most MAX_RUNS runs a check; what is
 // still unread then is null for this check. Sales pages come oldest first, so every run stores the sales days it has
@@ -21,8 +23,8 @@ import { withTestShop } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { hashId } from '../routines/keys.ts'
 import { intlZone } from '../routines/slots.ts'
-import { addPage, newScan, scanDays, summarise, unreadDays, windowDays } from './figures.ts'
-import type { DayResult, DayRow, Figure, PageDays, Scan, WaitingRead } from './figures.ts'
+import { addPage, newScan, scanDays, staleRange, summarise, unreadDays, windowDays } from './figures.ts'
+import type { DayRange, DayResult, DayRow, Figure, PageDays, Scan, WaitingRead } from './figures.ts'
 import { brandCurrency, brandZone, salesChangeLead, withSalesLead } from './result.ts'
 import { LEADS_MAX, MorningCheckLeadSchema } from '../../shared/contract/today.ts'
 import { AREAS } from '../../shared/contract/today-kinds.ts'
@@ -65,6 +67,8 @@ export interface FiguresState {
   sales: Progress<Scan, null>
   refunds: Progress<Scan, null>
   waiting: Progress<WaitScan, WaitingRead>
+  /** The days each figure still has to read again, set at the check's first run. Absent on a payload from before it was. */
+  again?: Record<Figure, DayRange | null>
 }
 
 const zInstant = z.object({ iso: z.string(), ms: z.number().int() })
@@ -83,10 +87,12 @@ const zScan = z.object({
   from: z.string(), to: z.string(), after: z.string().nullable(), sums: z.record(z.string(), z.tuple([z.number().int(), z.number().int()])),
   currencies: z.array(z.string()), mixed: z.boolean(), overCapFromMs: z.number().int().nullable(), undated: z.number().int(),
 })
+const zRange = z.object({ from: z.string(), to: z.string() }).nullable()
 const StateSchema = z.object({
   slotKey: z.string().min(1), repick: RepickSchema.optional(), run: z.number().int().min(1), today: z.string(), tz: z.string(),
   sales: zProgress(zScan, z.null()), refunds: zProgress(zScan, z.null()),
   waiting: zProgress(z.object({ after: z.string().nullable(), count: z.number().int(), oldestMs: z.number().int().nullable() }), z.object({ count: z.number().int(), oldestMs: z.number().int().nullable() })),
+  again: z.object({ sales: zRange, refunds: zRange }).optional(),
 })
 const Start = z.object({ slotKey: z.string().min(1), repick: RepickSchema.optional() })
 
@@ -122,7 +128,11 @@ const readRows = async (db: D1Database, today: string): Promise<DayRow[]> => {
 
 async function firstState(db: D1Database, start: z.infer<typeof Start>, nowMs: number): Promise<FiguresState> {
   const tz = await brandZone(db)
-  return { ...start, run: 1, today: intlZone(tz)(nowMs).date, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' } }
+  const dayOf = (ms: number) => intlZone(tz)(ms).date
+  const today = dayOf(nowMs)
+  const rows = await readRows(db, today)
+  const again = (f: Figure) => staleRange(today, rows, tz, f, dayOf)
+  return { ...start, run: 1, today, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' }, again: { sales: again('sales'), refunds: again('refunds') } }
 }
 
 /**
@@ -221,6 +231,16 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     await scanFigure('sales')
     await scanFigure('refunds')
     await scanWaiting()
+    // Only once the check has all it lacked, so a big store's new day never waits behind its old ones.
+    if (state.again !== undefined && state.waiting.s !== 'todo' && state.waiting.s !== 'reading') {
+      for (const f of ['sales', 'refunds'] as const) {
+        const range = state.again[f]
+        if (range === null || state[f].s !== 'read') continue
+        state.again[f] = null
+        state[f] = { s: 'reading', scan: newScan(range.from, range.to) }
+        await scanFigure(f)
+      }
+    }
   } catch (e) {
     if (!(e instanceof Stop)) throw e
   }

@@ -312,7 +312,9 @@ Today: the store's figures (product, Today build 2 PR 3)
             order's time; a figure with any unread day is null, mixed currencies give null, a refused read leaves its
             figure null (logged) until the next check, an order with more than 10 refunds leaves those days' refunds
             null, and all three null writes no summary. Every run stores the sales days it fully passed, so a store too
-            big for one check fills over several. A paused hub writes nothing; a tool or argument the hub refuses as
+            big for one check fills over several. Once a day, after what the check lacked, it reads the older days again, so an
+            order cancelled since its day was stored leaves both sales and refunds; a store too big to finish keeps the rows it
+            had. A paused hub writes nothing; a tool or argument the hub refuses as
             ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
             no Shopify or a disconnected one the check clears it and the stored days (another shop reads its own), a paused
             store keeps them, and a failed turn on a store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
@@ -323,8 +325,8 @@ Today: the store's figures (product, Today build 2 PR 3)
             hub/packs/ecommerce-shopify/figures-store.test.ts, src/agent/http/today.test.ts, e2e/api/today.spec.ts,
             e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
   Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
-            short as the waiting orders can; a day's sales are as read the morning after, so an order cancelled later
-            isn't taken back out; a brand pointed at another shop with no check in between keeps the old shop's days
+            short as the waiting orders can; an order cancelled later on the day a check read its day's sales stays in until
+            the next day's first check; a brand pointed at another shop with no check in between keeps the old shop's days
             until the next check that finds no store (an operator step)
 
 Today: what to reorder (the low stock card, supply facts and the agent's supply tools)
@@ -336,7 +338,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             closed brand-local days of D-14..D-1 not yet stored in this zone (`stock_sales_days`), then the stock of every
             variant they sold or an open purchase order waits for (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
             `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
-            retry time, and each run stores the days it fully passed, so the next check reads on from there.
+            retry time, and each run stores the days it fully passed, so the next check reads on from there. Once a day it then
+            reads the older days again, so an order cancelled since its day was stored stops counting; a store too big to finish
+            keeps the rows it had and reads on at its next check.
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is

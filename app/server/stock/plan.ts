@@ -11,10 +11,10 @@ import type { OpenOrder } from './on-order.ts'
 /** The date a check's stock is counted from, for its reads and its end alike: the brand's day when it was claimed. */
 export const checkDay = (tz: string, claimedAtMs: number): string => intlZone(tz)(claimedAtMs).date
 
-interface SoldDay { local_date: string; units_json: string }
+interface SoldDay { local_date: string; units_json: string; read_at_ms: number }
 /** The closed days of `today`'s window read in this zone. */
 export const soldDays = async (db: D1Database, tz: string, today: string): Promise<SoldDay[]> =>
-  (await db.prepare('SELECT local_date, units_json FROM stock_sales_days WHERE tz = ? AND local_date >= ? AND local_date < ?').bind(tz, plusDays(today, -SOLD_DAYS), today).all<SoldDay>()).results
+  (await db.prepare('SELECT local_date, units_json, read_at_ms FROM stock_sales_days WHERE tz = ? AND local_date >= ? AND local_date < ?').bind(tz, plusDays(today, -SOLD_DAYS), today).all<SoldDay>()).results
 
 /** Units by variant over the days; a variant that sold none isn't in it. */
 export function soldUnits(days: readonly SoldDay[]): Map<string, number> {

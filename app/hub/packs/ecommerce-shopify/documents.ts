@@ -181,7 +181,7 @@ export const FIGURES_WAITING_PAGE = `query FiguresWaitingPage($first: Int!, $aft
 
 // Server-only stock reads (docs read 2026-12-23: LineItem, ProductVariant, InventoryItem, `nodes`, rate limits). Units ordered per variant,
 // orders oldest first as the sales figures; and stock by variant id. A line's `quantity` counts what was ordered,
-// returned units too, so a closed day never changes.
+// returned units too, so only a cancellation changes a closed day.
 export const STOCK_SALES_PAGE = `query StockSalesPage($first: Int!, $after: String, $query: String!, $lines: Int!, $linesAfter: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
     nodes {
