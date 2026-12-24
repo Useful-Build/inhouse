@@ -48,7 +48,7 @@ interface ChangeRow {
   card: string; step: number | null; label: string; title: string; operation: string; asked_by: string; approver: string; approved_by: string; approved_at_ms: number
   state: string; records: number; tool_error: number | null; already: number | null; partial: string | null; in_part: number; hold_refused: FixStep['holdRefused']; task: string | null; minor: number | null; currency: string | null
 }
-interface FixRow { id: string; kind: string; chat_id: string; started_by: string; closed_at_ms: number; line: string; title: string | null; records: string | null; gone: number }
+interface FixRow { id: string; kind: string; chat_id: string; started_by: string; fixed_at_ms: number; line: string; title: string | null; records: string | null; gone: number }
 
 const VALID = "state = 'ended' AND (failure IS NULL OR failure = 'incomplete')"
 
@@ -126,10 +126,10 @@ export function resultsStore({ db }: { db: D1Database }) {
             FROM today_items i LEFT JOIN routine_slots s ON s.slot_key = i.first_slot_key WHERE i.created_at_ms >= ?`, fromMs - BEFORE_MS)),
         approvedRows(db, viewer.memberId, fromMs, toMs),
         all<FixRow>(db, stmt(
-          `SELECT f.id, f.kind, f.chat_id, f.started_by, f.closed_at_ms, f.line, (SELECT json_extract(i.item_json, '$.title') FROM today_items i WHERE i.id = f.item_id) AS title,
+          `SELECT f.id, f.kind, f.chat_id, f.started_by, f.fixed_at_ms, f.line, (SELECT json_extract(i.item_json, '$.title') FROM today_items i WHERE i.id = f.item_id) AS title,
               f.records_json AS records,
               NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = f.chat_id AND c.deleted_at_ms IS NULL) AS gone
-            FROM today_fixes f WHERE f.outcome = 'done' AND f.closed_at_ms >= ? AND f.closed_at_ms < ? ORDER BY f.closed_at_ms DESC, f.id`, fromMs, toMs)),
+            FROM today_fixes f WHERE f.fixed_at_ms >= ? AND f.fixed_at_ms < ? ORDER BY f.fixed_at_ms DESC, f.id`, fromMs, toMs)),
         first<{ date: string | null }>(db, stmt(`SELECT MIN(local_date) AS date FROM routine_slots WHERE routine_id = ? AND ${VALID}`, MORNING_CHECK_ROUTINE)),
       ])
       const known = (kind: string): kind is ProblemKey => Object.hasOwn(PROBLEM_KINDS, kind)
@@ -166,9 +166,9 @@ export function resultsStore({ db }: { db: D1Database }) {
           })),
         changes: { ...sum(cards), rows: cards },
         fixes: fixes.filter(f => known(f.kind)).map(f => {
-          const { state, slot } = heldState({ kind: f.kind, closedMs: f.closed_at_ms, records: f.records === null ? [] : JSON.parse(f.records) as string[] }, finds, checks, nowMs)
+          const { state, slot } = heldState({ kind: f.kind, closedMs: f.fixed_at_ms, records: f.records === null ? [] : JSON.parse(f.records) as string[] }, finds, checks, nowMs)
           return {
-            id: f.id, kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, title: f.title, state, closedAt: instant(f.closed_at_ms), dueAt: instant(f.closed_at_ms + HOLD_MS),
+            id: f.id, kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, title: f.title, state, closedAt: instant(f.fixed_at_ms), dueAt: instant(f.fixed_at_ms + HOLD_MS),
             line: f.line, by: f.started_by, taskId: f.started_by === viewer.memberId && f.gone === 0 ? f.chat_id : null, ...run(slot),
           }
         }),

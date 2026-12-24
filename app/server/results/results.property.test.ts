@@ -66,11 +66,13 @@ const action: fc.Arbitrary<Action> = fc.record({
   // The first step always keeps its approval: with none sent, a stopped fix goes back to waiting.
   steps: fc.option(fc.tuple(stepped('sent', 'failed', 'needs_check', 'approved'), fc.array(stepped('sent', 'sent', 'failed', 'approved', 'lapsed', 'lapsed'), { minLength: 1, maxLength: 3 })).map(([one, more]) => [one, ...more]), { nil: null }),
 })
-type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind; kept: boolean }
+type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind; kept: boolean; finished: boolean; outcome: string }
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 6, arbitrary: fc.record({ do: fc.constant('check' as const), saw: fc.record({ 'late-orders': saw, oversold: saw }), failed: fc.integer({ min: 0, max: 7 }).map(n => n === 0) }) },
   { weight: 3, arbitrary: fc.record({ do: fc.constant('action' as const), a: action }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS), kept: fc.integer({ min: 0, max: 5 }).map(i => i > 0) }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS), kept: fc.integer({ min: 0, max: 5 }).map(i => i > 0),
+    // Its task may have moved the outcome on since; one that never finished (a reorder, held orders) is no fix.
+    finished: fc.integer({ min: 0, max: 5 }).map(i => i > 0), outcome: fc.constantFrom('done', 'done', 'partly') }) },
 )
 /** Each step with the hours since the one before it: seldom more than a day, so checks run through most fixes' 7 days. */
 const story = fc.array(fc.tuple(fc.integer({ min: 1, max: 40 }), step), { minLength: 5, maxLength: 28 })
@@ -171,9 +173,9 @@ describe('Results', () => {
         const id = `fx_res${++n}`
         const chat = `c_${String(n).padStart(22, '0')}`
         await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', 1, 1)").bind(chat, ANA).run()
-        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'done', '1 change done.', ?)")
-          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.kept ? JSON.stringify(card.records) : null).run()
-        fixes.push({ id, kind: s.kind, at: now, chat, records: s.kept ? card.records : null })
+        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, fixed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1 change done.', ?)")
+          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.finished ? now : null, s.outcome, s.kept ? JSON.stringify(card.records) : null).run()
+        if (s.finished) fixes.push({ id, kind: s.kind, at: now, chat, records: s.kept ? card.records : null })
       }
     }
     // Recount: the problems of each kind, one per unbroken run. Between two finds of one day the card can't say it was gone.
