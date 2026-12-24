@@ -21,8 +21,9 @@ export const STOCK_TASK = 'stock-reads'
 export const RUN_PAGES = 40
 export const MAX_RUNS = 3
 export const REARM_MS = 60_000
-/** Variants one level read takes (hub/packs/ecommerce-shopify/documents.ts `LIMITS.stock.variants`). */
-export const LEVELS_PAGE = 30
+/** Variants a level read asks for: the fewer they are, the more locations of each it holds (hub/packs/ecommerce-shopify/documents.ts `LIMITS.stock`). */
+const LEVELS_PAGES = [30, 10, 3, 1] as const
+const smallerThan = (size: number): number | undefined => LEVELS_PAGES.find(n => n < size)
 const JOB = 'stock-reads'
 
 const gid = (n: string) => `gid://shopify/ProductVariant/${n}`
@@ -134,22 +135,37 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
     const ordered = await db.prepare('SELECT l.variant_id FROM purchase_order_lines l JOIN purchase_orders o ON o.number = l.order_number WHERE o.closed_at_ms IS NULL').all<{ variant_id: string }>()
     const wanted = new Set([...soldUnits(await soldDays(db, state.tz, state.today)).keys(), ...ordered.results.map(r => r.variant_id)])
     const fresh = new Set((await db.prepare('SELECT variant_id FROM stock_levels WHERE read_at_ms >= ?').bind(state.claimedAtMs).all<{ variant_id: string }>()).results.map(r => r.variant_id))
-    const todo = [...wanted].filter(v => !fresh.has(v)).sort()
-    const pages = Array.from({ length: Math.ceil(todo.length / LEVELS_PAGE) }, (_, i) => todo.slice(i * LEVELS_PAGE, (i + 1) * LEVELS_PAGE))
-    for (let ids = pages.shift(); ids !== undefined; ids = pages.shift()) {
+    let todo = [...wanted].filter(v => !fresh.has(v)).sort()
+    let size: number = LEVELS_PAGES[0]
+    // Variants at more locations than their page read: read once the rest are, in smaller pages that hold more of each.
+    let wide: string[] = []
+    while (todo.length > 0) {
+      const ids = todo.splice(0, size)
+      const over: string[] = []
       const page = await call('stock_levels_page', { ids }, LevelsPage)
       const rows = page.gone.map(id => db.prepare(levelUpsert).bind(id, 1, null, '', 0, 0, 0, null, null, page.currency, now))
       for (const v of page.items) {
         if (v.incoming === null) {
-          // At more locations than a page reads: asked for alone, where they all fit.
-          if (ids.length === 1) throw stopReads('locations', null)
-          pages.push([v.id])
+          over.push(v.id)
           continue
         }
         const title = v.variant === 'Default Title' ? v.product : `${v.product}, ${v.variant}`
         rows.push(db.prepare(levelUpsert).bind(v.id, 0, v.sku, title, v.tracked ? 1 : 0, v.available, v.incoming, v.vendor, v.unitCost?.minor ?? null, page.currency, now))
       }
       if (rows.length > 0) await db.batch(rows)
+      if (over.length < ids.length) wide.push(...over)
+      else {
+        // None of the page fitted, so neither would the next ones: a store that keeps most products at many locations.
+        const smaller = smallerThan(ids.length)
+        if (smaller === undefined) throw stopReads('locations', null)
+        size = smaller
+        todo.unshift(...ids)
+      }
+      if (todo.length === 0 && wide.length > 0) {
+        size = smallerThan(size) ?? 1
+        todo = wide
+        wide = []
+      }
     }
   }
 

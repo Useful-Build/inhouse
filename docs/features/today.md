@@ -372,7 +372,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
             not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
-            another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
+            another currency stays if the shop changes currency. A store that keeps its products at 11 to 40 locations has the stock
+            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"

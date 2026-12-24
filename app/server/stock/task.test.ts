@@ -28,7 +28,7 @@ const FROM = '2026-11-02'
 
 /** An order on a local date: units by variant number. One with more than 10 lines is left to be read alone. */
 interface Order { day: string; lines: { v: number; n: number }[] }
-interface Hub { page?: number; fail?: (name: string, n: number) => HubError | null; manyLocations?: number[]; gone?: number[] }
+interface Hub { page?: number; fail?: (name: string, n: number) => HubError | null; manyLocations?: number[]; /** How few variants a read must ask for to hold all the locations of one at many. */ fitting?: number; gone?: number[] }
 function fakeStore(orders: readonly Order[], o: Hub = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = []
   const sorted = [...orders].sort((a, b) => a.day.localeCompare(b.day))
@@ -47,7 +47,7 @@ function fakeStore(orders: readonly Order[], o: Hub = {}) {
         currency: 'USD', gone: ids.filter(id => o.gone?.includes(number(id))),
         items: ids.filter(id => !o.gone?.includes(number(id))).map(id => ({
           id, sku: `SKU-${number(id)}`, product: 'Cap', variant: number(id) === 1 ? 'Default Title' : 'Large', tracked: true, available: number(id) * 10,
-          incoming: o.manyLocations?.includes(number(id)) && ids.length > 1 ? null : 5, vendor: 'Kestrel Supply', unitCost: { minor: 1250, currency: 'USD' },
+          incoming: ids.length > (o.manyLocations?.includes(number(id)) ? o.fitting ?? 10 : 30) ? null : 5, vendor: 'Kestrel Supply', unitCost: { minor: 1250, currency: 'USD' },
         })),
       } } }
     }
@@ -172,8 +172,14 @@ describe('what is read again (failures 2 and 4)', () => {
     expect(calls.filter(c => c.name === 'stock_levels_page').map(c => c.args.ids)).toEqual([[variant(1), variant(2), variant(50)]])
     expect((await stockRead(db, TZ, TODAY, NOW))!.orders).toMatchObject([{ number: 1, arrived: true, lines: [{ cameIn: 500 }] }])
   })
+  it.each([['11 to 40', 10, 130], ['41 to 140', 3, 130], ['more', 1, 100]])('a store that keeps every product at many locations (%s) has all its stock read in one check', async (_name, fitting, n) => {
+    const all = Array.from({ length: n }, (_, i) => i + 1)
+    const { hub } = fakeStore(all.map(v => ({ day: '2026-11-10', lines: [{ v, n: 1 }] })), { manyLocations: all, fitting })
+    await drain(hub)
+    expect((await stockRead(db, TZ, TODAY, NOW))?.variants).toHaveLength(n)
+  })
   it("a variant at many locations is read alone, a deleted one is marked, and a product's only variant takes no title of its own", async () => {
-    const { hub, calls } = fakeStore([{ day: '2026-11-10', lines: [1, 2, 3].map(v => ({ v, n: 1 })) }], { manyLocations: [2], gone: [3] })
+    const { hub, calls } = fakeStore([{ day: '2026-11-10', lines: [1, 2, 3].map(v => ({ v, n: 1 })) }], { manyLocations: [2], fitting: 1, gone: [3] })
     await drain(hub)
     expect(calls.slice(1).map(c => c.args.ids)).toEqual([[variant(1), variant(2), variant(3)], [variant(2)]])
     const rows = (await db.prepare('SELECT variant_id, gone, title, available, incoming, unit_cost_minor, read_at_ms FROM stock_levels ORDER BY variant_id').all()).results
