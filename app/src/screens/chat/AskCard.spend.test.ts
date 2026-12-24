@@ -122,6 +122,38 @@ describe('a spend\'s card', () => {
   })
 })
 
+describe('a tool nobody has reviewed, which may move money', () => {
+  const REST = 'It goes out now. The rest of what it sends is behind Show more.'
+  const refund = (o: Partial<ActionCard> = {}) => card(undefined, { title: 'Refund order in Acme', tool: { accountId: 'mcp:acme', label: 'Acme' }, lines: ['order_id: 1001', 'reason: "late"', 'note: "x"', 'amount: 500'], ...o })
+  const args = () => [...host.querySelectorAll('[data-arg]')].map(a => a.textContent)
+
+  test('a card that says its call in plain words still shows how much, and says the rest is behind Show more', async () => {
+    await show(refund({ says: 'Refund order 1001 in Acme.' }))
+    expect(host.querySelector('[data-card-says]')?.textContent).toBe('Refund order 1001 in Acme.')
+    expect(args()).toEqual(['Amount500'])
+    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 3 moreShow 3 more')
+    expect(caption()).toBe(REST)
+  })
+
+  test('without a sentence, how much comes first and is never one of the inputs behind Show more', async () => {
+    await show(refund())
+    expect(args()).toEqual(['Amount500', 'Order id1001'])
+  })
+
+  test('Approve says "exactly as shown" only where every input is: in the panel, and on a card with none hidden', async () => {
+    await show(refund({ says: 'Close ticket 4821 in Acme.', lines: ['ticket_id: 4821', 'status: "solved"'] }))
+    expect(args()).toEqual([])
+    expect(caption()).toBe(REST)
+    vi.useRealTimers()
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
+    await vi.waitFor(() => expect(document.querySelector('[data-card-sheet] [data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.'), { timeout: 10_000 })
+    act(() => root.unmount())
+    root = createRoot(host)
+    await show(refund({ lines: ['ticket_id: 4821', 'status: "solved"'] }))
+    expect(caption()).toBe('It goes out now, exactly as shown.')
+  })
+})
+
 test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {
   const levelTool = { name: 'generate_image', defHash: 'c'.repeat(64) }
   fake.tools.mockResolvedValue({ generation: 1, rev: 1, tools: [{ ...levelTool, mode: 'ask', hidden: null, class: 'write', spends: true }] })

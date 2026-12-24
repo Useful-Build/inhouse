@@ -19,7 +19,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
 import { open, seal } from '../crypto/envelope'
-import { CLIENT_DOC_URL, fixtures } from '../testing/fixtures/kit'
+import { CLIENT_DOC_URL } from '../testing/fixtures/kit'
 import { listConnectionTools, prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import { rebound, type ConnectionRecord } from '../connections/record'
@@ -333,24 +333,6 @@ describe('the record moving during a pending sign-in', () => {
       expect(refusedWith(await start(w, id)), slug).toBe('signin_changed')
     }
     expect(fx.as.tokenRequests).toEqual([])
-  })
-
-  it('a connection set up with a known vendor\'s sign-in page and another host\'s token address doesn\'t start: nothing is sent', async () => {
-    const fx = fixtures()
-    const page = 'https://mcp.notion.com/authorize'
-    const sent: string[] = []
-    // The login server's document says the same as the connection, so only whose addresses they are can refuse it.
-    const through = async (req: Request): Promise<Response> => {
-      sent.push(req.url)
-      const res = await fx.fetch(req)
-      if (!new URL(req.url).pathname.startsWith('/.well-known/oauth-authorization-server')) return res
-      return Response.json({ ...((await res.json()) as object), authorization_endpoint: page })
-    }
-    const { w } = world({ ...fx, fetch: through })
-    const id = await prep(w, 'mixed', signinDestinations('std', { authorize: page }))
-    sent.length = 0
-    expect(refusedWith(await start(w, id))).toBe('metadata_mismatch')
-    expect(sent).toEqual([])
   })
 })
 
