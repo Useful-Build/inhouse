@@ -2,7 +2,8 @@
 // The Settings page over the app's real store and the demo's real agent, with writes held or answered as the server answers
 // them. Ways it could fail, written first:
 //  - a name's trailing space goes as its last word is deleted, so the next word joins the one before ("DanaLee");
-//  - a name changed somewhere else doesn't show in the field.
+//  - a name changed somewhere else doesn't show in the field;
+//  - Forget says "Forgotten" before the write is saved, or after it was refused.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -51,4 +52,19 @@ test("a name keeps the space its last word leaves behind, and still takes a chan
   expect(saved).toHaveBeenLastCalledWith('g:name', 'Dana Lee')
   await act(async () => { await save('g:name', 'Ada Park') })
   expect(input().value).toBe('Ada Park')
+})
+
+test('Forget says so only once it is saved, and not at all when it is refused', async () => {
+  const toasts = () => useUi.getState().toasts.map(t => t.text).filter(t => t.startsWith('Forgotten'))
+  let settle!: { ok: () => void; no: (e: Error) => void }
+  vi.spyOn(agent, 'forgetMemory').mockImplementation(() => new Promise<void>((ok, no) => { settle = { ok, no } }))
+  await open('team-memory')
+  const forget = () => act(async () => { [...host.querySelectorAll('button')].find(b => b.textContent === 'Forget')!.click() })
+  await forget()
+  expect(toasts()).toEqual([])
+  await act(async () => settle.no(new Error('refused')))
+  expect(toasts()).toEqual([])
+  await forget()
+  await act(async () => settle.ok())
+  expect(toasts()).toEqual(["Forgotten. Your Inhouse agent won't use this any more."])
 })

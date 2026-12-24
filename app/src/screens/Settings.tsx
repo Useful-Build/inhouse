@@ -247,8 +247,9 @@ export function Settings() {
     theme, setTheme,
     toast: (text, opts) => ui.showToast(text, opts),
     forget: key => {
-      agent.forgetMemory(key, true)
-      ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false); ui.clearToast() } })
+      // Said once it is saved; a refusal has the agent's own notice instead.
+      const refused = (e: unknown) => console.warn('Inhouse: the change was not saved.', e)
+      agent.forgetMemory(key, true).then(() => ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false).catch(refused); ui.clearToast() } }), refused)
     },
     download,
     setRole: (id, role) => { tell(agent.setMemberRole(id, role)) },
