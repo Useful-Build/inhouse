@@ -359,7 +359,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
-            two products share, and a routine. A save is one Activity line under the person's name, needs no approval, and
+            two products share, and a routine. When a save replaces values saved before, its answer lists them (the product,
+            the old value, who set it and when; 200 products at most, those with their own terms first, then a count), and
+            `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             works today's card out again. The demo's Busy morning shows the card with every fact
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
@@ -369,7 +371,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
-            not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
+            not cleared by the agent (`saveSupply` can, `supply_save` doesn't take it yet). A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
