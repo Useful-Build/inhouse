@@ -231,7 +231,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
             routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
-            is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's
+            is 404; run chats never show in Recent tasks or All tasks; a run's own search of past runs (`history_search`,
+            `history_read`) follows the same rule for the person it acts for: that person's own runs and the runs any
+            Member may open, or only the latter when it acts for no one (a built-in routine, a run someone else
+            started, an instruction someone else wrote last); "Ask about this" opens a new task of the person's
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
@@ -286,6 +289,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
+            server/mcp/tools/routines/tools.test.ts ("the history tools read the runs its creator may read"),
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
             e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
             closing only the viewer with focus back on Enlarge, and the fitted landscape picture's size and shape),
