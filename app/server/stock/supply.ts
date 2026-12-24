@@ -16,6 +16,9 @@ export interface GivenFacts { supplier?: string | undefined; delivery_days?: num
 export interface GivenItem extends GivenFacts { sku?: string | undefined; variant_id?: string | undefined }
 export type SupplyInput = { items: readonly GivenItem[] } | { supplier: string; facts: GivenFacts }
 
+/** A saved value a save took the place of, with whose it was and when. */
+export interface ReplacedFact { variantId: string; sku: string | null; title: string; fact: SupplyFact; was: unknown; by: string; atMs: number }
+
 interface Known { variant_id: string; sku: string | null; title: string; currency: string; supplier: string | null }
 const plain = (s: string) => s.trim().toLowerCase()
 
@@ -62,7 +65,7 @@ function resolve(input: SupplyInput, known: readonly Known[]): { of: { v: Known;
   return missing.length === 0 ? { of } : { why: `Inhouse hasn't read these products: ${missing.join(', ')}. It knows a product once it has sold and a store check has read it. Leave them out, or check the SKU.` }
 }
 
-export async function saveSupply(db: D1Database, input: SupplyInput, by: { memberId: string; requestId: string; toolUseId?: string; nowMs: number }): Promise<{ saved: number } | { why: string }> {
+export async function saveSupply(db: D1Database, input: SupplyInput, by: { memberId: string; requestId: string; toolUseId?: string; nowMs: number }): Promise<{ saved: number; replaced: ReplacedFact[] } | { why: string }> {
   const r = resolve(input, await knownVariants(db))
   if ('why' in r) return r
   const rows: { v: string; f: SupplyFact; j: string }[] = []
@@ -77,18 +80,31 @@ export async function saveSupply(db: D1Database, input: SupplyInput, by: { membe
       add('unit_cost', price)
     }
   }
-  await db.batch([
+  const given = JSON.stringify(rows)
+  const [before] = await db.batch<{ variant_id: string; fact: SupplyFact; value_json: string; set_by: string; set_at_ms: number }>([
+    // Read in the write's own transaction: another person's save in between can't be replaced unseen.
+    db.prepare(
+      `SELECT p.variant_id, p.fact, p.value_json, p.set_by, p.set_at_ms FROM json_each(?) g
+        JOIN product_supply p ON p.variant_id = json_extract(g.value, '$.v') AND p.fact = json_extract(g.value, '$.f') WHERE p.value_json <> json_extract(g.value, '$.j')`,
+    ).bind(given),
     // A fact said again as it was keeps who said it first.
     db.prepare(
       `INSERT INTO product_supply (variant_id, fact, value_json, set_by, set_at_ms)
         SELECT json_extract(value, '$.v'), json_extract(value, '$.f'), json_extract(value, '$.j'), ?, ? FROM json_each(?) WHERE true
         ON CONFLICT (variant_id, fact) DO UPDATE SET value_json = excluded.value_json, set_by = excluded.set_by, set_at_ms = excluded.set_at_ms WHERE excluded.value_json <> product_supply.value_json`,
-    ).bind(by.memberId, by.nowMs, JSON.stringify(rows)),
+    ).bind(by.memberId, by.nowMs, given),
     // By the call: one turn's saves share its request id, and each has its line.
     recordActivity(db, { template: 'supply_saved', kind: 'change', fields: { items: r.of.length }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: by.toolUseId ?? by.requestId }),
   ])
   await refreshCard(db, by.nowMs)
-  return { saved: r.of.length }
+  const of = new Map(r.of.map(({ v }) => [v.variant_id, v]))
+  return {
+    saved: r.of.length,
+    replaced: before!.results.map(p => {
+      const { sku, title } = of.get(p.variant_id)!
+      return { variantId: p.variant_id, sku, title, fact: p.fact, was: JSON.parse(p.value_json) as unknown, by: p.set_by, atMs: p.set_at_ms }
+    }),
+  }
 }
 
 /**
