@@ -45,6 +45,19 @@ describe("W4's usage tasks on the BrandAgent", () => {
     expect(await turnRow(b.turnId)).toMatchObject({ final: 0 })
   }))
 
+  it('a turn whose money settles says so once (the spending alert hangs on it), and not before', async () => {
+    let settled = 0
+    await inAgent(async h => {
+      const a = ok(await h.submit('c1', 'key-wire3'))
+      await settle()
+      expect(settled).toBe(0)
+      h.push(a.turnId, ...fullAnswer('done', 2))
+      await settle()
+      expect(h.turn(a.turnId).settled).toBe(1)
+      expect(settled).toBe(1)
+    }, { onSettled: () => { settled++ } })
+  })
+
   it('a start ensures the hourly sweep and today\'s audit copy', () => inAgent(async h => {
     const h2 = h.restart()
     const ids = h2.dueTasks().map(t => t.id)

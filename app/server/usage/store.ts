@@ -67,16 +67,21 @@ export async function capReached(db: D1Database, tz: string, nowMs: number): Pro
   return row.reached === 1
 }
 
+/** The brand's zone, cap and alert level as Settings holds them now. */
+export async function spendSettings(db: D1Database): Promise<{ tz: string; capMicro: number; alertPct: number }> {
+  const [r] = await runBatch(db, [stmt(
+    `SELECT (SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz' AND json_valid(value_json)) AS tz,
+            ${CAP_MICRO_SQL} AS cap, ${ALERT_PCT_SQL} AS alert`,
+  )])
+  const s = r.results[0] as { tz: string | null; cap: number; alert: number }
+  return { tz: zoneOf(s.tz === null ? null : JSON.parse(s.tz)), capMicro: s.cap, alertPct: s.alert }
+}
+
 export function usageStore(deps: { db: D1Database }): UsageStore {
   const { db } = deps
   return {
     async month({ month: asked, nowMs }) {
-      const [settings] = await runBatch(db, [stmt(
-        `SELECT (SELECT value_json FROM settings WHERE owner = 'brand' AND key = 'g:tz' AND json_valid(value_json)) AS tz,
-                ${CAP_MICRO_SQL} AS cap, ${ALERT_PCT_SQL} AS alert`,
-      )])
-      const s = (settings.results[0] ?? {}) as { tz: string | null; cap: number; alert: number }
-      const tz = zoneOf(s.tz === null || s.tz === undefined ? null : JSON.parse(s.tz))
+      const { tz, capMicro, alertPct } = await spendSettings(db)
       const thisMonth = monthOf(nowMs, tz)
       const month = asked ?? thisMonth
       if (month > thisMonth) return null
@@ -128,8 +133,8 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
       return {
         month, current,
         // This month: the cap as Settings holds it now. A finished month: the cap its ledger last recorded.
-        capMicro: current ? s.cap : row?.cap_micro ?? 0,
-        alertPct: s.alert,
+        capMicro: current ? capMicro : row?.cap_micro ?? 0,
+        alertPct,
         spentMicro: row?.spent_micro ?? 0,
         conversations: counts.conversations,
         questions: counts.questions,

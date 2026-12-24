@@ -66,6 +66,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         if (t && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')) this.fence(t, { outcome: 'failed', reason })
       },
       settled: (turnId, s) => {
+        this.d.onSettled?.()
         // The turn's trace, read now (this step) and sent after: never in the way of the queue or the turn.
         const sink = this.d.traceSink
         if (sink !== undefined) sink(turnTraceFacts(this.sql, this.d.db, turnId, { settledMicro: s.micro, how: s.how }).then(f => (f === null ? null : buildTurnSpans(f))))

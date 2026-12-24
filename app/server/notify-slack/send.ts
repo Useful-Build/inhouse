@@ -7,7 +7,7 @@
 //   builds: N14's admission, then `outbox.request()`), so it goes out only under a live grant (the brand's grant an admin
 //   gave by marking the channel for alerts, or a person's "Always allow") or once a person approves its card. With no
 //   operation enabled in the ceiling (N2, every deployable build) it is refused and nothing is asked or sent.
-// - The server's own fixed notices (an approval is waiting, a routine failed: `ALERTS_KINDS`, nothing else) post to the
+// - The server's own fixed notices (an approval is waiting, a routine failed, spending reached the alert level: `ALERTS_KINDS`) post to the
 //   admin-marked alerts channel directly, through the hub's DeliveryGateway (`HUB_DELIVERY`), whose Slack SignIn
 //   re-checks, escapes once and posts with fixed parameters. The alerts copy is fixed here, in the sender: the kind's
 //   template title and `NO_BODY_TEXT`, never a caller's `body` (that reaches the bell only).
@@ -433,8 +433,8 @@ export type SystemNoticeInput = {
 
 export type SystemNoticeResult = { ok: true; recipients: RecipientOutcome[] } | { ok: false; error: 'invalid_args' }
 
-/** The only kinds whose copy may go to the alerts channel (Q3 = A: "an approval is waiting, a routine failed"). */
-export const ALERTS_KINDS: ReadonlySet<StoredSystemKind> = new Set(['approval_waiting', 'routine_failed'])
+/** The only kinds whose copy may go to the alerts channel: an approval is waiting, a routine failed, spending reached the alert level. */
+export const ALERTS_KINDS: ReadonlySet<StoredSystemKind> = new Set(['approval_waiting', 'routine_failed', 'spend_alert'])
 
 const KEY = /^[A-Za-z0-9:_.-]{1,128}$/
 const RUN_ID = /^r_[A-Za-z0-9_-]{22}$/

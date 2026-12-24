@@ -4,12 +4,14 @@
 // wired at the registry, do/brand-agent/tasks/index.ts). A turn the reader answers null for is not settled (a money close
 // books only what it can prove): the pass logs it and the held budget stays visible to the `usage_stranded` signal
 // (signal.ts). Replay uses the same `final = 0` settlement as a live turn: one batch moves the month and any linked
-// job, even if that job has closed. The sweep never tries to acquire a new hold.
+// job, even if that job has closed. The sweep never tries to acquire a new hold. Each pass also asks for the spending
+// alert (spend-alert.ts), so one that failed after its settle still goes out.
 import type { ModelMicro } from '../do/brand-agent/ports.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { RUN_TOKEN_TTL_MS } from '../do/brand-agent/tokens.ts'
 import { createUsageLedger } from './ledger.ts'
 import type { UsageLedger } from './ledger.ts'
+import { alertSpend } from './spend-alert.ts'
 import { safeError } from '../safe-error.ts'
 
 /**
@@ -86,6 +88,11 @@ export function createUsageSweep(turnCalls: TurnCallsReader | null): TaskHandler
     const line = { event: 'usage_sweep', taskId: task.id, ...result, readerWired: turnCalls !== null }
     if (result.unsettled > 0 || result.failed > 0) console.warn(line)
     else console.log(line)
+    try {
+      if (await alertSpend(ctx.env, { nowMs: ctx.nowMs })) ctx.agent.changed(['notifications'], null)
+    } catch (err) {
+      console.error({ event: 'spend_alert_failed', error: safeError(err) })
+    }
     scheduleNextSweep(ctx.scheduler, ctx.nowMs)
     return { done: true }
   }

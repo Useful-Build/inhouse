@@ -137,7 +137,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await page.getByRole('option', { name: '90%' }).click()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $300')).toBeVisible()
-  await expect(page.getByText('Admins get an email at 90%')).toBeVisible()
+  await expect(page.getByText('Admins get a notification at 90%')).toBeVisible()
 
   // A low cap: this month's spend is already above it, so it shows the capped state.
   await page.goto('/?demo#/settings/team-spend')

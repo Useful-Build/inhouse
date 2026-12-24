@@ -471,7 +471,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
     ? over ? `Closed at ${pctNum}% of the limit.` : `Closed at ${pct} of the limit. Nothing was paused.`
     : reached
       ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
-      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
+      : `Admins get a notification at ${m.alertAt}%, and your alerts channel gets a post. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
 

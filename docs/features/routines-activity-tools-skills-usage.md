@@ -1795,6 +1795,7 @@ Usage
   Selector: month picker, daily bars
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
             capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
+            this month's cap note says Admins get a notification at the alert level and the alerts channel a post;
             `usageSummary` uses the real month length from `monthKey` and guards empty `daily` arrays and `$0` caps
             without `$NaN`. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
             run: Jobs run counts it (one run per chat, so a run that parks on a question and resumes is still one run,
