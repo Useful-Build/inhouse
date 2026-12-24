@@ -1408,13 +1408,17 @@ Chat: chart cards
             not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit past
             its right edge behind "+N more" that pages the row on from the first entry that didn't fit until the last
             shows (then "Show first"), so every entry is in reach by pointer and the card keeps the streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
-            of lines; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
+            of lines, and of a sideways bar's category name; a negative part of a stack is rounded at its far end, with a
+            negative total beyond it; a pie or funnel share has one decimal under 10% and is never "0%" for something
+            ("<0.1%"), and a slice or stage with no value says "No data" with no share, as does any share measured against
+            it; days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
             with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
             source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
-            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line;
+            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line, and a legend that doesn't fit cut
+            where the card cuts it;
             Enlarge opens the chart larger in a window, Escape closes it and
             focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
             "Couldn't draw this chart." with the reader's one-sentence reason over the block's source (a funnel over
@@ -1428,8 +1432,9 @@ Chat: chart cards
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
-            text runs, a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
-            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a crowded legend
+            text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
+            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
+            end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
             shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two

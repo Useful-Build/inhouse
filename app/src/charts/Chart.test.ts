@@ -360,6 +360,25 @@ describe('a bar chart', () => {
     }
   })
 
+  test('a stack of negative parts is rounded and totalled at its far end', async () => {
+    draw(barModel({ stacked: true, x: { kind: 'category', values: ['Nov'] }, series: [{ name: 'Web', values: [-50], color: 'var(--s1)' }, { name: 'App', values: [-30], color: 'var(--s2)' }] }))
+    resizeTo(600)
+    await frame()
+    const path = (name: string) => host.querySelector(`[data-chart-bar="${name}"]`)!.getAttribute('d')!
+    const [web, app] = [path('Web'), path('App')]
+    const label = all('[data-chart-label]')[0]!
+    expect(label.textContent).toBe('$-80')
+    expect(num(label, 'y')).toBeGreaterThanOrEqual(Math.max(...ys(app)))
+    // A path runs from its square base to its rounded data end: Web from 0, App from Web's end to -80.
+    const from = (d: string) => ys(d)[0]!
+    expect(from(web)).toBe(Math.min(...ys(web)))
+    expect(from(app)).toBe(Math.min(...ys(app)))
+    // A square corner puts the curve's three points on one spot; App's spread out.
+    const corner = (d: string) => new Set(ys(d).slice(1, 4).map(y => y.toFixed(2))).size
+    expect(corner(web)).toBe(1)
+    expect(corner(app)).toBeGreaterThan(1)
+  })
+
   test('a long sideways ranking keeps every other label it can fit, each inside the svg, on a narrow card', () => {
     cardWidth = 320
     const products = Array.from({ length: 30 }, (_, i) => `Organic cotton crew-neck tee ${i + 1}`)
