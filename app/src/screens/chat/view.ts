@@ -183,17 +183,23 @@ export function helpersBack(frames: readonly HelperFrame[] | undefined): boolean
 const framed = (v: ChatView, turnId: string, ev: HelperFrame['ev'], ms: number): ChatView['helperFrames'] =>
   ({ ...v.helperFrames, [turnId]: [...(v.helperFrames[turnId] ?? []), { ev, ms }] })
 
+/** The view with the event's turn over: out of the queue, no longer live or starting, the helpers still working ended with it. */
+const over = (v: ChatView, ev: Extract<ChatEvent, { type: 'turn.finished' | 'turn.cancelled' }>, ms: number, patch: Partial<TurnInfo>): ChatView => ({
+  ...v, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, patch),
+  helperFrames: v.helperFrames[ev.turnId] ? framed(v, ev.turnId, ev, ms) : v.helperFrames,
+  starting: v.starting === ev.turnId ? null : v.starting,
+  ...(v.live === ev.turnId ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
+})
+
 const RANK = { now: 0, next: 1, later: 2 } as const
 /**
  * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
  * arrival) is `starting`: no chip, and its question shows in the thread at once. Not while a held end waits
  * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then. Not
- * while the chat waits for an answer either, and the answer goes before any message.
+ * while the chat waits for an answer either.
  */
 function nextStarting(v: ChatView): ChatView {
   if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.waiting) return v
-  const answer = Object.values(v.turns).find(t => t.source === 'question' && t.state === 'queued')
-  if (answer) return { ...v, starting: answer.turnId }
   if (v.queued.length === 0) return v
   const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
   const t = v.turns[head.turnId]
@@ -232,16 +238,15 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         turnId: ev.turnId, runId, messageId: ev.messageId, state: 'queued', text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, at,
         ...(source !== undefined ? { source } : {}),
       }
+      const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
       // Only the person's own messages wait as queued chips: a server-written turn is never shown as something they sent.
       if (source !== undefined) {
-        const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
-        if (source === 'question') return nextStarting({ ...next, waiting: false })
         // A fix the person just pressed for opens its task: its line shows at once, and it is starting until the runner takes it.
-        const starts = source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null
-        return starts ? { ...next, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
+        // So is their answer's turn, which goes before any message, even when the turn that asked is still ending.
+        const starts = source === 'question' || (source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null)
+        return starts ? { ...next, waiting: false, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
       }
-      const q: QueuedTurn = { turnId: ev.turnId, messageId: ev.messageId, text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, priority: ev.priority }
-      return nextStarting({ ...v, turns: { ...v.turns, [ev.turnId]: info }, queued: [...v.queued, q] })
+      return nextStarting({ ...next, queued: [...v.queued, { ...info, priority: ev.priority }] })
     }
     case 'turn.started': {
       const t = v.turns[ev.turnId]
@@ -320,17 +325,10 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         end = null
       }
       if (end !== null) messages = upsert(messages, end)
-      const wasLive = v.live === ev.turnId
       return nextStarting({
-        ...v, messages, pendingEnd, queued: withoutTurn(v.queued, ev.turnId), waiting: ev.waits === true,
-        live: wasLive ? null : v.live,
-        starting: v.starting === ev.turnId ? null : v.starting,
-        thinking: wasLive ? null : v.thinking,
-        writing: wasLive ? false : v.writing,
-        liveSteps: wasLive ? [] : v.liveSteps,
-        budgetWait: false, turns: setTurn(v, ev.turnId, { state, ...(ev.reason ? { failure: ev.reason } : {}) }),
-        // The helpers still working end with the turn.
-        helperFrames: v.helperFrames[ev.turnId] ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames,
+        ...over(v, ev, at.ms, { state, ...(ev.reason ? { failure: ev.reason } : {}) }), messages, pendingEnd,
+        // A held message taken out of the queue never ran: the chat still waits for the answer.
+        waiting: ev.waits === true || (t.state === 'queued' && v.waiting),
       })
     }
     case 'turn.cancelled': {
@@ -343,13 +341,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         messages = withAsked(messages, t)
         messages = upsert(messages, { id: `${ev.turnId}.x`, role: 'event', text })
       }
-      const wasLive = v.live === ev.turnId
-      return nextStarting({
-        ...v, messages, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, { state: 'cancelled' }),
-        helperFrames: v.helperFrames[ev.turnId] ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames,
-        starting: v.starting === ev.turnId ? null : v.starting,
-        ...(wasLive ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
-      })
+      return nextStarting({ ...over(v, ev, at.ms, { state: 'cancelled' }), messages })
     }
     case 'notice': {
       const notice = { code: ev.code, text: NOTICE_TEXT[ev.code] }

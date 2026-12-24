@@ -418,6 +418,23 @@ describe('a message queued behind a turn that asks a question', () => {
     expect(v).toMatchObject({ waiting: false, starting: R })
     expect(v.queued.map(q => q.turnId)).toEqual([B])
   })
+  test('one of two taken out of the queue: the other stays a chip, and the chat still waits', () => {
+    const C = 't_Cccccccccccccccccccccc'
+    const second: ChatEvent = { type: 'turn.queued', turnId: C, messageId: `${C}.u`, text: 'And the week before?', attachments: [], priority: 'next', by: 'm_sam' }
+    const v = run(...asked, second, { type: 'turn.finished', turnId: B, outcome: 'stopped' })
+    expect(v).toMatchObject({ waiting: true, starting: null, live: null })
+    expect(v.queued.map(q => q.turnId)).toEqual([C])
+    expect(v.messages.map(m => m.id)).not.toContain(`${C}.u`)
+  })
+  test('answered, its turn waiting to start: the line says what it waits for, never for the person, and a new message is a chip', () => {
+    const C = 't_Cccccccccccccccccccccc'
+    const sent: ChatEvent = { type: 'turn.queued', turnId: C, messageId: `${C}.u`, text: 'One more thing', attachments: [], priority: 'next', by: 'm_sam' }
+    const v = run(...asked, resume, { type: 'notice', code: 'budget_busy' }, sent)
+    expect(v).toMatchObject({ waiting: false, starting: R })
+    expect(v.queued.map(q => q.turnId)).toEqual([B, C])
+    expect(statusWords(statusLine(true, v, null, true, 'answer'))).toBe("You're close to your spending limit, so this answer is waiting for others to finish")
+    expect(statusWords(statusLine(true, run(...asked, resume, sent), null, true, 'answer'))).toBe('Getting started')
+  })
   test('nobody answered: the message starting, or the run ending, ends the wait', () => {
     expect(run(...asked, { type: 'turn.started', turnId: B, model: 'sonnet' })).toMatchObject({ waiting: false, live: B, queued: [] })
     expect(run(...asked, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).waiting).toBe(false)

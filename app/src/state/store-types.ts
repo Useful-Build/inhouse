@@ -101,9 +101,9 @@ export function isAnswering(r: ChatRun | undefined, v: ChatView | undefined): bo
   if (!r) return false
   if (r.runId === null || r.sends > 0 || !v) return true
   if (v.live !== null || v.starting !== null || v.pendingEnd !== null || (v.queued.length > 0 && !v.waiting) || v.job?.state === 'running') return true
-  if (r.asked === null) return false
+  if (r.asked === null || v.waiting) return false
   const t = Object.hasOwn(v.turns, r.asked) ? v.turns[r.asked] : undefined
-  return t === undefined || (t.state === 'queued' && !v.waiting) || t.state === 'live'
+  return t === undefined || t.state === 'queued' || t.state === 'live'
 }
 /** Whether chat `chatId` is answering (its sidebar and list dot). */
 export const chatAnswering = (s: Pick<UiState, 'runs' | 'views'>, chatId: string): boolean => isAnswering(own(s.runs, chatId), own(s.views, chatId))
