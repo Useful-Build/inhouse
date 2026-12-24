@@ -3,6 +3,7 @@
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { FixVerdict } from '../../shared/contract/today.ts'
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
@@ -28,6 +29,14 @@ export function fixTurnFinal(sql: SqlStorage, scheduler: TaskContext['scheduler'
   scheduler.schedule({ id: `${FIX_SETTLE_KIND}:${t.chat_id}`, kind: FIX_SETTLE_KIND, dueAtMs: nowMs, payload: { finished: t.outcome === 'done', endedAtMs: nowMs } satisfies TurnEnd })
 }
 
+/**
+ * When the fix `f` was first finished, for Results: kept once written. Held orders still wait on the shelf and a purchase
+ * order's stock is on its way, so neither is finished, though every change went through.
+ */
+const FIXED_AT = `COALESCE(f.fixed_at_ms, CASE WHEN ? AND NOT EXISTS (SELECT 1 FROM outbox_actions a
+  WHERE a.chat_id = f.chat_id AND a.operation = '${OWN_OPERATION}' AND a.state = 'sent') THEN ? END)`
+const allDone = (r: ReturnType<typeof fixResult>) => (r?.verdict === 'done' && r.held === 0 ? 1 : 0)
+
 interface TaskFix { id: string; started_at_ms: number; closed_at_ms: number | null; line: string | null }
 
 /**
@@ -52,11 +61,11 @@ export async function settleFix(db: D1Database, chatId: string, { finished, ende
   if (f.closed_at_ms !== null) {
     // What a check added after the counts stays while the counts do.
     if (f.line!.startsWith(result.line)) return false
-    const [r] = await runBatch(db, [stmt('UPDATE today_fixes SET outcome = ?, line = ? WHERE id = ? AND line = ?', result.verdict, result.line, f.id, f.line)])
+    const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET outcome = ?, line = ?, fixed_at_ms = ${FIXED_AT} WHERE f.id = ? AND f.line = ?`, result.verdict, result.line, allDone(result), nowMs, f.id, f.line)])
     return r!.meta.changes > 0
   }
   if (!finished || (result.verdict !== 'done' && result.verdict !== 'cleared') || (await tasks.busyChats([chatId])).length > 0) return false
-  const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ? WHERE ${stopped.sql}`, nowMs, result.verdict, result.line, ...stopped.params)])
+  const [r] = await runBatch(db, [stmt(`UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ?, fixed_at_ms = ${FIXED_AT} WHERE ${stopped.sql}`, nowMs, result.verdict, result.line, allDone(result), nowMs, ...stopped.params)])
   return r!.meta.changes > 0
 }
 
@@ -97,9 +106,9 @@ export async function checkedFixes(db: D1Database, p: { clear: readonly ProblemK
     const line = `${result?.line ?? 'Nothing was changed.'}${done && result.held === 0 && PROBLEM_KINDS[f.kind as ProblemKey].clearMeansFixed ? confirmed : ` The ${p.clock} check didn’t find it any more.`}`
     const stopped = stillStopped(f, p.nowMs)
     return stmt(
-      `UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ? WHERE ${stopped.sql}
+      `UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ?, fixed_at_ms = ${FIXED_AT} WHERE ${stopped.sql}
          AND NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND a.updated_at_ms >= ?)`,
-      p.nowMs, (done ? 'done' : 'cleared') satisfies FixVerdict, line, ...stopped.params, p.claimedAtMs)
+      p.nowMs, (done ? 'done' : 'cleared') satisfies FixVerdict, line, allDone(result), p.nowMs, ...stopped.params, p.claimedAtMs)
   })
   const confirms = p.clear.filter(k => PROBLEM_KINDS[k].clearMeansFixed)
   if (confirms.length === 0) return closes
