@@ -729,14 +729,17 @@ Today: last week's line on Mondays, and Results
             count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
             be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
-            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to that card. The arrows stop at the first
+            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
             server/today/fix-close.test.ts (what counts as a fix), server/migrations/0945.test.ts,
             src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
             e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
   Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a fix whose outcome had moved on
-            before migration 0945 stays out of Results; a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
+            before migration 0945 stays out of Results, as does one from before it whose line now shows an order held later, and one the
+            previous release closed in the minutes between that migration and the new release going live; a hold released in Shopify itself or
+            from another task isn't seen, so its fix stays out of Results; when the card a stopped batch's changes moved to is
+            answered in part and then stops too before any of it went out, the changes that answer left out aren't counted on the first yes; a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
             records may have more, so a fix of it that isn't seen again by name reads "Can't tell"; an approval that lapsed before anything went
             out waits for a new yes, so the first one isn't counted
 

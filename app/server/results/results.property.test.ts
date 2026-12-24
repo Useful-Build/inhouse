@@ -325,5 +325,30 @@ describe('a batch stopped partway (failure 8)', () => {
     expect(hub.calls).toHaveLength(6)
     expect(await changes()).toEqual({ counts: { approved: 10, done: 10, notDone: 0, unclear: 0, open: 0 }, cards: [first, rest].sort() })
   })
+
+  const answer = async (id: string, choice: 'approve' | 'deny', upTo: number) => {
+    if (choice === 'approve') {
+      await approve(id, upTo)
+      await pass(db, id, { nowMs: now, hub: itemHub(db, () => 'ok').gateway })
+    } else expect(await outbox(db, () => now).answer(ME, id, { choice, ifRev: (await rowOf(db, id))!.rev, upTo, totals: { records: upTo, units: upTo } })).toMatchObject({ action: { state: 'denied' } })
+    now += MIN
+  }
+  test.each([['approve', 'approve'], ['approve', 'deny'], ['deny', 'approve'], ['deny', 'deny']] as const)('a new card answered in part (%s 2, then %s the rest) counts every change once', async (part, last) => {
+    const { first, rest } = await stopped()
+    // The changes the first yes left out are declined, so the third card is the one that collects.
+    const leftOut = (await db.prepare('SELECT DISTINCT action_id AS id FROM outbox_items WHERE moved_from = ? AND action_id <> ?').bind(first, rest).first<{ id: string }>())!.id
+    await answer(leftOut, 'deny', 2)
+    await answer(rest, part, 2)
+    const third = (await db.prepare('SELECT DISTINCT action_id AS id FROM outbox_items WHERE moved_from = ?').bind(rest).first<{ id: string }>())!.id
+    // One more change joins the third card: the first yes never covered it.
+    expect(await outbox(db, () => now).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/99'], tags: ['vip'] } }, { mode: 'tool' })).toMatchObject({ outcome: 'collected', action: { id: third, items_n: 5 } })
+    const sent = part === 'approve' ? 2 : 0
+    const yes = part === 'approve' ? [rest] : []
+    expect(await changes()).toEqual({ counts: { approved: 10, done: 4 + sent, notDone: 6 - sent, unclear: 0, open: 0 }, cards: [first, ...yes].sort() })
+    await answer(third, last, 5)
+    expect(await changes()).toEqual(last === 'approve'
+      ? { counts: { approved: 11, done: 9 + sent, notDone: 2 - sent, unclear: 0, open: 0 }, cards: [first, ...yes, third].sort() }
+      : { counts: { approved: 10, done: 4 + sent, notDone: 6 - sent, unclear: 0, open: 0 }, cards: [first, ...yes].sort() })
+  })
 })
 const byText = (a: object, b: object) => JSON.stringify(a).localeCompare(JSON.stringify(b))
