@@ -304,6 +304,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const answering = existing !== undefined && isAnswering(existing, own(get().views, cid))
     const token = existing?.token ?? ++askSeq
     const mode = activeMode(agent.read(), agent.getSnapshot().settings, o.model)
+    let model = mode?.id ?? o.model
     const at = () => instantOf(demoTime().getTime())
     const priority = o.priority ?? (answering ? 'now' : 'next')
     // Behind an earlier message still on its way (its file uploading after the answer ended) it waits too: in the thread
@@ -320,21 +321,23 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     if (o.key) updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== o.failedLine && !(busy && m.id === local)) }))
     // Over a running answer the message waits above the composer, and is saved, until the agent has it: its words are never
     // only in a send on its way. Named by the send's key, so sent again after a failure it is the same send.
-    const chip = (as: Pick<QueuedMsg, 'paused' | 'sending'>): QueuedMsg => ({ id: local, text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, model: mode?.id ?? o.model, ...as })
+    const chip = (as: Pick<QueuedMsg, 'paused' | 'sending'>): QueuedMsg => ({ id: local, text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, model, ...as })
     const setChip = (as: Pick<QueuedMsg, 'paused' | 'sending'>) => editQueue(cid, l => l.map(x => (x.id === local ? chip(as) : x)))
     const dropChip = () => editQueue(cid, l => l.filter(x => x.id !== local))
     const hasChip = () => own(get().queued, cid)?.some(x => x.id === local) === true
     if (hasChip()) dropChip()
     if (busy) editQueue(cid, l => [...l, chip(waits ? {} : { sending: true })])
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
-    const failed = (text: string, retry = true) => {
+    const failed = (text: string, retry = true, modelOff = false) => {
+      // Its model was turned off: sent again, it goes on the one the composer has then.
+      if (modelOff) { model = null; unsentModels.set(local, null) }
       if (ids.isTakenBack(local)) return
       if (busy) {
         // The run's stream named it meanwhile (`takeFrame`): the agent has the message, only the send's answer was lost.
         if (!hasChip()) return
         setChip({ paused: true })
       }
-      failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
+      failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
       const line: ChatMessage = { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } }
       // Right under its question: a message that was waiting may already show below it.
       updateChat(cid, c => { const i = c.extras.findIndex(m => m.id === local); return { ...c, extras: i < 0 ? upsert(c.extras, line) : [...c.extras.slice(0, i + 1), line, ...c.extras.slice(i + 1).filter(m => m.id !== line.id)] } })
@@ -471,7 +474,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         return
       }
       failed(chat && e instanceof chat.UploadStopped ? chat.UPLOAD_STOPPED : e instanceof AgentError && chat ? chat.sendFailureText(e) : RUN_FAILED,
-        !(e instanceof AgentError && chat && !chat.sendRetryable(e)))
+        !(e instanceof AgentError && chat && !chat.sendRetryable(e)), e instanceof AgentError && e.reason === REASON.modelOff)
     } finally {
       landed()
     }
@@ -565,7 +568,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const cid = openChatKey(get(), agent.read())
       if (cid === null) return
       const failed = failedSends.get(lineId)
-      if (failed) { void runAsk(cid, failed.q, { ...failed.o, key: failed.key, failedLine: lineId }); return }
+      if (failed) { void runAsk(cid, failed.q, { ...failed.o, model: failed.o.model ?? get().modelSel, key: failed.key, failedLine: lineId }); return }
       const t = own(own(get().views, cid)?.turns ?? {}, trace)
       // A turn this page never saw (a reload since): its question's quote and files are in the stored thread.
       const stored = own(get().history, cid)?.messages.find(m => m.id === `${trace}.u`)

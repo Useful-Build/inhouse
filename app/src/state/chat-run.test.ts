@@ -727,6 +727,64 @@ describe('Send now', () => {
   })
 })
 
+describe('a question refused because its model was turned off', () => {
+  /** The refusal, then another model picked in the composer. */
+  async function refused(send: (l: Loaded, refuse: () => void) => Promise<void>) {
+    const l = await load()
+    const { AgentError: PageError } = await import('../agent/types')
+    const sent = vi.spyOn(l.mock, 'send')
+    const [first, other] = l.mock.read().models.map(m => m.id)
+    l.ui().patch({ modelSel: first })
+    await send(l, () => { sent.mockRejectedValueOnce(new PageError('forbidden', 'x', { reason: 'model_off' })) })
+    l.ui().patch({ modelSel: other })
+    return { l, sent, other }
+  }
+
+  test('queued: Send now uses the model picked since', async () => {
+    const { l, sent, other } = await refused(async (l, refuse) => {
+      void l.ui().ask(Q)
+      await run(1000)
+      refuse()
+      l.ui().patch({ chatDraft: 'Only the outlet' })
+      l.ui().queueMessage()
+      await settle()
+    })
+    l.ui().sendQueuedNow(l.ui().queued[open(l)]![0]!.id)
+    await settle()
+    expect(sent.mock.calls.at(-1)![1]).toMatchObject({ text: 'Only the outlet', model: other })
+  })
+
+  test('in the thread: Try again uses the model picked since', async () => {
+    const { l, sent, other } = await refused(async (l, refuse) => {
+      refuse()
+      void l.ui().ask(Q)
+      await settle()
+    })
+    l.ui().retryAnswer(l.ui().extras.at(-1)!.id, '', Q)
+    await settle()
+    expect(sent.mock.calls.at(-1)![1]).toMatchObject({ text: Q, model: other })
+  })
+})
+
+describe('a message whose send failed, queued with no model picked', () => {
+  test('goes on the model it was queued with, though another was picked since', async () => {
+    const l = await load()
+    const { AgentError: PageError } = await import('../agent/types')
+    const send = vi.spyOn(l.mock, 'send')
+    void l.ui().ask(Q)
+    await run(1000)
+    const first = send.mock.calls[0]![1].model
+    send.mockRejectedValueOnce(new PageError('offline', 'x'))
+    l.ui().patch({ chatDraft: 'Only the outlet' })
+    l.ui().queueMessage()
+    await settle()
+    l.ui().patch({ modelSel: l.mock.read().models.find(m => m.id !== first)!.id })
+    l.ui().sendQueuedNow(l.ui().queued[open(l)]![0]!.id)
+    await settle()
+    expect(send.mock.calls.at(-1)![1]).toMatchObject({ text: 'Only the outlet', model: first })
+  })
+})
+
 describe('Try again on a failed answer read from the history', () => {
   test('asks with the quote and files of the stored question', async () => {
     const l = await load()

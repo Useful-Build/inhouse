@@ -364,10 +364,11 @@ function readSession(): SavedSession | null {
     answering: (Array.isArray(raw.answering) ? raw.answering : []).filter((id): id is string => isStr(id) && exists(id)),
     queued: Object.fromEntries(Object.entries(isRec(raw.queued) ? raw.queued : {}).flatMap(([id, list]) => {
       const ok = exists(id) && Array.isArray(list) ? list.filter(isQueued) : []
-      // A model the team can't use any more falls back to the default; the reload stopped the answer, so each waits paused.
+      // A model the team can't use any more falls back to the default (kept while the models aren't read yet, as above); the reload
+      // stopped the answer, so each waits paused.
       return ok.length ? [[id, ok.map(q => ({ id: q.id, text: q.text, quote: q.quote, atts: q.atts && withoutPending(q.atts), paused: true as const,
         ...(q.lostFiles === true ? { lostFiles: true as const } : {}), ...(q.lostQuote === true ? { lostQuote: true as const } : {}),
-        model: q.model !== null && data.models.some(m => m.id === q.model) ? q.model : null }))]] : []
+        model: q.model !== null && (data.models.length === 0 || data.models.some(m => m.id === q.model)) ? q.model : null }))]] : []
     })),
     questionSteps: Object.fromEntries(Object.entries(isRec(raw.questionSteps) ? raw.questionSteps : {})
       .flatMap(([id, list]) => (Array.isArray(list) && list.length > 0 && list.every(isStep) ? [[id, list]] : []))),

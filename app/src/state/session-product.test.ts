@@ -378,6 +378,18 @@ describe('a question the agent does not have yet', () => {
     expect(lost(third)).toEqual(says)
   })
 
+  test('is sent after a reload on the model it was asked on, not the one picked since', async () => {
+    const page = await load()
+    openChat(page)
+    const models = (await import('../agent')).agent.read().models.map(m => m.id)
+    expect(models.length).toBeGreaterThan(1)
+    page.ui().patch({ modelSel: models[1] })
+    await failedAsk(page, 'Which orders are stuck?')
+    page.store.useUi.setState({ queued: { [CHAT]: [{ id: 'q1', text: 'Queued', model: models[1]!, paused: true }] } })
+    page.ui().patch({ modelSel: models[0] })
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.model])).toEqual([['Which orders are stuck?', models[1]], ['Queued', models[1]]])
+  })
 })
 
 describe('words typed in New Task and not sent', () => {

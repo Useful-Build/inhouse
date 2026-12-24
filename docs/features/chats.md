@@ -1680,7 +1680,7 @@ Chat: queue and edit
             now go ahead of it), and its answer is followed even when a question sent meanwhile fails. Stop pressed before a question has left keeps it unsent, with Try again. A send that failed, or a reload before the agent had it, leaves it Paused with Edit, Send now
             and Remove, and Send now never asks it twice; a reload keeps its words, not its files (product). A question in the thread that failed, or whose send hadn't answered, comes back from a reload the same way, each of several, whatever the composer holds (product); one that had files or a quote says under its words that they weren't kept (`[data-queued-lost]`). Stop ends
             that answer only and the queue carries on, and so does Undo of a Regenerate with a message queued behind
-            it. Send now keeps the model the message was queued with. Escape in
+            it. Send now keeps the model the message was queued with, after a reload too; one refused because that model was turned off goes on the one picked since. Escape in
             an edit restores the draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question
             keeps its quote and files
   Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
