@@ -937,7 +937,7 @@ Today: snooze and dismiss
   Expected: the card leaves Today and Approvals, the badge agrees, a reload keeps it, Reset demo clears it; on a
             computer Undo is in the hint line, on a phone in a toast. A card set aside while it was calm is back once it
             turns red that day
-  Covered:  e2e/page-actions.spec.ts, e2e/today-ring.spec.ts; the return of a red card: server/today/today.test.ts,
+  Covered:  e2e/page-actions.spec.ts, e2e/today-ring.spec.ts; the return of a red card: server/today/checks.test.ts,
             server/today/view.test.ts, server/mcp/tools/supply/supply.test.ts
 
 Today: the composer that opens

@@ -164,6 +164,30 @@ describe('rules 5 and 6: a failed later run changes nothing; set-asides hold for
   })
 })
 
+describe('a card that turns urgent after it was set aside', () => {
+  it('is back when a later run finds it red; set aside again, it stays away though the next run finds it red once more', async () => {
+    const found = async (time: string, sev: string) => {
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', 0, sev), item('g', 0)] }, s.claimed + 180_000)
+    }
+    const today = async (time: string) => {
+      const t = await read(`2026-06-01T${time}:00-04:00`)
+      return { listed: t.items.map(p => nameOfTitle(p.title)), handled: t.handled.map(h => nameOfTitle(h.item.title)), rev: t.aside[await idOf('a')]?.rev ?? 0 }
+    }
+    const dismiss = async (time: string, ifRev: number) => todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev }, { actorId: MEMBER, requestId: `r-${time}`, nowMs: at(`2026-06-01T${time}:00-04:00`) })
+    await found('06:00', AMBER)
+    expect(await dismiss('07:00', 0)).toHaveProperty('ok')
+    await found('08:00', AMBER)
+    expect(await today('09:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 1 })
+    await found('10:00', RED)
+    const back = await today('11:00')
+    expect(back).toEqual({ listed: expect.arrayContaining(['a', 'g']) as unknown, handled: [], rev: 1 })
+    expect(await dismiss('12:00', back.rev)).toHaveProperty('ok')
+    await found('13:00', RED)
+    expect(await today('14:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 2 })
+  })
+})
+
 describe('overlapping runs: the one claimed later wins', () => {
   it('a Run now claimed after the 06:00 ends first: it is the first find; the 06:00 ending behind it rings nothing and shows nothing', async () => {
     const early = await addSlot('06:00', '2026-06-01T10:00:00Z')
