@@ -45,5 +45,8 @@ export function summaryOf(f: RunFacts): string {
   return line.charAt(0).toUpperCase() + line.slice(1)
 }
 
+/** In place of `summaryOf` for a run that did nothing and had a read that failed: nobody may take it for an all-clear. */
+export const COULD_NOT_READ = "Couldn't read everything it needed"
+
 /** Quiet: nothing sent, drafted, asked or saved. */
 export const isQuiet = (f: RunFacts): boolean => f.notices === 0 && f.approvals === 0 && f.questions === 0 && f.files === 0

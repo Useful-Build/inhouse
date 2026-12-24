@@ -236,7 +236,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
             that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, asked no
-            question and saved no file: no bell at all); its run carries a summary in fixed words from what it did
+            question and saved no file: no bell at all); a run that did none of those while a connected tool it called
+            stayed unreadable is never quiet: its summary reads "Couldn't read everything it needed" and the bell tells
+            its maker "<routine> couldn't read everything it needed"; its run carries a summary in fixed words from what it did
             ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line
             `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
             result words); route 175 also answers the approval cards the run asked for that the reader sees on
@@ -280,7 +282,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
             server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
             server/migrations/0915.test.ts, server/auth/matrix.test.ts,
-            server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
+            server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools and the
+            summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
@@ -293,7 +296,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             media viewer on their own layers), e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
-  Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
+  Gaps:     a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
+            tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which; a one-line finding followed by another step
             and a closing line is left out (unless a card comes right after it), and a note just before a card shows; a run that took several turns as a long job can still

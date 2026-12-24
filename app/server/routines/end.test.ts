@@ -212,6 +212,27 @@ describe("a team routine's report is ready", () => {
     expect(await meta(id)).toEqual({ result_text: null, summary_text: 'Nothing to report', quiet: 1, duration_ms: 3 * MIN })
   })
 
+  it("a run that did nothing because it couldn't read its tools isn't quiet: its words say so and its maker is told once", async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await db.prepare("DELETE FROM notices WHERE source = 'routine-slot'").run()
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done', failedReads: 1 })
+    await h.end(turn, SIX + 4 * MIN, { outcome: 'done', failedReads: 1 })
+    expect(await meta(id)).toEqual({ result_text: null, summary_text: "Couldn't read everything it needed", quiet: 0, duration_ms: 3 * MIN })
+    const { rows, names } = await noticeReader({ db }).list({ id: CREATOR, admin: false })
+    expect(rows.filter(r => r.template.startsWith('routine_')).map(r => renderNotice(r, names)).map(n => [n.text, n.link]))
+      .toEqual([["Check stock couldn't read everything it needed", { to: 'page', page: 'routines', run: { routineId: id, chatId: turn.chatId } }]])
+  })
+
+  it('a run that told someone something keeps its own words when one of its reads failed', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await sent(turn, 'sha-a', 'posted')
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done', failedReads: 1 })
+    expect(await meta(id)).toMatchObject({ summary_text: 'Sent 1 notice', quiet: 0 })
+    expect(await ready()).toHaveLength(1)
+  })
+
   it('a run that did several things: each counted once, in fixed words, never in the shared result_text', async () => {
     const h = harness()
     const { id, turn } = await started(h, 'agent')
