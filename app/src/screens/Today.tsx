@@ -20,7 +20,7 @@ import {
   approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextCheckName, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
-import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, type HandledCard } from '../state/today-day'
+import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
 import { leaveList, setCardAside, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
@@ -320,7 +320,7 @@ function DeskToday() {
     const head = sceneHead(ctx, { scene: scene.scene, head: v.head, now, d, admin: v.admin })
     ;({ status, headline } = head)
   } else {
-    status = v.line?.amber && notices.length === 0
+    status = v.line?.amber && !(notices.length > 0 && toolRowsSayIt(ctx))
       ? { kind: 'notice', text: v.line.text, fix: v.line.fix ? { label: v.line.fix.label, onClick: () => runFix(v.line!.fix!) } : null }
       : checked ? { kind: 'line', text: checked, tone: 'brand', checks: dots } : null
   }

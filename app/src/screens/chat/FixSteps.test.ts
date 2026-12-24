@@ -74,6 +74,13 @@ describe('before the answer', () => {
     expect(host.querySelector('[data-card-risk]')!.textContent).toBe("Step 3 reaches customers and can't be taken back.")
     expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(3)
   })
+  test('a step with something to know before the yes says it while it is closed', async () => {
+    const note = 'Shopify only records this refund. Someone has to pay the customer $24.90 by hand.'
+    await show(fix({}, [{ ...STOP, detail: { ...STOP.detail!, note } }, TAG]))
+    expect(trigger(1).getAttribute('aria-expanded')).toBe('false')
+    expect(step(1).querySelector('[data-step-note]')!.textContent).toBe(note)
+    expect(step(2).querySelector('[data-step-note]')).toBeNull()
+  })
   test('an opened step holds all of it: every line, and every item past the first ten', async () => {
     await show(fix())
     await press(trigger(1))

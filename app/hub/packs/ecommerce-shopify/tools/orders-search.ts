@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, ORDERS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, ORDER_WINDOW_NOTE, ORDERS_SEARCH, type Clause } from '../documents'
 import { buildQuery, rangeClauses } from '../search'
 import {
   cap,
@@ -49,6 +49,7 @@ export const orderCore = {
   name: z.string(),
   processedAt: z.string(),
   cancelledAt: z.string().nullable(),
+  test: z.boolean(),
   displayFinancialStatus: z.string().nullable(),
   displayFulfillmentStatus: z.string(),
   returnStatus: z.string(),
@@ -79,6 +80,7 @@ export function mapOrderCore(o: OrderCore, cut: Cut) {
     name: cap(cut, o.name, CAPS.orderName),
     processedAt: instant(o.processedAt),
     cancelled: o.cancelledAt !== null && instant(o.cancelledAt) !== null,
+    test: o.test,
     financialStatus: nullableEnum(o.displayFinancialStatus),
     fulfillmentStatus: enumValue(o.displayFulfillmentStatus),
     returnStatus: enumValue(o.returnStatus),
@@ -140,11 +142,12 @@ function map(d: Data, i: Input, first: number) {
 export const ordersSearch: ToolDef<Input> = {
   name: 'orders_search',
   description:
-    'Search the store\'s orders, newest first by processed date. Filters (all optional): processedFrom and processedTo ' +
+    `Search the store's orders, newest first by processed date. ${ORDER_WINDOW_NOTE} ` +
+    'Filters (all optional): processedFrom and processedTo ' +
     '(ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders ' +
     `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
     'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +
-    'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, statuses, current total and refunded amount in minor units, item ' +
+    'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, current total and refunded amount in minor units, item ' +
     `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, ` +
     'emails, phones and addresses are never available.',
   mode: 'read',

@@ -17,7 +17,8 @@
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change. Where each change landed is kept beside
 //   it, stamped by the one put (`withRevs`): `sharedRev` for trust, pause and the settings, and each tool's `rev` for its
 //   own mode and confirm. A write pinned to an older `policyRev` still goes when neither moved since (`pinHolds`), so a
-//   change to one tool never refuses another tool's held write. Absent (a record stored before them): the change is
+//   change to one tool never refuses another tool's held write, and neither does Always allow on its own tool
+//   (`onlyLoosened`). Absent (a record stored before them): the change is
 //   taken to be at `policyRev` now, which refuses every older pin, as before. A hub from before them still reads such a
 //   record (pins compare `policyRev` exactly) but refuses to write it (the strict schema) until it rolls forward.
 // - A changed binding is new sign-in details for the same server (signin/core-connections.ts `#rebind`): it drops every
@@ -104,7 +105,7 @@ export type ConnectionToolRecord = {
    * `classOn`); only a reviewed manifest can.
    */
   addedLate?: true
-  /** The `policyRev` its mode or confirm last changed at (`withRevs`). Absent: taken as the record's `policyRev`. */
+  /** The `policyRev` its mode or confirm last changed at, other than from Ask each time to On (`withRevs`). Absent: taken as the record's `policyRev`. */
   rev?: number
 }
 
@@ -365,9 +366,16 @@ const policyKey = (r: ConnectionRecord) =>
 export const samePolicy = (a: ConnectionRecord, b: ConnectionRecord): boolean => policyKey(a) === policyKey(b)
 
 /**
+ * Whether a tool only went from Ask each time to On (Always allow), confirmed in the same generation: what a person
+ * approved while it asked is still allowed, so it stops no held write.
+ */
+const onlyLoosened = (old: ConnectionToolRecord, now: ConnectionToolRecord): boolean =>
+  old.mode === 'ask' && now.mode === 'write' && old.confirmedHash !== null && now.confirmedHash !== null && old.confirmedGen === now.confirmedGen
+
+/**
  * The record the put stores: `sharedRev` and each tool's `rev` stamped from what is stored now (`prev`). A part that
  * changed takes the new `policyRev`; one that didn't keeps its stamp, or, never stamped, the stored `policyRev` (it held
- * then, and may have changed at it). A new record (nothing live before it) stamps every part at its `policyRev`. What
+ * then, and may have changed at it), and so does a tool only loosened (`onlyLoosened`). A new record (nothing live before it) stamps every part at its `policyRev`. What
  * `next` carries is ignored: only the change from the stored record decides.
  */
 export function withRevs<T extends StoredConnection>(prev: unknown, next: T): T {
@@ -377,7 +385,8 @@ export function withRevs<T extends StoredConnection>(prev: unknown, next: T): T 
   const sharedRev = was === null || sharedKey(was) !== sharedKey(next) ? next.policyRev : was.sharedRev ?? was.policyRev
   const tools = next.tools.map(t => {
     const old = was?.tools.find(x => x.name === t.name)
-    const rev = was === null || old === undefined || toolKey(old) !== toolKey(t) ? next.policyRev : old.rev ?? was.policyRev
+    const kept = was !== null && old !== undefined && (toolKey(old) === toolKey(t) || onlyLoosened(old, t))
+    const rev = kept ? old.rev ?? was.policyRev : next.policyRev
     return { ...t, rev }
   })
   return { ...next, sharedRev, tools } satisfies ConnectionRecord as T
@@ -385,7 +394,8 @@ export function withRevs<T extends StoredConnection>(prev: unknown, next: T): T 
 
 /**
  * Whether a write pinned to `pinned` (the `policyRev` its card or switch was made under) still holds for `tool`: no
- * change since concerns it (its connection's trust, pause or settings, or the tool's own mode or confirm). A change to
+ * change since concerns it (its connection's trust, pause or settings, or the tool's own mode or confirm, but for one that
+ * only loosened it). A change to
  * another tool doesn't. Unstamped parts count as changed at `policyRev` now (`withRevs`), which only an exact pin passes.
  * The generation, the tool's being callable and its mode are the caller's own checks.
  */

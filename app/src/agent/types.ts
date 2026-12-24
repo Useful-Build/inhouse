@@ -342,6 +342,8 @@ export interface AgentClient {
   setToolPaused(key: string, paused: boolean): Promise<void>
   /** An Admin connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
   connectTool(key: string): Promise<{ authorizeUrl: string }>
+  /** Whether `connectTool` can sign in a built-in tool. The real client can't: that login is the deployment's own setup, so no screen offers it. */
+  signsInBuiltIns(): boolean
   /** An Admin disconnects an OAuth tool. `revoked: false`: its access wasn't removed at the tool, so they remove the app there too. */
   disconnectTool(key: string): Promise<{ revoked: boolean }>
   forgetMemory(key: string, forgotten: boolean): Promise<void>

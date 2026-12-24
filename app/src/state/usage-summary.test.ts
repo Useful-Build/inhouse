@@ -12,7 +12,17 @@ describe('usageSummary', () => {
 
     const zeroCapClosed = usageSummary({ monthKey: '2026-10', total: usd(0), cap: usd(0), alertAt: 80, daily: [] }, false, false)
     expect(zeroCapClosed.hint).toBe('Finished under your $0 limit')
-    expect(zeroCapClosed.capNote).toBe('Closed at 0% of the limit. Nothing was paused.')
+    expect(zeroCapClosed.capNote).toBe('Closed at 0% of the limit.')
+  })
+
+  test('a finished month that stopped at its limit says so, and none claims that nothing was paused', () => {
+    const closed = (total: number, reached: boolean) => usageSummary({ monthKey: '2026-10', total: usd(total), cap: usd(150), alertAt: 80, daily: Array(31).fill(usd(1)) }, false, reached)
+    // The ledger refuses new work once less than its start hold is left, so a capped month closes just under the cap.
+    expect(closed(149.9, true)).toEqual({ hint: 'Reached your $150 limit', capNote: 'Closed at 100% of the limit.' })
+    expect(closed(150, true).hint).toBe('Reached your $150 limit')
+    expect(closed(160, true)).toEqual({ hint: 'Went over your $150 limit', capNote: 'Closed at 107% of the limit.' })
+    // Under the cap it closed with, though the cap may have been raised part way: no claim about a pause.
+    expect(closed(90, false)).toEqual({ hint: 'Finished under your $150 limit', capNote: 'Closed at 60% of the limit.' })
   })
 
   test('uses real month lengths from monthKey and defaults to 30 when absent', () => {

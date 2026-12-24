@@ -9,7 +9,7 @@
 //   and `resolve` takes the generation the same way (`accountGen`). The dispatcher sends all three (hub-call.ts
 //   `expectFor`); the hub stops the send when the generation moved during the hold (a new sign-in or key) or a policy
 //   change since `policyRev` concerns this tool (a trust flip, a pause, a settings change, or this tool's own level or
-//   confirm; another tool's doesn't, hub/connections/record.ts `pinHolds`), never for a server's update to the tool
+//   confirm, but for Always allow, which only loosens; another tool's doesn't, hub/connections/record.ts `pinHolds`), never for a server's update to the tool
 //   alone (hub/connections/drift.ts).
 // - Arguments (S-39): at most 256 KB of JSON, 16 levels and 5,000 values, no direction controls, tag characters or other
 //   format characters (the two joiners are allowed in values), no `__proto__`, `constructor` or `prototype` key, or the

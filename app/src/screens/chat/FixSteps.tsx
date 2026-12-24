@@ -121,6 +121,8 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
         <span className="min-w-0 flex-1">
           <span className="block text-base leading-5 font-medium text-foreground wrap-anywhere" data-step-title>{title}</span>
           {line !== null && !open && <span className="mt-0.5 block text-sm leading-body text-muted-foreground wrap-anywhere" data-step-line>{line}</span>}
+          {/* Said with the step closed too: one yes answers them all, and this can be money someone has to pay by hand. */}
+          {!open && step.detail?.note && <span className="mt-0.5 block text-sm leading-body text-muted-foreground wrap-anywhere" data-step-note>{step.detail.note}</span>}
         </span>
         {word !== null && <span className={cn('flex-none text-sm leading-5', warns ? 'font-medium text-warning-text' : 'text-muted-foreground')} data-step-word><span className="sr-only">. </span>{word}</span>}
         <Icon name="expand_more" size={18} className={cn('mt-px flex-none text-muted-foreground transition group-hover/step:text-foreground', open && 'rotate-180')} />

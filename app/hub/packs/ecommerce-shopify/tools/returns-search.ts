@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, RETURNS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, ORDER_WINDOW_NOTE, RETURNS_SEARCH, type Clause } from '../documents'
 import { buildQuery } from '../search'
 import { cap, enumValue, instant, nextCursor, runQuery, within, zCursor, zHasNext, zId, zPage, zSku, type Cut } from '../shape'
 import { mapReturnLines, zReturn } from './order-get'
@@ -72,8 +72,8 @@ export const returnsSearch: ToolDef<Input> = {
     `returned, return_failed) and sku. Scans up to \`first\` orders with returns per call (1 to ${L.maxFirst}, default ${L.defaultFirst}), most ` +
     `recently updated first, and returns up to ${L.returns} returns per order (moreReturns says an order has more): order name, ` +
     `return name, status, created date and up to ${L.returnLines} lines (sku, quantity, unprocessed quantity, reason). Unprocessed ` +
-    "quantity above 0 means the items haven't been processed or restocked yet. Pass nextCursor as `after` with the " +
-    'same filters for more.',
+    `quantity above 0 means the items haven't been processed or restocked yet. ${ORDER_WINDOW_NOTE} Pass nextCursor as ` +
+    '`after` with the same filters for more.',
   mode: 'read',
   input,
   run: (ctx, i) => {

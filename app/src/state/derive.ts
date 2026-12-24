@@ -447,7 +447,8 @@ function monthLength(monthKey?: string): number {
 }
 
 /**
- * The sentence under a month's amount on Usage and the note beside its cap bar. `thisMonth` with `reached`: at the cap.
+ * The sentence under a month's amount on Usage and the note beside its cap bar. `reached`: at the cap, now or when the
+ * month closed. A finished month never says that nothing was paused: its cap may have been raised after a pause.
  * Uses the real length of `monthKey` when present, defaulting to 30 for demo months with no key.
  */
 export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; alertAt: number; daily: Money[] }, thisMonth: boolean, reached: boolean): { hint: string; capNote: string } {
@@ -455,20 +456,19 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
   const total = majorOf(m.total), cap = majorOf(m.cap), days = m.daily.length
   const monthLen = monthLength(m.monthKey)
   const pctNum = cap > 0 ? Math.round(total / cap * 100) : 0
-  const pct = Math.min(100, pctNum) + '%'
   const over = cap > 0 && total > cap
   const capText = fmtMoney(m.cap, d0)
   const projected = days > 0 ? total / days * monthLen : 0
   const daysLeft = Math.max(0, monthLen - days)
   const hint = !thisMonth
-    ? over ? `Went over your ${capText} limit` : `Finished under your ${capText} limit`
+    ? over ? `Went over your ${capText} limit` : reached ? `Reached your ${capText} limit` : `Finished under your ${capText} limit`
     : reached
       ? `Spending limit reached with ${daysLeft} days of the month left`
       : days === 0
         ? 'Nothing spent yet this month'
         : `On track for about ${fmtMoney(moneyOf(Math.round(projected), m.total.currency), d0)} this month, ${projected > cap ? 'over' : 'under'} your limit`
   const capNote = !thisMonth
-    ? over ? `Closed at ${pctNum}% of the limit.` : `Closed at ${pct} of the limit. Nothing was paused.`
+    ? `Closed at ${pctNum}% of the limit.`
     : reached
       ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
       : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses tasks, routines and jobs at the limit.`

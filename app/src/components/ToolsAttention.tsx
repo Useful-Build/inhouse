@@ -28,6 +28,8 @@ export function ToolsAttention({ rows, admin, detail, admins = [] }: { rows: rea
       await connectTool(t.key, 'Reconnect', (text, tier) => showToast(text, { icon: 'info', tier }))
       return
     }
+    // A key has no sign-in to start (the hub refuses one): the connect dialog opens at the step that takes a new key.
+    if (d.connection.path === 'key') { go('connect', { connectKey: t.key.slice('mcp:'.length) }); return }
     const { reconnectConnection } = await import('../screens/tools/reconnect')
     const r = await reconnectConnection(d.connection)
     if (r.kind === 'needs-app') {
