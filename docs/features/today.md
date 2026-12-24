@@ -312,9 +312,10 @@ Today: the store's figures (product, Today build 2 PR 3)
             order's time; a figure with any unread day is null, mixed currencies give null, a refused read leaves its
             figure null (logged) until the next check, an order with more than 10 refunds leaves those days' refunds
             null, and all three null writes no summary. Every run stores the sales days it fully passed, so a store too
-            big for one check fills over several. Once a day, after what the check lacked, it reads the older days again, so an
-            order cancelled since its day was stored leaves both sales and refunds; a store too big to finish keeps the rows it
-            had. A paused hub writes nothing; a tool or argument the hub refuses as
+            big for one check fills over several. Once a day, after the new day, the summary and the picks are written, it reads the older
+            days' sales again, newest first, so an order cancelled since its day was stored leaves them, and writes the summary
+            again; whatever stops that keeps the rows there were. Stored refunds are never read again: an order past 60 days
+            answers no longer, and its refund would vanish. A paused hub writes nothing; a tool or argument the hub refuses as
             ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
             no Shopify or a disconnected one the check clears it and the stored days (another shop reads its own), a paused
             store keeps them, and a failed turn on a store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
@@ -326,7 +327,7 @@ Today: the store's figures (product, Today build 2 PR 3)
             e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
   Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
             short as the waiting orders can; an order cancelled later on the day a check read its day's sales stays in until
-            the next day's first check; a brand pointed at another shop with no check in between keeps the old shop's days
+            the next day's first check, and a refund counted on an earlier day than its order was cancelled stays in; a brand pointed at another shop with no check in between keeps the old shop's days
             until the next check that finds no store (an operator step)
 
 Today: what to reorder (the low stock card, supply facts and the agent's supply tools)

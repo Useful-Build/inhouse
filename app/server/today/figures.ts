@@ -49,11 +49,11 @@ export function unreadDays(today: string, rows: readonly DayRow[], tz: string, f
 /** Local days, `to` not included. */
 export interface DayRange { from: string; to: string }
 /**
- * The days before the figure's first unread one that were last read on an earlier day than `today`: an order cancelled
+ * The days of sales before the first unread one that were last read on an earlier day than `today`: an order cancelled
  * since then still counts in them. `dayOf` maps an instant to the brand's local date.
  */
-export function staleRange(today: string, rows: readonly DayRow[], tz: string, figure: Figure, dayOf: (ms: number) => string): DayRange | null {
-  const end = unreadDays(today, rows, tz, figure)[0] ?? today
+export function staleRange(today: string, rows: readonly DayRow[], tz: string, dayOf: (ms: number) => string): DayRange | null {
+  const end = unreadDays(today, rows, tz, 'sales')[0] ?? today
   const old = rows.filter(r => r.tz === tz && r.local_date >= windowDays(today)[0]! && r.local_date < end && dayOf(r.read_at_ms) < today).map(r => r.local_date).sort()
   return old.length === 0 ? null : { from: old[0]!, to: addDays(old.at(-1)!, 1) }
 }
