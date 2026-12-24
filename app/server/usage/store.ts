@@ -42,6 +42,8 @@ export interface UsageMonthView {
   models: UsageGroupRow[]
   /** Months with a ledger row, newest first, the current one first. */
   months: string[]
+  /** Whether the brand has an alerts channel now (the spending alert posts there too). */
+  alertsChannel: boolean
 }
 
 /** What the `usage` store offers. */
@@ -120,6 +122,7 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
               LEFT JOIN routines r ON r.id = c.routine_id
               WHERE t.month = ? AND t.final = 1 AND t.member_id = ?
               GROUP BY COALESCE(r.id, '') ORDER BY micro DESC, key`, month, SYSTEM_MEMBER_ID, month, SYSTEM_MEMBER_ID),
+        stmt('SELECT EXISTS (SELECT 1 FROM notify_channels WHERE alerts = 1 AND removed_at_ms IS NULL) AS yes'),
       ])
       const row = r[0].results[0] as { cap_micro: number; spent_micro: number } | undefined
       const counts = r[1].results[0] as { conversations: number; questions: number; jobs: number }
@@ -144,6 +147,7 @@ export function usageStore(deps: { db: D1Database }): UsageStore {
         jobs: r[6].results as unknown as UsageGroupRow[],
         models: r[4].results as unknown as UsageGroupRow[],
         months,
+        alertsChannel: (r[7].results[0] as { yes: 0 | 1 }).yes === 1,
       }
     },
 

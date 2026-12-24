@@ -31,10 +31,18 @@ describe('usageSummary', () => {
   })
 
   test('the alert level names the bell and the alerts channel, never an email', () => {
-    const { capNote } = usageSummary({ monthKey: '2026-11', total: usd(1), cap: usd(500), alertAt: 80, daily: [usd(1)] }, true, false)
+    const { capNote } = usageSummary({ monthKey: '2026-11', total: usd(1), cap: usd(500), alertAt: 80, daily: [usd(1)], alertsChannel: true }, true, false)
     expect(capNote).toContain('80%')
     expect(capNote).toMatch(/notification.*alerts channel/)
     expect(capNote).not.toMatch(/email/i)
+  })
+
+  test('with no alerts channel set, the alert level names the bell alone', () => {
+    for (const alertsChannel of [false, undefined]) {
+      const { capNote } = usageSummary({ monthKey: '2026-11', total: usd(1), cap: usd(500), alertAt: 80, daily: [usd(1)], alertsChannel }, true, false)
+      expect(capNote).toContain('Admins get a notification at 80%.')
+      expect(capNote).not.toContain('channel')
+    }
   })
 
   test('never reports negative days left when cap is reached on day 31', () => {

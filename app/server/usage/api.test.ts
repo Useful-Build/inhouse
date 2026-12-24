@@ -89,6 +89,14 @@ describe('route 42', () => {
     await setSetting('s:cap', '$10')
   })
 
+  it('says whether an alerts channel is set, so the page only promises a post there when one is', async () => {
+    expect((await usage()).alertsChannel).toBe(false)
+    await db.prepare("INSERT INTO notify_channels (channel_id, name, alerts, added_by, added_at_ms) VALUES ('C0USAGE001', 'usage-alerts', 1, 'm_system', 1)").run()
+    expect((await usage()).alertsChannel).toBe(true)
+    await db.prepare("UPDATE notify_channels SET removed_at_ms = 2 WHERE channel_id = 'C0USAGE001'").run()
+    expect((await usage()).alertsChannel).toBe(false)
+  })
+
   it('capReached means new chats are refused: cap − spent under the $0.25 start hold', async () => {
     // Spent $4.734567: $4.98 leaves $0.245433 < $0.25 → reached; $4.99 leaves $0.255433 → not.
     await setSetting('s:cap', '$4.98')
@@ -96,7 +104,7 @@ describe('route 42', () => {
     await setSetting('s:cap', '$4.99')
     expect(await usage()).toMatchObject({ capReached: false })
     await setSetting('s:cap', '$10')
-    const view = { month: '2026-11', current: true, capMicro: 250_000_000, alertPct: 80, spentMicro: 249_800_000, conversations: 0, questions: 0, jobsRun: 0, dailyMicro: [], people: [], jobs: [], models: [], months: ['2026-11'] }
+    const view = { month: '2026-11', current: true, capMicro: 250_000_000, alertPct: 80, spentMicro: 249_800_000, conversations: 0, questions: 0, jobsRun: 0, dailyMicro: [], people: [], jobs: [], models: [], months: ['2026-11'], alertsChannel: false }
     expect(toUsageData(view).capReached).toBe(true)
   })
 

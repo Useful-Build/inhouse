@@ -51,6 +51,7 @@ export function toUsageData(v: UsageMonthView): UsageData {
     capReached: v.current ? v.capMicro - v.spentMicro < START_HOLD_MICRO : v.capMicro > 0 && v.spentMicro >= v.capMicro,
     alertCrossed: v.capMicro > 0 && v.spentMicro * 100 >= v.capMicro * v.alertPct,
     months: v.months,
+    alertsChannel: v.alertsChannel,
   }
 }
 
