@@ -1,0 +1,94 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 1,
+ "evidence": {
+  "answer": "The store rejected the larger query, so I'm retrying in smaller pages.\n\nI saved `low-stock.csv`: only one of the 150 products has fewer than 10 units, the Trail Rain Jacket (P4-0038), at -4 units. A negative figure means it's oversold, so check the open orders for that jacket.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__inventory_levels_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, rows=[], total=0, pages=0;\ndo{const r=await shop.graphql(`query($a:String){productVariants(first:250,after:$a){nodes{sku title inventoryQuantity inventoryItem{tracked} product{title status}} pageInfo{hasNextPage endCursor}}}`,{a:after});\nconst c=r.productVariants||r.data.productVariants; total+=c.nodes.length;\nfor(const v of c.nodes) if(v.inventoryItem.tracked && v.inventoryQuantity<10) rows.push([v.sku,v.product.title,v.title,v.inventoryQuantity,v.product.status]);\nafter=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null; pages++}while(after&&pages<100);\nrows.sort((a,b)=>a[3]-b[3]);\nreturn {total,complete:!after,count:rows.length,rows:rows.slice(0,300)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, rows=[], total=0, pages=0;\ndo{const r=await shop.graphql(`query($a:String){productVariants(first:250,after:$a){nodes{sku title inventoryQuantity product{title status tracksInventory}} pageInfo{hasNextPage endCursor}}}`,{a:after});\nconst c=r.productVariants||r.data.productVariants; total+=c.nodes.length;\nfor(const v of c.nodes) if(v.inventoryQuantity!==null && v.inventoryQuantity<10) rows.push([v.sku,v.product.title,v.title,v.inventoryQuantity,v.product.status,v.product.tracksInventory]);\nafter=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null; pages++}while(after&&pages<100);\nrows.sort((a,b)=>a[3]-b[3]);\nreturn {total,complete:!after,count:rows.length,rows:rows.slice(0,300)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, out=[], total=0, errs;\ndo{const r=await shop.graphql(`query($a:String){products(first:100,after:$a){nodes{title status totalInventory tracksInventory variants(first:100){nodes{sku title inventoryQuantity} pageInfo{hasNextPage}}} pageInfo{hasNextPage endCursor}}}`,{a:after});\nconst c=r.products||r.data.products; total+=c.nodes.length;\nfor(const p of c.nodes){ if(!p.tracksInventory) continue;\nconst low=p.variants.nodes.filter(v=>v.inventoryQuantity<10);\nif(p.totalInventory<10||low.length||p.variants.pageInfo.hasNextPage) out.push({t:p.title,s:p.status,u:p.totalInventory,more:p.variants.pageInfo.hasNextPage,n:p.variants.nodes.length,low:low.map(v=>[v.sku,v.title,v.inventoryQuantity])})}\nafter=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null}while(after);\nreturn {total,out};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, out=[], total=0;\ndo{const r=await shop.graphql(`query($a:String){products(first:20,after:$a){nodes{title status totalInventory tracksInventory variants(first:30){nodes{sku title inventoryQuantity} pageInfo{hasNextPage}}} pageInfo{hasNextPage endCursor}}}`,{a:after});\nconst c=r.products||r.data.products; total+=c.nodes.length;\nfor(const p of c.nodes){ if(!p.tracksInventory) continue;\nconst low=p.variants.nodes.filter(v=>v.inventoryQuantity<10);\nif(p.totalInventory<10||low.length||p.variants.pageInfo.hasNextPage) out.push({t:p.title,s:p.status,u:p.totalInventory,more:p.variants.pageInfo.hasNextPage,n:p.variants.nodes.length,low:low.map(v=>[v.sku,v.title,v.inventoryQuantity])})}\nafter=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null}while(after);\nreturn {total,out};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, out=[], pages=0;\ndo{const r=await tools.shopify.products_search({stockBelow:10,first:20,...(after?{after}:{})});\nout.push(r); after=r.nextCursor; pages++}while(after&&pages<40);\nreturn {pages,more:!!after,out};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, n=0, multi=0, pages=0, low=[], partial=[];\ndo{const r=await tools.shopify.products_search({first:20,...(after?{after}:{})});\nfor(const p of r.items){n++; if(p.variants.length>1||p.moreVariants)multi++; if(p.moreVariants)partial.push(p.title);\nfor(const v of p.variants) if(v.available!==null&&v.available<10) low.push([v.sku,p.title,v.title,v.available,p.status,p.totalInventory])}\nafter=r.nextCursor; pages++}while(after&&pages<150);\nreturn {n,multi,complete:!after,partial:partial.slice(0,30),partialCount:partial.length,low};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv",
+     "description": "Write the low stock CSV"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_BfHtNOLLQg0eH2beH_-ViA",
+   "shop": "example-write",
+   "roles": {
+    "m_BfHtNOLLQg0eH2beH_-ViA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

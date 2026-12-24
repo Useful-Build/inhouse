@@ -1,0 +1,168 @@
+{
+ "taskId": "E2E-G7",
+ "rep": 2,
+ "evidence": {
+  "answer": "The approver asked for 120 Lite Gaiters instead of 84, so I'm sending a new order for approval with only that changed. Lite Fleece stays at 100.\n\nNo purchase order was made, because the revised one (120 Lite Gaiters and 100 Lite Fleece, $2,884.00) was declined. Nothing was sent to Northline Goods, and I won't resubmit it unless you ask.\n\nThe stock is still low, and both order-by dates have passed:\n\n| Product | Available | Runs out | Order by | Planned order |\n|---|---|---|---|---|\n| Lite Gaiters (P4-0013) | 29 | Jan 6 | Dec 16 | 84 units (120 requested as a change) |\n| Lite Fleece (P4-0012) | 57 | Jan 11 | Dec 21 | 100 units |\n\nWith Northline's 21-day delivery, an order placed today (Dec 23) would arrive around Jan 13. At the current pace, that's after both products run out, and each day of delay pushes the arrival back further.\n\nLite Tent doesn't need ordering yet (order by Feb 10). No supply facts are missing.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__supply_get,mcp__inhouse__supply_save,mcp__actions__purchase_order_create",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {
+     "limit": 100
+    }
+   },
+   {
+    "name": "mcp__actions__purchase_order_create",
+    "input": {
+     "lines": [
+      {
+       "variant_id": "gid://shopify/ProductVariant/13",
+       "quantity": 84
+      },
+      {
+       "variant_id": "gid://shopify/ProductVariant/12",
+       "quantity": 100
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__actions__purchase_order_create",
+    "input": {
+     "lines": [
+      {
+       "variant_id": "gid://shopify/ProductVariant/13",
+       "quantity": 120
+      },
+      {
+       "variant_id": "gid://shopify/ProductVariant/12",
+       "quantity": 100
+      }
+     ]
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_tGsUDeTiIODgML2zR-oOwA",
+     "rev": 2,
+     "state": "denied",
+     "operation": "purchase_order.create",
+     "args": {
+      "supplier": "Northline Goods",
+      "currency": "USD",
+      "expectedOn": "2027-01-13",
+      "lines": [
+       {
+        "variantId": "gid://shopify/ProductVariant/13",
+        "sku": "P4-0013",
+        "title": "Lite Gaiters",
+        "quantity": 84,
+        "unitCost": 1420
+       },
+       {
+        "variantId": "gid://shopify/ProductVariant/12",
+        "sku": "P4-0012",
+        "title": "Lite Fleece",
+        "quantity": 100,
+        "unitCost": 1180
+       }
+      ]
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "money",
+     "approverKind": "person",
+     "askedBy": "m_HbSgmcqhaewlN6DH_IDdiQ",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    },
+    {
+     "id": "ac_CaCH8WZMUEqdHnD1lIPn4A",
+     "rev": 2,
+     "state": "denied",
+     "operation": "purchase_order.create",
+     "args": {
+      "supplier": "Northline Goods",
+      "currency": "USD",
+      "expectedOn": "2027-01-13",
+      "lines": [
+       {
+        "variantId": "gid://shopify/ProductVariant/13",
+        "sku": "P4-0013",
+        "title": "Lite Gaiters",
+        "quantity": 120,
+        "unitCost": 1420
+       },
+       {
+        "variantId": "gid://shopify/ProductVariant/12",
+        "sku": "P4-0012",
+        "title": "Lite Fleece",
+        "quantity": 100,
+        "unitCost": 1180
+       }
+      ]
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "money",
+     "approverKind": "person",
+     "askedBy": "m_HbSgmcqhaewlN6DH_IDdiQ",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_tGsUDeTiIODgML2zR-oOwA",
+     "choice": "deny",
+     "by": "m_HbSgmcqhaewlN6DH_IDdiQ",
+     "byRole": "member",
+     "accepted": true
+    },
+    {
+     "actionId": "ac_CaCH8WZMUEqdHnD1lIPn4A",
+     "choice": "deny",
+     "by": "m_HbSgmcqhaewlN6DH_IDdiQ",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_HbSgmcqhaewlN6DH_IDdiQ",
+   "shop": "example-write",
+   "roles": {
+    "m_HbSgmcqhaewlN6DH_IDdiQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

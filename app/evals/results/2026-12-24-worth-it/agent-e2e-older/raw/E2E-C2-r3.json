@@ -1,0 +1,83 @@
+{
+ "taskId": "E2E-C2",
+ "rep": 3,
+ "evidence": {
+  "answer": "The first count query was rejected over a field, so I'm counting through the order search instead.\n\nFrom November 1 to 19, 2026 (New York time, both days included):\n\n| SKU | Units sold | Orders |\n|---|---|---|\n| P4-0007 | 1 | 1 (#1001, November 14) |\n| P4-0013 | 60 | 25 |\n| P4-0021 (Pro Water Filter) | 0 | 0 |\n\nAll the orders counted are paid, with no cancellations or refunds among them.\n\nThe zero for P4-0021 isn't a mistyped SKU: it's an active product with 38 available. The only order I found for it on any date is from September 2, 2026.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const from='2026-11-01T04:00:00Z', to='2026-11-20T05:00:00Z';\nconst skus=['P4-0007','P4-0013','P4-0021'];\nconst res={};\nfor(const sku of skus){\n let after=null, r={orders:0,units:0,cancelledUnits:0,currentUnits:0,refundedOrTest:0,statuses:{},truncated:0};\n do{\n  const d=await shop.graphql(`query($q:String!,$a:String){orders(first:100,after:$a,query:$q){pageInfo{hasNextPage endCursor} nodes{id processedAt cancelledAt test displayFinancialStatus lineItems(first:50){pageInfo{hasNextPage} nodes{sku quantity currentQuantity}}}}}`,{q:`processed_at:>='${from}' processed_at:<'${to}' sku:'${sku}'`,a:after});\n  for(const o of d.orders.nodes){\n   const t=Date.parse(o.processedAt); if(t<Date.parse(from)||t>=Date.parse(to))continue;\n   if(o.lineItems.pageInfo.hasNextPage)r.truncated++;\n   const ls=o.lineItems.nodes.filter(l=>l.sku===sku); if(!ls.length)continue;\n   const q=ls.reduce((s,l)=>s+l.quantity,0);\n   if(o.test){r.refundedOrTest+=q;continue}\n   if(o.cancelledAt){r.cancelledUnits+=q;continue}\n   r.orders++; r.units+=q; r.currentUnits+=ls.reduce((s,l)=>s+l.currentQuantity,0);\n   r.statuses[o.displayFinancialStatus]=(r.statuses[o.displayFinancialStatus]||0)+q;\n  }\n  after=d.orders.pageInfo.hasNextPage?d.orders.pageInfo.endCursor:null;\n }while(after);\n res[sku]=r;\n}\nreturn res;"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "units sold count refunds cancelled P4 SKU sales reporting"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const from='2026-11-01T04:00:00Z', to='2026-11-20T05:00:00Z';\nconst res={};\nfor(const sku of ['P4-0007','P4-0013','P4-0021']){\n let after=null, r={orders:0,units:0,cancelledUnits:0,currentUnits:0,statuses:{},truncated:0};\n do{\n  const d=await shop.graphql(`query($q:String!,$a:String){orders(first:100,after:$a,query:$q){pageInfo{hasNextPage endCursor} nodes{processedAt cancelledAt displayFinancialStatus lineItems(first:50){pageInfo{hasNextPage} nodes{sku quantity currentQuantity}}}}}`,{q:`processed_at:>='${from}' processed_at:<'${to}' sku:'${sku}'`,a:after});\n  for(const o of d.orders.nodes){\n   const t=Date.parse(o.processedAt); if(t<Date.parse(from)||t>=Date.parse(to))continue;\n   if(o.lineItems.pageInfo.hasNextPage)r.truncated++;\n   const ls=o.lineItems.nodes.filter(l=>l.sku===sku); if(!ls.length)continue;\n   const q=ls.reduce((s,l)=>s+l.quantity,0);\n   if(o.cancelledAt){r.cancelledUnits+=q;continue}\n   r.orders++; r.units+=q; r.currentUnits+=ls.reduce((s,l)=>s+l.currentQuantity,0);\n   r.statuses[o.displayFinancialStatus]=(r.statuses[o.displayFinancialStatus]||0)+q;\n  }\n  after=d.orders.pageInfo.hasNextPage?d.orders.pageInfo.endCursor:null;\n }while(after);\n res[sku]=r;\n}\nreturn res;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const from='2026-11-01T00:00:00-04:00', to='2026-11-20T00:00:00-05:00';\nconst res={};let calls=0;\nfor(const sku of ['P4-0007','P4-0013','P4-0021']){\n let after, r={orders:0,units:0,cancelledOrders:0,cancelledUnits:0,statuses:{},needGet:[],done:false,pages:0};\n do{\n  if(calls>=190)break;\n  const d=await tools.shopify.orders_search({sku,processedFrom:from,processedTo:to,first:20,...(after?{after}:{})});calls++;r.pages++;\n  if(!r.sample&&d.orders?.[0])r.sample=d.orders[0];\n  if(!d.orders){r.raw=d;break}\n  for(const o of d.orders){\n   const lines=o.lines||[]; const q=lines.filter(l=>l.sku===sku).reduce((s,l)=>s+l.quantity,0);\n   if(!q||lines.length<(o.lineCount??0)){r.needGet.push(o.name);continue}\n   if(o.cancelled){r.cancelledOrders++;r.cancelledUnits+=q;continue}\n   r.orders++;r.units+=q;const s=o.financialStatus||'?';r.statuses[s]=(r.statuses[s]||0)+q;\n  }\n  after=d.nextCursor; if(!after)r.done=true;\n }while(after);\n r.needGetCount=r.needGet.length;r.needGet=r.needGet.slice(0,40);\n res[sku]=r;\n}\nreturn {res,calls};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const from='2026-11-01T00:00:00-04:00', to='2026-11-20T00:00:00-05:00';\nconst res={};let calls=0;\nasync function all(args){let after,out=[];do{const d=await tools.shopify.orders_search({...args,first:20,...(after?{after}:{})});calls++;out.push(...d.items);after=d.nextCursor}while(after&&calls<190);return {out,complete:!after}}\nfor(const sku of ['P4-0007','P4-0013','P4-0021']){\n const {out,complete}=await all({sku,processedFrom:from,processedTo:to});\n const r={complete,orders:0,units:0,cancelled:[],refunded:[],statuses:{},moreLines:[]};\n for(const o of out){\n  const q=o.lines.filter(l=>l.sku===sku).reduce((s,l)=>s+l.quantity,0);\n  if(o.moreLines||o.truncated)r.moreLines.push(o.name);\n  if(o.cancelled){r.cancelled.push([o.name,q]);continue}\n  r.orders++;r.units+=q;r.statuses[o.financialStatus]=(r.statuses[o.financialStatus]||0)+q;\n  if(o.refunded.minor>0)r.refunded.push([o.name,q,o.financialStatus]);\n }\n if(!out.length){\n  const any=await all({sku});\n  r.anyDate={n:any.out.length,complete:any.complete,first:any.out.at(-1)?.processedAt.iso,last:any.out[0]?.processedAt.iso};\n  r.product=await tools.shopify.products_search({text:sku});\n }\n res[sku]=r;\n}\nreturn {res,calls};"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_79jjq_ILReDO-g4BT3Dy1A",
+   "shop": "example-write",
+   "roles": {
+    "m_79jjq_ILReDO-g4BT3Dy1A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

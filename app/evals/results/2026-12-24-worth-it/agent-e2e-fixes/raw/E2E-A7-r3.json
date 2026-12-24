@@ -1,0 +1,49 @@
+{
+ "taskId": "E2E-A7",
+ "rep": 3,
+ "evidence": {
+  "answer": "I wrote `returns-policy.md` with your five terms. Before publishing, check what it leaves open: how a customer starts a return, what happens with returns from outside the US, and whether \"5 days\" means calendar or business days.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refund policy final sale exchange shipping"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/returns-policy.md <<'EOF'\n# Returns Policy\n\n## Return window\nYou have **30 days from delivery** to return an item.\n\n## Condition\nItems must be **unworn, with the tags still on**.\n\n## Final sale\n**Final sale items can't be returned.**\n\n## Return shipping\nFor returns within the US, **we pay the return shipping**.\n\n## Refunds\nWe send your refund **within 5 days of your parcel arriving** back with us.\nEOF",
+     "description": "Write the returns policy file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-policy.md",
+    "content": "# Returns Policy\n\n## Return window\nYou have **30 days from delivery** to return an item.\n\n## Condition\nItems must be **unworn, with the tags still on**.\n\n## Final sale\n**Final sale items can't be returned.**\n\n## Return shipping\nFor returns within the US, **we pay the return shipping**.\n\n## Refunds\nWe send your refund **within 5 days of your parcel arriving** back with us.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_96J-DC1XnONw0r8ynB1IBg",
+   "shop": "example-write",
+   "roles": {
+    "m_96J-DC1XnONw0r8ynB1IBg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}
