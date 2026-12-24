@@ -64,7 +64,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `notify_sends` | D1 table | Notice delivery outcomes, caps and deduplication keys | Sender and bell recipient ids | Steps setting (default 12 months) | No | Kept for caps and deduplication. Member ids no longer identify the deleted person | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `backups/` | R2 prefix | Database backups | Copies of every backed-up table | 30 days (bucket lifecycle rule) | No | Kept: backups expire after 30 days, so a deleted person leaves them within that window | Is the backup |  |
 | `restore/` | R2 prefix | Restore records and snapshots | A copy of the audit log at a restore | 30 days (bucket lifecycle rule) | No | Kept: expires after 30 days, like the backups | Restore records |  |
-| `deletion-log/` | R2 prefix | What each deletion and retention run removed | Member ids and counts only | Never shortened | Yes | Kept: the deletion log is never shortened | Not backed up (replayed after a restore) |  |
+| `deletion-log/` | R2 prefix | What each deletion and retention run removed | Member ids and counts only | Never shortened | No | Kept: the deletion log is never shortened | Not backed up (replayed after a restore) |  |
 | `egress_fetches` | D1 table | Outbound web requests by host | None | 30 days | No | Kept: no member id; removed after 30 days | Nightly, exact (rows only added) |  |
 | `egress_taint` | D1 table | Keyed digests of tokens read by the agent, for outbound URL leak checks | None | 7 days (capped at 200,000 rows) | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `egress_taint_files` | D1 table | Keyed digests of tokens in large text files read by the agent, for outbound URL leak checks | None | 7 days (capped at 1,000,000 digests) | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
@@ -116,7 +116,7 @@ Not in the table registry (no D1 table, Durable Object or R2 prefix of ours), so
   the deletion log are never shortened. Backups are kept 30 days by the bucket's lifecycle rule, so a deleted person
   leaves them within that window.
 - **Export**: "Export workspace data" (Data and privacy, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
-  brand's shared data whole (the audit log, the deletion log, usage, activity, routines, Today, the Library,
+  brand's shared data whole (the audit log, usage, activity, routines, Today, the Library,
   brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
   and file bytes). Never another person's personal rows. `members` holds person rows only, with the Members page's
