@@ -156,6 +156,18 @@ function mergeList<T>(was: T[], mine: T[], theirs: unknown, key: (x: T) => strin
   return [...new Set(order)].filter(k => Object.hasOwn(merged, k)).map(k => merged[k])
 }
 
+/** Each chat's waiting messages, merged by message: this tab's (but one another tab took out since), then those another tab added. */
+function mergeQueued(was: SavedSession['queued'], mine: SavedSession['queued'], theirs: unknown): Rec {
+  const saved = isRec(theirs) ? theirs : {}
+  const has = (list: unknown[], id: unknown) => list.some(q => isRec(q) && q.id === id)
+  return Object.fromEntries([...new Set([...Object.keys(saved), ...Object.keys(mine)])].flatMap(chat => {
+    const before = own(was, chat) ?? [], here = own(mine, chat) ?? [], list = own(saved, chat)
+    const stored = Array.isArray(list) ? list.filter(isRec) : []
+    const out = [...here.filter(q => !has(before, q.id) || has(stored, q.id)), ...stored.filter(q => !has(before, q.id) && !has(here, q.id))]
+    return out.length ? [[chat, out]] : []
+  }))
+}
+
 /** What a save writes: `mine` over the stored session (`theirs`, unread JSON) for what this tab changed since `was`. */
 export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unknown): unknown {
   if (!isRec(theirs)) return mine
@@ -171,7 +183,7 @@ export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unkn
     feedback: mergeRecord(was.feedback, mine.feedback, theirs.feedback),
     libraryView: value('libraryView'),
     answering: mergeList(was.answering, mine.answering, theirs.answering, id => id),
-    queued: mergeRecord(was.queued, mine.queued, theirs.queued),
+    queued: mergeQueued(was.queued, mine.queued, theirs.queued),
     questionSteps: mergeRecord(was.questionSteps, mine.questionSteps, theirs.questionSteps),
   }
 }

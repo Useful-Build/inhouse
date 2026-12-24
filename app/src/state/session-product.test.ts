@@ -35,6 +35,8 @@ const params: fc.Parameters<unknown> = { numRuns: runs('default') }
 let storage: Map<string, string>
 let writes: number
 let listeners: { pagehide: (() => void)[] }
+/** Every page of a test, to leave at its end: a save one still has planned must not land in the next test's storage. */
+let pages: (() => void)[] = []
 beforeEach(() => {
   storage = new Map()
   writes = 0
@@ -44,10 +46,10 @@ beforeEach(() => {
     setItem: (k: string, v: string) => { writes++; storage.set(k, v) },
     removeItem: (k: string) => { storage.delete(k) },
   })
-  vi.stubGlobal('window', { addEventListener: (type: string, fn: () => void) => { if (type === 'pagehide') listeners.pagehide.push(fn) } })
+  vi.stubGlobal('window', { addEventListener: (type: string, fn: () => void) => { if (type === 'pagehide') { listeners.pagehide.push(fn); pages.push(fn) } } })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@client') })
+afterEach(() => { for (const leave of pages.splice(0)) leave(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@client') })
 
 class IdleSocket implements SocketLike {
   onopen: (() => void) | null = null
@@ -403,6 +405,28 @@ describe('a question the agent does not have yet', () => {
     await page.until(u => u.extras.some(m => m.id === 't_AAAAAAAAAAAAAAAAAAAAAA.u'))
     const again = await load()
     expect(again.ui().queued[CHAT]).toBeUndefined()
+  })
+
+  test('stays saved while another tab sends into the same task', async () => {
+    const other = await load()
+    openChat(other)
+    let answer!: (r: { runId: string; turnId: string; messageId: string; position: 'starting' }) => void
+    vi.spyOn((await import('../agent')).agent, 'send').mockReturnValue(new Promise(resolve => { answer = resolve }))
+    const save = listeners.pagehide[0]!
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuck?')
+    page.leave()
+    const stored = () => (saved()?.queued as Record<string, { text: string }[]>)[CHAT]?.map(q => q.text) ?? []
+    void other.ui().ask('Any refunds today?')
+    save()
+    expect(stored()).toEqual(['Any refunds today?', 'Which orders are stuck?'])
+    answer({ runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', messageId: 't_AAAAAAAAAAAAAAAAAAAAAA.u', position: 'starting' })
+    await other.until(u => u.extras.some(m => m.id === 't_AAAAAAAAAAAAAAAAAAAAAA.u'))
+    save()
+    expect(stored()).toEqual(['Which orders are stuck?'])
+    const again = await load()
+    expect(waiting(again)).toEqual([['Which orders are stuck?', true]])
   })
 
 })
