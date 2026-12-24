@@ -54,7 +54,8 @@ Today: the page frame and header (Today and New Task redesign)
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
-            "View routine", "Open Tools"), and the headline says "Your store wasn't checked today."; the phone keeps its
+            "View routine", "Open Tools"), beside a skipped tool's own row too (that row stands in for the line only when
+            the check missed nothing but the tools the rows name, `toolRowsSayIt`), and the headline says "Your store wasn't checked today."; the phone keeps its
             stacked list and its old header (decision 0031).
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
