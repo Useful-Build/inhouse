@@ -70,10 +70,16 @@ async function seedConnection(): Promise<void> {
   ).bind('a'.repeat(64)).run()
 }
 
-/** A fresh BrandAgent's SQLite, and a copy over it reading `hub`. */
-async function inCopy(hub: Hub, body: (copy: PromptCopy, build: (turnId: string) => Promise<TurnPrompt>, sql: SqlStorage) => Promise<void>): Promise<void> {
-  const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
-  await runInDurableObject(agent, async (_: BrandAgent, state) => {
+/** A BrandAgent no other test has used. */
+const freshAgent = () => `prompt-copy-${crypto.randomUUID()}`
+
+/**
+ * An empty `prompt_copy` in the BrandAgent called `agent`, and a copy over it reading `hub`. A property names one agent for
+ * all its runs: each new object sets an alarm for its seed tasks, and a hundred of those then run in the next test's time.
+ */
+async function inCopy(hub: Hub, body: (copy: PromptCopy, build: (turnId: string) => Promise<TurnPrompt>, sql: SqlStorage) => Promise<void>, agent = freshAgent()): Promise<void> {
+  await runInDurableObject(env.BRAND_AGENT.getByName(agent), async (_: BrandAgent, state) => {
+    state.storage.sql.exec('DELETE FROM prompt_copy')
     const promptEnv = { DB: env.DB, HUB_CONNECT: fakeHub(hub) }
     const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads(promptEnv) })
     await body(copy, turnId => turnSystemPrompt(turnPromptDeps(promptEnv, null, undefined, copy.reads()), turnId), state.storage.sql)
@@ -92,7 +98,6 @@ beforeEach(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-// First in the file: the property tests below make a hundred objects each, whose alarms then hold up whatever waits next.
 describe('a change to the tools on a brand with thousands of kept members', () => {
   /** A copy over `kept` members told "no writes" (`m_1` the longest ago), over a hub that refuses more than `room` reads at a time. */
   async function inBrand(kept: number, room: number, body: (copy: PromptCopy, hub: { writes: boolean; down: boolean; hold: Promise<void> | null; reads: string[]; peak: number }, sql: SqlStorage) => Promise<void>) {
@@ -212,6 +217,7 @@ describe("the prompt built from BrandAgent's copy", () => {
     id: fc.constantFrom('shopify:store', 'mcp:teamslack', 'gorgias:desk'),
     paused: fc.boolean(), needsReconnect: fc.boolean(), configured: fc.boolean(),
   }).map(a => account(a.id, a))
+  const agent = freshAgent()
   test.prop([fc.uniqueArray(accountArb, { selector: a => a.accountId, maxLength: 3 }), fc.boolean()], { numRuns: runs('default') })(
     'is byte for byte the prompt the hub\'s own answers give, with the same version, apps and acting word',
     async (accounts, writes) => {
@@ -221,7 +227,7 @@ describe("the prompt built from BrandAgent's copy", () => {
       await inCopy(hub, async (copy, build) => {
         await copy.refresh('socket', null)
         expect(await build('t_kept')).toEqual(today)
-      })
+      }, agent)
     },
   )
 })
@@ -384,8 +390,8 @@ describe("the tool lists' stamp", () => {
   type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string; partial?: true; writesPartial?: true }
   const OWNER = 'm_owner'
 
-  /** A copy over a fresh BrandAgent's SQLite reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
-  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }, hub: Hub) => Promise<void>, first: Lists) {
+  /** A copy over an empty `prompt_copy` (as `inCopy`'s) reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
+  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }, hub: Hub) => Promise<void>, first: Lists, agent = freshAgent()) {
     const current = { lists: first }
     const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0, ...(first.writesPartial ? { writesPartial: true as const } : {}) }
     const listsEnv = {
@@ -393,8 +399,8 @@ describe("the tool lists' stamp", () => {
       HUB_CONNECT: fakeHub(hub),
       HUB: { listTools: async () => ({ ok: true, value: current.lists.tools, ...(current.lists.partial ? { partial: true } : {}) }), callTool: async () => { throw new Error('the stamp called a tool') } },
     }
-    const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
-    await runInDurableObject(agent, async (_: BrandAgent, state) => {
+    await runInDurableObject(env.BRAND_AGENT.getByName(agent), async (_: BrandAgent, state) => {
+      state.storage.sql.exec('DELETE FROM prompt_copy')
       const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads(listsEnv), lists: hubMemberLists(listsEnv) })
       const stamp = async (l: Lists, owner = OWNER) => {
         current.lists = l
@@ -417,6 +423,7 @@ describe("the tool lists' stamp", () => {
   /** What a turn's servers list, as the stamp should see it: the switched-off connections in any order are one set. */
   const same = (a: Lists, b: Lists) => JSON.stringify({ ...a, off: [...a.off].sort() }) === JSON.stringify({ ...b, off: [...b.off].sort() })
 
+  const agent = freshAgent()
   test.prop([listsArb, listsArb], { numRuns: runs('default') })('two turns get the same stamp exactly when their servers list the same', async (a, b) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     await inStamps(async stamp => {
@@ -425,7 +432,7 @@ describe("the tool lists' stamp", () => {
       expect(first).toMatch(/^[0-9a-f]{64}$/)
       expect(second).toMatch(/^[0-9a-f]{64}$/)
       expect(first === second).toBe(same(a, b))
-    }, a)
+    }, a, agent)
   })
 
   const BASE: Lists = { tools: [{ name: 'desk_search', description: 'Finds.' }, { name: 'desk_reply', description: 'Sends.' }], writes: true, accounts: [SHOPIFY], operations: [], off: [], version: 'v1' }
