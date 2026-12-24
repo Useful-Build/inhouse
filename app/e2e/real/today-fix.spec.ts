@@ -2,6 +2,7 @@
 // page are the real ones). It would fail if:
 //  - pressing a stopped fix's button didn't claim it and open the presser's own task;
 //  - a card whose change no Admin has allowed offered to try it, or didn't say who to ask;
+//  - a card whose change needs a permission the store hasn't given offered to try it, or named it only after a press;
 //  - a fix whose agent answered with nothing to change read as stopped, or could be started from its card;
 //  - a teammate's open Today didn't say who has it without a reload, or linked to the task;
 //  - a whole fix's card couldn't be approved from the page with its count, didn't follow its steps to where they stopped, or
@@ -10,14 +11,14 @@
 //  - a change asked for didn't reach the server with the No, or the card didn't say it was sent back with the note.
 // Seeding: the open fix (stopped, started by Leo) and its card are rows in the local D1, since no request makes a problem
 // without a check's run. What the task's own turn does isn't looked at: it needs a container (e2e/api covers it).
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { checkedStore } from '../support/clients/checked-store.js'
 import { actor, call, me } from '../api/kit.ts'
 import { writeSql } from '../api/db.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
-import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { fakeSet, hook, hubCall, requestAction, setCeiling, type FakeSwitches } from '../api/fakes-kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { dock, frontCard, turnTo } from '../support/today-ring.js'
@@ -65,9 +66,30 @@ test.describe('a fix from Today', () => {
     const chat = await createChat(request, actor('memberB'))
     writeSql('INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms) VALUES (?, ?, ?, ?, ?, ?)', `fx_${ITEM.slice(2)}`, 'oversold', ITEM, chat, leo, ms)
   })
+  /**
+   * What the store's owner gives the write app, and the hub knowing it: each change asked for here reads its card's facts
+   * from the store, where the first finds the hub's token ended and the second gets a new grant. Both are declined.
+   */
+  let withheld = false
+  const withhold = async (request: APIRequestContext, scopes: NonNullable<NonNullable<FakeSwitches['shopifyWrite']>['withhold']>) => {
+    withheld = true
+    await fakeSet(request, { shopifyWrite: { withhold: scopes } })
+    const as = { memberId: (await me(request, dana)).memberId, chatId: await createChat(request, dana) }
+    for (const variant of [7001, 7002]) {
+      const asked = await requestAction(request, as, STOP, { variantId: `gid://shopify/ProductVariant/${variant}` })
+      expect(asked.outcome, JSON.stringify(asked)).toBe('waiting')
+      expect((await call(request, dana, 'POST', `/api/actions/${asked.action.id}/answer`, { json: { choice: 'deny', ifRev: asked.action.rev } })).status).toBe(200)
+    }
+    withheld = scopes.length > 0
+  }
   test.afterEach(async ({ request }) => {
     clean()
-    await setCeiling(request, STOP, false)
+    try {
+      // Before the ceiling goes: the hub learns what the store gives from changes asked for.
+      if (withheld) await withhold(request, [])
+    } finally {
+      await setCeiling(request, STOP, false)
+    }
   })
 
   test('a whole fix: one yes for its steps, each says what came of it, and the unclear one is settled on the card', async ({ page, context, request }) => {
@@ -184,6 +206,44 @@ test.describe('a fix from Today', () => {
       await fault('succeed')
       await setCeiling(request, TAG_ADD, false)
       await removals(false)
+    }
+  })
+
+  test("a permission the store hasn't given is named on the card before anyone presses, to a Member and an Admin; once it's given, the button is back", async ({ page, context, browser, request }) => {
+    await setCeiling(request, STOP, true)
+    const start = (p: Page) => dock(p).getByRole('button', { name: 'Try again' })
+    const theirs = await browser.newContext()
+    try {
+      await signInAs(context, 'dana')
+      await checkedStore(page)
+      await open(page, 'dana', '#/today')
+      await turnTo(page, TITLE)
+      await expect(start(page)).toBeVisible()
+
+      await withhold(request, ['write_products'])
+      // Nothing tells the page what changed in Shopify, so it's read again.
+      await page.reload()
+      await turnTo(page, TITLE)
+      await expect(noteWords(page)).toHaveText(/ Ask .+ to add the write_products permission to Inhouse’s write app in Shopify and approve it for the store\.$/)
+      await expect(start(page)).toHaveCount(0)
+
+      await signInAs(theirs, 'admin')
+      const sam = await theirs.newPage()
+      await checkedStore(sam)
+      await open(sam, 'admin', '#/today')
+      await turnTo(sam, TITLE)
+      await expect(noteWords(sam)).toHaveText(/ Add the write_products permission to Inhouse’s write app in Shopify and approve it for the store\.$/)
+      await expect(dock(sam).getByRole('button', { name: 'Open Shopify' })).toBeVisible()
+      await expect(start(sam)).toHaveCount(0)
+      await sam.unrouteAll({ behavior: 'ignoreErrors' })
+
+      await withhold(request, [])
+      await page.reload()
+      await turnTo(page, TITLE)
+      await expect(start(page)).toBeVisible()
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    } finally {
+      await theirs.close()
     }
   })
 

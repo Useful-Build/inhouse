@@ -71,6 +71,8 @@ export interface FakeSwitches {
   /** FakeMcpServer's own switch names; `profile` picks one fake (both when absent). */
   mcp?: { profile?: 'slack' | 'notes'; sameToken?: boolean; rotation?: boolean; exportAfterLists?: number; expiresInS?: number; missingScope?: 'hide' | 'fail'; revokeFails?: boolean; cumulative?: boolean; sse?: boolean; noS256?: boolean; staleSessions?: true }
   web?: { rateLimitNextPost?: boolean; failNextPost?: string | null; channels?: { id: string; patch: Record<string, unknown> }[] }
+  /** The fake write store: `withhold` is every optional permission it doesn't give, and ends its tokens. */
+  shopifyWrite?: { withhold?: ('write_products' | 'write_merchant_managed_fulfillment_orders' | 'write_third_party_fulfillment_orders')[] }
 }
 
 /** One call of the hook as the release token. The reply is returned as it came. */
