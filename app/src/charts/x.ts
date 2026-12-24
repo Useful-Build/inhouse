@@ -2,7 +2,7 @@
 // tooltip calls it. Dates are calendar days, shown in UTC so "2026-11-17" reads "Nov 17" in every time zone.
 import { fmtDay, fmtMonth, fmtWeekday } from '@/lib/format'
 import { display } from '../state/display'
-import { type ChartModel, xTime } from './model'
+import { type ChartModel, spansYears, xTime } from './model'
 
 /** Roughly what a character of the axis text (text-xs, Geist) takes, for spacing labels before they're drawn. */
 export const CHAR_W = 6.6
@@ -18,7 +18,7 @@ export function fit(s: string, px: number): string {
 export interface XWords {
   /** A position per x value: epoch ms on a date or month axis (so a missing day leaves its gap), else the index. */
   at: number[]
-  /** Under the axis: "Nov 17", "Nov", "Jan 2027", a category cut to fit. */
+  /** Under the axis: "Nov 17" ("Nov 17, 2026" when the days fall in two years), "Nov", "Jan 2027", a category cut to fit. */
   axis: string[]
   /** A tooltip's title: "Mon, Nov 17", "Nov 2026", the whole category. */
   title: string[]
@@ -31,7 +31,11 @@ export function xWords(model: ChartModel): XWords {
   }
   const d = { timeZone: 'UTC', locale: display().locale }
   const at = values.map(v => xTime(kind, v))
-  if (kind === 'date') return { at, axis: at.map(ms => fmtDay(ms, d)), title: at.map(ms => fmtWeekday(ms, d)) }
+  if (kind === 'date') {
+    // On every label: the axis drops the ones that don't fit, so a year said only at the turnover could be the one dropped.
+    const withYear = spansYears(kind, values)
+    return { at, axis: at.map(ms => fmtDay(ms, d, withYear)), title: at.map(ms => fmtWeekday(ms, d, withYear)) }
+  }
   // A month axis names the year where it starts and where it turns over.
   const year = (ms: number) => new Date(ms).getUTCFullYear()
   return {
