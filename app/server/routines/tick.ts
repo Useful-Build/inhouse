@@ -321,10 +321,19 @@ const READS_TOOLS = JSON.stringify(Object.keys(RESULT_HANDLERS).filter(k => RESU
 
 type Listed = Extract<ReturnType<typeof HubConnectionSchema.safeParse>, { success: true }>['data']
 
-/** The hub's connections, each in the shape this build reads (one it can't read has no logo to match). A failed list throws. */
+/** The hub couldn't be asked, or couldn't say, which connections there are: an outage that passes, never the slot's fault. */
+class HubListError extends Error {}
+
+/** The hub's connections, each in the shape this build reads (one it can't read has no logo to match). A failed list throws (`HubListError`). */
 async function listedConnections(connect: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<Listed[]> {
-  const answer = plainAnswer(await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId }))
-  if (!answer.ok) throw new Error(`routine tick: the hub's connection list failed (${answer.error.code})`)
+  let got: Awaited<ReturnType<typeof connect.listConnections>>
+  try {
+    got = await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId })
+  } catch (err) {
+    throw new HubListError("routine tick: the hub's connection list couldn't be asked for", { cause: err })
+  }
+  const answer = plainAnswer(got)
+  if (!answer.ok) throw new HubListError(`routine tick: the hub's connection list failed (${answer.error.code})`)
   return answer.value.flatMap(entry => {
     const c = HubConnectionSchema.safeParse(entry)
     return c.success ? [c.data] : []
@@ -401,6 +410,10 @@ async function workClaimed(db: D1Database, ctx: TickContext, now: number): Promi
   return { moved, stoppedEarly: keys.length > SUBMIT_LIMIT }
 }
 
+/** The row stays claimed and is worked again after the delay, with no failure counted. */
+const tryLater = (db: D1Database, slotKey: string, now: number): D1PreparedStatement =>
+  db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, slotKey)
+
 /** A thrown submit (or chat): one more failure, tried again after the delay; the third makes it `refused` (internal). */
 async function failedOnce(db: D1Database, slotKey: string, now: number, err: unknown): Promise<number> {
   console.error({ event: 'routine_submit_failed', error: safeError(err) })
@@ -460,7 +473,11 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     try {
       await pinTools(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, k.slot_key, k.reads_tools === 1, now)
     } catch (err) {
-      return failedOnce(db, k.slot_key, now, err)
+      if (!(err instanceof HubListError)) return failedOnce(db, k.slot_key, now, err)
+      // Held back as a transient refusal is, until the hub answers or the slot's deadline closes it.
+      console.error({ event: 'routine_hub_list_failed', error: safeError(err), cause: err.cause === undefined ? null : safeError(err.cause) })
+      await tryLater(db, k.slot_key, now).run()
+      return 0
     }
     s = await read()
     if (!s) return 0
@@ -496,12 +513,12 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     console.error({ event: 'routine_key_reused' })
     await db.batch([
       alertStatement(db, 'key_reused', now),
-      db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, s.slot_key),
+      tryLater(db, s.slot_key, now),
     ])
     return 0
   }
   if (TRANSIENT.has(code)) {
-    await db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, s.slot_key).run()
+    await tryLater(db, s.slot_key, now).run()
     return 0
   }
   // Refused before any turn was made: a paused brand's first check waits for the resume.

@@ -109,9 +109,9 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             submit the tick reads the hub's connections once and adds every brand connection of those tools (never
             a member's own: the check's turn holds none) as `connectionsOff` (sorted, kept on the slot), so the
             turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
-            says by then; a hub that can't list the connections, or more of them than a turn can be told to leave
-            out, holds the slot back (three tries, then refused) and never starts the turn with the tools
-            readable; the same single list, read before every store check slot's first submit whether or not a
+            says by then; a hub that can't list the connections holds the slot back until it can or the slot's time to
+            start has passed (then it is missed), and more connections than a turn can be told to leave out hold it back
+            for three tries (then it is refused): neither starts the turn with the tools readable; the same single list, read before every store check slot's first submit whether or not a
             tool is switched off, pins the tools the check reads besides the store (`readTools`: each brand
             connection that is live, not paused, offers a read tool and whose address earns a check tool not
             switched off, by our vendor name and its tools' prefix), and the turn's text names them on a line just
