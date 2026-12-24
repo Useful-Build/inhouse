@@ -10,7 +10,7 @@ const RAW = /`|\*\*|^#{1,4} |^-{3,}$|<\/?[a-z_]+>|[❌✅]/m;
 // [hash, its h1 (null: Today's greeting changes)]; the demo's Shopify page and one demo chat stand
 // in for every tool page and chat.
 const SCREENS = [["today", null], ["approvals", "Approvals"], ["activity", "Activity"], ["results", "Results"], ["library", "All files"],
-  ["routines", "Routines"], ["skills", "Skills"], ["tools", "Tools"], ["tools/shopify", "Shopify"], ["chats/all", "All tasks"],
+  ["routines", "Routines"], ["skills", "Plugins"], ["tools", "Plugins"], ["tools/shopify", "Shopify"], ["chats/all", "All tasks"],
   ["settings/team-ceiling", "Actions and limits"], ["settings/team-slack", "Slack notifications"]];
 // Aside may be zoomed (110% on the house Mac), so setViewportSize sizes the window and the page's CSS viewport is the
 // zoom factor smaller. Size the window by that factor until innerWidth is the width this pass names.
@@ -34,7 +34,7 @@ await qa.hold(2500);
 for (const [width, height] of [[Number("__ARG__"), "__ARG__" === "1100" ? 800 : 900]]) {
   await fitWidth(width, height);
   for (const [hash, title] of SCREENS) {
-    await qa.step(`${title ?? "Today"} at ${width}`, async () => {
+    await qa.step(`${hash} at ${width}`, async () => {
       await pg.goto(`__TARGET__/#/${hash}`);
       await qa.waitFor(pg.getByRole("heading", { level: 1, ...(title ? { name: title, exact: true } : {}) }).first(), `${title ?? "Today"} renders`, { timeout: 10000 });
       await qa.check(`The page is ${width} px wide`, async () => (await pg.evaluate(() => window.innerWidth)) === width);

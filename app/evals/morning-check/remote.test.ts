@@ -64,6 +64,16 @@ describe('the door: the test shop override', () => {
     expect(await door.clearShop(), 'nothing left to remove').toBeNull()
   })
 
+  it("a new shop starts with none of the last one's stored stock, or each case is judged on the first one's sales", async () => {
+    const { db, run } = database()
+    const door = createMorningDoor(run)
+    await door.setShop(HOST)
+    db.exec("INSERT INTO stock_sales_days (local_date, tz, units_json, read_at_ms) VALUES ('2026-11-16', 'UTC', '{}', 1)")
+    db.exec("INSERT INTO stock_levels (variant_id, title, tracked, available, incoming, currency, read_at_ms) VALUES ('v1', 't', 1, 1, 0, 'USD', 1)")
+    await door.setShop(hostOf('low-stock'))
+    expect(db.prepare('SELECT (SELECT COUNT(*) FROM stock_sales_days) AS days, (SELECT COUNT(*) FROM stock_levels) AS levels').get()).toEqual({ days: 0, levels: 0 })
+  })
+
   it.each(['example-fixture.myshopify.com', 'real-store.myshopify.com', `${HOST}'; DROP TABLE settings; --`, 'example-mc-late-orders'])('refuses %s before any SQL (failure 1)', async host => {
     const { run, statements } = database()
     await expect(createMorningDoor(run).setShop(host)).rejects.toBeInstanceOf(DoorRefusal)

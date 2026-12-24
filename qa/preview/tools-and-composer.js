@@ -43,7 +43,7 @@ await qa.step("The composer's tools menu", async () => {
 
 await qa.step("Tools matches the composer", async () => {
   await pg.goto("__TARGET__/#/tools");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools", { timeout: 15000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 15000 });
   const heads = (await main.getByRole("heading", { level: 2 }).allInnerTexts()).map((h) => h.replace(/\s+/g, " ").trim());
   qa.note(`sections: ${heads.join(" | ")}`);
   await qa.check("Exactly Connected and Not connected", async () => heads.length === 2 && /^Connected · /.test(heads[0]) && /^Not connected · /.test(heads[1]));

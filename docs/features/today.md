@@ -339,7 +339,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
-            today or earlier; the order covers the delivery and 30 days after, less what is there and coming, raised to the
+            today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
             minimum order and then to whole packs; the cost is that times the unit cost. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
             lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
@@ -913,7 +913,9 @@ Today: Not a problem, and the check's rules
             orders."; a person's own words in quotes; a stock kind names its SKUs): Save the rule makes it and sets the card
             aside, Just this once only keeps the reason. A refused save keeps the card and says so; at 40 rules it says
             to remove one, with See the rules. The line under the dock then says "Rule saved. The 11:30 AM check follows it."
-            with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved)
+            with Undo, which brings the card back and removes the rule that press made (never one a teammate had saved).
+            After the last card the same line stands under the day's list, or under a running check. The list's Undo and Handled
+            today's Bring back take the rule back the same way, and the list's Redo saves it again
             What the shown check left out is always on Today, whatever it shows: "Left out by your rule: 2 late orders" under the ring, a
             list or a scene, in red when an urgent one is in it; a press opens the rules. On a clear day the
             receipt says "Left out by your rule" on that kind's row, never that it passed, and nothing on the page says all clear,
@@ -925,8 +927,8 @@ Today: Not a problem, and the check's rules
   Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
             src/screens/today/today-page.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
             side is "Today: the team's rules for the store check (server)"
-  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity and Bring back leave the
-            rule; the demo writes no Activity line for a rule
+  Gaps:     the phone (frozen) and the problem panel dismiss with no question; Undo from Activity, and any Undo after a reload,
+            leave the rule; the demo writes no Activity line for a rule
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

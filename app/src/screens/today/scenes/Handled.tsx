@@ -4,10 +4,10 @@ import { listWords } from '../../../state/today'
 import { fmtTime, type Display } from '../../../lib/format'
 import { useCtx, useUi } from '../../../state/store'
 import { STATE_WORD, toolName, type HandledCard } from '../../../state/today-day'
-import { bringCardBack, setCardAside } from '../../../state/today-visit'
 import { Icon } from '../../../ui'
 import { cn } from '@/lib/utils'
 import { STATE_LOOK } from '../bands'
+import { bringBackWithRule, redoWithRule } from '../bring-back'
 import { ToolLogos } from '../ToolLogos'
 import { Lead, SceneTitle, Slab } from './parts'
 
@@ -51,7 +51,7 @@ export function Handled({ handled, back, next, d, onShow }: {
             const { id, title, logos } = h.item
             const off = gone.has(id)
             const { state } = h
-            const redo = state === 'closed' ? null : () => setCardAside(id, state, { asked: h.chatId === null ? undefined : { chatId: h.chatId, by: h.by }, onList: true })
+            const redo = state === 'closed' ? null : () => void redoWithRule(h, state)
             return (
               <li key={id} data-handled={id} data-reason={off ? 'back' : h.state} className={cn('flex min-h-12 items-center gap-2.5 border-b border-border py-1.5 last:border-b-0', off && 'opacity-75')}>
                 <span className={cn('w-26 flex-none text-note font-semibold', off ? 'text-brand-text' : STATE_LOOK[h.state].text)}>{off ? 'Back on Today' : STATE_WORD[h.state]}</span>
@@ -64,7 +64,7 @@ export function Handled({ handled, back, next, d, onShow }: {
                 <span className="flex-none text-note text-muted-foreground tabular-nums">{fmtTime(h.at, d)}</span>
                 {/* A finished fix has nothing to undo here: its task, for whoever started it. */}
                 {redo !== null
-                  ? <button type="button" onClick={off ? redo : () => bringCardBack(h, true)} aria-label={`${off ? 'Redo' : 'Undo'}: ${title}`} className={ROW_BUTTON}>{off ? 'Redo' : 'Undo'}</button>
+                  ? <button type="button" onClick={off ? redo : () => bringBackWithRule(h, true)} aria-label={`${off ? 'Redo' : 'Undo'}: ${title}`} className={ROW_BUTTON}>{off ? 'Redo' : 'Undo'}</button>
                   : h.chatId !== null
                     ? <button type="button" onClick={() => useUi.getState().openChat(h.chatId!)} aria-label={`Open task: ${title}`} className={ROW_BUTTON}>Task</button>
                     : <span className="w-16.5 flex-none" />}

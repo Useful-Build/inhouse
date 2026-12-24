@@ -266,7 +266,7 @@ export function claimSession(member: string): boolean {
  */
 export function followMember(onOther: () => void, reload: () => void = () => location.reload()): void {
   let known: string | undefined, reloading = false
-  agent.subscribe(() => {
+  const check = () => {
     const member = agent.read().resources.meta.status === 'ready' ? agent.me()?.memberId : undefined
     if (member === undefined || reloading) return
     // Before the `ended` check: a sign-out in another tab ends this tab's saves, and the sign-in after it must still reload.
@@ -274,7 +274,10 @@ export function followMember(onOther: () => void, reload: () => void = () => loc
     if (ended) return
     known = member
     if (claimSession(member)) onOther()
-  })
+  }
+  agent.subscribe(check)
+  // The agent may know the member already: no change would come to say so, and this page would save nothing.
+  check()
 }
 
 /**

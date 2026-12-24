@@ -859,7 +859,7 @@ describe('the memory door', () => {
     expect(sqlString("a'b")).toBe("'a''b'")
     await expect(door.insert([{ id: "x'; DROP", scope: 'brand', ownerId: null, text: 't' }])).rejects.toThrow(DoorRefusal)
     await door.clear()
-    expect(sqls.at(-1)).toBe('DELETE FROM memories')
+    expect(sqls.slice(-2)).toEqual(['DELETE FROM memories', 'DELETE FROM product_supply'])
   })
   it('insertApproval writes one waiting card of the person in the chat; deleteApprovals removes exactly those ids; bad values are refused', async () => {
     const sqls: string[] = []

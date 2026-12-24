@@ -37,8 +37,8 @@ await qa.step("Ask a short question in a new task; Stop is red while it works", 
 });
 
 await qa.step("Go to Tools while it answers", async () => {
-  await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Tools" }), "Tools");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools", { timeout: 8000 });
+  await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Plugins" }), "Plugins");
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 8000 });
   const r = await row();
   qa.note(`the row now: ${JSON.stringify(r)}`);
   await qa.check("The task's row is in the sidebar", async () => r !== null);
@@ -69,7 +69,7 @@ await qa.step("Open the task: the dot goes", async () => {
 await qa.step("Reload: it stays read", async () => {
   await pg.goto("__TARGET__/#/tools");
   await pg.reload();
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools after the reload", { timeout: 10000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools after the reload", { timeout: 10000 });
   await qa.waitFor(sidebar.getByRole("button", { name: new RegExp(`^${esc(title)}`) }).first(), "The task's row", { timeout: 10000 });
   await qa.hold(1500);
   const r = await row();

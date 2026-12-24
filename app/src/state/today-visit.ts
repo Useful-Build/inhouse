@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import { agent } from '../agent'
 import { logFailure } from './store-helpers'
-import type { AskedCards, HandledCard, HandledState } from './today-day'
+import type { AskedCards, HandledCard, HandledState, SavedRule } from './today-day'
 
 const KEY = 'inhouse.ui.todayAsked.v1'
 /** How long an asked card's task is remembered: a handled card shows for its own day only. */
@@ -42,8 +42,8 @@ interface TodayVisit {
   /** A card was brought back from the list of the day's handled cards: the list stays until "Show it". */
   stay: boolean
   asked: AskedCards
-  /** The rule saved with a card's Not a problem. `added`: that press made it, so its Undo takes the rule back too. */
-  rules: Readonly<Record<string, { id: string; added: boolean }>>
+  /** The rule saved with a card's Not a problem. */
+  rules: Readonly<Record<string, SavedRule>>
 }
 export const useTodayVisit = create<TodayVisit>(() => ({ acts: [], back: {}, stay: false, asked: load(), rules: {} }))
 
@@ -80,7 +80,7 @@ export type AsideState = Exclude<HandledState, 'closed'>
  * Handles a card. `asked`: the task its question started, and who asked. `onList`: a Redo, so the list stays. `why`: what
  * the person said of a card that isn't a problem, and `rule` the rule they saved with it.
  */
-export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean; why?: string | undefined; rule?: { id: string; added: boolean } | undefined } = {}): void {
+export function setCardAside(id: string, state: AsideState, opts: { asked?: { chatId: string; by: string } | undefined; onList?: boolean; why?: string | undefined; rule?: SavedRule | undefined } = {}): void {
   const { asked } = opts
   change(id, s => ({
     acts: [...s.acts.filter(x => x !== id), id],

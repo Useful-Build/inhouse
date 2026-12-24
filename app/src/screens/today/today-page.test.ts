@@ -148,6 +148,84 @@ describe('Not a problem', () => {
     expect(await rules()).toEqual(before)
   })
 
+  test('a rule saved with the last card is said under the day’s list too, and its Undo there takes both back', async () => {
+    await open('Busy morning')
+    for (let i = 0; i < 5; i++) await press('Done')
+    const before = await rules()
+    const side = await why()
+    await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+    await press('Save the rule', side)
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('list')
+    expect(await rules()).toHaveLength(before.length + 1)
+    const said = q('[data-list-hint]')!
+    expect(said.textContent).toMatch(/^Rule saved\. The .+ follows it\.See the rulesUndo/)
+    await press('Undo', said)
+    expect(await rules()).toEqual(before)
+    expect(q('[data-list-hint]')).toBeNull()
+  })
+
+  test('a rule saved with the last card is said while a check runs too, and its Undo there takes both back', async () => {
+    await scenesReady
+    const real = agent.read.bind(agent)
+    const progress = { startedAt: real().routines[0]!.next!, found: null, sources: [] }
+    let last: { from: unknown; to: ReturnType<typeof real> } | null = null
+    vi.spyOn(agent, 'read').mockImplementation(() => {
+      const from = real()
+      if (last?.from !== from) last = { from, to: { ...from, todayScene: { ...from.todayScene, progress } } }
+      return last.to
+    })
+    await open('Busy morning')
+    for (let i = 0; i < 5; i++) await press('Done')
+    const before = await rules()
+    const side = await why()
+    await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+    await press('Save the rule', side)
+    expect(q('[data-today-view]')?.dataset.todayView).toBe('scene')
+    const said = q('[data-list-hint]')!
+    expect(said.textContent).toContain('Rule saved.')
+    await press('Undo', said)
+    expect(await rules()).toEqual(before)
+    expect(front()).toBeTruthy()
+  })
+
+  test('the row’s Undo and Bring back take the rule back too, so the next check can show the card again', async () => {
+    await open('Busy morning')
+    for (let i = 0; i < 5; i++) await press('Done')
+    const before = await rules()
+    const save = async () => {
+      const side = await why()
+      await act(async () => { side.querySelector<HTMLElement>('[data-reason]')!.click() }); await flush()
+      await press('Save the rule', side)
+      expect(await rules()).toHaveLength(before.length + 1)
+    }
+    await save()
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+    expect(q('[data-list-hint]')).toBeNull()
+    // Undo pressed twice fast is an Undo and a Redo: the rule is saved again, and its next Undo still takes it back.
+    await press(/^Redo: /)
+    expect(await rules()).toHaveLength(before.length + 1)
+    expect(q('[data-list-hint]')?.textContent).toContain('Rule saved.')
+    // Even when its removal reaches the server late.
+    let letGo = () => {}
+    const held = new Promise<void>(resolve => { letGo = resolve })
+    const remove = agent.checkRules.remove.bind(agent.checkRules)
+    vi.spyOn(agent.checkRules, 'remove').mockImplementationOnce(async id => { await held; await remove(id) })
+    const row = q('[data-handled][data-reason=dismissed]')!
+    await act(async () => { button(/^Undo: /, row).click() })
+    await act(async () => { button(/^Redo: /).click(); button(/^Redo: /).click() }); await flush()
+    letGo(); await flush()
+    expect(await rules()).toHaveLength(before.length + 1)
+    await press(/^Undo: /, q('[data-handled][data-reason=dismissed]')!)
+    expect(await rules()).toEqual(before)
+    await press('Show it')
+    await save()
+    await press(/^Handled today/)
+    for (let i = 0; i < 6 && q('article[data-front] [data-band-chip]')?.textContent !== 'NOT A PROBLEM'; i++) await key({ key: 'ArrowRight', ctrlKey: false }, q('article[data-front]')!)
+    await press('Bring back to To do')
+    expect(await rules()).toEqual(before)
+  })
+
   test('a few words are quoted in the rule, as one plain line; Just this once makes none', async () => {
     await open('Busy morning')
     await press('Done')

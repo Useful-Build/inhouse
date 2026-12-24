@@ -1,6 +1,7 @@
 // House: the store check learns from a No (docs/features/today.md), in stages: rule, check, after. The first calm card
 // gets a rule, a real check runs with it, and Today says what the rule left out; then the rule is removed, so nothing
-// of the run stays but its Activity lines. Only a card that is not red is set aside.
+// of the run stays but its Activity lines. Only a card that is not red is set aside. `rule` keeps the id of the rule its
+// Save made in the page's storage, under one QA key (the only one read here); `after` removes that rule alone, or none.
 // qa-interval: 1000
 const STAGE = "__ARG__";
 const pg = await qa.open(STAGE === "check" ? "__TARGET__/#/routines" : "__TARGET__/#/today");
@@ -9,12 +10,31 @@ const main = pg.getByRole("main");
 const front = pg.locator("main article[data-front]");
 const dock = pg.getByRole("toolbar", { name: "Card actions" });
 const dots = pg.getByRole("group", { name: "Cards by band" }).getByRole("button");
-const hint = pg.locator("[data-ring-hint]");
+const hint = pg.locator("[data-ring-hint], [data-list-hint]");
 const rules = pg.getByRole("dialog", { name: "Rules for the check" });
 const says = async (loc) => (await loc.innerText()).replace(/\s+/g, " ").trim();
 async function skip(why) {
   await qa.check(`SKIPPED: ${why}`, async () => false);
   throw new Error(why);
+}
+const KEY = "qa-check-rule";
+// What the rules route answers the page, held in the page until its next load: Save's answer (POST) and the list the
+// rules window draws (GET). The page's own fetch is wrapped for it, as the speed probe wraps the chat socket.
+const watch = () => pg.evaluate(() => {
+  const real = window.fetch, seen = (window.__qaRules = {});
+  window.fetch = async (url, init) => {
+    const res = await real.call(window, url, init);
+    if (res.ok && String(url).endsWith("/api/today/rules")) res.clone().json().then((body) => { seen[init?.method ?? "GET"] = body; }, () => {});
+    return res;
+  };
+});
+async function answered(method) {
+  for (let i = 0; i < 16; i++) {
+    const body = await pg.evaluate((m) => window.__qaRules[m] ?? null, method);
+    if (body) return body;
+    await qa.hold(250);
+  }
+  await skip(`the rules route gave the page no ${method} answer`);
 }
 
 const STAGES = {
@@ -42,8 +62,13 @@ const STAGES = {
       await qa.click(front.locator("[data-reason]").first(), "The first reason");
       sentence = await says(front.locator("[data-rule-sentence]"));
       qa.note(`rule: ${sentence}`);
+      await watch();
       await qa.click(front.getByRole("button", { name: "Save the rule" }), "Save the rule");
       await qa.waitFor(hint.getByText("Rule saved."), "Rule saved", { timeout: 10000 });
+      const saved = await answered("POST");
+      // The same rule, open already, is answered instead of a new one: it isn't this run's, so `after` gets no id for it.
+      if (saved.added !== true) await skip("the same rule was open already, so this run made none of its own");
+      await pg.evaluate(([key, id]) => localStorage.setItem(key, id), [KEY, saved.rule.id]);
     });
     await qa.step("It's listed, and a reload keeps it", async () => {
       await qa.click(hint.getByRole("button", { name: "See the rules" }), "See the rules");
@@ -69,24 +94,34 @@ const STAGES = {
   },
 
   async after() {
+    let row;
     await qa.step("The check ended, and followed the rule", async () => {
+      const id = await pg.evaluate((key) => localStorage.getItem(key), KEY);
+      if (!id) await skip("the rule stage kept no rule of this run, so none is removed");
       const left = main.locator("[data-left-out]");
       await qa.waitFor(left, "What the rule left out", { timeout: 90000 });
       qa.note(`Today: ${await says(left)}`);
+      await watch();
       await qa.click(left, "What was left out");
-      await qa.check("The rule says what it left out", async () => /Left out .+ at the last check/.test(await says(rules)));
+      // The window draws the list it read, row for row, so this run's rule is the row at its id's place in that list.
+      const list = (await answered("GET")).rules;
+      const at = list.findIndex((r) => r.id === id);
+      if (at < 0) await skip("this run's rule isn't open any more, so none is removed");
+      const all = rules.locator("[data-check-rule]");
+      row = all.nth(at);
+      await qa.waitFor(row, "This run's rule", { timeout: 4000 });
+      const text = await says(row);
+      if ((await all.count()) !== list.length || ![list[at].words, ...list[at].skus].every((w) => text.includes(w))) await skip("the window's rows aren't the list it read, so none is removed");
+      await qa.waitFor(row.getByText(/Left out .+ at the last check/), "The rule says what it left out", { timeout: 8000 });
       await qa.hold(900);
     });
     await qa.step("The rule can be removed", async () => {
-      const open = rules.locator('[data-check-rule="open"]');
-      // With another rule open there's no telling which one is this run's: a person removes it by hand.
-      if ((await open.count()) !== 1) await skip("more than one rule is open");
-      const mine = open.filter({ hasText: /Left out .+ at the last check/ });
-      const button = mine.getByRole("button", { name: /^Remove: / });
+      const button = row.getByRole("button", { name: /^Remove: / });
       qa.note(`removes ${await button.getAttribute("aria-label")}`);
       await qa.click(button, "Remove");
-      await qa.waitFor(rules.locator('[data-check-rule="removed"]'), "Removed", { timeout: 8000 });
-      await qa.check("It says when the check stops using it", async () => (await says(rules)).includes("stops using it."));
+      await qa.waitFor(row.getByRole("button", { name: /^Undo: / }), "Removed", { timeout: 8000 });
+      await pg.evaluate((key) => localStorage.removeItem(key), KEY);
+      await qa.check("It says when the check stops using it", async () => (await says(row)).includes("stops using it."));
     });
   },
 };
