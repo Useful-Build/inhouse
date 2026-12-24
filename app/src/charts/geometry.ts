@@ -83,14 +83,18 @@ export function legendFit(entries: readonly LegendItem[], width: number): number
   return entries.length
 }
 
-/** One series as drawn: its value band at each x (`[0, v]` unstacked), or null in a gap. */
+/** One series as drawn: its value band at each x, from its base to its data end (`[0, v]` unstacked), or null in a gap. */
 export type Bands = ([number, number] | null)[]
 
 /** Each shown series' bands: stacked on the ones before it (a null stacks as nothing and stays a gap), or from 0. */
 export function bandsOf(shown: ChartSeries[], n: number, stacked: boolean): Bands[] {
   if (!stacked) return shown.map(s => s.values.map(v => (v === null ? null : [0, v])))
   const layers = stack<number, number>().keys(shown.map((_, k) => k)).value((i, k) => shown[k].values[i] ?? 0).offset(stackOffsetDiverging)(Array.from({ length: n }, (_, i) => i))
-  return layers.map((layer, k) => layer.map((p: SeriesPoint<number>, i) => (shown[k].values[i] === null ? null : [p[0], p[1]])))
+  return layers.map((layer, k) => layer.map((p: SeriesPoint<number>, i) => {
+    const v = shown[k].values[i]
+    // d3 gives a negative part as [low, high]; its base is the end nearer 0.
+    return v === null ? null : v < 0 ? [p[1], p[0]] : [p[0], p[1]]
+  }))
 }
 
 /** Whether every value shown is a whole number (a count), so the value axis keeps whole ticks. */

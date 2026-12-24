@@ -55,6 +55,31 @@ describe('charts (failure 3)', () => {
     }
     expect(blocksOf(chart(`type: line\ntitle: T\nx,y\n${Array.from({ length: 25 }, (_, i) => `d${i},${i}`).join('\n')}`))[1]!.text).toContain('And 5 more rows in Inhouse.')
   })
+  it('a chart keeps its subtitle and source, and a pie its measure and unit, drawn or as a table', () => {
+    const said = 'subtitle: Net of refunds\nunit: EUR\nsource: Shopify, Nov 1 to Nov 30\n'
+    const pie = answerMessages([part(chart(`type: pie\ntitle: Share\n${said}Where,Revenue\nWeb,3\nStore,1`))], [])[0]!
+    expect(pie.blocks[2]).toEqual({ type: 'markdown', text: 'Revenue (EUR) · Net of refunds · Source: Shopify, Nov 1 to Nov 30' })
+    const bar = answerMessages([part(chart(`type: bar\ntitle: T\n${said}Size,Revenue\nSmall,4`))], [])[0]!
+    expect(bar.blocks[2]).toEqual({ type: 'markdown', text: 'Net of refunds · Source: Shopify, Nov 1 to Nov 30' })
+    const gap = blocksOf(chart(`type: bar\ntitle: T\n${said}Size,Revenue\nSmall,4\nLarge,`))
+    for (const table of [gap[1], pie.tables![1], bar.tables![1]]) expect(table).toMatchObject({ type: 'markdown', text: expect.stringMatching(/^\*\*\w+\*\* \(EUR\)\n\nNet of refunds · Source: Shopify, Nov 1 to Nov 30\n\n\| /) })
+  })
+  it('a source keeps only a link a tool gave', () => {
+    const source = (toolLinks: string[]) => answerMessages([part(chart('type: bar\ntitle: T\nsource: https://shop.example.com/r\nx,y\na,1'), { toolLinks })], [])[0]!.blocks[2]
+    expect(source(['https://shop.example.com/r'])).toEqual({ type: 'markdown', text: 'Source: https://shop.example.com/r' })
+    expect(source([])).toEqual({ type: 'markdown', text: 'Source: `https://shop.example.com/r`' })
+  })
+  it('a long run of days or months keeps the latest, in the order written', () => {
+    const days = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
+    const table = (xs: string[]) => blocksOf(chart(`type: line\ntitle: T\nday,y\n${xs.map((x, i) => `${x},${i}`).join('\n')}`))[1]!.text!
+    const shown = (text: string) => [...text.matchAll(/^\| (\d{4}-[\d-]+) /gm)].map(m => m[1])
+    expect(shown(table(days))).toEqual(days.slice(10))
+    expect(table(days)).toContain('And 10 earlier rows in Inhouse.')
+    expect(shown(table(days.toReversed()))).toEqual(days.slice(10).toReversed())
+    const months = Array.from({ length: 21 }, (_, i) => `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`)
+    expect(shown(table(months))).toEqual(months.slice(1))
+    expect(table(months)).toContain('And 1 earlier row in Inhouse.')
+  })
   it('every chart has its table at hand for a Slack that refuses it', () => {
     const [m] = answerMessages([part(chart('type: bar\ntitle: Units left\nSize,Units\nSmall,4'))], [{ type: 'divider' }])
     expect(m!.tables).toEqual([{ type: 'markdown', text: 'Here it is.' }, { type: 'markdown', text: '**Units left**\n\n| Size | Units |\n| --- | --- |\n| Small | 4 |' }, { type: 'markdown', text: "That's all." }, { type: 'divider' }])
@@ -63,7 +88,7 @@ describe('charts (failure 3)', () => {
 })
 
 const CHART = fc.record({ type: fc.constantFrom('bar', 'line', 'area', 'pie', 'funnel'), rows: fc.array(fc.tuple(fc.stringMatching(/^[a-z ]{1,40}$/), fc.integer({ min: -5, max: 99 })), { minLength: 1, maxLength: 30 }) })
-  .map(c => `\`\`\`chart\ntype: ${c.type}\ntitle: ${'T'.repeat(80)}\nname,units\n${c.rows.map(r => r.join(',')).join('\n')}\n\`\`\``)
+  .map(c => `\`\`\`chart\ntype: ${c.type}\ntitle: ${'T'.repeat(80)}\nsubtitle: <!here> ${'s'.repeat(180)}\nunit: EUR\nsource: <@U0TESTADA1> ${'s'.repeat(180)}\nname,units\n${c.rows.map(r => r.join(',')).join('\n')}\n\`\`\``)
 const TEXT = fc.array(fc.oneof(fc.string({ maxLength: 200 }), fc.constantFrom('<!channel>', '<@U0TESTADA1>', '\n\n', '```', '[a](https://x.example.com)', 'x'.repeat(9000)), CHART), { maxLength: 12 }).map(a => a.join('\n'))
 test.prop([fc.array(TEXT, { maxLength: 3 })])('whatever the agent writes, each message is one Slack takes (failures 1 and 2)', texts => {
   const messages = answerMessages(texts.map(t => part(t)), [{ type: 'divider' }])

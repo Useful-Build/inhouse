@@ -347,6 +347,38 @@ describe('a bar chart', () => {
     expect(all('[data-chart-x]').map(l => l.textContent)).toEqual(['Bags', 'Shoes', 'Hats'])
   })
 
+  test('a negative sideways bar\'s value keeps clear of its category name', () => {
+    for (const px of [640, 320]) {
+      cardWidth = px
+      draw(barModel({ horizontal: true, x: { kind: 'category', values: ['Trail Shell jacket', 'Summit beanie'] }, series: [{ name: 'Change', values: [120, -98], color: 'var(--s1)' }] }))
+      const value = all('[data-chart-label]').find(l => l.textContent === '$-98')!
+      const name = all('[data-chart-x]')[1]!
+      expect(num(value, 'x') - value.textContent!.length * CHAR_W).toBeGreaterThanOrEqual(num(name, 'x'))
+      // The name still starts inside the svg.
+      expect(plotLeft() + num(name, 'x') - name.textContent!.length * CHAR_W).toBeGreaterThanOrEqual(0)
+      act(() => root.render(null))
+    }
+  })
+
+  test('a stack of negative parts is rounded and totalled at its far end', async () => {
+    draw(barModel({ stacked: true, x: { kind: 'category', values: ['Nov'] }, series: [{ name: 'Web', values: [-50], color: 'var(--s1)' }, { name: 'App', values: [-30], color: 'var(--s2)' }] }))
+    resizeTo(600)
+    await frame()
+    const path = (name: string) => host.querySelector(`[data-chart-bar="${name}"]`)!.getAttribute('d')!
+    const [web, app] = [path('Web'), path('App')]
+    const label = all('[data-chart-label]')[0]!
+    expect(label.textContent).toBe('$-80')
+    expect(num(label, 'y')).toBeGreaterThanOrEqual(Math.max(...ys(app)))
+    // A path runs from its square base to its rounded data end: Web from 0, App from Web's end to -80.
+    const from = (d: string) => ys(d)[0]!
+    expect(from(web)).toBe(Math.min(...ys(web)))
+    expect(from(app)).toBe(Math.min(...ys(app)))
+    // A square corner puts the curve's three points on one spot; App's spread out.
+    const corner = (d: string) => new Set(ys(d).slice(1, 4).map(y => y.toFixed(2))).size
+    expect(corner(web)).toBe(1)
+    expect(corner(app)).toBeGreaterThan(1)
+  })
+
   test('a long sideways ranking keeps every other label it can fit, each inside the svg, on a narrow card', () => {
     cardWidth = 320
     const products = Array.from({ length: 30 }, (_, i) => `Organic cotton crew-neck tee ${i + 1}`)
@@ -359,6 +391,18 @@ describe('a bar chart', () => {
     // Each label ends 8 px left of the plot and starts inside the svg.
     for (const l of labels) expect(l.textContent!.length * CHAR_W).toBeLessThanOrEqual(plotLeft() - 8)
     expect(labels.some(l => l.textContent!.endsWith('…'))).toBe(true)
+  })
+
+  test('days in two years say their year on the axis and in the tooltip; days in one don\'t', () => {
+    const series = [{ name: 'Orders', values: [120, 131], color: 'var(--s1)' }]
+    draw(barModel({ x: { kind: 'date', values: ['2025-11-28', '2026-11-27'] }, series }))
+    expect(all('[data-chart-x]').map(l => l.textContent)).toEqual(['Nov 28, 2025', 'Nov 27, 2026'])
+    const title = (i: number) => { fire(host.querySelector(`[data-chart-hit="${i}"]`)!, 'pointerover'); return tooltip() }
+    expect(title(0)).toBe('Fri, Nov 28, 2025Orders$120')
+    expect(title(1)).toBe('Fri, Nov 27, 2026Orders$131')
+    draw(barModel({ x: { kind: 'date', values: ['2026-11-26', '2026-11-27'] }, series }))
+    expect(all('[data-chart-x]').map(l => l.textContent)).toEqual(['Nov 26', 'Nov 27'])
+    expect(title(1)).toBe('Fri, Nov 27Orders$131')
   })
 
   test('counts get whole ticks, never halves', () => {
@@ -414,6 +458,62 @@ describe('a pie chart', () => {
     expect(all('[data-chart-slice]').map(s => s.getAttribute('fill'))).toEqual(['var(--s2)', 'var(--s3)'])
     expect(host.querySelector('[data-chart-total]')!.textContent).toBe('$52')
     expect(all('[data-chart-legend] button')[1].textContent).toBe('Bags$3975%')
+  })
+})
+
+describe('a pie chart\'s shares', () => {
+  test('a slice with no value says so, with no share and no zero', () => {
+    draw({ ...pieModel, series: [{ ...pieModel.series[0], values: [null] }, ...pieModel.series.slice(1)] })
+    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['AccessoriesNo data', 'Bags$3975%', 'Other$1325%'])
+    const slice = host.querySelector('[data-chart-slice="Accessories"]')!
+    expect(slice.getAttribute('aria-label')).toBe('Accessories: No data')
+    fire(slice, 'pointerover')
+    expect(tooltip()).toBe('AccessoriesNo data')
+  })
+
+  test('with no value at all, the total says no data rather than zero', () => {
+    draw({ ...pieModel, series: pieModel.series.map(s => ({ ...s, values: [null] })) })
+    expect(host.querySelector('[data-chart-total]')!.textContent).toBe('No data')
+    expect(host.querySelector('svg')!.getAttribute('aria-label')).toBe('Pie chart of Revenue, no data')
+  })
+
+  test('a small slice keeps a decimal, and one too small for that still isn\'t zero', () => {
+    draw({ ...pieModel, series: [{ ...pieModel.series[0], values: [99_698] }, { ...pieModel.series[1], values: [300] }, { ...pieModel.series[2], values: [2] }] })
+    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['Accessories$99698100%', 'Bags$3000.3%', 'Other$2<0.1%'])
+  })
+})
+
+const funnelModel = (values: (number | null)[]): ChartModel => ({
+  type: 'funnel',
+  x: { kind: 'category', values: ['Visitors'] },
+  series: values.map((v, i) => ({ name: `Stage ${i + 1}`, values: [v], color: `var(--s${i + 1})` })),
+  format: fmt,
+})
+
+describe('a funnel\'s shares', () => {
+  const stage = (n: number) => host.querySelector(`[data-chart-stage="Stage ${n}"]`)!
+  const tipOf = (n: number) => { fire(stage(n), 'pointerover'); return tooltip() }
+
+  test('leaves a share out when its stage or the stage it\'s measured against has no value', () => {
+    draw(funnelModel([null, 400, 100]))
+    expect(all('[data-chart-stage]').map(s => s.textContent)).toEqual(['No dataStage 1', '$400Stage 2', '$100Stage 3'])
+    expect(all('[data-chart-stage]').map(s => s.getAttribute('aria-label'))).toEqual(['Stage 1: No data', 'Stage 2: $400', 'Stage 3: $100'])
+    expect(tipOf(2)).toBe('Stage 2Visitors$400')
+    draw(funnelModel([1000, null, 100]))
+    expect(all('[data-chart-stage]').map(s => s.textContent)).toEqual(['$1000100%Stage 1', 'No dataStage 2', '$10010%Stage 3'])
+    expect(tipOf(2)).toBe('Stage 2VisitorsNo data')
+    expect(tipOf(3)).toBe('Stage 3Visitors$100Of the first stage10%')
+  })
+
+  test('a low share keeps a decimal instead of reading zero', () => {
+    draw(funnelModel([50_000, 2100, 700, 210]))
+    expect(stage(4).textContent).toBe('$2100.4%Stage 4')
+    expect(stage(4).getAttribute('aria-label')).toBe('Stage 4: $210, 0.4% of the first stage')
+    expect(tipOf(4)).toBe('Stage 4Visitors$210Of the first stage0.4%Of the stage before30%')
+    act(() => root.render(null))
+    draw(funnelModel([1_000_000, 100, 0]))
+    expect(stage(2).textContent).toContain('<0.1%')
+    expect(stage(3).textContent).toContain('0%Stage 3')
   })
 })
 
@@ -477,6 +577,21 @@ describe('the chart table', () => {
     fire(more!, 'click')
     expect(rows()).toHaveLength(1000)
     expect(host.querySelector('tfoot')).toBeNull()
+  })
+})
+
+describe('the chart table\'s days', () => {
+  const heads = (days: string[]) => {
+    const block: ChartBlock = {
+      type: 'bar', stacked: false, horizontal: false, palette: 'brand', colors: {}, lineSeries: [],
+      xKind: 'date', xColumn: 'day', columns: ['Orders'], rows: days.map((x, i) => ({ x, values: [i] })),
+    }
+    act(() => root.render(createElement(ChartTable, { block, label: 'Orders, table' })))
+    return all('tbody th').map(th => th.textContent)
+  }
+  test('say their year when they fall in two', () => {
+    expect(heads(['2025-11-28', '2026-11-27'])).toEqual(['Fri, Nov 28, 2025', 'Fri, Nov 27, 2026'])
+    expect(heads(['2026-11-26', '2026-11-27'])).toEqual(['Thu, Nov 26', 'Fri, Nov 27'])
   })
 })
 

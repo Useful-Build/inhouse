@@ -49,7 +49,8 @@ const shownWhole = (s: string, kept: ReadonlySet<string>) => s
   .replace(/\](?=([(:])\s*<?([^)\s>]*))/g, (bracket, mark: string, target: string) => (mark === '(' && kept.has(target) ? bracket : '] '))
   .replace(/<(?=[^>\s|]+\|)/g, '‹')
 
-type Piece = { text: string } | { chart: ChartBlock }
+/** `part`: the text the chart was written in, whose links its own words may use. */
+type Piece = { text: string } | { chart: ChartBlock; part: TextPart }
 const FENCE = /^(`{3,}|~{3,})[ \t]*([a-z]+)[^\n]*\n([\s\S]*?)^\1[ \t]*$/gim
 function piecesOf(part: TextPart): Piece[] {
   const out: Piece[] = []
@@ -64,7 +65,7 @@ function piecesOf(part: TextPart): Piece[] {
     const chart = readChartBlock(m[3]!, word)
     if ('error' in chart) continue
     text(m.index)
-    out.push({ chart })
+    out.push({ chart, part })
     from = m.index + m[0].length
   }
   text(part.text.length)
@@ -107,16 +108,36 @@ export function chartBlock(c: ChartBlock): unknown | null {
   }
 }
 
-export function chartTable(c: ChartBlock): string {
+/** The words Slack's chart has no place for, as one line: `first`, the subtitle and where the numbers came from. */
+function noteOf(c: ChartBlock, part: TextPart, first?: string): string {
+  const said = [first, c.subtitle, c.source === undefined ? undefined : `Source: ${c.source}`].filter(s => s !== undefined)
+  return safeText({ ...part, text: said.join(' · ') })
+}
+/** What a drawn pie doesn't say itself: what its slices measure (its title says it when it has no other) and in which unit. */
+function pieMeasure(c: ChartBlock): string | undefined {
+  const unit = unitOf(c)
+  if (c.title === undefined) return unit
+  return unit === undefined ? c.columns[0] : `${c.columns[0]} (${unit})`
+}
+
+/** The rows a table has room for: the first ones, or of days and months the latest, in the order they were written. */
+function rowsShown(c: ChartBlock): ChartBlock['rows'] {
+  if (c.xKind === 'category' || c.rows.length <= POINTS_MAX) return c.rows.slice(0, POINTS_MAX)
+  // ISO days and months sort as text.
+  const latest = new Set(c.rows.toSorted((a, b) => (a.x < b.x ? 1 : a.x > b.x ? -1 : 0)).slice(0, POINTS_MAX))
+  return c.rows.filter(r => latest.has(r))
+}
+
+function chartTable(c: ChartBlock, note: string): string {
   const cell = (s: string) => safeText({ type: 'text', text: s }).replaceAll('|', '\\|').replaceAll('\n', ' ')
   const row = (cells: string[]) => `| ${cells.map(cell).join(' | ')} |`
   const unit = unitOf(c)
   const lines = [
     row([c.xColumn, ...c.columns]), `|${' --- |'.repeat(c.columns.length + 1)}`,
-    ...c.rows.slice(0, POINTS_MAX).map(r => row([r.x, ...r.values.map(v => (v === null ? '' : String(v)))])),
+    ...rowsShown(c).map(r => row([r.x, ...r.values.map(v => (v === null ? '' : String(v)))])),
   ]
   const more = c.rows.length - POINTS_MAX
-  return `**${cell(c.title ?? 'Chart')}**${unit === undefined ? '' : ` (${cell(unit)})`}\n\n${lines.join('\n')}${more > 0 ? `\n\nAnd ${more} more rows in Inhouse.` : ''}`
+  return `**${cell(c.title ?? 'Chart')}**${unit === undefined ? '' : ` (${cell(unit)})`}\n\n${note === '' ? '' : `${note}\n\n`}${lines.join('\n')}${more > 0 ? `\n\nAnd ${more} ${c.xKind === 'category' ? 'more' : 'earlier'} ${more === 1 ? 'row' : 'rows'} in Inhouse.` : ''}`
 }
 
 /** A turn's last words are its answer, as in the app: what it wrote on the way is working notes, but a chart it drew there is kept. */
@@ -140,10 +161,11 @@ export function answerMessages(parts: readonly TextPart[], last: unknown[]): Ans
   }
   for (const p of parts.flatMap(piecesOf)) {
     const drawn = 'chart' in p ? chartBlock(p.chart) : null
-    const text = 'chart' in p ? short(chartTable(p.chart), TEXT_MAX) : p.text
+    const text = 'chart' in p ? short(chartTable(p.chart, noteOf(p.chart, p.part)), TEXT_MAX) : p.text
     // The table's room is kept beside the chart, so the message fits either way.
     const m = room(text.length, drawn !== null)
-    m.blocks.push(drawn ?? markdown(text))
+    const note = 'chart' in p && drawn !== null ? noteOf(p.chart, p.part, p.chart.type === 'pie' ? pieMeasure(p.chart) : undefined) : ''
+    m.blocks.push(drawn ?? markdown(text), ...(note === '' ? [] : [markdown(note)]))
     m.tables.push(markdown(text))
     m.chars += text.length
     m.charts += Number(drawn !== null)
