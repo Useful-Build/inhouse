@@ -228,6 +228,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     cheaper: z.string().optional(),
     /** Where the turn's time went (numbers only); on a turn that ended with the runner's own end event. */
     timing: TurnTimingSchema.optional(),
+    /** The turn asked a question the chat now waits on: a message queued behind it waits for the answer too. */
+    waits: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,

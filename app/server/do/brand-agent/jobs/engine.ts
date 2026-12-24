@@ -25,7 +25,7 @@ import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, PERSON_MESSAGE_ENDS_JOB, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
+import { MAX_BUSY, MAX_IDLE, MAX_INFRA_RETRIES, MAX_UNFINISHED, PERSON_MESSAGE_ENDS_JOB, endsWithDoneLine, idle, judge, promotable } from './rules.ts'
 import type { CutCause, JobDeps, JobRow, StoredProgress } from './types.ts'
 import { jobNoticeId } from './notice.ts'
 
@@ -371,7 +371,7 @@ export class JobEngine {
     }
     if (job.judged_n < n) {
       const judged = this.judgeLast(job, n)
-      if (judged === 'ended') return { done: true }
+      if (judged === 'ended' || judged === 'later') return { done: true }
       // The turn this step follows isn't final yet (a reordered task): looked at again shortly, never dropped.
       if (judged === 'wait') return { retryAtMs: this.h.now() + jobRetryMs(), error: 'turn_not_final' }
     }
@@ -458,12 +458,19 @@ export class JobEngine {
     return e.type === 'part' && e.part.type === 'text' && !endsWithDoneLine(e.part.text)
   }
 
+  /** How many of the job's newest turns in a row ended `budget_busy`. */
+  private busyEnds(jobId: string): number {
+    const turns = this.turnsOf(jobId).reverse()
+    const other = turns.findIndex(t => t.failure !== 'budget_busy')
+    return other < 0 ? turns.length : other
+  }
+
   /**
    * The last turn's stored end, judged once per step (`judged_n`), in one synchronous step: `go`, `ended` (it ended the
-   * job) or `wait` (that turn isn't final yet). A turn that deferred and was resumed is judged by its resume (the resume
-   * inherits the end task).
+   * job), `later` (this step was scheduled again) or `wait` (that turn isn't final yet). A turn that deferred and was
+   * resumed is judged by its resume (the resume inherits the end task).
    */
-  private judgeLast(job: JobRow, n: number): 'go' | 'ended' | 'wait' {
+  private judgeLast(job: JobRow, n: number): 'go' | 'ended' | 'later' | 'wait' {
     if (n === 1) {
       this.h.sql.exec("UPDATE jobs SET judged_n = 1, next_kind = 'carry' WHERE job_id = ?", job.job_id)
       return 'go'
@@ -512,6 +519,17 @@ export class JobEngine {
       }
       this.h.sql.exec("UPDATE jobs SET judged_n = ?, next_kind = 'cut', infra_retries = infra_retries + 1 WHERE job_id = ?", n, job.job_id)
       return 'go'
+    }
+    if (v === 'busy') {
+      const waits = this.busyEnds(job.job_id)
+      if (waits > MAX_BUSY) {
+        this.endJob(job.job_id, 'budget', undefined, 'month_cap')
+        return 'ended'
+      }
+      this.h.sql.exec('UPDATE jobs SET judged_n = ? WHERE job_id = ?', n, job.job_id)
+      const at = Math.min(this.h.now() + jobRetryMs() * 2 ** (waits - 1), job.deadline_ms)
+      this.h.scheduler.schedule({ id: stepTaskId(job.job_id, n), kind: STEP_KIND, dueAtMs: at })
+      return 'later'
     }
     // `again`: the turn never ran; the same text once more.
     this.h.sql.exec('UPDATE jobs SET judged_n = ? WHERE job_id = ?', n, job.job_id)

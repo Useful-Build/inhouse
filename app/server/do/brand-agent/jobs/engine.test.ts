@@ -6,15 +6,15 @@
 //  2. a continuation is submitted twice, under an old gen, past the cap, without `openJob` first, without the job on
 //     its start hold, or with the person's own source;
 //  3. a job turn's end is judged wrong (N3's table), the no-progress guard or the retry bound never fires;
-//  4. recovery (N4, variant A): a killed job turn on either crash path damages the chat, or a mirror error, a non-job
-//     turn or a turn with no prior checkpoint keeps it resumable; `session_damaged` is ever bypassed;
+//  4. recovery (N4, variant A): a killed turn on either crash path damages the chat, or a mirror error or a turn with
+//     no prior checkpoint keeps it resumable; `session_damaged` is ever bypassed;
 //  5. the cap, Cancel, Pause, a person's stop or a removed owner leave a turn running or a continuation pending;
 //  6. a person's message ends the job (Q4 = B says it carries on) or runs as the job's own turn;
 //  7. `job.ended` or the notice comes twice or never; a reload can't see the job; progress is lost.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setTimings } from '@test-controls'
 import { GRACE_MS } from '../core.ts'
-import { MEMBER, MIN, OTHER, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
 import { AFTER_CUT_OFF, CARRY_ON, allEvents, fakeJobDeps, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
@@ -382,7 +382,7 @@ describe('recovery (N4, the spike\'s variant A)', () => {
     expect(jobsOf(h)).toEqual([])
   }))
 
-  it('a non-job turn killed after a checkpoint still damages the chat (P3\'s rule, unchanged)', () => inAgent(async h => {
+  it('a turn outside a job killed after a checkpoint keeps the chat at that checkpoint too, and starts no job', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
     wireJobs(h)
     const a = await h.submit(CHAT, 'key-first01')
@@ -394,7 +394,9 @@ describe('recovery (N4, the spike\'s variant A)', () => {
     if (!('turnId' in b)) throw new Error('refused')
     h.push(b.turnId, ev.started(), ev.tool('Bash'), ev.failed('session_crashed'), ev.released(null, true))
     await settle()
-    expect(h.sql.exec('SELECT session FROM chat_state').one().session).toBe('damaged')
+    expect(h.turn(b.turnId)).toMatchObject({ outcome: 'failed', failure: 'session_crashed', recovered: 1 })
+    expect(h.sql.exec('SELECT session, checkpoint_main_entries FROM chat_state').one()).toEqual({ session: 'resumable', checkpoint_main_entries: 3 })
+    expect(jobsOf(h)).toEqual([])
   }))
 
   it('three infrastructure retries in a row, then the job ends failed', () => inAgent(async h => {
@@ -551,6 +553,28 @@ describe('a person\'s message during a job (Q4 = B)', () => {
   }))
 })
 
+describe('a now message while the job\'s step is still starting', () => {
+  it('the step ends, the message is answered first and the job carries on', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    h.pool.placeAnswer = { queued: true }
+    h.push(liveTurn(h)!.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(t => t.job_n === 2)!
+    expect(step).toMatchObject({ state: 'starting', pool_queued: 1 })
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.submit(CHAT, 'key-nowstart', { priority: 'now' })
+    await settle()
+    expect(h.turn(step.turn_id)).toMatchObject({ outcome: 'interrupted', cut_cause: 'message' })
+    expect(liveTurn(h)).toMatchObject({ client_key: 'key-nowstart' })
+    await h.tick(0)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running', idle_steps: 0 })
+    h.push(liveTurn(h)!.turn_id, ...fullAnswer('answered', 6))
+    await settle()
+    expect(liveTurn(h)).toMatchObject({ job_id: jobId, job_n: 3 })
+  }))
+})
+
 describe('review round 1', () => {
   const deferredEnd = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.deferred(), ev.checkpoint(n, `u${n}`, n - 1), ev.success(), ev.released(cp(n))]
   const questionOf = (h: Harness) => (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
@@ -605,6 +629,40 @@ describe('review round 1', () => {
     expect(h.sql.exec('SELECT session, waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one()).toEqual({ session: 'none', waiting_json: null })
     expect(await h.core.resumeDeferred(CHAT, 'allow', q)).toEqual({ refused: { code: 'not_found' } })
     expect(await h.submit(CHAT, 'key-afterq1')).toMatchObject({ position: 'starting' })
+  }))
+
+  it('Cancel on a waiting job lets a message queued behind its question run', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    const parked = liveTurn(h)!
+    await h.submit(CHAT, 'key-behind01')
+    h.push(parked.turn_id, ...deferredEnd(5))
+    await settle()
+    expect(jobsOf(h)[0].state).toBe('waiting')
+    expect(h.turns().find(t => t.client_key === 'key-behind01')).toMatchObject({ state: 'queued' })
+    h.core.cancelJob(jobId, by)
+    await settle()
+    expect(liveTurn(h)).toMatchObject({ client_key: 'key-behind01' })
+  }))
+
+  it('the answer to a job\'s question waits for a free runner; a Pause meanwhile still ends the job and its resume', () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    const parked = liveTurn(h)!
+    h.push(parked.turn_id, ...deferredEnd(5))
+    await settle()
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = await h.core.resumeDeferred(CHAT, 'allow', `q_${parked.turn_id.slice(2)}`)
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    await settle()
+    await h.tick(5 * MIN)
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'queued', job_id: jobId })
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'running', last_turn_id: r.turnId })
+    await h.core.pause(by)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'cancelled' })
+    expect(h.turn(r.turnId).state).toBe('cancelled')
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.core.resume(by)
+    await h.tick(5 * MIN)
+    expect(liveTurn(h)).toBeUndefined()
   }))
 
   it('Pause while a person\'s turn is ending at max_turns, then Resume: no job', () => inAgent(async h => {
@@ -671,6 +729,52 @@ describe('review round 1', () => {
     const notice = jobNoticeInput(deps.sent[0])
     expect(notice.body).toBe(MONTH_CAP_BODY)
     expect(() => checkNotice(NOTICE_TEMPLATES, notice)).not.toThrow()
+  }))
+})
+
+describe('a job whose turn is refused because other turns hold the rest of the month\'s money', () => {
+  /** The job's live turn asks for a call past its start hold while the money is held elsewhere: it ends `budget_busy`. */
+  const refusedMidRun = async (h: Harness, entries: number) => {
+    const t = liveTurn(h)!
+    h.push(t.turn_id, ev.started(), ev.tool('Bash'))
+    await h.core.admitModelCall(t.turn_id, `call-${entries}`, { model: 'claude-sonnet-5-6', inputTokens: 1000, maxTokens: 1000, modifiers: {}, micro: 400_000 })
+    h.push(t.turn_id, ev.released(cp(entries)))
+    await settle()
+    expect(h.turn(t.turn_id)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'budget_busy' })
+    await h.tick(0)
+  }
+
+  it('waits before the next step, longer each time, and ends for the monthly cap when the money never frees', () => inAgent(async h => {
+    const { deps, jobId } = await startJob(h)
+    h.usage.extendRefusal = 'held'
+    // A minute, doubled each time: 31 minutes in all, longer than any one turn of the others can hold the money.
+    for (const [i, minutes] of [1, 2, 4, 8, 16].entries()) {
+      await refusedMidRun(h, 5 + i)
+      await h.tick(minutes * MIN - SEC)
+      expect(liveTurn(h)).toBeUndefined()
+      expect(jobsOf(h)[0]).toMatchObject({ state: 'running' })
+      await h.tick(SEC)
+      expect(liveTurn(h)).toMatchObject({ job_id: jobId, job_n: 2 + i })
+    }
+    await refusedMidRun(h, 10)
+    await h.tick(0)
+    expect(jobsOf(h)[0]).toMatchObject({ state: 'ended', outcome: 'budget' })
+    expect(deps.sent.map(n => [n.outcome, n.cause])).toEqual([['budget', 'month_cap']])
+  }))
+
+  it('a step that gets its money in between starts the count again', () => inAgent(async h => {
+    await startJob(h)
+    h.usage.extendRefusal = 'held'
+    await refusedMidRun(h, 5)
+    await h.tick(MIN)
+    await refusedMidRun(h, 6)
+    await h.tick(2 * MIN)
+    h.push(liveTurn(h)!.turn_id, ...maxTurns(7))
+    await settle()
+    await h.tick(0)
+    await refusedMidRun(h, 8)
+    await h.tick(MIN)
+    expect(liveTurn(h)).toMatchObject({ job_n: 5 })
   }))
 })
 
@@ -880,6 +984,34 @@ describe('progress, the stored job and an older object', () => {
 })
 
 describe("Stage 1 M2-Q: a person's question while a job runs", () => {
+  it("an answer that comes while the job's next step is starting goes first: the step is cancelled and the job goes on after it", () => inAgent(async h => {
+    const { jobId } = await startJob(h)
+    const cont1 = liveTurn(h)!
+    const mine = await h.submit(CHAT, 'key-mine02')
+    if (!('turnId' in mine)) throw new Error(`refused ${JSON.stringify(mine)}`)
+    h.push(cont1.turn_id, ...maxTurns(5))
+    await settle()
+    await h.tick(0)
+    const next = h.turns().find(t => t.job_id === jobId && t.state === 'queued')!
+    const hold = deferred()
+    h.core.beforeStep = async (step, turnId) => { if (step === 'model' && turnId === next.turn_id) await hold.promise }
+    h.push(mine.turnId, ev.started(), ev.deferred(), ev.checkpoint(6, 'u6', 5), ev.success(), ev.released(cp(6)))
+    await settle()
+    expect(h.turn(next.turn_id).state).toBe('starting')
+    const r = await h.core.resumeDeferred(CHAT, 'allow', questionOf(h))
+    if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
+    expect(r.position).toBe('queued')
+    hold.resolve()
+    await settle()
+    expect(h.turn(next.turn_id)).toMatchObject({ state: 'cancelled', cancel_why: 'session_unusable' })
+    expect(h.turn(r.turnId).state).toBe('live')
+    h.push(r.turnId, ...fullAnswer('answered', 7))
+    await settle()
+    await h.tick(SEC)
+    expect(jobsOf(h)[0]).toMatchObject({ job_id: jobId, state: 'running' })
+    expect(liveTurn(h)).toMatchObject({ job_id: jobId })
+  }))
+
   const questionOf = (h: Harness) => (JSON.parse(h.sql.exec<{ waiting_json: string }>('SELECT waiting_json FROM chat_state WHERE chat_id = ?', CHAT).one().waiting_json) as { questionId: string }).questionId
   const jobTurns = (h: Harness, jobId: string) => h.turns().filter(t => t.job_id === jobId)
 
