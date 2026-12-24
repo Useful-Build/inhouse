@@ -119,6 +119,10 @@ export function chartTable(c: ChartBlock): string {
   return `**${cell(c.title ?? 'Chart')}**${unit === undefined ? '' : ` (${cell(unit)})`}\n\n${lines.join('\n')}${more > 0 ? `\n\nAnd ${more} more rows in Inhouse.` : ''}`
 }
 
+/** A turn's last words are its answer, as in the app: what it wrote on the way is working notes, but a chart it drew there is kept. */
+export const answerOf = (texts: readonly TextPart[]): TextPart[] =>
+  texts.flatMap((p, i) => (i === texts.length - 1 ? [p] : (p.text.match(FENCE) ?? []).map(chart => ({ ...p, text: chart })).filter(c => piecesOf(c).some(x => 'chart' in x))))
+
 /** `last` goes under the last message. */
 export function answerMessages(parts: readonly TextPart[], last: unknown[]): AnswerMessage[] {
   const messages: { blocks: unknown[]; tables: unknown[]; chars: number; charts: number }[] = []

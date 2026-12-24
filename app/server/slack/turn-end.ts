@@ -19,7 +19,7 @@ import { safeError } from '../safe-error.ts'
 import { slackBotOf } from './bot.ts'
 import { SLACK_FILE_MAX } from './inbox.ts'
 import * as words from './messages.ts'
-import { answerMessages } from './render.ts'
+import { answerMessages, answerOf } from './render.ts'
 import type { TextPart } from './render.ts'
 import { must, Refused, TryAgain } from './outcome.ts'
 import { mayWrite } from './room.ts'
@@ -116,8 +116,8 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   const endedWaiting = t.deferred === 1 && o.outcome !== null
   const asks = t.deferred === 1 && !endedWaiting
   const rows = endedWaiting ? [] : await all<{ part_json: string }>(d.db, stmt("SELECT part_json FROM chat_messages WHERE turn_id = ? AND role = 'agent' AND part_json IS NOT NULL ORDER BY pos", t.turn_id))
-  const texts = rows.map(r => MessagePartSchema.parse(JSON.parse(r.part_json))).filter((p): p is TextPart => p.type === 'text')
-    .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== '')
+  const texts = answerOf(rows.map(r => MessagePartSchema.parse(JSON.parse(r.part_json))).filter((p): p is TextPart => p.type === 'text')
+    .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== ''))
   const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
     "SELECT id, name, bytes, r2_key FROM chat_files WHERE turn_id IN (SELECT value FROM json_each(?)) AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL ORDER BY created_at_ms, id", JSON.stringify(o.turns)))
   const question = asks ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
