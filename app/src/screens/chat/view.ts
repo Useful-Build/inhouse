@@ -298,14 +298,16 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const t = v.turns[ev.turnId]
       if (!t || t.state === 'done' || t.state === 'interrupted' || t.state === 'stopped' || t.state === 'failed' || t.state === 'cancelled') return v
       const state: TurnState = ev.outcome
+      // An action's result turn stopped while it waited never ran: nothing of it shows (projection.ts keeps no row of it).
+      const neverRan = t.source === 'action' && t.state === 'queued' && (ev.outcome === 'stopped' || ev.outcome === 'interrupted')
       let messages = v.messages
       // A turn that ended before it started (a failure at the claim) still shows what was asked.
-      if (t.state === 'queued') messages = withAsked(messages, t)
+      if (t.state === 'queued' && !neverRan) messages = withAsked(messages, t)
       let end: ChatMessage | null = null
       if (ev.outcome === 'failed') {
         const reason = ev.reason ?? 'unknown'
         end = { id: `${ev.turnId}.f`, role: 'agent', trace: ev.turnId, at, part: { type: 'error', text: failureText(reason, ev.cheaper), retryQuestion: retryOf(v, t) } }
-      } else if (ev.outcome === 'interrupted' || ev.outcome === 'stopped') {
+      } else if (!neverRan && (ev.outcome === 'interrupted' || ev.outcome === 'stopped')) {
         end = { id: `${ev.turnId}.x`, role: 'event', text: STOPPED_NOTE }
       }
       let pendingEnd = v.pendingEnd

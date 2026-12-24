@@ -10,7 +10,7 @@ import { withoutJobDoneLine } from '../../shared/job-done-line.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import { JOB_STOPPED_BODY } from '../do/brand-agent/jobs/notice.ts'
-import { SILENT_CANCELS } from '../do/brand-agent/projection.ts'
+import { resultNeverRan, SILENT_CANCELS } from '../do/brand-agent/projection.ts'
 import type { Scheduler, TaskContext, TaskHandler } from '../do/brand-agent/scheduler.ts'
 import { fileStore } from '../files-io/store.ts'
 import { isChoiceCard, stepsOf } from '../questions/types.ts'
@@ -35,7 +35,8 @@ const TRIES_MAX = 32
 const FILES_MAX = 10
 
 /** `storeFinal`'s hook (core.ts `addFinalHook`). A task's first turn from Slack says it's one, so another costs nothing here. */
-export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'schedule'>, t: { turn_id: string; chat_id: string; job_id: string | null; deferred_json: string | null }, nowMs: number): void {
+export function slackTurnFinal(sql: SqlStorage, scheduler: Pick<Scheduler, 'schedule'>, t: { turn_id: string; chat_id: string; job_id: string | null; deferred_json: string | null } & Parameters<typeof resultNeverRan>[0], nowMs: number): void {
+  if (resultNeverRan(t)) return
   // A job's steps say nothing, but one that stopped to ask has to ask.
   if ((t.job_id !== null && t.deferred_json === null) || !inSlack(sql, t.chat_id)) return
   scheduler.schedule({ id: `${SLACK_ANSWER_KIND}:${t.turn_id}`, kind: SLACK_ANSWER_KIND, dueAtMs: nowMs, payload: { tries: 0 } })
