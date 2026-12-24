@@ -27,6 +27,24 @@ export type ReorderSum = Pick<ReorderLine, 'onWay' | 'daysLeft' | 'runOut' | 'or
 
 /** `date` (YYYY-MM-DD) plus calendar days: no clock change or year's end moves it. */
 export const plusDays = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+/** The calendar days from one date to a later one. */
+export const daysBetween = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
+
+/** The ways to pick `k` of `n`. */
+const waysToPick = (n: number, k: number): number => Array.from({ length: k }, (_, i) => i).reduce((ways, i) => (ways * (n - i)) / (i + 1), 1)
+/**
+ * Whether a variant's pace may read low because it was sold out, or not on sale yet, on some of its days: nobody records
+ * that, so it's told from its sales. `soldOn`: whether it sold on each closed day, oldest first. True when none is left and the
+ * last day had no sale, or when it went so many days in a row without one that a variant on sale throughout, selling on
+ * as many days, would do so at most 1 time in 20. So a slow seller's quiet days aren't taken for days it couldn't sell.
+ */
+export function paceMayBeLow(soldOn: readonly boolean[], available: number): boolean {
+  if (available <= 0 && soldOn.at(-1) === false) return true
+  const sales = soldOn.filter(Boolean).length
+  let gap = 0, run = 0
+  for (const sold of soldOn) gap = Math.max(gap, run = sold ? 0 : run + 1)
+  return 20 * (soldOn.length - gap + 1) * waysToPick(soldOn.length - gap, sales) <= waysToPick(soldOn.length, sales)
+}
 
 /** `today` is the brand's local date. A variant that sold nothing has no pace, so there's no sum to make: it throws. */
 export function reorderSum(today: string, stock: StockFacts, supply: Supply): ReorderSum {
@@ -55,11 +73,11 @@ export const orderFirst = (a: Pick<ReorderLine, 'orderBy' | 'runOut' | 'variantI
   (a.orderBy === null ? 1 : 0) - (b.orderBy === null ? 1 : 0) || (a.orderBy ?? '').localeCompare(b.orderBy ?? '') || a.runOut.localeCompare(b.runOut) || a.variantId.localeCompare(b.variantId)
 
 /** A variant that sold, as the plan reads it: its stock (read at `readAtMs`) and its supply facts. */
-export interface StockedItem { variantId: string; sku: string | null; title: string; stock: StockFacts; supply: Supply; readAtMs: number; overdue?: NonNullable<ReorderLine['overdue']> }
+export interface StockedItem { variantId: string; sku: string | null; title: string; stock: StockFacts; supply: Supply; readAtMs: number; overdue?: NonNullable<ReorderLine['overdue']>; paceLow?: true }
 /** One variant's line and whether it's time to order it. */
-export function lineOf(today: string, { variantId, sku, title, stock, supply, overdue }: StockedItem): { line: ReorderLine } & Pick<ReorderSum, 'due' | 'late'> {
+export function lineOf(today: string, { variantId, sku, title, stock, supply, overdue, paceLow }: StockedItem): { line: ReorderLine } & Pick<ReorderSum, 'due' | 'late'> {
   const { due, late, ...sum } = reorderSum(today, stock, supply)
-  return { line: { variantId, sku, title, ...supply, sold: stock.sold, available: stock.available, ...sum, ...(overdue === undefined ? {} : { overdue }) }, due, late }
+  return { line: { variantId, sku, title, ...supply, sold: stock.sold, available: stock.available, ...sum, ...(overdue === undefined ? {} : { overdue }), ...(paceLow === undefined ? {} : { paceLow }) }, due, late }
 }
 
 /** The most variants a card lists; its `total` counts the rest. */
@@ -180,7 +198,7 @@ export function reorderSteps({ today, lines, total }: Reorder, say: CardWords): 
   const { sold, available, onWay, daysLeft, deliveryDays, need, quantity, cost, unitCost, minOrder, packSize, supplier } = lead
   const rows: SumRow[] = [{ label: 'Sells a day', value: pace(sold), note: `${count(sold)} in ${SOLD_DAYS} days` }]
   const answer = (stop: string | null) => ({
-    rows, stop, lasts: `${units(available + onWay)} ${available + onWay === 1 ? 'lasts' : 'last'} ${days(daysLeft)} at that pace, to ${say.day(lead.runOut)}.`,
+    rows, stop, lasts: `${units(available + onWay)} ${available + onWay === 1 ? 'lasts' : 'last'} ${days(daysLeft)} at that pace, to ${say.day(lead.runOut)}.${lead.paceLow ? ' It may sell faster: it went a day or more without a sale, as when it’s sold out or not on sale yet.' : ''}`,
     also: lines.slice(1).map(l => alsoRow(l, today, say)), more: total - lines.length,
   })
   const notKnown = (facts: readonly SupplyFact[], note?: string) => {

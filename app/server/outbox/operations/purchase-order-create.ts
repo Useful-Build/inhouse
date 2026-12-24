@@ -24,6 +24,8 @@ export const PurchaseOrderArgsSchema = z.strictObject({
   supplier: z.string().min(1).max(255),
   currency: z.string().regex(/^[A-Z]{3}$/),
   expectedOn: z.iso.date(),
+  // Absent when the person named the day, and on a card made before it was kept.
+  deliveryDays: z.int().min(1).max(365).optional(),
   lines: z.array(z.strictObject({ variantId: VariantIdSchema, sku: z.string().max(255).nullable(), title: z.string().min(1).max(600), quantity: QuantitySchema, unitCost: z.int().min(1) })).min(1).max(ORDER_LINES_MAX),
 }).refine(a => Number.isSafeInteger(orderTotal(a)), 'The total is too large')
 export type PurchaseOrderArgs = z.infer<typeof PurchaseOrderArgsSchema>

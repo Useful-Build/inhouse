@@ -314,6 +314,37 @@ describe('figures: unread days are null, never 0', () => {
     expect(calls.map(c => c.name)).toEqual(['figures_waiting_page'])
   })
 
+  it('an order cancelled and refunded after its day was stored leaves sales and refunds alike from the next day on, and is read again once a day', async () => {
+    const kept = order(`${addDays(TODAY, -2)}T16:00:00Z`, 2500)
+    const live = order(`${addDays(TODAY, -1)}T16:00:00Z`, 9000)
+    await runCheck(fakeHub([kept, live]).hub, NOW)
+    expect((await stored())?.sales?.total).toEqual({ minor: 11_500, currency: 'USD' })
+    const cancelled: Order = { ...live, cancelledAt: `${TODAY}T18:00:00Z`, financial: 'REFUNDED', refunds: [{ createdAt: `${TODAY}T18:00:00Z`, amount: '90.00' }] }
+    const next = NOW + 86_400_000
+    const { hub, calls } = fakeHub([kept, cancelled])
+    await runCheck(hub, next)
+    expect(await stored()).toMatchObject({ sales: { total: { minor: 2500 } }, refunds: { total: { minor: 0 } } })
+    // The new day comes before the days read again, the newest of those first, and their refunds aren't read again.
+    expect(calls.map(c => [c.name, c.args.from, c.args.to])).toEqual([
+      ['figures_sales_page', TODAY, addDays(TODAY, 1)], ['figures_refunds_page', TODAY, addDays(TODAY, 1)], ['figures_waiting_page', undefined, undefined],
+      ...[[-4, 0], [-8, -4], [-12, -8], [-13, -12]].map(([from, to]) => ['figures_sales_page', addDays(TODAY, from!), addDays(TODAY, to!)]),
+    ])
+    const later = fakeHub([kept, cancelled])
+    await runCheck(later.hub, next + 3_600_000)
+    expect(later.calls.map(c => c.name)).toEqual(['figures_waiting_page'])
+  })
+
+  it('a store too big to read again in one check keeps the days it had, and has the new day', async () => {
+    const each = (n: number) => Array.from({ length: 14 }, (_, d) => Array.from({ length: n }, () => order(`${addDays(TODAY, -1 - d)}T16:00:00Z`, 100))).flat()
+    await runCheck(fakeHub(each(20)).hub, NOW)
+    const next = NOW + 86_400_000
+    const { runs } = await runCheck(fakeHub([...each(10), order(`${TODAY}T16:00:00Z`, 100)], { page: 1 }).hub, next)
+    expect(runs).toBe(MAX_RUNS)
+    const rows = (await dayRows()).filter(r => r.local_date > addDays(TODAY, -14))
+    expect([...new Set(rows.map(r => r.sales_minor))]).toEqual([2000, 1000, 100])
+    expect((await stored())?.sales).not.toBeNull()
+  })
+
   it('zero sales: the share is null and refunds still show', async () => {
     const store = [order(`${addDays(TODAY, -20)}T16:00:00Z`, 5000, { financial: 'PARTIALLY_REFUNDED', refunds: [{ createdAt: `${addDays(TODAY, -2)}T16:00:00Z`, amount: '12.00' }] })]
     const { hub } = fakeHub(store)
@@ -459,5 +490,61 @@ describe('figures: big stores, rate limits, zones and no Shopify', () => {
     await expect(todayFigures(task({ slotKey: 'k', run: 2, today: TODAY }), ctx(hub))).rejects.toThrow()
     expect(calls).toEqual([])
     expect(await dayRows()).toEqual([])
+  })
+})
+
+describe('figures: the older days read again', () => {
+  const next = NOW + 86_400_000
+  /** One run of the day's check, and what it re-armed. */
+  const runOnce = async (hub: unknown, nowMs: number, payload: unknown = { slotKey: 'routine-morning-check|2026-01-02|06:00' }) => {
+    const scheduler = new FakeScheduler()
+    await todayFigures(task(payload), { nowMs, env: { DB: db, HUB: hub } as unknown as Env, scheduler })
+    return scheduler.scheduled
+  }
+  it('a counted refund stays when its order is too old to be read any more', async () => {
+    const old = order(`${addDays(TODAY, -58)}T16:00:00Z`, 9000, { financial: 'REFUNDED', refunds: [{ createdAt: `${addDays(TODAY, -1)}T16:00:00Z`, amount: '90.00' }] })
+    await runCheck(fakeHub([old]).hub, NOW)
+    expect((await stored())?.refunds?.total.minor).toBe(9000)
+    const { hub, calls } = fakeHub([])
+    await runCheck(hub, NOW + 3 * 86_400_000)
+    expect((await stored())?.refunds?.total.minor).toBe(9000)
+    expect(calls.filter(c => c.name === 'figures_refunds_page').map(c => c.args.from)).toEqual([TODAY])
+  })
+  it.each(['rate_limited', 'paused', 'upstream_unavailable'] as const)('%s while they are read leaves the new day and its summary in place, from the first run', async code => {
+    await runCheck(fakeHub(everyDay()).hub, NOW)
+    const store = [...everyDay(), order(`${TODAY}T16:00:00Z`, 7000)]
+    const { hub } = fakeHub(store, { fail: { figures_sales_page: n => (n === 1 ? { code, message: 'x' } : null) } })
+    const again = await runOnce(hub, next)
+    expect((await stored())?.sales?.total.minor).toBe(13_000)
+    expect((await stored())?.asOf.ms).toBe(next)
+    expect((await dayRows()).find(r => r.local_date === TODAY)).toMatchObject({ sales_minor: 7000, refunds_minor: 0 })
+    expect(again).toHaveLength(code === 'rate_limited' ? 1 : 0)
+  })
+  it.each([
+    ['read', null, 7000, null], ['refused', 'upstream_unavailable', 9000, '28.6%'], ['rate limited', 'rate_limited', 9000, '28.6%'], ['paused', 'paused', 9000, '28.6%'], ['broken', 'invalid_args', 9000, '28.6%'],
+  ] as const)('the picks are dealt from the figures the run ends with: %s', async (_name, code, total, change) => {
+    const slotKey = 'routine-morning-check|2026-01-02|06:00'
+    await db.batch([db.prepare('DELETE FROM today_picks'),
+      db.prepare("INSERT INTO today_picks (slot_key, local_date, run_id, leads_json, picks_json, created_at_ms) VALUES (?, ?, 'r_1', '[]', '{}', 1)").bind(slotKey, addDays(TODAY, 1))])
+    const big = order(`${addDays(TODAY, -2)}T16:00:00Z`, 2000)
+    await runCheck(fakeHub([...everyDay(), big]).hub, NOW)
+    const { hub } = fakeHub([...everyDay(), order(`${TODAY}T16:00:00Z`, 1000), { ...big, cancelledAt: `${TODAY}T18:00:00Z` }], { fail: { figures_sales_page: n => (n === 1 && code !== null ? { code, message: 'x' } : null) } })
+    const run = runOnce(hub, next, { slotKey, repick: { localDate: addDays(TODAY, 1), runId: 'r_1', leads: [], skipAreas: [], readable: ['shopify'], custom: [] } })
+    if (code === 'invalid_args') await expect(run).rejects.toThrow(code)
+    else await run
+    expect((await stored())?.sales).toMatchObject({ total: { minor: total }, previous: { minor: 7000 } })
+    const dealt = await db.prepare("SELECT leads_json FROM today_picks WHERE slot_key <> ?").bind(slotKey).first<string>('leads_json')
+    expect(dealt === null ? null : (JSON.parse(dealt) as { value: string }[]).map(l => l.value)).toEqual(change === null ? null : [change])
+  })
+  it('the newest of them come first, and the summary follows them', async () => {
+    const each = (n: number) => Array.from({ length: 14 }, (_, d) => Array.from({ length: n }, () => order(`${addDays(TODAY, -1 - d)}T16:00:00Z`, 100))).flat()
+    await runCheck(fakeHub(each(20)).hub, NOW)
+    // 10 of each day's 20 were cancelled since; a run has pages for some of the days only.
+    const [rearmed] = await runOnce(fakeHub(each(10), { page: 1 }).hub, next)
+    const minor = (await dayRows()).map(r => r.sales_minor)
+    expect([minor[0], minor.at(-3)]).toEqual([2000, 1000])
+    const [last] = await runOnce(fakeHub(each(10), { page: 1 }).hub, rearmed!.dueAtMs, rearmed!.payload)
+    await runOnce(fakeHub(each(10), { page: 1 }).hub, last!.dueAtMs, last!.payload)
+    expect((await stored())?.sales?.total.minor).toBe(6000)
   })
 })

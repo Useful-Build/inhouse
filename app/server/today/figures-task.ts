@@ -3,7 +3,11 @@
 // the hub's three server-only tools (PR 2), stores the closed days and writes the summary Today serves:
 //   1. sales: the closed days in D-14..D-1 with no sales read in this zone, from the earliest of them to D;
 //   2. refunds: the same for refunds;
-//   3. waiting: read at every check.
+//   3. waiting: read at every check;
+//   4. once a day, the older days of 1 again, newest first: an order cancelled since its day was stored counts no more. It
+//      starts once the check's own days and summary are written, so nothing it meets can hold them up, and the rows stay
+//      until new ones replace them. The picks are dealt after that run's part of it, however it ended. Stored refunds are never read again: an order past Shopify's 60 days answers no
+//      longer, and its refund would read as none.
 // A run reads at most RUN_PAGES pages. A scan it couldn't finish (a big store, or a rate limit) re-arms the task with
 // its cursor and sums in the payload, after REARM_MS or the hub's retry time, at most MAX_RUNS runs a check; what is
 // still unread then is null for this check. Sales pages come oldest first, so every run stores the sales days it has
@@ -21,8 +25,8 @@ import { withTestShop } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { hashId } from '../routines/keys.ts'
 import { intlZone } from '../routines/slots.ts'
-import { addPage, newScan, scanDays, summarise, unreadDays, windowDays } from './figures.ts'
-import type { DayResult, DayRow, Figure, PageDays, Scan, WaitingRead } from './figures.ts'
+import { addDays, addPage, newScan, scanDays, staleRange, summarise, unreadDays, windowDays } from './figures.ts'
+import type { DayRange, DayResult, DayRow, Figure, PageDays, Scan, WaitingRead } from './figures.ts'
 import { brandCurrency, brandZone, salesChangeLead, withSalesLead } from './result.ts'
 import { LEADS_MAX, MorningCheckLeadSchema } from '../../shared/contract/today.ts'
 import { AREAS } from '../../shared/contract/today-kinds.ts'
@@ -35,6 +39,8 @@ export const RUN_PAGES = 40
 /** Runs one check may take: the first and two re-arms. */
 export const MAX_RUNS = 3
 export const REARM_MS = 60_000
+/** Days of sales read again in one scan. */
+const AGAIN_DAYS = 4
 const JOB = 'today-figures'
 
 type Hub = Pick<ReadGateway, 'callTool'>
@@ -65,6 +71,9 @@ export interface FiguresState {
   sales: Progress<Scan, null>
   refunds: Progress<Scan, null>
   waiting: Progress<WaitScan, WaitingRead>
+  /** The older days of sales still to read again, set at the check's first run, and the scan of the newest of them under way. */
+  again?: DayRange | null
+  older?: Scan | null
 }
 
 const zInstant = z.object({ iso: z.string(), ms: z.number().int() })
@@ -87,6 +96,7 @@ const StateSchema = z.object({
   slotKey: z.string().min(1), repick: RepickSchema.optional(), run: z.number().int().min(1), today: z.string(), tz: z.string(),
   sales: zProgress(zScan, z.null()), refunds: zProgress(zScan, z.null()),
   waiting: zProgress(z.object({ after: z.string().nullable(), count: z.number().int(), oldestMs: z.number().int().nullable() }), z.object({ count: z.number().int(), oldestMs: z.number().int().nullable() })),
+  again: z.object({ from: z.string(), to: z.string() }).nullable().optional(), older: zScan.nullable().optional(),
 })
 const Start = z.object({ slotKey: z.string().min(1), repick: RepickSchema.optional() })
 
@@ -122,7 +132,10 @@ const readRows = async (db: D1Database, today: string): Promise<DayRow[]> => {
 
 async function firstState(db: D1Database, start: z.infer<typeof Start>, nowMs: number): Promise<FiguresState> {
   const tz = await brandZone(db)
-  return { ...start, run: 1, today: intlZone(tz)(nowMs).date, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' } }
+  const dayOf = (ms: number) => intlZone(tz)(ms).date
+  const today = dayOf(nowMs)
+  const rows = await readRows(db, today)
+  return { ...start, run: 1, today, tz, sales: { s: 'todo' }, refunds: { s: 'todo' }, waiting: { s: 'todo' }, again: staleRange(today, rows, tz, dayOf) }
 }
 
 /**
@@ -168,6 +181,19 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
   const rows = await readRows(db, state.today)
   const writes: D1PreparedStatement[] = []
 
+  const readPage = async (figure: Figure, scan: Scan): Promise<(PageDays & { nextCursor: string | null }) | { failed: string }> => {
+    const args = { tz: state.tz, from: scan.from, to: scan.to, ...(scan.after === null ? {} : { after: scan.after }) }
+    if (figure === 'sales') {
+      const r = await call('figures_sales_page', args, SalesPage, figure)
+      return 'failed' in r ? r : { days: r.days.map(d => ({ date: d.date, minor: d.minor, count: d.orders })), currency: r.currency, mixedCurrency: r.mixedCurrency, nextCursor: r.nextCursor }
+    }
+    const r = await call('figures_refunds_page', args, RefundsPage, figure)
+    return 'failed' in r ? r : {
+      days: r.days.map(d => ({ date: d.date, minor: d.minor, count: d.refunds })), currency: r.currency, mixedCurrency: r.mixedCurrency,
+      overCapFromMs: r.overCapFrom?.ms ?? null, undatedRefunds: r.undatedRefunds, nextCursor: r.nextCursor,
+    }
+  }
+
   /** Runs a figure's day scan until it's read, refused or out of budget. */
   const scanFigure = async (figure: Figure): Promise<void> => {
     let p = state[figure]
@@ -177,20 +203,8 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     }
     while (p.s === 'reading' && budget > 0) {
       const scan: Scan = p.scan
-      const args = { tz: state.tz, from: scan.from, to: scan.to, ...(scan.after === null ? {} : { after: scan.after }) }
-      let page: PageDays & { nextCursor: string | null }
-      if (figure === 'sales') {
-        const r = await call('figures_sales_page', args, SalesPage, figure)
-        if ('failed' in r) { p = { s: 'unread', why: r.failed }; break }
-        page = { days: r.days.map(d => ({ date: d.date, minor: d.minor, count: d.orders })), currency: r.currency, mixedCurrency: r.mixedCurrency, nextCursor: r.nextCursor }
-      } else {
-        const r = await call('figures_refunds_page', args, RefundsPage, figure)
-        if ('failed' in r) { p = { s: 'unread', why: r.failed }; break }
-        page = {
-          days: r.days.map(d => ({ date: d.date, minor: d.minor, count: d.refunds })), currency: r.currency, mixedCurrency: r.mixedCurrency,
-          overCapFromMs: r.overCapFrom?.ms ?? null, undatedRefunds: r.undatedRefunds, nextCursor: r.nextCursor,
-        }
-      }
+      const page = await readPage(figure, scan)
+      if ('failed' in page) { p = { s: 'unread', why: page.failed }; break }
       const next = addPage(scan, page, page.nextCursor)
       if (page.nextCursor !== null) { p = state[figure] = { s: 'reading', scan: next }; continue }
       const days = scanDays(next, localDate)
@@ -217,52 +231,116 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
     state.waiting = p
   }
 
-  try {
-    await scanFigure('sales')
-    await scanFigure('refunds')
-    await scanWaiting()
-  } catch (e) {
-    if (!(e instanceof Stop)) throw e
+  /** Reads the older days of sales again, the newest first, until none is left, a read is refused or the run's pages are. */
+  const readAgain = async (): Promise<void> => {
+    while (budget > 0 && (state.older || state.again)) {
+      if (!state.older) {
+        const { from, to } = state.again!
+        const start = [from, addDays(to, -AGAIN_DAYS)].sort().at(-1)!
+        state.older = newScan(start, to)
+        state.again = start === from ? null : { from, to: start }
+      }
+      const page = await readPage('sales', state.older)
+      if ('failed' in page) { state.older = state.again = null; return }
+      const next = addPage(state.older, page, page.nextCursor)
+      state.older = page.nextCursor === null ? null : next
+      if (page.nextCursor === null) for (const d of scanDays(next, localDate)) writes.push(dayUpsert(db, 'sales', state.tz, d, now))
+    }
   }
-  if (stop?.kind === 'not_configured' || stop?.kind === 'paused') {
-    // No Shopify on the hub any more, or the hub is paused: nothing more to read or write for this check.
-    console.error({ event: 'today_figures_not_connected', why: stop.kind })
-    return { done: true }
+  /**
+   * Stores what the run read. Sales pages come oldest first (the hub's `sortKey: PROCESSED_AT`), so every day of an
+   * unfinished scan before the newest one counted is whole: stored too, so the next check starts at the first day still
+   * unread. A re-armed scan that finishes rewrites the same values. (Refunds come in order id order, so a refunds scan
+   * stores nothing until it ends.)
+   */
+  const store = async (scan: Scan | null): Promise<void> => {
+    if (scan !== null && !scan.mixed) {
+      const newest = Object.keys(scan.sums).sort().at(-1)
+      if (newest !== undefined && newest > scan.from) for (const d of scanDays({ ...scan, to: newest }, localDate)) writes.push(dayUpsert(db, 'sales', state.tz, d, now))
+    }
+    if (writes.length > 0) await db.batch(writes.splice(0))
   }
-  // Sales pages come oldest first (the hub's `sortKey: PROCESSED_AT`), so every day before the newest one counted is
-  // whole: store them, so the next check starts at the first day still unread. A re-armed scan that finishes rewrites
-  // the same values. (Refunds come in order id order, so a refunds scan stores nothing until it ends.)
-  const sales = state.sales
-  if (sales.s === 'reading' && !sales.scan.mixed) {
-    const newest = Object.keys(sales.scan.sums).sort().at(-1)
-    if (newest !== undefined && newest > sales.scan.from) for (const d of scanDays({ ...sales.scan, to: newest }, localDate)) writes.push(dayUpsert(db, 'sales', state.tz, d, now))
-  }
-  if (writes.length > 0) await db.batch(writes)
-
-  const open = (['sales', 'refunds', 'waiting'] as const).filter(f => state[f].s === 'todo' || state[f].s === 'reading')
-  if (open.length > 0 && state.run < MAX_RUNS) {
+  const rearm = (open: readonly string[]): void => {
     // A big store or a rate limit: the next run carries on from the cursors after a minute (or the hub's retry time).
     const dueAtMs = now + (stop?.retryAfterMs ?? REARM_MS)
     console.log({ event: 'today_figures_rearmed', run: state.run, why: stop?.kind ?? 'pages', open })
     ctx.scheduler.schedule({ id: task.id, kind: FIGURES_TASK, dueAtMs, payload: { ...state, run: state.run + 1 } })
+  }
+  /** Writes the summary from the stored days; false when there is nothing to say. */
+  const writeSummary = async (): Promise<boolean> => {
+    const summary = summarise({
+      today: state.today, tz: state.tz, rows: await readRows(db, state.today), nowMs: now, fallbackCurrency: await brandCurrency(db),
+      waiting: state.waiting.s === 'read' ? state.waiting.result : null,
+    })
+    if (summary === null) return false
+    await db.prepare(
+      `INSERT INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)
+        ON CONFLICT (local_date) DO UPDATE SET as_of_ms = excluded.as_of_ms, summary_json = excluded.summary_json WHERE excluded.as_of_ms >= today_summaries.as_of_ms`,
+    ).bind(state.today, now, JSON.stringify(summary)).run()
+    return true
+  }
+  const openFigures = () => (['sales', 'refunds', 'waiting'] as const).filter(f => state[f].s === 'todo' || state[f].s === 'reading')
+  /** A read the hub ended for good: no Shopify on it any more, or it is paused. Nothing more to read or write for this check. */
+  const notConnected = (): boolean => {
+    if (stop?.kind !== 'not_configured' && stop?.kind !== 'paused') return false
+    console.error({ event: 'today_figures_not_connected', why: stop.kind })
+    return true
+  }
+
+  // A run re-armed only to read older days again has the check's own figures written already.
+  const own = openFigures().length > 0
+  if (own) {
+    try {
+      await scanFigure('sales')
+      await scanFigure('refunds')
+      await scanWaiting()
+    } catch (e) {
+      if (!(e instanceof Stop)) throw e
+    }
+    if (notConnected()) return { done: true }
+    await store(state.sales.s === 'reading' ? state.sales.scan : null)
+    const open = openFigures()
+    if (open.length > 0 && state.run < MAX_RUNS) {
+      rearm(open)
+      return { done: true }
+    }
+    for (const f of open) {
+      console.error({ event: 'today_figures_unfinished', figure: f, why: stop?.kind ?? 'pages' })
+      state[f] = { s: 'unread', why: stop?.kind ?? 'pages' }
+    }
+    if (!(await writeSummary())) {
+      console.error({ event: 'today_figures_none' })
+      return { done: true }
+    }
+  }
+
+  // Picks are dealt once, in the run that wrote the check's own summary, and last: this run may still change its sales.
+  const deal = async (): Promise<void> => {
+    if (own && state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
+  }
+  if (own && (stop !== null || state.sales.s !== 'read')) {
+    await deal()
     return { done: true }
   }
-  for (const f of open) {
-    console.error({ event: 'today_figures_unfinished', figure: f, why: stop?.kind ?? 'pages' })
-    state[f] = { s: 'unread', why: stop?.kind ?? 'pages' }
+  try {
+    await readAgain()
+  } catch (e) {
+    if (!(e instanceof Stop)) {
+      // A retry may meet the same broken answer, so the picks come from what is stored before it's thrown on.
+      await deal()
+      throw e
+    }
   }
-  const summary = summarise({
-    today: state.today, tz: state.tz, rows: await readRows(db, state.today), nowMs: now, fallbackCurrency: await brandCurrency(db),
-    waiting: state.waiting.s === 'read' ? state.waiting.result : null,
-  })
-  if (summary === null) {
-    console.error({ event: 'today_figures_none' })
+  if (notConnected()) {
+    await deal()
     return { done: true }
   }
-  await db.prepare(
-    `INSERT INTO today_summaries (local_date, as_of_ms, summary_json) VALUES (?, ?, ?)
-      ON CONFLICT (local_date) DO UPDATE SET as_of_ms = excluded.as_of_ms, summary_json = excluded.summary_json WHERE excluded.as_of_ms >= today_summaries.as_of_ms`,
-  ).bind(state.today, now, JSON.stringify(summary)).run()
-  if (state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
+  await store(state.older ?? null)
+  await writeSummary()
+  await deal()
+  if (state.older || state.again) {
+    if (state.run < MAX_RUNS) rearm(['sales again'])
+    else console.log({ event: 'today_figures_not_all_read_again', why: stop?.kind ?? 'pages' })
+  }
   return { done: true }
 }

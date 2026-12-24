@@ -91,6 +91,11 @@ it('a card lists what is due, first to order on top, up to its limit, and counts
 })
 
 describe("the card's words (failure 5)", () => {
+  it('a pace that may read low says so on the back, and only then', () => {
+    const lasts = (paceLow?: true) => reorderSteps(cardOf([{ ...line('Ridge 30L Pack', {}, {}), ...(paceLow ? { paceLow } : {}) }]), WORDS).lasts
+    expect(lasts(true)).toBe('298 units last 14 days at that pace, to Nov 30. It may sell faster: it went a day or more without a sale, as when it’s sold out or not on sale yet.')
+    expect(lasts()).toBe('298 units last 14 days at that pace, to Nov 30.')
+  })
   it('with every fact: when, how many and what it costs, and the whole sum on the back', () => {
     const r = cardOf([line('Ridge 30L Pack', {}, {})])
     const card = reorderCard(r, WORDS)

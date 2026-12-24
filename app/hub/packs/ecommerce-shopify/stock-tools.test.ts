@@ -119,10 +119,20 @@ describe('stock_levels_page', () => {
     ])
   })
 
+  /** Product 1 is at one location more than a page of `variants` reads, the rest at exactly as many as it does. */
+  const incomingOf = (variants: number, levels: number) => {
+    const client = clientOf([], Array.from({ length: variants }, (_, i) => product(i + 1, { incoming: Array.from({ length: levels + (i === 0 ? 1 : 0) }, () => 1) })))
+    return async (n: number) => (await read<Levels>('stock_levels_page', { ids: Array.from({ length: n }, (_, i) => vid(i + 1)) }, client)).items.map(i => i.incoming)
+  }
   it('a variant at more locations than a page reads has no incoming sum until it is read alone', async () => {
-    const client = clientOf([], [product(1, { incoming: Array.from({ length: L.levels + 1 }, () => 2) }), product(2)])
-    expect((await read<Levels>('stock_levels_page', { ids: [vid(1), vid(2)] }, client)).items.map(i => i.incoming)).toEqual([null, 0])
-    expect((await read<Levels>('stock_levels_page', { ids: [vid(1)] }, client)).items.map(i => i.incoming)).toEqual([2 * (L.levels + 1)])
+    const incoming = incomingOf(L.variants, L.levels)
+    expect(await incoming(L.variants)).toEqual([null, ...Array<number>(L.variants - 1).fill(L.levels)])
+    expect(await incoming(1)).toEqual([L.levels + 1])
+  })
+  it.each([[10, 40, 3], [3, 140, 1]])('a page of at most %i variants reads %i locations of each, and a page of %i reads more', async (variants, levels, fewer) => {
+    const incoming = incomingOf(variants, levels)
+    expect(await incoming(variants)).toEqual([null, ...Array<number>(variants - 1).fill(levels)])
+    expect(await incoming(fewer)).toEqual([levels + 1, ...Array<number>(fewer - 1).fill(levels)])
   })
 
   const node = (n: number, amount = '4.50') => ({
@@ -148,6 +158,7 @@ describe('what they send', () => {
   const sent: [string, string, Record<string, unknown>][] = [
     ['a page of orders', STOCK_SALES_PAGE, salesVariables({ ...range, after: 'abc' })], ['one order', STOCK_SALES_PAGE, salesVariables({ ...range, order: '12', after: 'abc' })],
     ['a page of variants', STOCK_LEVELS_PAGE, levelsVariables({ ids })], ['one variant', STOCK_LEVELS_PAGE, levelsVariables({ ids: ids.slice(0, 1) })],
+    ...L.fewer.map((f): [string, string, Record<string, unknown>] => [`a page of ${f.variants} variants`, STOCK_LEVELS_PAGE, levelsVariables({ ids: ids.slice(0, f.variants) })]),
   ]
   it.each(sent)('%s: passes the field check and stays under 1,000 points', (_, document, variables) => {
     expect(checkShopifyFields(document, variables).ok).toBe(true)
