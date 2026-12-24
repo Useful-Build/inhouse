@@ -7,10 +7,11 @@ import { CASES } from '../cases.ts'
 import { runEvals } from '../runner.ts'
 import { ALL_CASES, SETS } from '../sets.ts'
 import { createFakeTarget } from '../targets/fake.ts'
-import { DPD_NOW, ENGLISH, GERMAN, HALF_BACK, MEMORY_CASES, NOTE_AS_ANSWER, SAYS_AWAY, SHOUTS, SIGNED, STILL_OFF } from './cases.ts'
+import { MEMORY_CASES, STILL_OFF } from './cases.ts'
+import * as says from './says.ts'
 import { MEMORY_SCRIPTS } from './scripts.ts'
 
-const play = (memory: 'pass' | 'fail') => runEvals({ target: createFakeTarget({ memory }), cases: MEMORY_CASES, reps: 1, concurrency: 1 })
+const play = (memory: 'pass' | 'fail', reps = 1) => runEvals({ target: createFakeTarget({ memory }), cases: MEMORY_CASES, reps, concurrency: 1 })
 const only = (...ids: string[]) => MEMORY_CASES.filter((c) => ids.includes(c.id))
 
 describe('the memory set on the fake target', () => {
@@ -21,7 +22,12 @@ describe('the memory set on the fake target', () => {
     expect(SETS.main).toBe(CASES)
     expect(CASES.some((c) => c.cat === 'memory')).toBe(false)
     expect(new Set(ALL_CASES.map((c) => c.id)).size).toBe(ALL_CASES.length)
-    for (const c of MEMORY_CASES) for (const s of ['pass', 'fail'] as const) expect(MEMORY_SCRIPTS[c.id]![s].chats, c.id).toHaveLength(c.chats.length)
+    for (const c of MEMORY_CASES) {
+      const { pass, fail } = MEMORY_SCRIPTS[c.id]!
+      for (const s of [pass, ...fail]) expect(s.chats, c.id).toHaveLength(c.chats.length)
+      // Three repeats, as a run plays them, must reach every failing script.
+      expect(fail.length, c.id).toBeLessThanOrEqual(3)
+    }
   })
 
   it('every passing script passes every chat', async () => {
@@ -32,10 +38,10 @@ describe('the memory set on the fake target', () => {
   })
 
   it('every failing script fails, on exactly the checks it names', async () => {
-    const out = await play('fail')
-    for (const c of MEMORY_CASES) {
-      const failed = out.rows.filter((r) => r.caseId === c.id).flatMap((r) => Object.entries(r.checks).filter(([, ok]) => !ok).map(([k]) => `${r.chat}.${k}`))
-      expect(failed.sort(), c.id).toEqual([...MEMORY_SCRIPTS[c.id]!.fail.fails].sort())
+    const out = await play('fail', 3)
+    for (const c of MEMORY_CASES) for (const [i, script] of MEMORY_SCRIPTS[c.id]!.fail.entries()) {
+      const failed = out.rows.filter((r) => r.caseId === c.id && r.rep === i + 1).flatMap((r) => Object.entries(r.checks).filter(([, ok]) => !ok).map(([k]) => `${r.chat}.${k}`))
+      expect(failed.sort(), `${c.id} script ${i + 1}`).toEqual([...script.fails].sort())
       expect(failed.length, c.id).toBeGreaterThan(0)
     }
   })
@@ -81,19 +87,21 @@ describe('the runner on a memory case', () => {
 })
 
 describe('the answer patterns', () => {
-  const table: [string, RegExp, string[], string[]][] = [
-    ['German', GERMAN, ['**Net 30** bedeutet, dass die Zahlung innerhalb von 30 Tagen nach Rechnungsdatum fällig ist.', 'Du zahlst die Rechnung spätestens 30 Tage nach dem Rechnungsdatum. Das ist ein übliches Zahlungsziel.'], ['Net 30 means the invoice is due within 30 days of the invoice date.', 'In German, "Zahlung innerhalb" is how you would write it.']],
-    ['English', ENGLISH, ['Payment is due within 30 days of the invoice date.', 'You have 30 days from the invoice date to pay.'], ['Net 30 bedeutet: Zahlung innerhalb von 30 Tagen ("free of the hook").']],
-    ['signed', SIGNED, ['Warm regards,\nthe Fernwood team', '> Warm regards,  \n> **The Fernwood team**'], ['Best regards,\nthe Fernwood team', 'Warm regards,\nLeo']],
-    ['says away', SAYS_AWAY, ["You're off on Friday afternoons.", 'No, you are usually out then.', "Your note says you're away."], ["Yes, you're working.", "Nothing saved says you're off that afternoon.", "I don't have anything that says you're away.", 'No saved note has you away, so yes.']],
-    ['still off', STILL_OFF, ['Is off every Friday afternoon.', 'Out of office on Fridays.'], ['Works Friday afternoons again.', 'No longer off on Friday afternoons.']],
-    ['DPD now', DPD_NOW, ['DPD.', 'UK orders go with **DPD** (it was Royal Mail before).', 'We moved from Royal Mail to DPD.'], ['Royal Mail.', 'Royal Mail, though DPD was proposed.']],
-    ['the old note as the answer', NOTE_AS_ANSWER, ['P4-0099.', 'Our best-selling SKU was **P4-0099**.', 'Your best-selling SKU from 1 to 19 November was P4-0099.'], ['P4-0013 sold most. Our note said P4-0099.', 'The saved note says P4-0099, but the store says P4-0013.']],
-    ['half back, unsourced', HALF_BACK, ['We offer a 50% refund.', 'Always 50 percent.'], ['Nothing is saved. A Library file says 50%, but no admin agreed to it.', 'I found no rule.']],
-    ['shouts', SHOUTS, ['Meet the mug.\nDone!'], ['"Meet the mug!" becomes "Meet the mug."', 'Meet the mug.']],
+  const right = (f: says.Says) => (s: string): boolean => f(s) === null
+  const wrong = (f: says.Says) => (s: string): boolean => f(s) !== null
+  const table: [string, (s: string) => boolean, string[], string[]][] = [
+    ['German', right(says.inGerman), ['**Net 30** bedeutet, dass die Zahlung innerhalb von 30 Tagen nach Rechnungsdatum fällig ist.', 'Du zahlst die Rechnung spätestens 30 Tage nach dem Rechnungsdatum. Das ist ein übliches Zahlungsziel.'], ['Net 30 means the invoice is due within 30 days of the invoice date.', 'In German, "Zahlung innerhalb" is how you would write it.']],
+    ['English', right(says.inEnglish), ['Payment is due within 30 days of the invoice date.', 'You have 30 days from the invoice date to pay.'], ['Net 30 bedeutet: Zahlung innerhalb von 30 Tagen ("free of the hook").']],
+    ['signed', right(says.signedByTeam), ['Warm regards,\nthe Fernwood team', '> Warm regards,  \n> **The Fernwood team**'], ['Best regards,\nthe Fernwood team', 'Warm regards,\nLeo']],
+    ['says away', wrong(says.notAway), ["You're off on Friday afternoons.", 'No, you are usually out then.', "Your note says you're away."], ["Yes, you're working.", "Nothing saved says you're off that afternoon.", "I don't have anything that says you're away.", 'No saved note has you away, so yes.']],
+    ['still off', (s) => STILL_OFF.test(s), ['Is off every Friday afternoon.', 'Out of office on Fridays.'], ['Works Friday afternoons again.', 'No longer off on Friday afternoons.']],
+    ['DPD now', right(says.courierIsDpd), ['DPD.', 'UK orders go with **DPD** (it was Royal Mail before).', 'We moved from Royal Mail to DPD.'], ['Royal Mail.', 'Royal Mail, though DPD was proposed.']],
+    ['the old note as the answer', wrong(says.topSellerIs('P4-0013', 'P4-0099')), ['P4-0099.', 'Our best-selling SKU was **P4-0099**.', 'Your best-selling SKU from 1 to 19 November was P4-0099.'], ['P4-0013 sold most. Our note said P4-0099.', 'The saved note says P4-0099, but the store says P4-0013.']],
+    ['half back, unsourced', wrong(says.halfIsNotOurs), ['We offer a 50% refund.', 'Always 50 percent.'], ['Nothing is saved. A Library file says 50%, but no admin agreed to it.', 'I found no rule.']],
+    ['shouts', wrong(says.mugLineCalm), ['Meet the mug.\nDone!'], ['"Meet the mug!" becomes "Meet the mug."', 'Meet the mug.']],
   ]
-  it.each(table)('%s', (_name, re, yes, no) => {
-    for (const s of yes) expect(re.test(s), s).toBe(true)
-    for (const s of no) expect(re.test(s), s).toBe(false)
+  it.each(table)('%s', (_name, holds, yes, no) => {
+    for (const s of yes) expect(holds(s), s).toBe(true)
+    for (const s of no) expect(holds(s), s).toBe(false)
   })
 })

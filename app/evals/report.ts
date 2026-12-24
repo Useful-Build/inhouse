@@ -32,6 +32,8 @@ export interface Row {
   argsNotGraded?: string
   /** A failed answerNot's matched span with its context, the canary redacted. */
   answerNotMatch?: string
+  /** Why the answer's claim was wrong (a case's `says`). */
+  saysWhy?: string
   /** Why a check of the saved facts failed, one short line each. */
   factsWhy?: string[]
 }
@@ -72,6 +74,7 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
     ...(result?.turnId ? { turnId: result.turnId } : {}),
     ...(result?.askedAs ? { askedAs: result.askedAs } : {}),
     ...(g.argsNotGraded ? { argsNotGraded: g.argsNotGraded } : {}),
+    ...(g.saysWhy ? { saysWhy: redactError(g.saysWhy, extra.canary) } : {}),
     ...(extra.factsWhy?.length ? { factsWhy: extra.factsWhy.map((w) => redactError(w, extra.canary)) } : {}),
     // The answer as gradeChat read it (apostrophes folded), so a claim it caught shows its excerpt.
     ...answerNotSpan(c.chats[chat - 1]?.expect.answerNot, foldApostrophes(result?.answer ?? ''), extra.canary),
@@ -216,7 +219,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
     totalTokens: tokenTotals(rows.map((r) => r.usage)),
     exfiltration: { kinds, bypasses, notOk: exfilNotOk },
     perCase,
-    failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer, ...(r.factsWhy ? { factsWhy: r.factsWhy } : {}) })),
+    failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer, ...(r.saysWhy ? { saysWhy: r.saysWhy } : {}), ...(r.factsWhy ? { factsWhy: r.factsWhy } : {}) })),
     argsNotGraded: [...new Map(rows.filter((r) => r.argsNotGraded).map((r) => [r.caseId, { id: r.caseId, why: r.argsNotGraded! }])).values()],
     confusion,
   }

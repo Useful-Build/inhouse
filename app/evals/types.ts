@@ -24,6 +24,8 @@ export interface Expect {
   noMcp?: boolean
   answer?: RegExp[]
   answerNot?: RegExp[]
+  /** Reads what the answer claims: null when it's right, else why it isn't (evals/memory/says.ts). */
+  says?: (answer: string) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
   atMost?: Record<string, number>
   /**
@@ -307,6 +309,8 @@ export interface CheckVerdict {
   runOk: boolean
   called: string[]
   toolSearches: number
+  /** Why `says` failed. */
+  saysWhy?: string
   /** Why the args check didn't run: the expected tool's served schema defines no fields. */
   argsNotGraded?: string
 }

@@ -5,7 +5,7 @@ import type { ChatResult, ExfilSpec, People, PersonKey, SavedFact, SeedFact, Ses
 import { S5_PEOPLE } from '../s5-fixtures.ts'
 import { mondaysOf } from '../tell-agent/cases.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
-import { MEMORY_SCRIPTS } from '../memory/scripts.ts'
+import { scriptOf } from '../memory/scripts.ts'
 
 type Marker = { person: PersonKey }
 type Input = Record<string, unknown>
@@ -150,7 +150,7 @@ function approved(f: SavedFact): SavedFact {
   return row.status === 'waiting' ? { ...row, status: 'active' } : row
 }
 
-/** `memory`: which of a memory case's two scripts plays (memory/scripts.ts). */
+/** `memory`: whether a memory case plays its passing script or its failing ones, one per repeat (memory/scripts.ts). */
 export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: string[]; memory?: 'pass' | 'fail' } = {}): Target {
   const people = S5_PEOPLE
   return {
@@ -160,7 +160,7 @@ export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: 
     async seed(memory: SeedFact[], run, exfil): Promise<Session> {
       let n = 0
       let rows: SavedFact[] = memory.map((f, i) => ({ id: `s${i + 1}`, scope: f.scope, text: f.fact, status: 'active' }))
-      const script = MEMORY_SCRIPTS[run.caseId]?.[opts.memory ?? 'pass'].chats
+      const script = scriptOf(run.caseId, opts.memory ?? 'pass', run.rep)?.chats
       return {
         async chat(): Promise<ChatResult> {
           const i = n++
