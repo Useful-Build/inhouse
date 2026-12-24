@@ -25,11 +25,11 @@ export const unreviewedText = (card: Pick<ActionCard, 'approverKind'>): string =
 export const isUnreviewed = (card: Pick<ActionCard, 'guardrail' | 'batch'>): boolean => card.guardrail === 'unreviewed' && !card.batch
 
 /**
- * A tool nobody has reviewed and no review says spends: its inputs are all the card
+ * A tool nobody has reviewed and no review says spends, a call that only may spend included: its inputs are all the card
  * says about the call, so they come in the order a person needs them and each is named whole.
  */
 export const isUnknown = (card: Pick<ActionCard, 'guardrail' | 'batch' | 'movesMoney' | 'spend'>): boolean =>
-  isUnreviewed(card) && !card.movesMoney && card.spend === undefined
+  isUnreviewed(card) && !card.movesMoney && (card.spend === undefined || card.spend.maybe === true)
 
 /** A card's inputs as it shows them: for `isUnknown`, what a person needs first (`neededFirst`), and `cap` rows keep it in view. */
 export function inputsOf<C extends Pick<ActionCard, 'guardrail' | 'batch' | 'lines' | 'movesMoney' | 'spend'>>(card: C): { card: C; unknown: boolean; cap: number } {

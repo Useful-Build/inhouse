@@ -207,3 +207,22 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
     expect(rows(stepAt(1))).toEqual([])
   })
 })
+
+describe('the card of a call that only may spend', () => {
+  const may = { spend: { makes: 'other' as const, quote: 'lost' as const, maybe: true as const } }
+  const PRICE = "This may spend credits. Ask for the price first if you're not sure."
+  const captionNow = () => host.querySelector('[data-card-caption]')!.textContent
+
+  test('keeps what a person needs first, names it whole and says what waits', async () => {
+    await show(card('file_folder', { title: 'x', owner: { team: 'z' }, at: { method: 'PUT', path: '/folders/9' } }, may))
+    expect(rows(host)).toEqual([{ label: 'At method', value: 'PUT' }, { label: 'At path', value: '/folders/9' }])
+    expect(captionNow()).toBe(`${PRICE} The rest of what it sends is behind Show more.`)
+  })
+
+  test('says nothing waits when nothing does, and where a folded value is', async () => {
+    await show(card('file_folder', { title: 'x' }, may))
+    expect(captionNow()).toBe(PRICE)
+    await show(card('file_folder', { title: 'x'.repeat(700) }, may))
+    expect(captionNow()).toBe(`${PRICE} Press Show all to see the rest.`)
+  })
+})
