@@ -17,7 +17,7 @@ import { z } from 'zod'
 import { lastLineId, linesSince } from '../../../db/test-support.ts'
 import { POLICY_REV } from '../../../permissions/policy.ts'
 import { ceiling, insertGrant, person } from '../../../permissions/test-support.ts'
-import { itemsOf, wideArgs } from '../../../outbox/batch/test-support.ts'
+import { itemHub, itemsOf, pass, wideArgs } from '../../../outbox/batch/test-support.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fresh, outbox, resetOutbox, rowOf, tagArgs, tagKey, world } from '../../../outbox/test-support.ts'
 import { cardWith, drain, FIX, fixWorld, note, port, rowsOf, statesOf, stepHub, tag } from '../../../outbox/group/test-support.ts'
 import { sentResult } from '../../../egress/action-words.ts'
@@ -363,6 +363,28 @@ describe('Stage 1 M3-B: batches (N22)', () => {
       expect(data(await call('approval_withdraw', { approval_id: id }, scope()))).toMatchObject({ status: 'withdrawn' })
       expect((await itemsOf(db, id)).every(i => i.state === 'withdrawn')).toBe(true)
     }
+  })
+
+  it('a batch some of whose changes the store refused says how many went out and how many failed, in a later lookup and in the list', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+    const sentWith = async (refused: number[], orders: number[]) => {
+      const id = data(await call('approval_request', { operation: 'shopify_order_tag_add', args: wideArgs(orders) }, scope())).approval_id as string
+      const ok = await outbox(db, () => T0).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'approve', ifRev: 1, upTo: 7, totals: { records: 7, units: 7 } })
+      expect(ok).toHaveProperty('action')
+      await pass(db, id, { nowMs: T0 + 20_000, hub: itemHub(db, r => (refused.includes(r.item!.n) ? 'no' : 'ok')).gateway })
+      return id
+    }
+    const id = await sentWith([2, 5], [1, 2, 3, 4, 5, 6, 7])
+    const got = await call('approval_get', { approval_id: id }, scope())
+    expect(text(got)).toBe(`Approval ${id}: 5 of 7 went out. Never tell the person that all of it was done.`)
+    expect(data(got)).toMatchObject({ status: 'sent', items: 7, outcome: 'Sent. 5 of 7 went out', failed: 2 })
+    expect(data(await call('approval_list', {}, scope())).approvals).toEqual([expect.objectContaining({ approval_id: id, outcome: 'Sent. 5 of 7 went out', failed: 2 })])
+
+    const whole = await sentWith([], [11, 12, 13, 14, 15, 16, 17])
+    const all = await call('approval_get', { approval_id: whole }, scope())
+    expect(text(all)).toBe(`Approval ${whole} is sent.`)
+    expect(data(all)).toMatchObject({ outcome: 'Sent. 7 of 7 went out' })
+    expect(data(all)).not.toHaveProperty('failed')
   })
 })
 

@@ -297,6 +297,13 @@ export const batchTitle = (items: number, label: string): string => `${items} ${
  */
 export const batchMovedText = (why: string): string => `Nothing here went out. Its changes moved to a new card. ${why}`
 
+/** A sent batch's stored count ("38 of 40 went out") when not all of what was approved went out; null for any other row. */
+export function batchShortfall(row: { kind: string; state: string; result_json: string | null }): string | null {
+  if (row.kind !== 'batch' || row.state !== 'sent' || row.result_json === null) return null
+  const { ref } = JSON.parse(row.result_json) as { ref?: string }
+  return ref === undefined || /^(\d+) of \1 went out$/.test(ref) ? null : ref
+}
+
 /**
  * Stage 1 M3-B (N22): a batch that stopped part way, to its approver: what went out, and where the rest is now ("Paused:
  * 12 of 40 went out; the other 28 need a new OK").

@@ -28,7 +28,7 @@ import { operationForTool } from '../../../outbox/operations/index.ts'
 import { stepsOfOne } from '../../../outbox/group/read.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
-import { partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { batchShortfall, partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
 import { stepsWords } from '../../../prompt/steps.ts'
 import { answer, fromConnection, refusal, tool, withOwnParts } from '../../server/tool.ts'
 import type { InhouseToolName, OwnPart, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
@@ -112,8 +112,11 @@ const stillThere = async (db: D1Database, row: Pick<OutboxActionRow, 'account_id
 
 /** What the agent reads of a row only part of which was done, or null. A whole fix's row carries step 1's result: its steps say their own. */
 const partly = (row: OutboxActionRow): string | null => {
-  const part = row.group_id === null ? partForAgent(row.result_json) : null
-  return part === null ? null : TEXT.partly(row.id, part)
+  if (row.group_id !== null) return null
+  const part = partForAgent(row.result_json)
+  if (part !== null) return TEXT.partly(row.id, part)
+  const count = batchShortfall(row)
+  return count === null ? null : TEXT.notAll(row.id, count)
 }
 
 /** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result (`approval_get` adds it). */
@@ -133,6 +136,9 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     ...(card.changeNote !== undefined ? { change_note: card.changeNote } : {}),
     ...(card.partDone && card.result !== undefined ? { partly_done: card.result } : {}),
     ...(card.batch !== undefined ? { items: card.batch.itemCount } : {}),
+    // Not `result`: that is a connected tool's own answer (`approval_get`).
+    ...(card.batch !== undefined && (row.state === 'sent' || row.state === 'failed') && card.result !== undefined ? { outcome: card.result } : {}),
+    ...(card.batch?.failedCount !== undefined ? { failed: card.batch.failedCount } : {}),
     ...(card.steps !== undefined
       ? {
         steps: card.steps.items.map(s => ({
