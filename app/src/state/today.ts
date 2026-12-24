@@ -443,8 +443,7 @@ export const findingQuestion = (p: Pick<Problem, 'question' | 'area'>): string =
 
 /**
  * What "Ask Inhouse" sends at once about a finding (the phone's cards, the problem panel): the same question and quote
- * Today's composer sends. A finding's title and detail hold text from outside (a product's name), so they go only in the
- * quote: the message is the person's own words, and an address in it would count as one they typed.
+ * Today's composer sends. The message is the person's own words; the finding's title and detail go in the quote.
  */
 export const askAboutFinding = (p: Pick<Problem, 'title' | 'sub' | 'question' | 'area' | 'costNote'>, amount: string | null): [question: string, opts: { quote: string }] =>
   [findingQuestion(p), { quote: findingFacts(p, amount) }]

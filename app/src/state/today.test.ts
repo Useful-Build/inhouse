@@ -181,7 +181,7 @@ describe('the finding cards', () => {
     expect(askAboutFinding(problem({ area: 'Orders', costNote: '', question: 'Why is it late?' }), null)).toEqual(['Why is it late?', { quote: 'Trail Mug 12 oz will sell out in about 4 days. 38 left.' }])
   })
 
-  test("a finding's title and detail are never part of the person's own words, so an address in them isn't one they typed", () => {
+  test("a finding's title and detail go in the quote, and the message is the person's own words", () => {
     const [text, { quote }] = askAboutFinding(problem({ title: 'Mug https://shop.example/a runs out Friday', sub: 'See https://shop.example/b.', costNote: '' }), null)
     expect(typedLinksOf(text)).toEqual([])
     expect(text).not.toMatch(/Mug|runs out|shop\.example|See/)
