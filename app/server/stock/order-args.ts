@@ -15,24 +15,35 @@ const listed = (names: readonly string[]) => names.slice(0, 10).join(', ') + (na
 /** The oldest stock read an order may be made from, in days: a store checked on weekdays only still orders on a Monday morning. */
 const READ_DAYS_MAX = 3
 
-/** Where the agent asks from, when it does: its chat and the tool call. */
-export interface AskedFrom { chatId: string; toolUseId: string }
+/** Where the agent asks from, when it does: its chat, its turn and the tool call. */
+export interface AskedFrom { chatId: string; turnId: string; toolUseId: string }
 
 /**
- * The products of `args` on another order that waits for its answer, or was approved and isn't made yet: a second order
- * would buy the same need twice. Looked for in every task, since low stock and sold out are fixed in tasks of their own. The
- * same call again, or the same order asked for again in its task, is left to the outbox, which answers with its card.
+ * Why `args` can't be asked for while another order with one of its products waits for its answer, or was approved and isn't
+ * made yet: a second one would buy the same need twice. Looked for in every task, since low stock and sold out are fixed in
+ * tasks of their own; only this task's own waiting order is named, for the agent to take back. The same call again, or the
+ * same order asked for again in its task, is left to the outbox, which answers with its card. Null: nothing in the way.
  */
-async function alreadyAsked(db: D1Database, args: PurchaseOrderArgs, from: AskedFrom | null, nowMs: number): Promise<string[]> {
+async function alreadyAsked(db: D1Database, args: PurchaseOrderArgs, from: AskedFrom | null, nowMs: number): Promise<string | null> {
   const { results } = await db.prepare(
-    "SELECT chat_id, tool_use_id, state, args_json FROM outbox_actions WHERE operation = ? AND (state IN ('approved', 'sending') OR (state = 'waiting' AND expires_at_ms > ?))",
-  ).bind(OWN_OPERATION, nowMs).all<Pick<OutboxActionRow, 'chat_id' | 'tool_use_id' | 'state' | 'args_json'>>()
-  const asked = new Set(results.flatMap(r => {
+    "SELECT id, chat_id, tool_use_id, state, args_json FROM outbox_actions WHERE operation = ? AND (state IN ('approved', 'sending') OR (state = 'waiting' AND expires_at_ms > ?))",
+  ).bind(OWN_OPERATION, nowMs).all<Pick<OutboxActionRow, 'id' | 'chat_id' | 'tool_use_id' | 'state' | 'args_json'>>()
+  const others = results.flatMap(r => {
     const order = PurchaseOrderArgsSchema.parse(JSON.parse(r.args_json))
-    const itself = r.chat_id === from?.chatId && (r.tool_use_id === from.toolUseId || (r.state === 'waiting' && JSON.stringify(order) === JSON.stringify(args)))
-    return itself ? [] : order.lines.map(l => l.variantId)
-  }))
-  return args.lines.filter(l => asked.has(l.variantId)).map(l => l.title)
+    const here = r.chat_id === from?.chatId
+    if (here && (r.tool_use_id === from.toolUseId || (r.state === 'waiting' && JSON.stringify(order) === JSON.stringify(args)))) return []
+    const ids = new Set(order.lines.map(l => l.variantId))
+    const titles = args.lines.filter(l => ids.has(l.variantId)).map(l => l.title)
+    return titles.length === 0 ? [] : [{ id: r.id, titles, own: here && r.state === 'waiting' }]
+  })
+  const elsewhere = [...new Set(others.filter(o => !o.own).flatMap(o => o.titles))]
+  if (elsewhere.length > 0) {
+    const them = elsewhere.length === 1 ? 'it' : 'them'
+    return `Nothing was asked: an order for ${listed(elsewhere)} is already waiting to be approved, so another would buy ${them} twice. Leave ${them} off this order, and tell the person.`
+  }
+  const own = others[0]
+  return own === undefined ? null
+    : `Nothing was asked: an order for ${listed(own.titles)} already waits for an answer in this task (approval_id: ${own.id}). To change it, take it back with approval_withdraw, then make the order again with the change.`
 }
 
 /** The whole order for the products and quantities the agent gave, or what is missing to make it. Nothing is guessed. */
@@ -72,10 +83,6 @@ export async function orderArgs(db: D1Database, raw: Record<string, unknown>, no
     lines: known.map(({ quantity, v }) => ({ variantId: v.variantId, sku: v.sku, title: v.title, quantity, unitCost: v.supply.unitCost!.minor })),
   })
   if (!args.success) return { why: invalidArgsText(args.error.issues) ?? 'That order can’t be made as it is, so nothing was asked.' }
-  const asked = await alreadyAsked(db, args.data, from, nowMs)
-  if (asked.length > 0) {
-    const them = asked.length === 1 ? 'it' : 'them'
-    return { why: `Nothing was asked: an order for ${listed(asked)} is already waiting to be approved, so another would buy ${them} twice. Leave ${them} off this order, and tell the person.` }
-  }
-  return { args: args.data }
+  const why = await alreadyAsked(db, args.data, from, nowMs)
+  return why === null ? { args: args.data } : { why }
 }

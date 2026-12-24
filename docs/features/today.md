@@ -394,7 +394,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             supplier, SKU, title, unit cost and expected day from what `supply_get` shows, and refuses, with nothing
             asked, an order with a fact missing, two suppliers or two currencies, saying which. It also refuses a product on
             another order that waits for its answer or is being made, in any task (low stock and sold out are fixed in tasks
-            of their own), without saying whose. The tool is there once the
+            of their own), without saying whose. For this task's own waiting order it has the agent take that one back first, to
+            ask again with the change. The tool is there once the
             store's stock was read. The card is always an exact approval ("Approve" or "No", never "Always allow"), the
             asker's own to answer, and says each line, the total, the expected day and "Nothing is sent to the supplier.
             You get the file and a message to send."

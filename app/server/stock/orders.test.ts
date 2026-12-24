@@ -227,18 +227,19 @@ describe('what is asked and made (failures 2, 3)', () => {
     await db.prepare('DELETE FROM stock_sales_days').run()
     expect(await orderArgs(db, input(5), NOW)).toMatchObject({ why: expect.stringContaining("hasn't read this store's stock") })
   })
+  const from = (chatId: string, toolUseId = 'tu_other', turnId = 't_other') => ({ chatId, toolUseId, turnId })
   it('refuses a product already on an order nobody has answered, whichever task asked, until that one is answered or runs out', async () => {
-    const other = (nowMs = NOW) => orderArgs(db, { lines: [...input(5).lines] }, nowMs, { chatId: 'c_other', toolUseId: 'tu_other' })
+    const other = (nowMs = NOW) => orderArgs(db, { lines: [...input(5).lines] }, nowMs, from('c_other'))
     const waiting = { why: 'Nothing was asked: an order for Ridge 30L Pack is already waiting to be approved, so another would buy it twice. Leave it off this order, and tell the person.' }
     const first = await ask(input(996))
     expect(await other()).toEqual(waiting)
     // The same task the next day: another expected day, so another payload.
-    expect(await orderArgs(db, input(996), NOW + DAY_MS, { chatId: CHAT, toolUseId: 'tu_later' })).toEqual(waiting)
+    expect(await orderArgs(db, input(996), NOW + DAY_MS, from(CHAT, 'tu_later'))).toEqual({ why: expect.stringContaining(`(approval_id: ${first.id})`) })
     // The very same call or the very same order there is the card itself, which the outbox answers with.
-    expect(await orderArgs(db, input(996), NOW + DAY_MS, { chatId: CHAT, toolUseId: first.tool_use_id! })).toHaveProperty('args')
-    expect(await orderArgs(db, input(996), NOW, { chatId: CHAT, toolUseId: 'tu_later' })).toHaveProperty('args')
+    expect(await orderArgs(db, input(996), NOW + DAY_MS, from(CHAT, first.tool_use_id!))).toHaveProperty('args')
+    expect(await orderArgs(db, input(996), NOW, from(CHAT, 'tu_later'))).toHaveProperty('args')
     await save(variant(2), 'delivery_days', 14)
-    expect(await orderArgs(db, input(5, 2), NOW, { chatId: 'c_other', toolUseId: 'tu_other' })).toHaveProperty('args')
+    expect(await orderArgs(db, input(5, 2), NOW, from('c_other'))).toHaveProperty('args')
     await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, first.id, { choice: 'deny', ifRev: first.rev })
     expect(await other()).toHaveProperty('args')
     // Approved and not made yet: still one order for the same need.
@@ -252,6 +253,13 @@ describe('what is asked and made (failures 2, 3)', () => {
     await readStock(late, [PACK])
     expect(await other(late - 1)).toEqual(waiting)
     expect(await other(late)).toHaveProperty('args')
+  })
+  it("a change to the task's own waiting order says how to take that one back, and goes through once it is", async () => {
+    const first = await ask(input(996))
+    const change = () => orderArgs(db, input(500), NOW, from(CHAT, 'tu_later'))
+    expect(await change()).toEqual({ why: `Nothing was asked: an order for Ridge 30L Pack already waits for an answer in this task (approval_id: ${first.id}). To change it, take it back with approval_withdraw, then make the order again with the change.` })
+    expect(await outbox(db, () => NOW).withdraw({ kind: 'agent', chatId: CHAT, turnId: 't_later' }, first.id, { ifRev: first.rev })).not.toHaveProperty('refused')
+    expect(await change()).toMatchObject({ args: { lines: [{ quantity: 500 }] } })
   })
   it('needs no connected tool, and never goes to the hub', async () => {
     await db.prepare('DELETE FROM connector_accounts').run()
