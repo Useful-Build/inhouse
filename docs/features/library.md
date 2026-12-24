@@ -320,7 +320,11 @@ Chat: the agent's question and the routine it made (product build)
             demo asks one when a message says "ask me a few questions". One question shows no step and no Back. The
             answers given so far are kept with the saved session (`questionSteps`: an option by its place, never the
             agent's words, and own words, like a draft), so a reload part way asks the question it was on, Back still
-            reaching the earlier ones; they go once the card is sent or no longer waits. A
+            reaching the earlier ones; they go once the card is sent or no longer waits. A double click picks once: its
+            second click never answers the next question. With a file attached no answer goes, typed or picked: the
+            panel says "Files can't go with an answer. Remove them, or press Skip and send them as a message.", and
+            the words and the file stay. Own words sent leave the task they answered, never the draft of another task
+            opened meanwhile. A
             question's part sits in the asking turn, once (also after a reload: the
             history read adds it for a turn that ended before the question was stored); the person answers it in the
             composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
@@ -347,7 +351,8 @@ Chat: the agent's question and the routine it made (product build)
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
             src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
-            card answered part way asks the question it was on after a reload, answers that don't fit are let go),
+            card answered part way asks the question it was on after a reload, answers that don't fit are let go; a double click;
+            a file attached), src/screens/chat/ComposerQuestion.drafts.test.ts (own words sent while another task opens),
             src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
             another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then

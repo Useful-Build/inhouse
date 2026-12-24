@@ -3,6 +3,7 @@
 // looking can do: an Admin fixes it from the row, a Member is told who can. Pure, so a test pins every rule.
 import { fmtDay } from '../lib/format'
 import { askAdmins } from '../lib/admins'
+import { LOGIN_BY_US } from '../../shared/support-contact'
 import { byName, firstName, toolState, type Ctx } from '../state/derive'
 import { display } from '../state/display'
 import { isConnected as connectionWorked, lostOf } from '../screens/tools/page/states'
@@ -33,9 +34,10 @@ export function pausedWhy(detail: ToolDetail | undefined, data: AgentData): stri
  * The connected tools the agent can't read now, in the data's order (the built-in tools, then the tools connected by
  * address): a built-in tool paused or signed out, and a connection that has worked and is paused or lost. A lost
  * login wins over a pause, as the ideas' fix card says, since resuming alone wouldn't bring it back. A tool still
- * being connected isn't here: nothing is wrong with it yet.
+ * being connected isn't here: nothing is wrong with it yet. `signsInBuiltIns` (the agent's word): without it a built-in
+ * tool's lost login is nobody's here to fix, so the row says who does.
  */
-export function toolsNeedingAttention(ctx: Ctx): AttentionTool[] {
+export function toolsNeedingAttention(ctx: Ctx, signsInBuiltIns: boolean): AttentionTool[] {
   const { connected, connection, details } = ctx.data.tools
   const out: AttentionTool[] = []
   for (const key of connected) {
@@ -43,7 +45,8 @@ export function toolsNeedingAttention(ctx: Ctx): AttentionTool[] {
     const name = details[key]?.name ?? key
     if (state === 'disconnected') {
       const since = connection[key]?.since
-      out.push({ key, name, why: since ? `${WHY.login} ${fmtDay(since, display())}` : WHY.login, fix: 'reconnect' })
+      const why = since ? `${WHY.login} ${fmtDay(since, display())}` : WHY.login
+      out.push(signsInBuiltIns ? { key, name, why, fix: 'reconnect' } : { key, name, why: `${why}. ${LOGIN_BY_US}`, fix: null })
     } else if (state === 'paused') out.push({ key, name, why: pausedWhy(details[key], ctx.data), fix: 'resume' })
   }
   for (const key of Object.keys(details)) {

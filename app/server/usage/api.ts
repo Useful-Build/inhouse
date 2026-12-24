@@ -47,8 +47,9 @@ export function toUsageData(v: UsageMonthView): UsageData {
     // per-tool spend, and the product's Usage page doesn't offer the tab.
     breakdown: { person: v.people.map(personRow), job: v.jobs.map(jobRow), model: v.models.map(modelRow), tool: [] },
     // This month: "new chats are refused", the ledger's own reserve rule (cap − spent < the start hold), so the page and
-    // the ledger never disagree (no cap reads as reached). A finished month: spend at or past the cap its ledger recorded.
-    capReached: v.current ? v.capMicro - v.spentMicro < START_HOLD_MICRO : v.capMicro > 0 && v.spentMicro >= v.capMicro,
+    // the ledger never disagree (no cap reads as reached). A finished month: the same rule on the cap its ledger recorded,
+    // since holds stop the spend just under the cap, never at it (no cap recorded reads as not reached).
+    capReached: v.capMicro - v.spentMicro < START_HOLD_MICRO && (v.current || v.capMicro > 0),
     alertCrossed: v.capMicro > 0 && v.spentMicro * 100 >= v.capMicro * v.alertPct,
     months: v.months,
   }

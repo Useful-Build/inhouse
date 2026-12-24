@@ -228,14 +228,15 @@ Settings: Team memory
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
             an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
-            Forget removes a line with an Undo toast (an undone line waits under Pending approval again) and the Inhouse
-            agent page's count follows; the switch turns off
+            Forget (an Admin's; a Member sees the rules with no button) removes a line at once, with an Undo toast once
+            it's saved (an undone line waits under Pending approval again), and the Inhouse agent page's count follows;
+            the switch turns off
             (when off, rules without contact details from an active admin's chat count at once while rules from members'
             chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
             new task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
-            server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts
+            src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts
   Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page
             shows Off; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
             store's tests prove it)
