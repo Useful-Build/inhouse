@@ -593,6 +593,7 @@ Today: more tools than the store (product contract)
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
             with every red one and a summary that found all of them, and failing when the server had to cut; in both sets
             every card must lead with the oracle's number, and its title or line below must say the same one;
+            `clean-test-orders`, a store whose only late order and refunds are test ones, which the check leaves out of everything;
             hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
             evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
