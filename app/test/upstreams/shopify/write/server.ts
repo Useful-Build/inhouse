@@ -41,6 +41,10 @@ export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'writ
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
 /** The optional permissions this store has granted. A store without it: set `scope`. */
 export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders'] as const
+type OptionalScope = (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number]
+/** What a grant lists while the store gives every permission but these. */
+const scopesWithout = (withheld: readonly OptionalScope[]): string[] =>
+  [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_GRANTED_OPTIONAL.filter(s => !withheld.includes(s))]
 export const SHOPIFY_WRITE_TOKEN_LIFETIME_S = 86399
 
 export type WriteFault = 'succeed' | 'refuse' | 'timeout' | 'broken_body' | 'throttle'
@@ -217,8 +221,8 @@ export type WriteLogName = (typeof WRITE_LOG_NAMES)[number]
 
 /**
  * What requests and the test hook change, as plain data (no Map or Set), so a store can hold it as it is: the stores,
- * the faults, the idempotency keys and the tokens. Everything else (the API version, the credentials, the scope, the
- * currency, the products and order facts) is the code's: never kept, never restored. `version` names the code
+ * the faults, the idempotency keys, the tokens and the permissions withheld. Everything else (the API version, the
+ * credentials, the rest of the scope, the currency, the products and order facts) is the code's: never kept, never restored. `version` names the code
  * that wrote it (`WRITE_STATE_VERSION`): a kept copy from other code is dropped, not restored.
  */
 export type FakeShopifyWriteCore = {
@@ -236,6 +240,8 @@ export type FakeShopifyWriteCore = {
   idempotent: [string, IdempotentEntry][]
   issuedTokens: string[]
   tokens: string[]
+  /** The optional permissions the store doesn't give; the rest of the scope is the code's. */
+  withheld: OptionalScope[]
   issued: number
 }
 
@@ -277,10 +283,11 @@ export class FakeShopifyWriteUpstream {
   /** Idempotency keys seen: the variables sent with each and the first answer (null while the first is in progress). */
   #idempotent = new Map<string, IdempotentEntry>()
   issuedTokens: string[] = []
-  scope: string[] = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_GRANTED_OPTIONAL]
+  scope = scopesWithout([])
   credentials = { clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
   apiVersion = SHOPIFY_WRITE_API_VERSION
   #tokens = new Set<string>()
+  #withheld: OptionalScope[] = []
   #issued = 0
   /** Runs after each request is answered (and before a `timeout` fault starts to hang), so a store can keep the state. */
   onChange: (() => void) | null = null
@@ -305,6 +312,7 @@ export class FakeShopifyWriteUpstream {
       idempotent: [...this.#idempotent],
       issuedTokens: this.issuedTokens,
       tokens: [...this.#tokens],
+      withheld: this.#withheld,
       issued: this.#issued,
     }
     return JSON.parse(JSON.stringify(kept)) as Omit<FakeShopifyWriteCore, 'version'>
@@ -341,6 +349,8 @@ export class FakeShopifyWriteUpstream {
     this.#idempotent = new Map(c.idempotent)
     this.issuedTokens = c.issuedTokens
     this.#tokens = new Set(c.tokens)
+    this.#withheld = c.withheld
+    this.scope = scopesWithout(c.withheld)
     this.#issued = c.issued
     this.requests = l.requests
     this.writes = l.writes
@@ -353,8 +363,9 @@ export class FakeShopifyWriteUpstream {
    * The store's owner takes these optional permissions back (an empty list: gives them all). Every token ends with it, so
    * the hub's next request is refused and the one after asks for a grant, which no longer lists them.
    */
-  withhold(scopes: readonly (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number][]): void {
-    this.scope = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_GRANTED_OPTIONAL.filter(s => !scopes.includes(s))]
+  withhold(scopes: readonly OptionalScope[]): void {
+    this.#withheld = [...scopes]
+    this.scope = scopesWithout(scopes)
     this.#tokens.clear()
   }
 
@@ -378,7 +389,8 @@ export class FakeShopifyWriteUpstream {
     this.reads = []
     this.documentErrors = []
     this.#idempotent = new Map()
-    this.scope = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_GRANTED_OPTIONAL]
+    this.#withheld = []
+    this.scope = scopesWithout([])
     this.credentials = { clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
     this.apiVersion = SHOPIFY_WRITE_API_VERSION
   }
