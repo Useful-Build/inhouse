@@ -53,8 +53,8 @@ const SAMPLE_ANSWERS: Record<string, string> = {
   "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
   'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
 }
-const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
-const RELOADED = 'Your Inhouse agent stopped when the page reloaded. Nothing was changed.'
+const STOPPED = 'You stopped your Inhouse agent.'
+const RELOADED = 'Your Inhouse agent stopped when the page reloaded.'
 // Scripted (the Friday answer): plain text, no suggestion chips, so no other question's text shows in its card.
 const OTHER_Q = 'What should we skip this Friday?'
 /** Waits out the session save (debounced 300 ms). */

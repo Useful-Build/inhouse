@@ -121,7 +121,7 @@ test('Composer: a multi-line question grows the field and keeps its lines; Send 
   await field.fill('And last month?')
 
   await stop.click()
-  await expect(page.getByText('You stopped your Inhouse agent. Nothing was changed.')).toBeVisible()
+  await expect(page.getByText('You stopped your Inhouse agent.')).toBeVisible()
   await expect(stop).toHaveCount(0)
   await expect(composer(page).getByRole('button', { name: 'Send' })).toBeEnabled()
   await page.clock.runFor(30_000)

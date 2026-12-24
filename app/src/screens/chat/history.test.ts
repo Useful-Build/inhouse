@@ -87,7 +87,7 @@ describe('historyMessages: a stored end row in the live words', () => {
     const shown = historyMessages(page)
     expect(shown[1]).toEqual({
       id: `${T1}.f`, role: 'agent', trace: T1, at: AT,
-      part: { type: 'error', text: "Your Inhouse agent couldn't finish this answer. Nothing was changed.", retryQuestion: 'How many?' },
+      part: { type: 'error', text: "Your Inhouse agent couldn't finish this answer.", retryQuestion: 'How many?' },
     })
     const liveMessages = live(queued(T1, 'How many?'), { type: 'turn.finished', turnId: T1, outcome: 'failed', reason: 'protocol' })
     expect(liveMessages.find(m => m.id === `${T1}.f`)).toEqual(shown[1])
@@ -119,7 +119,7 @@ describe('historyMessages: a stored end row in the live words', () => {
     ]
     const shown = historyMessages(page)
     expect(shown).toEqual([
-      page[0], { id: `${T1}.x`, role: 'event', text: 'You stopped your Inhouse agent. Nothing was changed.' },
+      page[0], { id: `${T1}.x`, role: 'event', text: 'You stopped your Inhouse agent.' },
       page[2], { id: `${T2}.x`, role: 'event', text: 'Your Inhouse agent was paused, so this question was not asked.' },
     ])
     const liveMessages = live(

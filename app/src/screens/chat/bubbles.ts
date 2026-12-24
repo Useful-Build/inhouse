@@ -38,6 +38,10 @@ export interface TurnLayout {
 /** A draft or an action card: a card of its own, never inside the answer card. */
 export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask'
 
+/** What asking a stopped answer again hides of `msgs`: all but the cards of its changes, which may still wait or go out. */
+export const askedAgain = (msgs: readonly ChatMessage[]): string[] =>
+  msgs.filter(m => !(m.role === 'agent' && m.part.type === 'ask')).map(m => m.id)
+
 /** Nothing folds: every card stays where it came. */
 const NONE: Folds = () => false
 

@@ -36,7 +36,7 @@ const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 
 // The words the product says (src/screens/chat/notes.ts and turn-text.ts), copied: a spec reads no product string by import.
-const STOPPED_NOTE = 'You stopped your Inhouse agent. Nothing was changed.'
+const STOPPED_NOTE = 'You stopped your Inhouse agent.'
 const PAUSED_NOTICE = "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it."
 const CAP_REFUSED = /Your team has reached its spending limit/
 // What the scripted scenarios say (app/test/scripted-model/scenarios.ts).

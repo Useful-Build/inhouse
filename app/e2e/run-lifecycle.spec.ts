@@ -38,7 +38,7 @@ const STUCK_Q = 'Which orders are stuck over 3 days?'
 const STUCK_A = '3 orders · $556'
 const REFUNDS_Q = 'Why did refunds jump this week?'
 const REFUNDS_A = 'Refund requests rose'
-const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
+const STOPPED = 'You stopped your Inhouse agent.'
 const REFUNDS = 'Why did refunds jump?'
 const PAYOUT = "What to feature in Friday's email"
 

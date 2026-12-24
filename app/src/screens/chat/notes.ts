@@ -6,9 +6,10 @@ import type { ChatView } from './view'
 import type { TurnFile } from '../../../shared/contract/runs'
 import { NOTICE } from '../../../shared/contract/chat-codes'
 
-export const STOPPED_NOTE = 'You stopped your Inhouse agent. Nothing was changed.'
-export const RELOAD_NOTE = 'Your Inhouse agent stopped when the page reloaded. Nothing was changed.'
-export const RUN_FAILED = "Your Inhouse agent couldn't finish this answer. Nothing was changed."
+// None says whether anything was changed: a turn that ended early may have made a change, or have one on its way out.
+export const STOPPED_NOTE = 'You stopped your Inhouse agent.'
+export const RELOAD_NOTE = 'Your Inhouse agent stopped when the page reloaded.'
+export const RUN_FAILED = "Your Inhouse agent couldn't finish this answer."
 
 /** A notice that comes with a run (the `notice` event). */
 export const NOTICE_TEXT = {

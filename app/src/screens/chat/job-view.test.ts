@@ -27,7 +27,7 @@ const JOB = 'j_Jobaaaaaaaaaaaaaaaaaaa'
 // The words, written out (not the code's constants).
 const CARRIED = 'Your Inhouse agent carried on with this task by itself.'
 const ACTION = 'Your Inhouse agent went on once the action was settled.'
-const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
+const STOPPED = 'You stopped your Inhouse agent.'
 const NOTE = 'Carry on with the task. This is an automatic note from Inhouse, not a message from the person.'
 
 const run = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, RUN), emptyView())

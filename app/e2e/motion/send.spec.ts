@@ -107,7 +107,7 @@ test.describe('send, stream and the turn end', () => {
     await expect(log(page).locator('[data-live-words]').first()).toBeVisible({ timeout: ANSWER_WAIT_MS })
     await sampler.phase('stop')
     await page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true }).click()
-    await expect(page.getByText('You stopped your Inhouse agent. Nothing was changed.')).toBeVisible()
+    await expect(page.getByText('You stopped your Inhouse agent.')).toBeVisible()
     await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
     await sampler.phase('stopped')
     await sampler.more(AFTER_END_FRAMES)
