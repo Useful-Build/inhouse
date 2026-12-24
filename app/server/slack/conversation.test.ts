@@ -361,6 +361,13 @@ describe('the end of a turn (failure 6)', () => {
     }
   })
 
+  it('nothing is said in a channel that was made private while it worked, and nothing is left working', async () => {
+    const { ts, chatId } = await ask()
+    w.slack.channels.get(CH)!.is_private = true
+    expect(await ends(chatId, { texts: ['Two run out.'] })).toEqual([])
+    expect(said(ts)).toEqual([])
+  })
+
   it('nothing is said for a task in the trash, and nothing is left working', async () => {
     const { ts, chatId } = await ask()
     await db.prepare('UPDATE chats SET deleted_at_ms = 1 WHERE id = ?').bind(chatId).run()
