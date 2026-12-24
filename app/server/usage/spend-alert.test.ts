@@ -108,6 +108,60 @@ describe('the spending alert', () => {
     expect(await lines()).toBe(after)
   })
 
+  it('at the 100% level it goes out once work pauses, a start hold short of the limit, and not before (failure 1)', async () => {
+    await setSetting('s:alert', '100%')
+    await spend(9_750_000)
+    await pass()
+    expect(await bells()).toEqual([])
+    await spend(1)
+    await pass()
+    const told = await bells()
+    expect(told.map(b => b.who)).toEqual(['m_sa_ada', 'm_sa_ben'])
+    expect(told[0]!.body).toContain('paused')
+    await pass()
+    expect(await bells()).toHaveLength(2)
+  })
+
+  it('a changed limit is told on its own, once: raised and reached, or lowered below the spend (failures 2, 3)', async () => {
+    await channel()
+    const { delivery, posts } = fakeDelivery()
+    const e = { DB: db, HUB_DELIVERY: delivery }
+    await setSetting('s:cap', '$100')
+    await spend(80_000_000)
+    await pass(NOV, e)
+    expect([(await bells()).length, posts.length]).toEqual([2, 1])
+    await setSetting('s:cap', '$500')
+    await pass(NOV, e)
+    expect([(await bells()).length, posts.length]).toEqual([2, 1])
+    await spend(320_000_000)
+    await pass(NOV, e)
+    await pass(NOV, e)
+    expect([(await bells()).length, posts.length]).toEqual([4, 2])
+    await setSetting('s:cap', '$300')
+    await pass(NOV, e)
+    await pass(NOV, e)
+    expect([(await bells()).length, posts.length]).toEqual([6, 3])
+  })
+
+  it('a bell cut between its reservation and its notice is finished by the next pass, once (failure 6)', async () => {
+    await spend(8_500_000)
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let cut = false
+    const down = new Proxy(db, { get(t, p) {
+      if (p === 'prepare') return (sql: string) => { if (!cut && sql.startsWith('INSERT INTO notices')) { cut = true; throw new Error('fixture: down') } return t.prepare(sql) }
+      const v = Reflect.get(t, p, t) as unknown
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+    } })
+    await pass(NOV, { DB: down })
+    err.mockRestore()
+    expect(cut).toBe(true)
+    expect(await db.prepare("SELECT outcome FROM notify_sends WHERE notice_kind = 'spend_alert'").first('outcome')).toBe('reserved')
+    await pass()
+    expect((await bells()).map(b => b.who)).toEqual(['m_sa_ada', 'm_sa_ben'])
+    await pass()
+    expect(await bells()).toHaveLength(2)
+  })
+
   it('says nothing with no cap set (failure 5)', async () => {
     await spend(8_500_000)
     await setSetting('s:cap', null)

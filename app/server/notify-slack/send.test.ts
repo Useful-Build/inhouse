@@ -668,7 +668,7 @@ describe('test 11: sendSystemNotice', () => {
     }
     expect(calls).toEqual([])
     expect((await sends('1 = 1')).length).toBe(before)
-    // routine_failed is the other one allowed.
+    // routine_failed is allowed too, as is spend_alert (its post: usage/spend-alert.test.ts).
     const ok = await sendSystemNotice(env1(delivery), { key: `k:${uniq()}`, source: 'routines', kind: 'routine_failed', to: { alertsChannel: true }, link: { kind: 'today' } }, { nowMs: s.nowMs })
     expect(ok).toEqual({ ok: true, recipients: [{ kind: 'slack', to: 'alerts', outcome: 'posted' }] })
     expect(calls.map(c => c.req.title)).toEqual(['A routine failed'])

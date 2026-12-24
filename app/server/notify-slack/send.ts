@@ -225,10 +225,13 @@ async function reserve(c: Common, r: Reserve, id: string): Promise<{ fresh: true
 type BellNotice = { template: string; body?: string; personId?: string; link: NoticeLinkInput | null }
 
 async function toBell(c: Common, r: (id: string, target: string) => Reserve, to: string, target: string, n: BellNotice, detail?: Detail): Promise<RecipientOutcome> {
-  const id = newNoticeId()
-  const res = await reserve(c, r(id, target), id)
+  const fresh = newNoticeId()
+  const res = await reserve(c, r(fresh, target), fresh)
   const named = to === target ? {} : { bell: target }
-  if (!res.fresh) {
+  // A row still `reserved` was cut before its notice was written: finished here under its own id, so even two at once
+  // leave one bell (the notice's insert and `settle` each act once per id).
+  const id = !res.fresh && 'row' in res && res.row.outcome === 'reserved' ? res.row.id : fresh
+  if (!res.fresh && id === fresh) {
     if ('cap' in res) {
       await batch(c.ctx.db, [auditLine(c, 'bell', target, 'refused', res.cap)])
       return { kind: 'bell', to, outcome: 'refused', detail: res.cap, ...named }
