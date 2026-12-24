@@ -306,7 +306,7 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ op: fc.constant('ask' as const), to: fc.constantFrom('on' as const, 'off' as const, 'unset' as const) }) },
 )
 
-interface ModelFact { id: string; text: string; status: 'active' | 'waiting' | 'forgotten'; rev: number; by: Who; atOnce: boolean; pending: { text: string | null } | null }
+interface ModelFact { id: string; text: string; status: 'active' | 'waiting' | 'forgotten'; rev: number; by: Who; atOnce: boolean; pending: { text: string | null; by: string } | null }
 
 /** Histories that leave one text live twice, run before the random ones every time. */
 const ISSUE_404: [Op[]][] = [
@@ -345,7 +345,10 @@ describe('the history property (failure 7)', () => {
           const live = facts.filter(f => f.text === text && f.status !== 'forgotten')
           const same = live.find(f => f.status === 'active') ?? live[0]
           const r = await store.save({ memberId: member(o.who), scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: req(), ownWords: true })
-          if (same) {
+          if (same?.status === 'waiting' && atOnce(o.who)) {
+            expect(r).toMatchObject({ counted: { id: same.id, status: 'active' }, was: { status: 'waiting' } })
+            Object.assign(same, { status: 'active', atOnce: true, rev: same.rev + 1 })
+          } else if (same) {
             expect(r).toMatchObject({ duplicate: { id: same.id } })
           } else {
             expect('saved' in r).toBe(true)
@@ -358,8 +361,12 @@ describe('the history property (failure 7)', () => {
           const text = TEXTS[o.t]
           const r = await store.update({ memberId: member(o.who), id: f.id, text, nowMs: ++clock, requestId: req(), ownWords: true })
           if (f.status === 'forgotten') expect(r).toEqual({ notFound: true })
-          else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: true })
-          else if (f.text === text) {
+          else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: 'fact' })
+          else if (f.pending && f.pending.by !== member(o.who) && o.who !== 'admin') expect(r).toEqual({ waitsForAdmin: 'proposal' })
+          else if (f.text === text && f.status === 'waiting' && atOnce(o.who)) {
+            expect(r).toMatchObject({ updated: { id: f.id, status: 'active' } })
+            Object.assign(f, { rev: f.rev + 1, status: 'active', atOnce: true })
+          } else if (f.text === text) {
             expect(r).toMatchObject({ unchanged: { id: f.id }, replaced: f.pending })
             if (f.pending) Object.assign(f, { pending: null, rev: f.rev + 1 })
           } else if (atOnce(o.who)) {
@@ -371,7 +378,7 @@ describe('the history property (failure 7)', () => {
           } else if (f.pending?.text === text) expect(r).toMatchObject({ proposed: { id: f.id }, replaced: null })
           else {
             expect(r).toMatchObject({ proposed: { id: f.id, text: f.text }, replaced: f.pending })
-            Object.assign(f, { pending: { text }, rev: f.rev + 1 })
+            Object.assign(f, { pending: { text, by: member(o.who) }, rev: f.rev + 1 })
           }
         } else if (o.op === 'retire') {
           const f = facts[o.i % Math.max(facts.length, 1)]
@@ -380,18 +387,19 @@ describe('the history property (failure 7)', () => {
           const r = await store.forget({ memberId: member(o.who), id: f.id, nowMs: ++clock, requestId: req(), ownWords: true })
           let line: string[] = []
           if (f.status === 'forgotten') expect(r).toEqual({ notFound: true })
-          else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: true })
+          else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: 'fact' })
           else if (f.status === 'waiting') {
             expect(r).toMatchObject({ withdrawn: { id: f.id } })
             Object.assign(f, { status: 'forgotten', rev: f.rev + 1 })
-          } else if (atOnce(o.who)) {
+          } else if (f.pending && f.pending.by !== member(o.who) && o.who !== 'admin') expect(r).toEqual({ waitsForAdmin: 'proposal' })
+          else if (atOnce(o.who)) {
             expect(r).toMatchObject({ retired: { id: f.id } })
             Object.assign(f, { status: 'forgotten', rev: f.rev + 1, pending: null })
             line = ['memory.forgotten']
           } else if (f.pending?.text === null) expect(r).toMatchObject({ proposed: { id: f.id }, replaced: null })
           else {
             expect(r).toMatchObject({ proposed: { id: f.id, status: 'active' }, replaced: f.pending })
-            Object.assign(f, { pending: { text: null }, rev: f.rev + 1 })
+            Object.assign(f, { pending: { text: null, by: member(o.who) }, rev: f.rev + 1 })
           }
           expect((await linesSince(db, before)).map(l => l.action)).toEqual(line)
         } else if (o.op === 'forget' || o.op === 'restore') {
@@ -444,7 +452,10 @@ describe('the history property (failure 7)', () => {
         const audit = await db.prepare("SELECT target_id, action, args_json, at_ms FROM audit_log WHERE target_kind = 'memory' AND id > ? ORDER BY id").bind(runStart).all<{ target_id: string; action: string; args_json: string; at_ms: number }>()
         for (const r of rows.results.filter(x => x.status === 'active')) {
           const approvedHere = audit.results.some(l => l.target_id === r.id && l.action === 'memory.approved' && l.at_ms === r.updated_at_ms)
-          expect(approvedHere, `${r.id} rev ${r.rev}`).toBe(!facts.find(f => f.id === r.id)!.atOnce)
+          const own = facts.find(f => f.id === r.id)!.atOnce
+          expect(approvedHere, `${r.id} rev ${r.rev}`).toBe(!own)
+          // What counted at once has a line of its own too: nothing starts to count without one.
+          expect(audit.results.some(l => l.target_id === r.id && ['memory.saved', 'memory.changed'].includes(l.action) && l.at_ms === r.updated_at_ms), `${r.id} own`).toBe(own)
         }
         expect((await store.approvedTexts(TEXTS)).sort()).toEqual(facts.filter(f => f.status === 'active' && !f.atOnce).map(f => f.text).sort())
         // The one read of what waits lists exactly that, and what counts is exactly the active ones' own words.

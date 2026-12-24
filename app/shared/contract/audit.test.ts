@@ -58,6 +58,8 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'slack.unlinked': { action: 'slack.unlinked' },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
+  'memory.saved': { action: 'memory.saved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
+  'memory.changed': { action: 'memory.changed', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -171,7 +173,7 @@ describe('P3 lines (W1 first PR)', () => {
 
 describe('P3 memory lines (W6, item 19)', () => {
   it('memory.forgotten and memory.restored name a memory id only, never its text or a person', () => {
-    for (const action of ['memory.forgotten', 'memory.restored']) {
+    for (const action of ['memory.forgotten', 'memory.restored', 'memory.saved']) {
       expect(ok({ action, memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' })).toBe(true)
       expect(ok({ action, memoryId: 'We restock on Fridays' })).toBe(false)
       expect(ok({ action })).toBe(false)
@@ -379,7 +381,7 @@ describe('P6a lines (PR0)', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {
-    for (const action of ['memory.approved', 'memory.rejected']) {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.changed']) {
       for (const rev of [1, 2, 999_999_999]) expect(ok({ action, memoryId: mem, rev }), `${action} ${rev}`).toBe(true)
       for (const rev of [0, -1, 1.5, '2', null, 1_000_000_000]) expect(ok({ action, memoryId: mem, rev }), `${action} ${String(rev)}`).toBe(false)
       expect(ok({ action, memoryId: mem }), `${action} no rev`).toBe(false)

@@ -9,7 +9,11 @@
 //  7. a turn that isn't an admin's own message in a chat only they read makes a team fact count at once;
 //  8. search hides that more match, a save hides a close fact, a corrected fact shows its first date only;
 //  9. a person's fact is read for a routine or a chat others read;
-// 10. the admins get no bell, or one per fact; the proposer isn't told the decision; a bell stays unread once nothing waits.
+// 10. the admins get no bell, or one per fact; the proposer isn't told the decision; a bell stays unread once nothing waits;
+// 11. an admin's message counts at once though the turn read a file, a page or a tool first;
+// 12. a rule changes at once with no line, or the page names who first saved it and not who changed it, or the words it had are gone;
+// 13. somebody else replaces or clears a proposal, or is told its words; the proposer isn't told it ended;
+// 14. words that wait already read as saved, or an admin's own don't make them count.
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -17,7 +21,7 @@ import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { lastLineId, linesSince } from '../../../db/test-support.ts'
 import { handleMcp } from '../../server/index.ts'
 import { memoryNotices } from './notices.ts'
-import { memoryStore } from './store.ts'
+import { factLine, memoryStore } from './store.ts'
 
 const db = env.DB
 const store = memoryStore({ db })
@@ -30,11 +34,12 @@ const T0 = Date.UTC(2026, 10, 20, 9)
 let now = T0
 let n = 0
 
-type Turn = { personAsking?: true; othersRead?: true }
+/** `readFirst`: the turn read something from outside before the call (do/brand-agent/said.ts says so). */
+type Turn = { personAsking?: true; othersRead?: true; readFirst?: true }
 const OWN: Turn = { personAsking: true }
-async function call(who: string, name: string, args: Record<string, unknown>, turn: Turn = OWN) {
+async function call(who: string, name: string, args: Record<string, unknown>, { readFirst, ...turn }: Turn = OWN) {
   const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } }) }),
-    { memberId: who, chatId: 'c_pend', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...turn }, { db, now: () => now })
+    { memberId: who, chatId: 'c_pend', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...turn }, { db, now: () => now, saidAlone: async () => readFirst !== true })
   const { result } = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
   return { text: result.content[0].text, data: result.structuredContent, isError: result.isError === true }
 }
@@ -186,6 +191,7 @@ describe("an admin's own words count at once, and nothing else does (failure 7)"
       const other = await approved(`We close at noon (${v})`)
       await call(who, 'memory_update', { memory_id: other, text: `We close at one (${v})` }, turn)
       expect(await row(other)).toMatchObject({ status: 'active', text: `We close at noon (${v})`, pending_text: `We close at one (${v})` })
+      await store.setBrandApproved({ id: other, approved: false, ifRev: (await store.byId(other))!.rev }, at())
       await call(who, 'memory_forget', { memory_id: other }, turn)
       expect(await row(other)).toMatchObject({ status: 'active', pending_text: null, pending_by: who })
     }
@@ -286,6 +292,168 @@ describe('who reads what (failure 9)', () => {
       expect(got).toEqual(rows.filter(r => r.scope === 'brand' || r.owner === reader).map(r => r.text).sort())
       for (const r of rows) if (r.pending_text !== null) expect(got).not.toContain(r.pending_text)
     }
+  })
+})
+
+describe('an admin\'s message in a turn that read something first (failure 11)', () => {
+  const READ: Turn = { personAsking: true, readFirst: true }
+  it('waits like a member\'s: a save, a change and a retirement, with the same answer and the bell', async () => {
+    const saved = await call(DANA, 'memory_save', { scope: 'brand', text: 'We restock on Fridays' }, READ)
+    expect(saved.text).toContain("It waits for an admin's OK, so don't rely on it until then.")
+    expect(await row(idOf(saved))).toMatchObject({ status: 'waiting' })
+    expect(await notices('memory_waiting')).toHaveLength(1)
+    const id = await approved('We close at noon')
+    expect((await call(DANA, 'memory_update', { memory_id: id, text: 'We close at one' }, READ)).text).toMatch(/^Proposed \(/)
+    expect(await row(id)).toMatchObject({ text: 'We close at noon', pending_text: 'We close at one', pending_by: DANA })
+    expect((await call(DANA, 'memory_forget', { memory_id: id }, READ)).text).toMatch(/^Proposed to the admins/)
+    expect(await row(id)).toMatchObject({ status: 'active' })
+  })
+  it('a server that can\'t say what the turn read takes nobody\'s word at once', async () => {
+    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name: 'memory_save', arguments: { scope: 'brand', text: 'We restock on Fridays' } } }) }),
+      { memberId: DANA, chatId: 'c_pend', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => now })
+    expect(await res.text()).toContain('It waits for an admin')
+  })
+})
+
+describe('nothing about a team rule changes without a record (failure 12)', () => {
+  const lineOf = async (id: string) => factLine((await store.byId(id))!)
+  it("an admin's at-once save, change and retirement each write a line; the words before stay with the fact, never in the line", async () => {
+    const start = await lastLineId(db)
+    const id = idOf(await call(DANA, 'memory_save', { scope: 'brand', text: 'We close at noon' }))
+    await call(DANA, 'memory_update', { memory_id: id, text: 'We close at one' })
+    expect(await db.prepare('SELECT text, earlier_text, changed_by FROM memories WHERE id = ?').bind(id).first()).toEqual({ text: 'We close at one', earlier_text: 'We close at noon', changed_by: DANA })
+    await call(DANA, 'memory_forget', { memory_id: id })
+    const lines = await linesSince(db, start)
+    expect(lines.map(l => [l.action, l.actor_id, l.target_id, JSON.parse(l.args_json)])).toEqual([
+      ['memory.saved', DANA, id, { memoryId: id }], ['memory.changed', DANA, id, { memoryId: id, rev: 1 }], ['memory.forgotten', DANA, id, { memoryId: id }],
+    ])
+    expect(await row(id)).toMatchObject({ status: 'forgotten', text: 'We close at one' })
+  })
+  it('a write that only waits, or a personal fact, writes no such line', async () => {
+    const start = await lastLineId(db)
+    const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We close at noon' }))
+    await call(LEO, 'memory_update', { memory_id: id, text: 'We close at one' })
+    const own = idOf(await call(DANA, 'memory_save', { scope: 'person', text: 'Dana wants tables' }))
+    await call(DANA, 'memory_update', { memory_id: own, text: 'Dana wants bullets' })
+    expect(await linesSince(db, start)).toEqual([])
+  })
+  it('Team memory names who last changed the rule and when: the admin, or whoever proposed the approved words', async () => {
+    const id = await approved('We close at noon', TOM)
+    expect(await lineOf(id)).toMatchObject({ source: 'Tom told your Inhouse agent in a task', at: { ms: T0 } })
+    now += DAY
+    await call(DANA, 'memory_update', { memory_id: id, text: 'We close at one' })
+    expect(await lineOf(id)).toMatchObject({ source: 'Dana told your Inhouse agent in a task', at: { ms: T0 + DAY } })
+    now += DAY
+    await call(LEO, 'memory_update', { memory_id: id, text: 'We close at two' })
+    expect(await lineOf(id)).toMatchObject({ source: 'Dana told your Inhouse agent in a task', at: { ms: T0 + DAY } })
+    now += DAY
+    await store.setBrandApproved({ id, approved: true, ifRev: (await store.byId(id))!.rev }, at())
+    expect(await lineOf(id)).toMatchObject({ text: 'We close at two', source: 'Leo told your Inhouse agent in a task', at: { ms: T0 + 3 * DAY } })
+    expect(await db.prepare('SELECT earlier_text FROM memories WHERE id = ?').bind(id).first('earlier_text')).toBe('We close at one')
+  })
+})
+
+describe('only the proposer and the admins see a proposal (failure 13)', () => {
+  const ELSES = "A change to that fact already waits for an admin's OK, so it can't be changed here. In this task, go by what the person told you. An admin decides on it in Settings > Team memory."
+  const SHARED: Turn = { personAsking: true, othersRead: true }
+  it.each<[string, string | null]>([['new words', 'UK orders ship with DPD'], ['a retirement', null]])('%s proposed by a member: nobody else can replace it, clear it or hear its words', async (_what, words) => {
+    const id = await approved('UK orders ship with Royal Mail')
+    await (words === null ? call(LEO, 'memory_forget', { memory_id: id }) : call(LEO, 'memory_update', { memory_id: id, text: words }))
+    const before = await store.byId(id)
+    for (const [who, turn] of [[TOM, OWN], [SYSTEM_MEMBER_ID, {}], [TOM, SHARED], [LEO, SHARED], [DANA, SHARED]] as [string, Turn][]) {
+      for (const r of [
+        await call(who, 'memory_update', { memory_id: id, text: 'UK orders ship with Evri' }, turn),
+        await call(who, 'memory_update', { memory_id: id, text: 'UK orders ship with DPD' }, turn),
+        await call(who, 'memory_update', { memory_id: id, text: 'UK orders ship with Royal Mail' }, turn),
+        await call(who, 'memory_forget', { memory_id: id }, turn),
+      ]) expect(r).toEqual({ text: ELSES, data: { error: 'waiting_for_admin', message: ELSES }, isError: true })
+    }
+    expect(await store.byId(id)).toEqual(before)
+  })
+  it('an admin whose own change has to wait can replace it, and is told the words; the proposer hears it ended', async () => {
+    const id = await approved('UK orders ship with Royal Mail')
+    await call(LEO, 'memory_update', { memory_id: id, text: 'UK orders ship with DPD' })
+    await db.prepare('DELETE FROM notices').run()
+    const r = await call(DANA, 'memory_update', { memory_id: id, text: 'UK orders ship with Evri' }, { personAsking: true, readFirst: true })
+    expect(r.text).toMatch(/ It replaces an earlier proposal: "UK orders ship with DPD"\.$/)
+    expect(await notices('memory_decided')).toMatchObject([{ member: LEO, body: 'Not approved: "UK orders ship with DPD". The team still uses: "UK orders ship with Royal Mail"' }])
+  })
+  it("an admin's own words end somebody's proposal: the proposer hears whether it is what they asked for", async () => {
+    const heard = async (proposed: string | null, act: (id: string) => Promise<unknown>) => {
+      await db.batch(['DELETE FROM memories', 'DELETE FROM notice_reads', 'DELETE FROM notices'].map(s => db.prepare(s)))
+      const id = await approved('We close at noon')
+      await (proposed === null ? call(LEO, 'memory_forget', { memory_id: id }) : call(LEO, 'memory_update', { memory_id: id, text: proposed }))
+      await act(id)
+      return (await notices('memory_decided')).filter(b => b.member === LEO).map(b => b.body)
+    }
+    expect(await heard('We close at one', id => call(DANA, 'memory_update', { memory_id: id, text: 'We close at two' }))).toEqual(['Not approved: "We close at one". The team\'s rule now says: "We close at two"'])
+    expect(await heard('We close at one', id => call(DANA, 'memory_update', { memory_id: id, text: 'We close at one' }))).toEqual(['Approved. The team\'s rule now says: "We close at one"'])
+    expect(await heard('We close at one', id => call(DANA, 'memory_update', { memory_id: id, text: 'We close at noon' }))).toEqual(['Not approved: "We close at one". The team still uses: "We close at noon"'])
+    expect(await heard('We close at one', id => call(DANA, 'memory_forget', { memory_id: id }))).toEqual(['Not approved: "We close at one". The team no longer uses: "We close at noon"'])
+    expect(await heard(null, id => call(DANA, 'memory_forget', { memory_id: id }))).toEqual(['Approved. The team no longer uses: "We close at noon"'])
+    expect(await heard(null, id => call(DANA, 'memory_update', { memory_id: id, text: 'We close at two' }))).toEqual(['Not approved, so the team still uses: "We close at two"'])
+  })
+  it('in a chat others read, a save never shows what waits, not even the person\'s own', async () => {
+    await call(LEO, 'memory_save', { scope: 'brand', text: 'Free shipping starts at 75 euro' })
+    expect((await call(LEO, 'memory_save', { scope: 'brand', text: 'Free shipping covers Ireland' }, SHARED)).text).not.toContain('75 euro')
+  })
+
+  const step = fc.record({ who: fc.constantFrom('leo' as const, 'tom' as const, 'routine' as const, 'shared' as const), op: fc.constantFrom('change' as const, 'again' as const, 'back' as const, 'retire' as const, 'search' as const, 'list' as const, 'save' as const) })
+  test.prop([fc.array(step, { minLength: 3, maxLength: 16 })], { numRuns: 40 })('whatever two members, a routine and a shared channel propose, no answer holds words only somebody else proposed', async steps => {
+    await db.prepare('DELETE FROM memories').run()
+    const AS = { leo: [LEO, OWN], tom: [TOM, OWN], routine: [SYSTEM_MEMBER_ID, {}], shared: [LEO, SHARED] } as const satisfies Record<string, readonly [string, Turn]>
+    const id = await approved('Parcels leave from the north dock')
+    // Every proposal's words are its own, and hold a mark of who proposed them.
+    const mark = { leo: 'quince', tom: 'walnut', routine: 'saffron', shared: 'juniper' }
+    let k = 0
+    let last = 'Parcels leave from the north dock'
+    for (const s of steps) {
+      const [who, turn] = AS[s.who]
+      const mine = `Parcels leave from the ${mark[s.who]} dock ${++k}`
+      const r = s.op === 'change' ? await call(who, 'memory_update', { memory_id: id, text: mine }, turn)
+        : s.op === 'again' ? await call(who, 'memory_update', { memory_id: id, text: last }, turn)
+          : s.op === 'back' ? await call(who, 'memory_update', { memory_id: id, text: 'Parcels leave from the north dock' }, turn)
+            : s.op === 'retire' ? await call(who, 'memory_forget', { memory_id: id }, turn)
+              : s.op === 'search' ? await call(who, 'memory_search', { query: 'parcels dock' }, turn)
+                : s.op === 'list' ? await call(who, 'memory_list', {}, turn)
+                  : await call(who, 'memory_save', { scope: 'brand', text: mine }, turn)
+      if (s.op === 'change') last = mine
+      const got = JSON.stringify(r)
+      // What Leo proposed in the shared channel is Leo's own in a chat only Leo reads; never the other way round.
+      for (const [other, word] of Object.entries(mark)) if (other !== s.who && !(s.who === 'leo' && other === 'shared') && !(s.op === 'again' && last.includes(word))) expect(got, `${s.who} ${s.op}`).not.toContain(word)
+    }
+    expect(await store.byId(id)).toMatchObject({ status: 'active', text: 'Parcels leave from the north dock' })
+  })
+})
+
+describe('words that wait already (failure 14)', () => {
+  it('a member who says them again hears that they still wait, for a save and for a change', async () => {
+    const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' }))
+    const still = `It's saved already and still waits for an admin's OK (memory_id: ${id}), so don't rely on it until then.`
+    expect((await call(TOM, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' })).text).toBe(still)
+    expect((await call(LEO, 'memory_update', { memory_id: id, text: 'We never ship to PO boxes' })).text).toBe(still)
+    expect(await row(id)).toMatchObject({ status: 'waiting' })
+  })
+  it("an admin's own words make them count at once, with a line, and whoever saved them hears it", async () => {
+    const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' }))
+    const start = await lastLineId(db)
+    expect((await call(DANA, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' })).text).toMatch(new RegExp(`^Saved for the team \\(memory_id: ${id}\\)\\. It counts from now\\.`))
+    expect(await row(id)).toMatchObject({ status: 'active' })
+    expect((await linesSince(db, start)).map(l => [l.action, l.actor_id])).toEqual([['memory.saved', DANA]])
+    expect(await notices('memory_decided')).toMatchObject([{ member: LEO, body: 'Approved. It counts for the team now: "We never ship to PO boxes"' }])
+    expect(await unread(DANA)).toBe(0)
+    const own = idOf(await call(DANA, 'memory_save', { scope: 'brand', text: 'We close at noon' }, {}))
+    expect((await call(DANA, 'memory_update', { memory_id: own, text: 'We close at noon' })).text).toBe(`Changed (memory_id: ${own}). It counts from now.`)
+    expect(await row(own)).toMatchObject({ status: 'active' })
+  })
+  it('never with contact details, in a turn that read something first, or with approval on', async () => {
+    const contact = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'Support is help@brand.example' }))
+    expect((await call(DANA, 'memory_save', { scope: 'brand', text: 'Support is help@brand.example' })).text).toContain('still waits')
+    const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' }))
+    expect((await call(DANA, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' }, { personAsking: true, readFirst: true })).text).toContain('still waits')
+    await ask('true')
+    expect((await call(DANA, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' })).text).toContain('still waits')
+    expect([await row(contact), await row(id)]).toMatchObject([{ status: 'waiting' }, { status: 'waiting' }])
   })
 })
 
