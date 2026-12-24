@@ -1,7 +1,7 @@
 // The brand's purchase orders (`purchase_orders`): filled in from what's known (order-args.ts), made once a person
 // approves, and counted as on their way until the stock comes in, the day it's expected passes or a person closes it.
 // Inhouse never contacts a supplier: an order is a record and a file, and the person sends it.
-import { orderReady } from '../../shared/purchase-order.ts'
+import { arrivesOn, orderReady } from '../../shared/purchase-order.ts'
 import { orderName } from '../../shared/reorder.ts'
 import type { TurnFile } from '../../shared/contract/runs.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -9,13 +9,15 @@ import type { KeyedBucket } from '../db/r2-keys.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { PurchaseOrderArgsSchema } from '../outbox/operations/purchase-order-create.ts'
 import type { OutboxActionRow } from '../outbox/types.ts'
+import { DAY_PASSED } from '../outbox/words.ts'
 import { safeError } from '../safe-error.ts'
 import { brandZone } from '../today/result.ts'
 import { XLSX_TYPE, orderFile, orderFileName } from './order-file.ts'
 import { checkDay } from './plan.ts'
+import { WORDS } from './words.ts'
 
 /** What a send answers (outbox/hub-call.ts `ResultSchema`): made, or for sure not. */
-type Answer = { ok: true; value: { ref: string } } | { ok: false; error: { code: 'upstream_unavailable' }; sent: 'no' }
+type Answer = { ok: true; value: { ref: string } } | { ok: false; error: { code: 'upstream_unavailable' | typeof DAY_PASSED }; sent: 'no' }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 
@@ -26,14 +28,19 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).p
  */
 export async function makeOrder(d: { db: D1Database; bucket: Pick<KeyedBucket, 'put'>; nowMs: number }, row: Pick<OutboxActionRow, 'id' | 'chat_id' | 'turn_id' | 'asked_by' | 'args_json'>): Promise<{ answer: Answer; file: TurnFile | null }> {
   const { db, nowMs } = d
-  const order = PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json))
-  const made = (number: number): Answer => ({ ok: true, value: { ref: orderReady(number, order.supplier) } })
-  const before = await db.prepare('SELECT (SELECT number FROM purchase_orders WHERE action_id = ?) AS mine, (SELECT COALESCE(MAX(number), 0) FROM purchase_orders) AS last').bind(row.id).first<{ mine: number | null; last: number }>()
-  if (before!.mine !== null) return { answer: made(before!.mine), file: null }
+  const asked = PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json))
+  const before = await db.prepare('SELECT (SELECT number FROM purchase_orders WHERE action_id = ?1) AS mine, (SELECT expected_on FROM purchase_orders WHERE action_id = ?1) AS day, (SELECT COALESCE(MAX(number), 0) FROM purchase_orders) AS last')
+    .bind(row.id).first<{ mine: number | null; day: string | null; last: number }>()
+  const made = (number: number, day: string): Answer => ({ ok: true, value: { ref: orderReady(number, asked.supplier, asked.deliveryDays === undefined ? undefined : WORDS.day(day)) } })
+  if (before!.mine !== null) return { answer: made(before!.mine, before!.day!), file: null }
+  const tz = await brandZone(db)
+  const today = checkDay(tz, nowMs)
+  const order = { ...asked, expectedOn: arrivesOn(asked, today) }
+  // The person approved a day that is gone: an order for it would never count as on its way, so none is made.
+  if (order.expectedOn < today) return { answer: { ok: false, error: { code: DAY_PASSED }, sent: 'no' }, file: null }
   const number = before!.last + 1
   try {
-    const tz = await brandZone(db)
-    const bytes = orderFile(orderName(number), order, checkDay(tz, nowMs))
+    const bytes = orderFile(orderName(number), order, today)
     const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes))
     const fileId = newFileId()
     const name = orderFileName(orderName(number), order.supplier)
@@ -60,12 +67,12 @@ export async function makeOrder(d: { db: D1Database; bucket: Pick<KeyedBucket, '
           VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, NULL, ?)`,
       ).bind(fileId, row.chat_id, path, name, XLSX_TYPE, bytes.byteLength, sha256, key, row.turn_id, nowMs),
     ])
-    return { answer: made(number), file: row.turn_id === null ? null : { turnId: row.turn_id, fileId, name, bytes: bytes.byteLength, contentType: XLSX_TYPE } }
+    return { answer: made(number, order.expectedOn), file: row.turn_id === null ? null : { turnId: row.turn_id, fileId, name, bytes: bytes.byteLength, contentType: XLSX_TYPE } }
   } catch (err) {
     console.error({ event: 'purchase_order_failed', actionId: row.id, error: safeError(err) })
-    const mine = await db.prepare('SELECT number FROM purchase_orders WHERE action_id = ?').bind(row.id).first<{ number: number }>()
+    const mine = await db.prepare('SELECT number, expected_on FROM purchase_orders WHERE action_id = ?').bind(row.id).first<{ number: number; expected_on: string }>()
     // Another order took the number meanwhile (a send that outlived its time): made again with the next one.
     if (mine === null && await db.prepare('SELECT 1 FROM purchase_orders WHERE number = ?').bind(number).first() !== null) return makeOrder(d, row)
-    return { answer: mine !== null ? made(mine.number) : { ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' }, file: null }
+    return { answer: mine !== null ? made(mine.number, mine.expected_on) : { ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' }, file: null }
   }
 }

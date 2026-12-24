@@ -15,6 +15,7 @@ import { plusDays } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
+import { wordsFor } from '../egress/action-words.ts'
 import { cardOf } from '../outbox/card.ts'
 import { outboxSendWith, sendAction } from '../outbox/dispatch.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
@@ -99,7 +100,7 @@ describe('one approval, one order (failure 1)', () => {
   it('two makers of one approval at once leave one order and one file', async () => {
     const row = (await rowOf(db, (await ask(input(996))).id))!
     const both = await Promise.all([1, 2].map(() => makeOrder({ db, bucket: env.FILES, nowMs: NOW }, row)))
-    expect(both.map(b => b.answer)).toEqual(Array(2).fill({ ok: true, value: { ref: 'PO-1 is ready. Nothing was sent to Kestrel Supply.' } }))
+    expect(both.map(b => b.answer)).toEqual(Array(2).fill({ ok: true, value: { ref: 'PO-1 is ready, expected Nov 30. Nothing was sent to Kestrel Supply.' } }))
     expect([(await orders()).length, (await files()).length, both.filter(b => b.file !== null).length]).toEqual([1, 1, 1])
   })
 })
@@ -122,7 +123,7 @@ it("the send task makes the order and tells the open task about its file, once (
 describe('what is asked and made (failures 2, 3)', () => {
   it('its card carries the order for its table, with no row of its own ids', async () => {
     const card = cardOf(await ask(input(996)), { memberId: ASKER, role: 'member' }, NOW)
-    expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
+    expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', deliveryDays: 14, lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
     expect(card.can).toMatchObject({ approve: true, deny: true, allowOnce: false, alwaysAllow: false })
   })
   it('an unclear order is settled only as Inhouse has it on record: made if it is there, not made if it is not (failure 6)', async () => {
@@ -155,7 +156,7 @@ describe('what is asked and made (failures 2, 3)', () => {
     expect([a.verdict, a.guardrail, a.approver, a.account_id, a.units, a.grant_id]).toEqual(['exact', 'money', ASKER, 'inhouse', 3_834_600, null])
     expect(JSON.parse(a.card_json)).toEqual({
       title: 'Order 996 units from Kestrel Supply', label: 'Inhouse', nudge: false,
-      lines: ['996 × Ridge 30L Pack (RIDGE-30), $38.50 each, $38,346', 'Total: $38,346', 'Expected: Nov 30', 'Nothing is sent to the supplier. You get the file and a message to send.'],
+      lines: ['996 × Ridge 30L Pack (RIDGE-30), $38.50 each, $38,346', 'Total: $38,346', 'Expected: 14 days after it’s approved', 'Nothing is sent to the supplier. You get the file and a message to send.'],
     })
     for (const choice of ['once', 'always'] as const) expect(await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, a.id, { choice, ifRev: a.rev })).toHaveProperty('refused')
   })
@@ -187,9 +188,106 @@ describe('what is asked and made (failures 2, 3)', () => {
   it('counts the days from the order, not from a stock read of an earlier day', async () => {
     expect(await orderArgs(db, input(5), NOW + DAY_MS)).toMatchObject({ args: { expectedOn: '2026-12-01' } })
   })
+  it('refuses stock read days ago, and takes a read from before a weekend', async () => {
+    expect(await orderArgs(db, input(5), NOW + DAY_MS)).toHaveProperty('args')
+    expect(await orderArgs(db, input(5), NOW + 3 * DAY_MS)).toHaveProperty('args')
+    for (const days of [4, 10]) expect(await orderArgs(db, input(5), NOW + days * DAY_MS)).toEqual({ why: expect.stringContaining(`last read this store's stock ${days} days ago`) })
+  })
+  it('counts the delivery days from the approval, however late it comes, so its units are on their way until the real day', async () => {
+    await save(variant(1), 'delivery_days', 3)
+    const a = await ask(input(996))
+    const at = NOW + 5 * DAY_MS
+    await outbox(db, () => at).answer({ memberId: ASKER, role: 'member' }, a.id, { choice: 'approve', ifRev: a.rev })
+    await send(a.id, at)
+    expect((await orders())[0]).toMatchObject({ expected_on: '2026-11-24' })
+    expect(onOrder(await openOrders(db, TZ, '2026-11-21', 0), variant(1), '2026-11-21')).toEqual({ ordered: 996, overdue: null })
+    const row = (await rowOf(db, a.id))!
+    expect(cardOf(row, { memberId: ASKER, role: 'member' }, at).result).toBe('PO-1 is ready, expected Nov 24. Nothing was sent to Kestrel Supply.')
+    const [f] = await files()
+    expect(utils.sheet_to_json(readBook(await (await env.FILES.get(f!.r2_key))!.arrayBuffer()).Sheets['PO-1']!, { header: 1, blankrows: false })).toEqual(expect.arrayContaining([['Order date', 'November 21, 2026'], ['Expected', 'November 24, 2026']]))
+  })
+  it('keeps a day the person named, and makes no order once that day has passed, saying why', async () => {
+    const late = async (nowMs: number) => {
+      const a = await ask({ ...input(996), expected_on: '2026-11-18' })
+      expect(JSON.parse(a.card_json)).toMatchObject({ lines: expect.arrayContaining(['Expected: Nov 18']) })
+      await outbox(db, () => nowMs).answer({ memberId: ASKER, role: 'member' }, a.id, { choice: 'approve', ifRev: a.rev })
+      await send(a.id, nowMs)
+      const row = (await rowOf(db, a.id))!
+      return { state: row.state, card: cardOf(row, { memberId: ASKER, role: 'member' }, nowMs).result, agent: wordsFor(row, 'Sam', false) }
+    }
+    expect(await late(NOW + 3 * DAY_MS)).toEqual({
+      state: 'failed', card: 'The order wasn’t made: the day it should arrive had passed. Ask for it again with a new day.',
+      agent: "The order wasn't made, and nothing was saved: the day it should arrive had passed. Ask the person for a new day.",
+    })
+    expect([await orders(), await files()]).toEqual([[], []])
+    expect(await late(NOW + 2 * DAY_MS)).toMatchObject({ state: 'sent', card: 'PO-1 is ready. Nothing was sent to Kestrel Supply.' })
+    expect((await orders())[0]).toMatchObject({ expected_on: '2026-11-18' })
+  })
   it('refuses while the stock was never read', async () => {
     await db.prepare('DELETE FROM stock_sales_days').run()
     expect(await orderArgs(db, input(5), NOW)).toMatchObject({ why: expect.stringContaining("hasn't read this store's stock") })
+  })
+  const from = (chatId: string, toolUseId = 'tu_other', turnId = 't_other') => ({ chatId, toolUseId, turnId })
+  it('refuses a product already on an order nobody has answered, whichever task asked, until that one is answered or runs out', async () => {
+    const other = (nowMs = NOW) => orderArgs(db, { lines: [...input(5).lines] }, nowMs, from('c_other'))
+    const waiting = { why: 'Nothing was asked: an order for Ridge 30L Pack is already waiting to be approved, so another would buy it twice. Leave it off this order, and tell the person.' }
+    const first = await ask(input(996))
+    expect(await other()).toEqual(waiting)
+    // The same task the next day: another expected day, so another payload.
+    expect(await orderArgs(db, input(996), NOW + DAY_MS, from(CHAT, 'tu_later'))).toEqual({ why: expect.stringContaining(`(approval_id: ${first.id})`) })
+    // The very same call or the very same order there is the card itself, which the outbox answers with.
+    expect(await orderArgs(db, input(996), NOW + DAY_MS, from(CHAT, first.tool_use_id!))).toHaveProperty('args')
+    expect(await orderArgs(db, input(996), NOW, from(CHAT, 'tu_later'))).toHaveProperty('args')
+    await save(variant(2), 'delivery_days', 14)
+    expect(await orderArgs(db, input(5, 2), NOW, from('c_other'))).toHaveProperty('args')
+    await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, first.id, { choice: 'deny', ifRev: first.rev })
+    expect(await other()).toHaveProperty('args')
+    // Approved and not made yet: still one order for the same need.
+    const second = await ask(input(996))
+    await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, second.id, { choice: 'approve', ifRev: second.rev })
+    expect(await other()).toEqual(waiting)
+    await send(second.id, NOW)
+    expect(await other()).toHaveProperty('args')
+    const third = await ask(input(50))
+    const late = third.expires_at_ms
+    await readStock(late, [PACK])
+    expect(await other(late - 1)).toEqual(waiting)
+    expect(await other(late)).toHaveProperty('args')
+  })
+  it("a change to the task's own waiting order says how to take that one back, and goes through once it is", async () => {
+    const first = await ask(input(996))
+    const change = () => orderArgs(db, input(500), NOW, from(CHAT, 'tu_later'))
+    expect(await change()).toEqual({ why: `Nothing was asked: an order for Ridge 30L Pack already waits for an answer in this task (approval_id: ${first.id}). To change it, take it back with approval_withdraw, then make the order again with the change.` })
+    expect(await outbox(db, () => NOW).withdraw({ kind: 'agent', chatId: CHAT, turnId: 't_later' }, first.id, { ifRev: first.rev })).not.toHaveProperty('refused')
+    expect(await change()).toMatchObject({ args: { lines: [{ quantity: 500 }] } })
+  })
+  it('refuses a product on an order made since the plan was read, and takes a top-up asked for from a newer plan', async () => {
+    const used = (chatId: string, turnId: string, n: number, tool: string, atMs: number) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)").bind(turnId, n, chatId, tool, atMs).run()
+    await db.prepare('DELETE FROM tool_calls').run()
+    const PLAN = 'mcp__inhouse__supply_get'
+    await used('c_b', 't_b', 0, PLAN, NOW - 2_000)
+    // No plan of its own: its turn began before the order.
+    await used('c_c', 't_c', 0, 'mcp__inhouse__memory_search', NOW - 1_000)
+    const made = (await rowOf(db, await order(996)))!
+    const at = NOW + 60_000
+    const stale = { why: 'Nothing was asked: PO-1 for Ridge 30L Pack was made after this plan was read, so it may cover the same need. Read supply_get again and order what is still short, or what the person still wants on top of it.' }
+    expect(await orderArgs(db, input(996), at, from('c_b', 'tu_b', 't_b'))).toEqual(stale)
+    // The person answered in between: the plan is still the one read before.
+    expect(await orderArgs(db, input(996), at, from('c_b', 'tu_b2', 't_b2'))).toEqual(stale)
+    expect(await orderArgs(db, input(996), at, from('c_c', 'tu_c', 't_c'))).toEqual(stale)
+    // The call that made it, sent again, gets its own order.
+    await used(CHAT, 't_po', 0, PLAN, NOW - 1_000)
+    expect(await orderArgs(db, input(996), at, from(CHAT, made.tool_use_id!, 't_po'))).toHaveProperty('args')
+    // A plan read since, and a turn that began since.
+    await used('c_b', 't_b2', 0, PLAN, NOW + 30_000)
+    expect(await orderArgs(db, input(50), at, from('c_b', 'tu_b3', 't_b2'))).toHaveProperty('args')
+    await used('c_d', 't_d', 0, 'mcp__actions__purchase_order_create', at)
+    expect(await orderArgs(db, input(50), at, from('c_d', 'tu_d', 't_d'))).toHaveProperty('args')
+    // Another product, and an order that is closed.
+    await save(variant(2), 'delivery_days', 14)
+    expect(await orderArgs(db, input(5, 2), at, from('c_c', 'tu_c', 't_c'))).toHaveProperty('args')
+    await closeOrder(db, 1, 'cancelled', { memberId: ASKER, nowMs: at })
+    expect(await orderArgs(db, input(996), at, from('c_c', 'tu_c', 't_c'))).toHaveProperty('args')
   })
   it('needs no connected tool, and never goes to the hub', async () => {
     await db.prepare('DELETE FROM connector_accounts').run()
@@ -201,6 +299,12 @@ describe('what is asked and made (failures 2, 3)', () => {
       notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 },
     })
     expect([outcome.kind, called, HUB_FACTS.some(h => h.accountId === a.account_id)]).toEqual(['sent', 0, false])
+  })
+  it('asks for a large total in a currency with small units, as for any other', async () => {
+    await readStock(NOW, [{ ...PACK, cost: 15_000_000 }], 'IDR')
+    const a = await ask(input(100))
+    expect([a.state, a.units]).toEqual(['waiting', 1_500_000_000])
+    expect(cardOf(a, { memberId: ASKER, role: 'member' }, NOW).purchaseOrder).toMatchObject({ currency: 'IDR', lines: [{ quantity: 100, unitCost: 15_000_000 }] })
   })
   it('sums the money it stands for', () => {
     const args = { supplier: 'S', currency: 'USD', expectedOn: TODAY, lines: [{ variantId: variant(1), sku: null, title: 'A', quantity: 3, unitCost: 250 }, { variantId: variant(2), sku: null, title: 'B', quantity: 1, unitCost: 1 }] }
@@ -224,7 +328,7 @@ describe('a write that failed (failure 6)', () => {
       await db.prepare("INSERT OR IGNORE INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (1, 'ac_other', 'Fieldhouse Goods', 'USD', '2026-11-30', 'm_system', 1)").run()
       return env.FILES.put(...x)
     }) as KeyedBucket['put'] }
-    expect((await makeOrder({ db, bucket, nowMs: NOW }, row)).answer).toMatchObject({ ok: true, value: { ref: 'PO-2 is ready. Nothing was sent to Kestrel Supply.' } })
+    expect((await makeOrder({ db, bucket, nowMs: NOW }, row)).answer).toMatchObject({ ok: true, value: { ref: 'PO-2 is ready, expected Nov 30. Nothing was sent to Kestrel Supply.' } })
     expect([(await orders()).map(o => o.number), (await files()).map(f => f.name)]).toEqual([[1, 2], ['PO-2 Kestrel Supply.xlsx']])
   })
   it('leaves nothing, says so and can be asked again', async () => {
@@ -270,7 +374,7 @@ describe('on its way (failures 4, 5)', () => {
       ...Object.entries(sold).filter(([d]) => d < day).map(([d, n]) => db.prepare('INSERT OR REPLACE INTO stock_sales_days (local_date, tz, units_json, read_at_ms) VALUES (?, ?, json_object(?, ?), ?)').bind(d, TZ, variant(1), n, at)),
       db.prepare('UPDATE stock_levels SET available = ?, read_at_ms = ? WHERE variant_id = ?').bind(available, at, variant(1)),
     ])
-    return { at, open: await openOrders(db, TZ, day) }
+    return { at, open: await openOrders(db, TZ, day, at) }
   }
   const cameIn = (open: Awaited<ReturnType<typeof openOrders>>) => open.map(o => [o.number, o.lines[0]!.cameIn, o.arrived])
   const make = (id: string, quantity: number, nowMs: number, expectedOn = '2026-12-31', lines = [{ variantId: variant(1), sku: null as string | null, title: 'Ridge 30L Pack', quantity, unitCost: 100 }]) => makeOrder({ db, bucket: { put: (async () => null) as unknown as KeyedBucket['put'] }, nowMs }, {
@@ -281,6 +385,18 @@ describe('on its way (failures 4, 5)', () => {
     await readOn(TODAY, 2, {})
     await make('ac_1', 10, NOW)
     expect(cameIn((await readOn('2026-11-17', 2, { [TODAY]: 10 })).open)).toEqual([[1, 0, false]])
+  })
+  it("a delivery between the stock read and a later day's order never counts as that order's", async () => {
+    await readOn(TODAY, 40, {})
+    const at = NOW + 10 * DAY_MS
+    await make('ac_1', 560, at)
+    const day = plusDays(TODAY, 11)
+    const sold = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [plusDays(TODAY, i), 10]))
+    const read = await readOn(day, 450, sold)
+    expect(cameIn(read.open)).toEqual([[1, null, false]])
+    await closeArrived(db, read.open, read.at)
+    expect(await orders()).toMatchObject([{ number: 1, closed_why: null }])
+    expect(onOrder(await openOrders(db, TZ, day, read.at), variant(1), day)).toEqual({ ordered: 560, overdue: null })
   })
   // Each day: the stock read, what sold the days before, what the person says, and the units of an order made then.
   type Told = [order: number, why: 'arrived' | 'cancelled' | 'not_sent']
@@ -306,7 +422,7 @@ describe('on its way (failures 4, 5)', () => {
       if (d.close !== undefined) await closeOrder(db, d.close[0], d.close[1], { memberId: ASKER, nowMs: at })
       if (d.order !== undefined) await make(`ac_${++made}`, d.order, at)
     }
-    const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1))).at(-1)!
+    const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1), 0)).at(-1)!
     expect([newest.number, newest.lines[0]!.cameIn, newest.arrived]).toEqual([made, null, false])
     // Still on its way whole, until its day.
     expect(onOrder([newest], variant(1), '2026-12-31').ordered).toBe(newest.lines[0]!.quantity)
@@ -329,7 +445,7 @@ describe('on its way (failures 4, 5)', () => {
     const both = async (day: string, n: number) => {
       const { at } = await readOn(day, n, {})
       await db.prepare('UPDATE stock_levels SET available = ?, read_at_ms = ? WHERE variant_id = ?').bind(n, at, variant(2)).run()
-      return openOrders(db, TZ, day)
+      return openOrders(db, TZ, day, at)
     }
     await both(TODAY, 0)
     await make('ac_1', 100, NOW, '2026-12-31', [line(1), line(2)])
@@ -370,7 +486,7 @@ describe('on its way (failures 4, 5)', () => {
       }
       await closeArrived(db, open, at)
       const out = all.filter(o => o.closed === 'no' && o.day >= day).reduce((n, o) => n + o.quantity - o.own, 0)
-      expect(onOrder(await openOrders(db, TZ, day), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
+      expect(onOrder(await openOrders(db, TZ, day, at), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
       const said = d.close === null ? undefined : all[d.close.order]
       if (said?.closed === 'no' && (d.close!.why !== 'not_sent' || said.own === 0)) {
         await closeOrder(db, d.close!.order + 1, d.close!.why, { memberId: ASKER, nowMs: at })

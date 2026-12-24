@@ -10,11 +10,13 @@ import type { AgentData, ResourceStatus } from './agent/types'
 import { DOCK_MS, DRAW_MS, OPTICAL_SHIFT, START_SIZE } from './shell/handoff-motion'
 import { SIGNED_IN_KEY } from './shell/start-screen'
 
-const env = vi.hoisted(() => ({
-  meta: { status: 'loading' } as { status: string; error?: string },
-  listeners: new Set<() => void>(),
-  reduced: false,
-}))
+const env = vi.hoisted(() => {
+  let letLogoIn!: () => void
+  const logoIn = new Promise<void>(resolve => { letLogoIn = resolve })
+  return { meta: { status: 'loading' } as { status: string; error?: string }, listeners: new Set<() => void>(), reduced: false, logoIn, letLogoIn }
+})
+// The logo's code comes when the test lets it in (`openLogo`), as its own file does after the loading screen.
+vi.mock('./shell/Handoff', async importOriginal => { await env.logoIn; return importOriginal() })
 // The product's entry (no demo) over the sample agent, whose first read answers when the test says.
 vi.mock('@client', async () => {
   const { MockAgent } = await import('./agent/mock')
@@ -84,10 +86,19 @@ function flightAt() {
 }
 /** Only the sidebar's own mark shows. */
 const landed = () => { expect(flight()).toBeNull(); expect(sidebarMark()!.style.visibility).toBe('') }
+/**
+ * The loading screen with its logo on and waiting for its first frame. The code comes in inside `act`: outside it, React
+ * shows the logo a moment before the effect that asks for that frame, and a frame given in between draws nothing.
+ */
+async function openLogo() {
+  await open()
+  const { handoffChunk } = await import('./shell/handoff-chunk')
+  await act(async () => { env.letLogoIn(); await handoffChunk.load() })
+  expect(logo()).not.toBeNull()
+}
 /** The loading screen up to a finished logo. */
 async function drawLogo() {
-  await open()
-  await vi.waitFor(() => expect(logo()).not.toBeNull())
+  await openLogo()
   await frame(1000)
   await frame(1000 + DRAW_MS)
   expect(logo()!.getAttribute('data-startup-mark')).toBe('drawn')
@@ -114,8 +125,7 @@ afterEach(async () => {
 
 describe('the loading screen', () => {
   test('says it is loading while the logo draws once and holds', async () => {
-    await open()
-    await vi.waitFor(() => expect(logo()).not.toBeNull())
+    await openLogo()
     expect(host.querySelector('h1')!.textContent).toBe('Loading Inhouse')
     expect(host.querySelector('[role="status"]')!.textContent).toBe('Loading…')
     expect(document.title).toBe('Inhouse')
@@ -132,8 +142,8 @@ describe('the loading screen', () => {
 
   test('with reduced motion is the finished logo at once, which never moves', async () => {
     env.reduced = true
-    await open()
-    await vi.waitFor(() => expect(logo()?.getAttribute('data-startup-mark')).toBe('drawn'))
+    await openLogo()
+    expect(logo()!.getAttribute('data-startup-mark')).toBe('drawn')
     await frame(1000)
     await frame(1000 + DRAW_MS)
     await ready()
@@ -166,8 +176,7 @@ describe('once the app is ready', () => {
   })
 
   test('a logo still drawing gives way to the shell at once', async () => {
-    await open()
-    await vi.waitFor(() => expect(logo()).not.toBeNull())
+    await openLogo()
     await frame(1000)
     await frame(1000 + DRAW_MS - 1)
     await ready()

@@ -30,8 +30,7 @@ import { raw } from './mock-actions-raw'
 import { itemsOf, orderDetail, type Item } from './mock-actions-items'
 import type { RawBatch, ToolKey, RawOperation, RawSingle, RawCeiling } from './mock-actions-raw'
 import { spendRow } from './mock-spend'
-import { orderReady } from '../../shared/purchase-order'
-import { orderRow, type ProposedOrder } from './mock-order'
+import { orderMade, orderRow, type ProposedOrder } from './mock-order'
 import { answeredGroup, groupCard, runGroup, type Group } from './mock-group'
 import { instantOf as instant } from '../lib/format'
 
@@ -391,7 +390,7 @@ export class MockActions {
       if (row.operation && !this.listed(row.operation)) { this.sendBack(row, raw.lapsed.channel_not_listed); return row }
       const n = row.card.batch?.itemCount ?? 0
       row.items = row.items.map(i => (i.n <= n ? { ...i, state: 'sent' as const, result: 'Sent.' } : i))
-      const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.purchaseOrder ? orderReady(1, row.card.purchaseOrder.supplier) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
+      const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.purchaseOrder ? orderMade(row.card.purchaseOrder, row.sendAtMs) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
       row.card = { ...row.card, state: 'sent', rev: row.card.rev + 1, can: NONE, result }
       row.finalAtMs = row.sendAtMs
       row.sendAtMs = null; this.h.changed({ actionId: row.card.id, rev: row.card.rev }); this.h.followedUp()

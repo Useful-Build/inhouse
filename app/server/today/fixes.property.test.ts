@@ -40,6 +40,31 @@ const busy = new Set<string>()
 const agent = { busyChats: async (ids: string[]) => ids.filter(id => busy.has(id)) }
 const today = todayStore({ db, tasks: agent })
 
+/**
+ * The same D1 for reading Today only: the reads asked for in one moment go as one batch, so the two viewers' reads after
+ * every step, some 20 statements each, cost one trip where they cost many. The steps' own writes and races use `db`.
+ */
+function readsTogether(): D1Database {
+  type Asked = { st: D1PreparedStatement; done: (r: D1Result) => void; failed: (e: unknown) => void }
+  let asked: Asked[] = []
+  const send = async () => {
+    const now = asked
+    asked = []
+    try {
+      const results = await db.batch(now.map(a => a.st))
+      now.forEach((a, i) => a.done(results[i]!))
+    } catch (e) {
+      for (const a of now) a.failed(e)
+    }
+  }
+  const all = (st: D1PreparedStatement) => new Promise<D1Result>((done, failed) => {
+    if (asked.push({ st, done, failed }) === 1) queueMicrotask(() => { void send() })
+  })
+  const read = (st: D1PreparedStatement) => ({ bind: (...values: unknown[]) => read(st.bind(...values)), all: () => all(st), first: async () => (await all(st)).results[0] ?? null })
+  return { prepare: (sql: string) => read(db.prepare(sql)) } as unknown as D1Database
+}
+const looks = todayStore({ db: readsTogether(), tasks: agent })
+
 /** A gap in the reads of one kind and not the other's. */
 const GAP: Record<Kind, string> = { 'late-orders': 'orders', oversold: 'products' }
 /** What a check said of a kind: found it, found it past the cap, couldn't read it, or read it and didn't find it. */
@@ -121,7 +146,7 @@ describe('a problem and its one fix', () => {
     const took = (k: Kind, by: Who, chat: string) => { held.set(k, { by, chat, doing: 'working', startedAt: now, ended: null, gone: false }); busy.add(chat) }
     /** The id of the card Today has for the kind now, or the first day's (a stale tab). */
     const cardOf = async (k: Kind, old: boolean) => {
-      return old ? first[k] : (await today.read(now)).items.find(i => i.title === k)?.id ?? first[k]
+      return old ? first[k] : (await looks.read(now)).items.find(i => i.title === k)?.id ?? first[k]
     }
 
     for (const s of steps) {
@@ -242,7 +267,7 @@ describe('a problem and its one fix', () => {
       const toDo: Kind[] = []
       for (const k of KINDS) if (onCard.has(k) || (seenBy?.kinds.has(k) && !asides.has(await itemId(k, seenBy.date)) && !covers(k))) toDo.push(k)
       await Promise.all(PEOPLE.map(async viewer => {
-        const answer = TodayAnswerSchema.parse(await today.read(now, false, viewer))
+        const answer = TodayAnswerSchema.parse(await looks.read(now, false, viewer))
         const shown = [...answer.items, ...answer.handled.map(h => h.item), ...answer.previous].filter(i => !i.id.startsWith('p_check_')).map(i => i.title)
         expect(new Set(shown).size, `one card per kind: ${shown.join(', ')}`).toBe(shown.length)
         const seen = Object.entries(answer.fixes ?? {}).map(([id, f]) => {
