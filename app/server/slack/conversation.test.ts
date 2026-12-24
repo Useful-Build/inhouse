@@ -267,6 +267,18 @@ describe('once, and to the end (failures 2 and 5)', () => {
     expect(await stores.slack.left(Date.now() + 10 * GIVE_UP_MS)).toEqual([])
   })
 
+  it.each([['private', { is_private: true }], ['archived', { is_archived: true }], ['shared with another company', { is_ext_shared: true }]])('one cut off in a channel made %s before it is taken up again leaves nothing working, and whoever asked is told', async (_what, now) => {
+    w.agent.refuseNext = 'draining'
+    const { ts } = await ask()
+    expect(inThread(ts).map(m => m.text)).toEqual(['Working on it.'])
+    Object.assign(w.slack.channels.get(CH)!, now)
+    await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 61_000 })
+    expect(whispered()).toEqual([expect.stringMatching(/isn’t on in this channel|channels shared with another company/)])
+    expect(inThread(ts)).toEqual([])
+    expect(w.agent.turns).toEqual([])
+    expect(await stores.slack.left(Date.now() + 10 * GIVE_UP_MS)).toEqual([])
+  })
+
   it('one that keeps failing ends after ten minutes, and whoever asked is told', async () => {
     w.slack.failNext.set('users.info', 'internal_error')
     await w.deliver('events', w.message({ ts: newTs() }))
