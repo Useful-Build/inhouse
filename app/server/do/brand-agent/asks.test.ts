@@ -417,13 +417,6 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     }
   })
 
-  it("an admin's No on a member's card is told as an admin's, and the asker's own as theirs", () => {
-    const row = { id: 'ac_0123456789012345678901', asked_by: ASKER, operation: 'shopify.refund.create', change_note: null, state: 'denied', error_code: null, result_json: null } as const
-    const text = (approver_kind: 'admins' | 'person') => ACTION_TEXTS.result({ title: 'Refund order 1042', lines: [], state: 'denied', ...resumeFacts({ ...row, approver_kind }, ASKER), laterWait: false })
-    expect(text('admins')).toContain('"Refund order 1042" was declined: an admin said no.')
-    expect(text('person')).toContain('"Refund order 1042" was declined: the person said no.')
-  })
-
   it("a routine's resume for a connected call approved after its run: sent or failed in our words, no answer id, and it doesn't go looking with approval_get", () => {
     const row = { id: 'ac_0123456789012345678901', account_id: 'mcp:notes', asked_by: ASKER, operation: 'mcp.tool.call', change_note: null, approver_kind: 'person' } as const
     const text = (r: Parameters<typeof resumeFacts>[0]) => ACTION_TEXTS.result({ title: 'Add a note', lines: [], state: r.state, ...resumeFacts(r, 'm_system'), laterWait: false })

@@ -1,6 +1,6 @@
 // AgentCore, part 2 of 4: submit, advance, start and the placement hooks.
-import { composeTurnPrompt, type SendTurnResult, type StartStep } from '../../../shared/contract/runs.ts'
-import { PROMPT_MAX_CHARS, RunStart as RunStartSchema, type OutputFormat } from '../../../shared/protocol/index.ts'
+import type { SendTurnResult, StartStep } from '../../../shared/contract/runs.ts'
+import { RunStart as RunStartSchema, type OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandAgentPorts, ChatFile, OnEnd, Refusal, SubmitTurn } from './ports.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
@@ -14,11 +14,10 @@ import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { callsMicro } from './turn-calls.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
-import { sha256Hex } from '../../egress/http.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
-import { notSavedLine, restartLine, slackLine, timeLine, TURN_CONTEXT_MAX_CHARS, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
-import { NOTES_MAX_CHARS, notesText } from '../../mcp/tools/memory/notes.ts'
+import { notSavedLine, restartLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import { startNotes, type StartNotes } from './start-notes.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
@@ -400,16 +399,11 @@ export class AgentCoreStart extends AgentCoreState {
       else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
     }
     // The saved notes, in what the message leaves of the runner's cap. Whether they are sent is settled with the session.
-    let notes: { text: string; stamp: string } | null = null
-    let othersRead = true
+    let notes: StartNotes | null = null, othersRead = true
     if (reads.notes !== null) {
       const saved = await reads.notes()
-      if (saved.ok) {
-        const sent = composeTurnPrompt({ text: t.text, quote: t.quote ?? undefined, attachments: atts }).length
-        const text = notesText(saved.value, Math.min(NOTES_MAX_CHARS, PROMPT_MAX_CHARS - sent - TURN_CONTEXT_MAX_CHARS - 4))
-        othersRead = saved.value.shared
-        if (text !== null) notes = { text, stamp: await sha256Hex(text) }
-      } else console.error({ event: 'turn_notes_unread', turnId, error: safeError(saved.error) })
+      if (saved.ok) [notes, othersRead] = [await startNotes(saved.value, { text: t.text, quote: t.quote ?? undefined, attachments: atts }), saved.value.shared]
+      else console.error({ event: 'turn_notes_unread', turnId, error: safeError(saved.error) })
     }
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
@@ -474,10 +468,8 @@ export class AgentCoreStart extends AgentCoreState {
     if (t.resume_json === null) {
       const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
       const restarted = expect === null && t.owner_id !== SYSTEM_MEMBER_ID && this.count('chat_id = ? AND turn_id != ? AND query_ran = 1', t.chat_id, t.turn_id) > 0
-      const lines = turnContext([
-        time ?? utcTimeLine(this.d.now()), slack, restarted ? restartLine(t.chat_id, othersRead) : null, notSavedLine(refused.files, refused.more),
-      ])
-      context = notesDue === null ? lines : `${notesDue.text}\n${lines}`
+      context = (notesDue === null ? '' : `${notesDue.text}\n`)
+        + turnContext([time ?? utcTimeLine(this.d.now()), slack, restarted ? restartLine(t.chat_id, othersRead) : null, notSavedLine(refused.files, refused.more)])
     }
     let start: StartWithoutToken
     try {
