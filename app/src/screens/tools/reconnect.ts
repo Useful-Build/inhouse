@@ -19,12 +19,12 @@ export async function connectTool(key: string, label: string, say: (text: string
   } catch { return false /* told by the agent's notice */ }
 }
 
-export type ReconnectOutcome = { kind: 'left' } | { kind: 'refused' | 'failed' } | { kind: 'needs-app'; slug: string }
+export type ReconnectOutcome = { kind: 'left' } | { kind: 'refused' | 'failed' } | { kind: 'needs-app' | 'ask-host'; slug: string }
 
 /** Starts a connection's sign-in again, as its tool page does: reads the connection, then the page's own guarded redirect. */
 export async function reconnectConnection(c: NonNullable<ToolDetail['connection']>): Promise<ReconnectOutcome> {
   let conn: Awaited<ReturnType<typeof agent.connections.read>>
   try { conn = await agent.connections.read(c.id) } catch { return { kind: 'failed' } }
   const r = await startSignInAgain(conn)
-  return r === 'needs-app' ? { kind: 'needs-app', slug: conn.slug } : { kind: r }
+  return r === 'needs-app' || r === 'ask-host' ? { kind: r, slug: conn.slug } : { kind: r }
 }

@@ -20,9 +20,9 @@ const panel = (page: Page) => page.getByRole('dialog')
 /** The question as sent, in the conversation (not the answer, not the chat's title). */
 const sent = (page: Page, text: string) =>
   page.getByRole('log', { name: 'Conversation' }).locator('[data-chat-msg]:not([data-answer])').filter({ hasText: text })
-/** How Ask Inhouse starts: the finding's own facts quoted, its title first. */
-const asked = (title: string) => `About this finding from today's check: "${title}.`
 const STUCK = 'Order #4821 is stuck for 4 days'
+/** The question for its area, as its card has none of its own: the window's Ask Inhouse sends it with the finding's facts as the quote. */
+const STUCK_ASK = 'Which orders are affected, and what should we check first?'
 /** The payout's post leans on team memory (its rate card); the oversell is a finding since #726. */
 const PAYOUT = 'Amazon paid out $1,240 less than expected'
 const OVERSELL = 'Trail Shell Jacket (M, Olive) is oversold by 5'
@@ -39,13 +39,15 @@ test('Problem panel: Ask starts a chat with the question, the panel closes, and 
 
   await expect(panel(page)).toHaveCount(0)
   await expect(page).toHaveURL(/#\/chats\/(?!new$|all$)[^/]+$/)
-  await expect(sent(page, asked(STUCK))).toHaveCount(1)
+  await expect(sent(page, STUCK_ASK)).toHaveCount(1)
+  await expect(sent(page, STUCK_ASK)).toContainText(STUCK)
   const url = page.url()
 
   // The question is the chat: it's still there after a reload, at the same link.
   await page.reload()
   await expect(page).toHaveURL(url)
-  await expect(sent(page, asked(STUCK))).toHaveCount(1)
+  await expect(sent(page, STUCK_ASK)).toHaveCount(1)
+  await expect(sent(page, STUCK_ASK)).toContainText(STUCK)
 
   // The draft itself is untouched: still in Approvals, still needing you.
   await page.evaluate(() => { location.hash = '#/approvals' })

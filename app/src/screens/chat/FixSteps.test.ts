@@ -95,6 +95,18 @@ describe('before the answer', () => {
     // Any number can be open at once.
     expect([1, 2, 3].map(n => trigger(n).getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true'])
   })
+  test('a step that uses a tool nobody has reviewed says how much, closed and opened', async () => {
+    const lines = ['order_id: 1001', 'reason: "late"', 'amount: 500']
+    const refund: ActionStep = { ...REPLY, n: 1, id: id(1), title: 'Refund order in Acme', summary: 'Refund order in Acme', lines, guardrail: 'unreviewed', tool: { accountId: 'mcp:acme', label: 'Acme' } }
+    await show(fix({}, [refund, { ...TAG, n: 2, id: id(2) }]))
+    const args = () => [...step(1).querySelectorAll('[data-arg]')].map(a => a.textContent)
+    expect(args()).toEqual(['Amount500', 'Order id1001'])
+    expect(step(1).querySelector('[data-step-more]')!.textContent).toBe('and 1 more')
+    await press(trigger(1))
+    expect(args()).toEqual(['Amount500', 'Order id1001', 'Reasonlate'])
+    expect(step(1).querySelector('[data-step-more]')).toBeNull()
+  })
+
   test('items that can’t be read say so and can be tried again', async () => {
     fake.actionItems.mockRejectedValueOnce(new AgentError('unavailable', 'Could not reach Inhouse.'))
     await show(fix())

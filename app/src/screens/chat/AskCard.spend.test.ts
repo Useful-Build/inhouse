@@ -122,6 +122,53 @@ describe('a spend\'s card', () => {
   })
 })
 
+describe('a tool nobody has reviewed, which may move money', () => {
+  const REST = 'It goes out now. The rest of what it sends is behind Show more.'
+  const refund = (o: Partial<ActionCard> = {}) => card(undefined, { title: 'Refund order in Acme', tool: { accountId: 'mcp:acme', label: 'Acme' }, lines: ['order_id: 1001', 'reason: "late"', 'note: "x"', 'amount: 500'], ...o })
+  const args = () => [...host.querySelectorAll('[data-arg]')].map(a => a.textContent)
+
+  test('how much comes first and is never one of the inputs behind Show more', async () => {
+    await show(refund())
+    expect(args()).toEqual(['Amount500', 'Order id1001'])
+    expect(host.querySelector('[data-card-more]')!.textContent).toBe('and 2 moreShow 2 more')
+    expect(caption()).toBe(REST)
+  })
+
+  test('Approve says "exactly as shown" only where every input is: in the panel, and on a card with none hidden', async () => {
+    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', 'status: "solved"', 'note: "x"'] }))
+    expect(caption()).toBe(REST)
+    vi.useRealTimers()
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] [data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.'), { timeout: 10_000 })
+    // Another card, drawn fresh.
+    act(() => root.unmount())
+    root = createRoot(host)
+    await show(refund({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', lines: ['order_id: 1001'] }))
+    expect(host.querySelector('[data-card-caption]')!.textContent).toBe("It goes out now. This card only shows an id, so ask what it's for if you're not sure.")
+  })
+
+  test('a value folded behind Show all is said under Approve until it is opened', async () => {
+    await show(refund({ title: 'Send email in Acme', lines: ['subject: "Hi"', `body: ${JSON.stringify('long '.repeat(200))}`] }))
+    expect(host.querySelector('[data-card-more]')).toBeNull()
+    expect(caption()).toBe('It goes out now. Press Show all to see the rest.')
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
+    expect(caption()).toBe('It goes out now, exactly as shown.')
+  })
+
+  test('the panel says "exactly as shown" only once its long list, and every long value in it, is open', async () => {
+    await show(refund({ lines: [`note: ${JSON.stringify('long '.repeat(200))}`, ...Array.from({ length: 45 }, (_, i) => `field_${i}: "x"`)] }))
+    vi.useRealTimers()
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
+    const panel = () => document.querySelector('[role="dialog"]')!
+    const said = () => panel().querySelector('[data-card-caption]')?.textContent
+    await vi.waitFor(() => expect(said()).toBe('It goes out now. Press Show all to see the rest.'), { timeout: 10_000 })
+    await act(async () => { panel().querySelector<HTMLButtonElement>('[data-args-show-all]')!.click() })
+    expect(said()).toBe('It goes out now. Press Show all to see the rest.')
+    await act(async () => { panel().querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
+    expect(said()).toBe('It goes out now, exactly as shown.')
+  })
+})
+
 test('a card from before that still offers "Always allow this tool" approves nothing once the tool is known to spend', async () => {
   const levelTool = { name: 'generate_image', defHash: 'c'.repeat(64) }
   fake.tools.mockResolvedValue({ generation: 1, rev: 1, tools: [{ ...levelTool, mode: 'ask', hidden: null, class: 'write', spends: true }] })

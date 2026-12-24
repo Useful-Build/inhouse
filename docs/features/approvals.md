@@ -457,20 +457,24 @@ demo's Larkdesk ticket chat)
             approve; once the mark is taken off it goes to the admins for good: it waits for an admin and can be
             withdrawn)
   Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
-            Larkdesk"; "Fetch in Notion" for `notion-fetch`, the connection said once; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
+            Larkdesk"; "Fetch in Notion" for `notion-fetch`, the connection said once; no count and no
             argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
-            `[data-card-tool]` "<connection>" and `[data-card-kicker]` "Needs an admin's approval", then `[data-card-says]`: the call in one or two
-            plain sentences from the tool's name and the call's arguments, with no model call ("Close ticket 5102 in Larkdesk.
-            It notifies the customer."; a generic request tool's method and path read as what it does, "Delete campaign 123 in
-            Klaviyo"); a card with it shows no argument rows, only "N inputs" and "Show more", and the panel shows the sentence
-            over every input; when the sentence would say no more than the title ("Notes write in Notes desk") there is none
-            and the rows below stay; `[data-card-unreviewed]` (one sentence:
+            `[data-card-tool]` "<connection>" and `[data-card-kicker]` "Needs an admin's approval", no sentence about the call
+            (nothing worked out from its inputs: no count, no verb for a method, no `[data-card-says]`); what a person
+            needs first comes first (a request's method and address, the path with its query string as sent, then sums of
+            money), ahead of anything inside a list, then the rest in the tool's order; at least 2 rows show, more when those
+            need it (up to 40), with "and N more" and "Show N more" for the rest; Approve's caption is "It goes out now, exactly as
+            shown." only when every input is in view in full, else "It goes out now. The rest of what it sends is behind
+            Show more.", or "It goes out now. Press Show all to see the rest." while a long value or the panel's long list
+            is folded; a call that only may spend shows its rows the same way, and its spend caption
+            ends with where the rest is; `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
-            `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
+            `[data-arg]` per argument shown (on the card as above, each by its plain field name, a nested one by every name that leads to it, as in "Style
+            tags 1"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
+  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: more when a request's method and address or its sums need it) (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
             (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check; a card decided elsewhere (another tab, a teammate, expiry) folds its answers the same way, and keyboard focus that was on one of them moves to the card's title). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
@@ -537,7 +541,9 @@ demo's Larkdesk ticket chat)
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
             the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
             which action to call, or that it can use it from the person's next message
-  Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts and shared/call-words.test.ts (the card's plain sentence)
+  Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts, shared/call-words.test.ts (the title is
+            the tool's name alone) and src/screens/chat/AskCard.inputs.test.ts (every input of any call, and of each step
+            of a whole fix, is in view or counted)
             (the demo: the card in its chat and on Approvals, Approve, a Member's view; the 9-line internal
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
             sideways scroll and a screenshot in light and dark), e2e/visual.spec.ts (act-chat-ticket-refund,
@@ -576,7 +582,8 @@ demo's Larkdesk ticket chat)
             I17), server/permissions/claim-guard.property.test.ts (D7: the claim's SQL agrees with the decision for any
             stored mark), src/screens/chat/AskCard.test.ts
   Gaps:     the 40-row fold of a long argument list is held by src/screens/chat/AskCard.test.ts only, not yet in a
-            browser; the card's title is our name for the tool (`larkdesk_close_ticket`), not a sentence; a Unicode tag
+            browser; a method, address or sum under an unusual name keeps the tool's order and is
+            counted behind Show more; a Unicode tag
             character is refused even in a flag emoji that uses them (England, Scotland, Wales); a joiner is refused in
             a field name, never only noted; "Always allow this tool" has no real-build spec yet (unit and server tests
             only)
@@ -707,7 +714,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             `[data-step-items]`; "Approve all N steps", "Change something", "No"
   Expected: the card is the same in the task, in Approvals and in its settled panel ("Show details"): the tools' logos and "One
             approval covers all N steps", the server's title, and each step in order as a button with its title and one line
-            on what it changes. A step opens inside the card, any number at once, to everything it changes: a batch step
+            on what it changes. A closed step on a tool nobody has reviewed shows its own card's first rows instead, with "and N
+            more" (`[data-step-more]`), so one yes never runs an input the card neither shows nor counts. A step opens inside the card, any number at once, to everything it changes: a batch step
             reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
             reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
             Always allow and no Undo. While it runs each step says where it is ("Waiting its turn", "Going out now",

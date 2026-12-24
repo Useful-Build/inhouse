@@ -339,15 +339,19 @@ export type Phase = 'wait' | 'going' | 'done'
 export const phaseOf = (card: Pick<ActionCard, 'state'>): Phase =>
   card.state === 'waiting' ? 'wait' : card.state === 'approved' || card.state === 'sending' ? 'going' : 'done'
 
+/** Where some of what goes out waits: behind the card's Show more, or folded in place behind Show all. */
+export type Hides = 'more' | 'all' | false
+
 /** Under Approve on a card that holds nothing but ids: it can't claim to show what goes out. */
 const POINTER_CAPTION = "It goes out now. This card only shows an id, so ask what it's for if you're not sure."
 
 /**
  * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
  * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so
- * an answer never shows without its sentence.
+ * an answer never shows without its sentence. With `hides`, Approve's says where the rest is: "exactly as shown" is only
+ * for a card that shows it all.
  */
-export function captionOf(card: ActionCard, key: string): { lead: string; text: string } {
+export function captionOf(card: ActionCard, key: string, hides: Hides = false): { lead: string; text: string } {
   const plain = (text: string) => ({ lead: '', text })
   if (card.purchaseOrder) {
     switch (key) {
@@ -361,7 +365,16 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
   switch (key) {
     case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
     case 'once': return plain('Just this one. It asks again next time.')
-    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.'))
+    case 'approve': {
+      if (card.steps) return plain('The steps run in order and stop if one fails.')
+      const rest = hides === 'more' ? 'The rest of what it sends is behind Show more.' : hides === 'all' ? 'Press Show all to see the rest.' : null
+      const spend = spendCaption(card)
+      // A call that only may spend still says where the rest of it is.
+      if (spend !== null) return plain(card.spend?.maybe && rest !== null ? `${spend} ${rest}` : spend)
+      if (isUnreviewed(card) && !hides && onlyPointers(card.lines)) return plain(POINTER_CAPTION)
+      if (card.batch) return plain(`Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.`)
+      return plain(rest !== null ? `It goes out now. ${rest}` : 'It goes out now, exactly as shown.')
+    }
     case 'level': {
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)
