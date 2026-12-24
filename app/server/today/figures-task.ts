@@ -5,8 +5,8 @@
 //   2. refunds: the same for refunds;
 //   3. waiting: read at every check;
 //   4. once a day, the older days of 1 again, newest first: an order cancelled since its day was stored counts no more. It
-//      starts once the check's own days, summary and picks are written, so nothing it meets can hold them up, and the rows
-//      stay until new ones replace them. Stored refunds are never read again: an order past Shopify's 60 days answers no
+//      starts once the check's own days and summary are written, so nothing it meets can hold them up, and the rows stay
+//      until new ones replace them. The picks are dealt after that run's part of it, however it ended. Stored refunds are never read again: an order past Shopify's 60 days answers no
 //      longer, and its refund would read as none.
 // A run reads at most RUN_PAGES pages. A scan it couldn't finish (a big store, or a rate limit) re-arms the task with
 // its cursor and sums in the payload, after REARM_MS or the hub's retry time, at most MAX_RUNS runs a check; what is
@@ -288,7 +288,8 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
   }
 
   // A run re-armed only to read older days again has the check's own figures written already.
-  if (openFigures().length > 0) {
+  const own = openFigures().length > 0
+  if (own) {
     try {
       await scanFigure('sales')
       await scanFigure('refunds')
@@ -311,18 +312,32 @@ export async function todayFigures(task: DueTask, ctx: FiguresContext): Promise<
       console.error({ event: 'today_figures_none' })
       return { done: true }
     }
-    if (state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
-    if (stop !== null || state.sales.s !== 'read') return { done: true }
   }
 
+  // Picks are dealt once, in the run that wrote the check's own summary, and last: this run may still change its sales.
+  const deal = async (): Promise<void> => {
+    if (own && state.repick !== undefined) await repickWithSales(db, state.slotKey, state.repick, now)
+  }
+  if (own && (stop !== null || state.sales.s !== 'read')) {
+    await deal()
+    return { done: true }
+  }
   try {
     await readAgain()
   } catch (e) {
-    if (!(e instanceof Stop)) throw e
+    if (!(e instanceof Stop)) {
+      // A retry may meet the same broken answer, so the picks come from what is stored before it's thrown on.
+      await deal()
+      throw e
+    }
   }
-  if (notConnected()) return { done: true }
+  if (notConnected()) {
+    await deal()
+    return { done: true }
+  }
   await store(state.older ?? null)
   await writeSummary()
+  await deal()
   if (state.older || state.again) {
     if (state.run < MAX_RUNS) rearm(['sales again'])
     else console.log({ event: 'today_figures_not_all_read_again', why: stop?.kind ?? 'pages' })

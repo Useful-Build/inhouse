@@ -520,6 +520,22 @@ describe('figures: the older days read again', () => {
     expect((await dayRows()).find(r => r.local_date === TODAY)).toMatchObject({ sales_minor: 7000, refunds_minor: 0 })
     expect(again).toHaveLength(code === 'rate_limited' ? 1 : 0)
   })
+  it.each([
+    ['read', null, 7000, null], ['refused', 'upstream_unavailable', 9000, '28.6%'], ['rate limited', 'rate_limited', 9000, '28.6%'], ['paused', 'paused', 9000, '28.6%'], ['broken', 'invalid_args', 9000, '28.6%'],
+  ] as const)('the picks are dealt from the figures the run ends with: %s', async (_name, code, total, change) => {
+    const slotKey = 'routine-morning-check|2026-01-02|06:00'
+    await db.batch([db.prepare('DELETE FROM today_picks'),
+      db.prepare("INSERT INTO today_picks (slot_key, local_date, run_id, leads_json, picks_json, created_at_ms) VALUES (?, ?, 'r_1', '[]', '{}', 1)").bind(slotKey, addDays(TODAY, 1))])
+    const big = order(`${addDays(TODAY, -2)}T16:00:00Z`, 2000)
+    await runCheck(fakeHub([...everyDay(), big]).hub, NOW)
+    const { hub } = fakeHub([...everyDay(), order(`${TODAY}T16:00:00Z`, 1000), { ...big, cancelledAt: `${TODAY}T18:00:00Z` }], { fail: { figures_sales_page: n => (n === 1 && code !== null ? { code, message: 'x' } : null) } })
+    const run = runOnce(hub, next, { slotKey, repick: { localDate: addDays(TODAY, 1), runId: 'r_1', leads: [], skipAreas: [], readable: ['shopify'], custom: [] } })
+    if (code === 'invalid_args') await expect(run).rejects.toThrow(code)
+    else await run
+    expect((await stored())?.sales).toMatchObject({ total: { minor: total }, previous: { minor: 7000 } })
+    const dealt = await db.prepare("SELECT leads_json FROM today_picks WHERE slot_key <> ?").bind(slotKey).first<string>('leads_json')
+    expect(dealt === null ? null : (JSON.parse(dealt) as { value: string }[]).map(l => l.value)).toEqual(change === null ? null : [change])
+  })
   it('the newest of them come first, and the summary follows them', async () => {
     const each = (n: number) => Array.from({ length: 14 }, (_, d) => Array.from({ length: n }, () => order(`${addDays(TODAY, -1 - d)}T16:00:00Z`, 100))).flat()
     await runCheck(fakeHub(each(20)).hub, NOW)
