@@ -5,11 +5,18 @@
 /** A step's group, as its card, its answer, its send task and its notices name it: the group's id, or its own. */
 export const cardIdOf = (row: { id: string; group_id: string | null }): string => row.group_id ?? row.id
 
+const orders = (a: string, group: 'sent' | 'refused' | 'unclear'): string => `COALESCE(json_array_length(${a}.result_json, '$.partial.${group}'), 0)`
+
 /**
- * Only part of `a` (an action or a batch's item) was done, and which part is known (hub-call.ts `partialJson`). It keeps
- * saying so once a person has seen it, when its state is `sent`.
+ * Only part of `a` (an action or a batch's item) was done, and which part is known (hub-call.ts `partialJson`): part of an
+ * order's hold, or some orders of a call and not the others, with none unclear. It keeps saying so once a person has seen
+ * it, when its state is `sent`. words.ts `partText` says it.
  */
-export const inPart = (a: string): string => `(json_extract(${a}.result_json, '$.part') IS NOT NULL)`
+export const inPart = (a: string): string => `(json_extract(${a}.result_json, '$.part') IS NOT NULL
+  OR (${orders(a, 'sent')} > 0 AND ${orders(a, 'refused')} > 0 AND ${orders(a, 'unclear')} = 0))`
+
+/** Not all of `x`, a row that went out, was done: only part of an order's hold, or an order the tool refused, whatever a person said of the unclear ones. */
+export const sentInPart = (x: string): string => `(${inPart(x)} OR ${orders(x, 'refused')} > 0)`
 
 /**
  * Everything approved of `x` (a single action or a batch's item) happened: all of it went out and its tool answered with no
@@ -19,7 +26,7 @@ export const inPart = (a: string): string => `(json_extract(${a}.result_json, '$
  * (today/fix-result.ts).
  */
 const allOf = (x: string): string => `((${x}.state = 'sent' AND COALESCE(json_extract(${x}.result_json, '$.toolError'), 0) = 0
-    AND NOT ${inPart(x)} AND COALESCE(json_array_length(${x}.result_json, '$.partial.refused'), 0) = 0)
+    AND NOT ${sentInPart(x)})
   OR (${x}.state = 'failed' AND COALESCE(json_extract(${x}.result_json, '$.already'), json_extract(${x}.result_json, '$.already_held'), 0) = 1))`
 
 /** The step `a` did what was approved: a batch did when every one of its items did. */

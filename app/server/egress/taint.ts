@@ -9,6 +9,7 @@
 //    junk earlier in a result can't push the real tokens out. A JSON result is parsed and its string and number leaves
 //    and object keys walked (a JSON string inside a string, such as the hub's `result.content[].text`, is unwrapped),
 //    so JSON escapes never glue characters onto a token; anything that isn't JSON is read as raw text.
+//  - The messages of a Slack thread quoted to a turn (server/slack/inbox.ts) are captured the same way, before the turn starts.
 //  - Own-token record: when a hub capture names a runtime connection (`source.accountId`, `mcp:<slug>`), the same
 //    digests are also stored in `connection_tokens` under that connection id, with 7-day retention (`seen_at_ms`) and a
 //    per-connection row cap (`CONNECTION_TOKENS_MAX_ROWS`, 10,000), evicting oldest rows strictly within that
