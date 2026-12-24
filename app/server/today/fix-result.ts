@@ -34,7 +34,7 @@ export interface FixStep {
   holdRefused: (typeof HOLD_ANSWERS)[number] | null
   /** Proposed before the fix was last started again. */
   earlierTry?: boolean
-  /** Each order of a change to several, as `<operation> <order number>`: what a later change must name to stand for a refused one. */
+  /** Each order a change names, as `<operation> <order number>`: what a later change must name to stand for a refused one. */
   orders?: readonly string[]
 }
 
@@ -90,20 +90,26 @@ interface Counts {
   waits: { open: boolean; unclear: boolean }
 }
 
+/** The orders of an earlier try's change that a change of the newer try names. */
+const retriedOrders = (s: FixStep, all: readonly FixStep[]): readonly string[] =>
+  s.earlierTry === true ? (s.orders ?? []).filter(o => all.some(later => later.earlierTry !== true && later.orders?.includes(o))) : []
+
+/** The orders a call refused that no change of a newer try names. */
+const stillRefused = (s: FixStep, refused: readonly string[], all: readonly FixStep[]): number => {
+  const retried = retriedOrders(s, all)
+  return refused.filter(order => !retried.some(o => o.endsWith(` ${order}`))).length
+}
+
 /**
  * Whether a change of an earlier try is over: it sent nothing, and the fix was started again and has proposed something
- * since. The new try read the records afresh, so what it proposes stands for all of it, however different. What Shopify
+ * since. The new try read the records afresh, so what it proposes stands for all of it, however different. Orders the
+ * store refused are the exception: those no newer change names are still not done. What Shopify
  * said of an order whose hold may stand isn't a try given up, so it stays.
  */
 const givenUp = (s: FixStep, all: readonly FixStep[]): boolean =>
   s.earlierTry === true && s.partial === null && SENT_NOTHING.has(partOf(s)) && all.some(later => later.earlierTry !== true)
+  && !(partOf(s) === 'failed' && s.orders !== undefined && retriedOrders(s, all).length < s.orders.length)
   && !(s.holdRefused !== null && all.some(o => o.hold !== null && o.hold.order === s.hold?.order && !SENT_NOTHING.has(partOf(o))))
-
-/** The orders a call refused that no change of a newer try names. */
-const stillRefused = (s: FixStep, refused: readonly string[], all: readonly FixStep[]): number => refused.filter(order => {
-  const key = s.earlierTry === true ? s.orders?.find(o => o.endsWith(` ${order}`)) : undefined
-  return key === undefined || !all.some(later => later.earlierTry !== true && later.orders?.includes(key))
-}).length
 
 function count(all: readonly FixStep[]): Counts {
   const n: Record<Part, number> = { done: 0, unclear: 0, inPart: 0, toolError: 0, failed: 0, declined: 0, sentBack: 0, withdrawn: 0, expired: 0, already: 0, open: 0 }
@@ -124,7 +130,7 @@ function count(all: readonly FixStep[]): Counts {
       n.failed += stillRefused(s, s.partial.refused, all)
       n[part] += s.partial.unclear.length
     // Made again exactly, the later card stands for it even when that one was then replaced.
-    } else if (!SENT_NOTHING.has(part) || !all.slice(all.indexOf(s) + 1).some(later => later.same === s.same)) n[part] += s.records
+    } else if (!SENT_NOTHING.has(part) || !all.slice(all.indexOf(s) + 1).some(later => later.same === s.same)) n[part] += s.records - (part === 'failed' ? retriedOrders(s, all).length : 0)
   })
   const holds = { total: orders.size, held: 0, inPart: 0 }
   const waits = { open: false, unclear: false }
@@ -225,7 +231,7 @@ export async function fixSteps(db: D1Database, chatIds: readonly string[], nowMs
       hold: holding === undefined ? null : { order: r.order_id!, release: holding === 'release' },
       holdRefused: r.hold_refused,
       earlierTry: r.earlier_try === 1,
-      ...(r.order_ids === null ? {} : { orders: (JSON.parse(r.order_ids) as string[]).map(id => `${r.operation} ${id.slice(id.lastIndexOf('/') + 1)}`) }),
+      ...(r.order_ids === null && r.order_id === null ? {} : { orders: (r.order_ids === null ? [r.order_id!] : JSON.parse(r.order_ids) as string[]).map(id => `${r.operation} ${id.slice(id.lastIndexOf('/') + 1)}`) }),
     }
     steps.set(r.chat_id, [...(steps.get(r.chat_id) ?? []), step])
   }

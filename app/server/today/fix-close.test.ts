@@ -61,19 +61,19 @@ async function start(kind: ProblemKey, who = ANA, nowMs = NOW): Promise<string> 
 }
 let n = 0
 /** An action of the task as the outbox leaves it; `items`: a batch's, by state. */
-async function action(chatId: string, state: string, o: { result?: unknown; items?: [string, number, unknown?][]; report?: string | null; atMs?: number; hash?: string; op?: string; args?: unknown } = {}): Promise<void> {
+async function action(chatId: string, state: string, o: { result?: unknown; items?: [string, number, unknown?, unknown?][]; report?: string | null; atMs?: number; hash?: string; op?: string; args?: unknown; records?: number } = {}): Promise<void> {
   const id = `ac_close${++n}`
   const atMs = o.atMs ?? NOW
   const final = ['sent', 'failed', 'denied', 'withdrawn', 'expired'].includes(state)
   await db.prepare(
     `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key,
        args_json, payload_hash, records, units, card_json, result_json, report, final_at_ms, expires_at_ms, kind, items_n, created_at_ms, updated_at_ms)
-     VALUES (?, 1, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, ?, 1, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?)`,
-  ).bind(id, state, ANA, ANA, chatId, o.op ?? 'shopify.order.tag_add', JSON.stringify(o.args ?? {}), o.hash ?? `h_${n}`, JSON.stringify({ title: SECRET }), o.result === undefined ? null : JSON.stringify(o.result),
+     VALUES (?, 1, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, ?, ?, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?)`,
+  ).bind(id, state, ANA, ANA, chatId, o.op ?? 'shopify.order.tag_add', JSON.stringify(o.args ?? {}), o.hash ?? `h_${n}`, o.records ?? 1, JSON.stringify({ title: SECRET }), o.result === undefined ? null : JSON.stringify(o.result),
     o.report === undefined ? (final ? 'tool' : null) : o.report, final ? atMs : null, o.items ? 'batch' : 'single', o.items?.length ?? 0, atMs + n, atMs).run()
-  for (const [i, [itemState, records, result]] of (o.items ?? []).entries()) {
+  for (const [i, [itemState, records, result, args]] of (o.items ?? []).entries()) {
     await db.prepare(`INSERT INTO outbox_items (item_id, action_id, n, chat_id, args_json, payload_hash, line, records, units, state, result_json, created_at_ms, updated_at_ms)
-      VALUES (?, ?, ?, ?, '{}', ?, ?, ?, 1, ?, ?, ?, ?)`).bind(`oi_${id}_${i}`, id, i + 1, chatId, `h_${id}_${i}`, SECRET, records, itemState, result === undefined ? null : JSON.stringify(result), atMs, atMs).run()
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`).bind(`oi_${id}_${i}`, id, i + 1, chatId, JSON.stringify(args ?? {}), `h_${id}_${i}`, SECRET, records, itemState, result === undefined ? null : JSON.stringify(result), atMs, atMs).run()
   }
 }
 const read = async (who = ANA, nowMs = LATER) => TodayAnswerSchema.parse(await today.read(nowMs, false, who))
@@ -203,8 +203,23 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     it('the refused items of a batch give way to one call for them, and what went out still counts', async () => {
       await found(['late-orders'], NOW)
       const chat = await start('late-orders')
-      await action(chat, 'sent', { items: [['sent', 1], ['sent', 1], ['failed', 1], ['failed', 1]] })
-      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1 }))).toMatchObject({ outcome: 'done', line: 'All 3 changes done.' })
+      const order = (n: number) => ({ orderIds: [`gid://shopify/Order/${n}`] })
+      await action(chat, 'sent', { items: [['sent', 1, undefined, order(1)], ['sent', 1, undefined, order(2)], ['failed', 1, undefined, order(3)], ['failed', 1, undefined, order(4)]] })
+      const both = { orderIds: [3, 4].map(n => order(n).orderIds[0]) }
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1, args: both, records: 2 }))).toMatchObject({ outcome: 'done', line: 'All 4 changes done.' })
+    })
+
+    it.each([['a batch', true], ['one call', false]])('orders %s was refused that the retry leaves out are still not done, until a later change names them', async (_, batch) => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      const orders = (...ns: number[]) => ({ orderIds: ns.map(n => `gid://shopify/Order/${n}`) })
+      if (batch) await action(chat, 'sent', { items: [1, 2, 3, 4, 5, 6, 7, 8].map(n => [n < 7 ? 'sent' : 'failed', 1, undefined, orders(n)]) })
+      else { await action(chat, 'sent', { args: orders(1, 2, 3, 4, 5, 6), records: 6 }); await action(chat, 'failed', { args: orders(7, 8), records: 2 }) }
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1, args: orders(7) }))).toMatchObject({ outcome: null })
+      expect((await today.read(AGAIN + 60_000, false, ANA)).fixes![await itemId('late-orders', DAY)]!.result).toEqual({ verdict: 'partly', line: '7 of 8 done. 1 didn’t go out.' })
+      await action(chat, 'sent', { atMs: AGAIN + 2, args: orders(8) })
+      await settleFix(db, chat, { finished: true, endedAtMs: AGAIN + 90_000 }, idle, AGAIN + 90_000)
+      expect(await row(chat)).toMatchObject({ outcome: 'done', line: 'All 8 changes done.' })
     })
 
     it('a call that went out for some orders keeps the refused ones no later change names', async () => {

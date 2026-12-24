@@ -787,7 +787,7 @@ Today: a problem being fixed (product contract)
             The exact same change made again after it didn't go out counts once, as the later try. Once a fix was started again
             and proposed something, what its earlier tries proposed and never sent (failed, declined, withdrawn, expired) isn't
             counted, however different the new change is; what went out, is unclear or came back with an error still is, and so
-            are the orders a call refused that no newer change names. A fix closes when its
+            are the orders a call or a batch was refused that no newer change names. A fix closes when its
             agent's turn finished and nothing is left to change, or when a later check read the area and no longer found
             it ("Nothing was changed. The 2:00 PM check didn't find it any more."). A finished one gets "Confirmed at the
             2:00 PM check." once, only for kinds whose rule reads what is so now (`clearMeansFixed`). After the last
