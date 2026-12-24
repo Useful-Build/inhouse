@@ -188,6 +188,30 @@ describe('a card that turns urgent after it was set aside', () => {
     await found('13:00', RED)
     expect(await today('14:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 2 })
   })
+
+  /** 06:00 finds the late orders amber and they're dismissed; 10:00 finds them red, so they're back. */
+  async function backAt10() {
+    const check = async (time: string, structured: unknown) => {
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await deliver(s, structured, s.claimed + 180_000)
+      return shownNames(`2026-06-01T${time.slice(0, 2)}:50:00-04:00`)
+    }
+    const late = (sev: string) => ({ coverage: 'complete', gaps: [], items: [item('a', 0, sev), item('g', 0)] })
+    await check('06:00', late(AMBER))
+    expect(await todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev: 0 }, { actorId: MEMBER, requestId: 'r1', nowMs: at('2026-06-01T07:00:00-04:00') })).toHaveProperty('ok')
+    expect((await check('10:00', late(RED))).sort()).toEqual(['a', 'g'])
+    return { check, late }
+  }
+
+  it('goes away again when a later run finds it amber', async () => {
+    const { check, late } = await backAt10()
+    expect(await check('13:00', late(AMBER))).toEqual(['g'])
+  })
+
+  it("stays when a later run can't read its area", async () => {
+    const { check } = await backAt10()
+    expect((await check('13:00', { coverage: 'incomplete', gaps: ['orders'], items: [item('g', 0)] })).sort()).toEqual(['a', 'g'])
+  })
 })
 
 describe('overlapping runs: the one claimed later wins', () => {
@@ -239,10 +263,12 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
       // The oracle, from the rules in words: one stored row per kind and day, which a run claimed later takes over; an
       // incomplete run takes the unread kinds' rows from the newest valid run claimed before it; Today lists the rows of
       // the newest-claimed valid run; the bell rings for ids not stored yet unless a newer-claimed valid run already ended.
+      // A card set aside stays hidden until a later check turns it from amber to red, and again if one turns it back.
       const rows = new Map<Name, { slot: number; first: number; sev: string }>()
       const ended: number[] = [] // valid runs, in the order they ended
       const bell: (readonly [string, number])[] = []
       const hidden = new Set<Name>()
+      const back = new Set<Name>() // red since it turned, so shown though it was set aside
       const slots = await Promise.all(day.runs.map((_, i) => addSlot(TIMES[i][0], TIMES[i][1])))
       let endMs = 0
       for (const [j, i] of day.ends.entries()) {
@@ -260,6 +286,8 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
           if (fresh.length > 0) bell.push([ended.some(k => k < i) ? 'check_found_later' : 'morning_check_found', fresh.length])
           for (const [x, it] of r.found.map((x, n) => [x, items[n]] as const)) {
             const row = rows.get(x)
+            if (it.sev !== RED) back.delete(x)
+            else if (row !== undefined && row.sev !== RED) back.add(x)
             if (row === undefined) rows.set(x, { slot: i, first: i, sev: it.sev })
             else if (i > row.slot) rows.set(x, { ...row, slot: i, sev: it.sev })
           }
@@ -275,6 +303,7 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
           const res = await todayStore({ db }).setAside({ id: await idOf(aside.name), reason: aside.reason, ifRev: 0 }, { actorId: MEMBER, requestId: `req-${j}`, nowMs: endMs + 30_000 })
           expect('ok' in res).toBe(true)
           hidden.add(aside.name)
+          back.delete(aside.name)
         }
       }
       const shownSlot = Math.max(-1, ...ended)
@@ -282,7 +311,7 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
       const t = await read('2026-06-01T23:30:00Z')
       const items = t.items.filter(p => !p.id.startsWith('p_check_'))
       const names = items.map(p => nameOfTitle(p.title))
-      const want = NAMES.filter(x => rows.get(x)?.slot === shownSlot && !hidden.has(x))
+      const want = NAMES.filter(x => rows.get(x)?.slot === shownSlot && (!hidden.has(x) || back.has(x)))
       expect(new Set(names).size).toBe(names.length)
       expect([...names].sort()).toEqual(want)
       for (const p of items) {
