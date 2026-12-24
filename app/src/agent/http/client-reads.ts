@@ -160,7 +160,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build()
     this.dataCache.set(this.s, data)
     this.lastBuilt = { s: this.s, data }
@@ -179,6 +179,7 @@ export class HttpAgentReads extends HttpAgentBase {
       auditLog: this.s.audit,
       memory: this.s.memory,
       routines: this.s.routines,
+      deletedRoutines: this.s.routinesGone,
       skills: this.s.skills,
       problems: this.s.problems,
       todaySummary: this.s.todaySummary,

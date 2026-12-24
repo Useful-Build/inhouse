@@ -35,7 +35,7 @@ export const NOTES: Readonly<Record<string, Note>> = {
   'files/': { holds: 'Chat file bytes', personal: 'File bytes', retention: 'With its chat or its deleted file', deletion: 'Deleted with the person\'s chats', backup: 'Not backed up (kept through a database restore)' },
   usage_months: { holds: 'Monthly AI spend and cap', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
   usage_jobs: { holds: 'Each job\'s budget and its spend across its turns', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
-  usage_turns: { holds: 'Each turn\'s reserved and settled spend', personal: 'Member id', retention: 'Kept while the deployment lives', deletion: 'Kept: the brand\'s bill keeps the member id, which no longer names anyone' },
+  usage_turns: { holds: 'Each turn\'s reserved and settled spend, by model', personal: 'Member id', retention: 'Kept while the deployment lives', deletion: 'Kept: the brand\'s bill keeps the member id, which no longer names anyone' },
   usage_extends: { holds: 'Each model call\'s hold and cost', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
   audit_copy_state: { holds: 'Where the audit log\'s daily copy has reached', personal: 'None', retention: 'Kept while the deployment lives', deletion: 'Kept: no personal data' },
   'audit-copy/': { holds: 'The audit log\'s daily copy', personal: 'Member ids only', retention: 'Never shortened', deletion: 'Kept: the audit log\'s copy is never shortened', backup: 'Not backed up (it is itself a copy)' },

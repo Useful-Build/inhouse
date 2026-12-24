@@ -8,9 +8,11 @@ export const SYSTEM_NOTICE_KINDS = [
   'restore_reconciled', 'question_waiting', 'question_closed',
   // A failed routine's alerts-channel copy (routines/end.ts keeps its own bell notices).
   'routine_failed',
+  // Monthly spend reached the brand's alert level (usage/spend-alert.ts).
+  'spend_alert',
 ] as const
 export type StoredSystemKind = (typeof SYSTEM_NOTICE_KINDS)[number]
-/** What a caller may pass: the ten, plus P6's `question_asked`, stored and rendered as `question_waiting`. */
+/** What a caller may pass: every kind above, plus P6's `question_asked`, stored and rendered as `question_waiting`. */
 export type SystemNoticeKind = StoredSystemKind | 'question_asked'
 
 /** The kind as stored (the alias resolved), or null for anything else. */

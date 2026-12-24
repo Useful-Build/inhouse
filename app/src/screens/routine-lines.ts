@@ -109,8 +109,8 @@ export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): 
     : `It uses ${first}'s own ${what}, so only ${first} can open its runs.`
 }
 
-/** Why a teammate can't switch or delete it: "Only Sam or an admin can change it." */
-export const onlyMakerLine = (by: string | undefined): string => (by ? `Only ${personLabel(by)} or an admin can change it.` : 'Only its maker or an admin can change it.')
+/** Why a teammate can't switch or delete it: "Only Sam or an admin can change it.", or can't bring a deleted one back ("restore"). */
+export const onlyMakerLine = (by: string | undefined, verb: 'change' | 'restore' = 'change'): string => `Only ${by ? personLabel(by) : 'its maker'} or an admin can ${verb} it.`
 
 /** How long a run took: "Took under a minute", "Took 3 min", "Took 1 hr 5 min". */
 export function tookWords(ms: number): string {
@@ -148,6 +148,17 @@ export function lastRowWords(last: NonNullable<RoutineDef['last']>, now: number)
 /** The row's last-run line: a newer run that never finished comes before the last one that did. None for a routine with neither. */
 export const rowLastRun = (r: Pick<RoutineDef, 'last' | 'notRun'>, now: number): string | undefined =>
   r.notRun ? lastRunLine(r.notRun, now) : r.last ? lastRowWords(r.last, now) : undefined
+
+/**
+ * The routine's last-run line: a Run now from this session until the agent has a later run, else the agent's last run. The
+ * server dates a run by its end, and one that never finished by its start (else its press), so what became of the
+ * pressed run takes over from the press.
+ */
+export const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: Pick<RoutineDef, 'id' | 'last' | 'notRun'>, now: number) => {
+  const own = runs.find(x => x.routine === r.id)
+  if (own && ![r.last, r.notRun].some(x => x !== undefined && x.at.ms >= own.at.ms)) return lastRunLine(own, now)
+  return rowLastRun(r, now)
+}
 
 /** The day part of a line's when ("Today", "Thu, Dec 11"), for a folded row's range. */
 const dayOf = (at: Instant, now: number) => (daysBefore(at, now, display()) === 0 ? 'Today' : fmtWeekday(at, display()))

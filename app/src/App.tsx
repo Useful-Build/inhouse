@@ -7,7 +7,8 @@ import type { AgentErrorCode } from './agent/types'
 import type { Page } from './state/store'
 import { readOnOpen } from './state/page-reads'
 import { PAGE_SLUG } from './shell/page-slug'
-import { onlyReadAhead, setPageChunks } from './shell/page-chunks'
+import { reloadsForChunk } from './shell/chunk-reload'
+import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
 import { KEEP_AHEAD } from './state/history-keep'
@@ -165,26 +166,12 @@ const SCREENS: Record<Page, React.ComponentType> = {
   apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, results: Results, settings: Settings,
 }
 
-// A tab left open across a deploy (or a rollback) asks for a chunk the new build no longer has. Vite fires
-// `vite:preloadError`: reload once so the tab gets the current index.html and its chunks. The saved session (drafts and
-// view choices) is in localStorage and flushed on pagehide (state/store.ts), so a reload keeps it, and the hash keeps the route.
-// The stamp stops a loop: a second failure within 30 s is left to throw into the screen's error boundary (RouteBoundary), which offers Reload.
-const RELOAD_KEY = 'inhouse.preload-reload'
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
 let reloading = false
+// A page chunk the new build no longer has: the tab reloads into the current one, unless that would lose something (shell/chunk-reload.ts).
 window.addEventListener('vite:preloadError', e => {
   if (reloading) { e.preventDefault(); return }
-  // A nav item read ahead under a resting pointer or focus isn't worth a reload (and the person's unsaved edits): left
-  // unprevented, the failure is forgotten, and going to that page loads it again and reloads here.
-  if (onlyReadAhead(useUi.getState().page)) return
-  // Offline, a reload would only show the browser's error page: let the failure reach the screen's error boundary (its Reload waits for the person, who can see they're offline).
-  if (!navigator.onLine) return
-  let last = 0
-  try { last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0 }
-  catch (err) { console.warn('Inhouse: could not read the reload stamp, not reloading.', err); return }
-  if (Date.now() - last < 30_000) return
-  try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())) }
-  catch (err) { console.warn('Inhouse: could not write the reload stamp, not reloading.', err); return }
+  if (!reloadsForChunk(useUi.getState().page)) return
   e.preventDefault()
   reloading = true
   location.reload()

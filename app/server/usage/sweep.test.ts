@@ -9,6 +9,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { openStores } from '../db/stores.ts'
 import { createRunTokensTable } from '../do/brand-agent/tokens.ts'
+import type { ModelMicro } from '../do/brand-agent/ports.ts'
 import type { DueTask, Scheduler, TaskContext } from '../do/brand-agent/scheduler.ts'
 import { createUsageLedger } from './ledger.ts'
 import { usageStranded } from './signal.ts'
@@ -35,8 +36,10 @@ async function inAgent<R>(tokens: [string, number, number | null][], fn: (sql: S
   })
 }
 const TOKENS: [string, number, number | null][] = [['tA', T - 40 * MIN, T - 20 * MIN], ['tB', T - 40 * MIN, T - 10 * MIN]]
+/** Calls that all ran on the turns' own model. */
+const calls = (micro: number): { micro: number; byModel: ModelMicro } => ({ micro, byModel: micro > 0 ? { 'claude-sonnet-5-6': micro } : {} })
 /** The reader W1 will provide, as a literal fake: tA's calls came to $0.70; tC is unknown to it. */
-const reader: TurnCallsReader = (_sql, turnId) => (turnId === 'tA' ? { micro: 700_000 } : turnId === 'tB' ? { micro: 1 } : null)
+const reader: TurnCallsReader = (_sql, turnId) => (turnId === 'tA' ? calls(700_000) : turnId === 'tB' ? calls(1) : null)
 
 beforeEach(async () => {
   await resetUsage('$10')
@@ -81,7 +84,7 @@ describe('usage-sweep', () => {
       if (t === 'tB') throw new Error('fixture: settle failed')
       return ledger.settle(t, micro, nowMs)
     } }
-    const r = await inAgent([], sql => sweepOnce({ db, sql, nowMs: T, turnCalls: () => ({ micro: 10_000 }), ledger: flaky }))
+    const r = await inAgent([], sql => sweepOnce({ db, sql, nowMs: T, turnCalls: () => calls(10_000), ledger: flaky }))
     expect(r).toEqual({ candidates: 3, settled: 2, unsettled: 0, failed: 1 })
     expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'usage_sweep_turn_failed', turnId: 'tB' }))
     err.mockRestore()
@@ -94,16 +97,16 @@ describe('usage-sweep', () => {
     const old = Array.from({ length: 101 }, (_, i) => db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
       VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-6', '2026-11', 0, ?)`).bind(`t_old_${String(i).padStart(3, '0')}`, T - 300 * MIN))
     await db.batch(old)
-    const reader: TurnCallsReader = (_sql, turnId) => (turnId === 'tC' ? { micro: 20_000 } : null)
+    const reader: TurnCallsReader = (_sql, turnId) => (turnId === 'tC' ? calls(20_000) : null)
     const r = await inAgent(TOKENS, sql => sweepOnce({ db, sql, nowMs: T, turnCalls: reader }))
     expect(r).toMatchObject({ settled: 1, failed: 0 })
     expect(await turnRow('tC')).toMatchObject({ final: 1, settled_micro: 20_000 })
   })
 
   it('the signal is green when nothing held is older than the window', async () => {
-    await inAgent(TOKENS, sql => sweepOnce({ db, sql, nowMs: T, turnCalls: () => ({ micro: 0 }) }))
+    await inAgent(TOKENS, sql => sweepOnce({ db, sql, nowMs: T, turnCalls: () => calls(0) }))
     // tB is still within its grace at T; an hour later the sweep takes it too.
-    await inAgent(TOKENS, sql => sweepOnce({ db, sql, nowMs: T + 60 * MIN, turnCalls: () => ({ micro: 0 }) }))
+    await inAgent(TOKENS, sql => sweepOnce({ db, sql, nowMs: T + 60 * MIN, turnCalls: () => calls(0) }))
     expect(await usageStranded(() => T + 60 * MIN).check({ env, stores: openStores(env) })).toEqual({ ok: true })
   })
 })
