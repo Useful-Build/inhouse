@@ -47,6 +47,21 @@ describe('the clear day', () => {
     expect(host.querySelector('[data-receipt-tool="stripe"]')).toBeNull()
   })
 
+  test('a check that passed says its limit, so "None" beside orders still to ship is no contradiction', async () => {
+    const row = (o: object) => ({ key: 'late-orders' as const, label: 'Paid orders waiting to ship', state: 'clear' as const, note: null, leftOut: false, thresholdNote: 'Over 3 days', ...o })
+    const rows = [row({}), row({ key: 'low-stock' as const, state: 'notRead' as const }), row({ key: 'oversold' as const, note: '3, none over 3 days' })]
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(Clear, {
+      groups: [{ tool: 'shopify', name: 'Shopify', rows, read: 2, summary: '2 checks passed, 1 not read' }], title: 'The 6:00 AM check', took: null, notices: [], off: [], onFix: () => {},
+      next: null, nextWhen: null, summary: null, leads: [], onAsk: () => {}, now: NOW, d: D,
+    })))
+    const parts = (key: string) => [...host.querySelectorAll(`[data-receipt="${key}"] span`)].filter(s => s.childElementCount === 0).map(s => s.textContent)
+    expect(parts('late-orders')).toEqual(['Paid orders waiting to ship', 'Over 3 days', 'None'])
+    // Not read: nothing was held to a limit. A row with its own figure says the limit in it.
+    expect(parts('low-stock')).toEqual(['Paid orders waiting to ship', 'Not read'])
+    expect(parts('oversold')).toEqual(['Paid orders waiting to ship', '3, none over 3 days'])
+  })
+
   test('the figures: a label short enough for its tile, and every tile starts at the top, so one small line moves no other tile', async () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
     const usd = (minor: number) => ({ minor, currency: 'USD' })
