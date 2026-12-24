@@ -224,19 +224,27 @@ Settings: Slack notifications
 Settings: Team memory
   Path:     Settings -> Team memory
   Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in a task"
-  Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
+  Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
-            an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
+            an email, phone or street address always wait and carry a "Has contact details" note). A proposed change
+            waits beside the approved words, which count for everyone until an admin decides: its row reads "Now: ..."
+            with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
+            the rule as it was. The admins get one bell a day while something waits (it opens this page and turns read
+            once nothing does), and whoever proposed a rule gets one with the decision. No line says how often it was
+            used. The demo has one change and one retirement waiting;
             Forget removes a line with an Undo toast (an undone line waits under Pending approval again) and the Inhouse
-            agent page's count follows; the switch turns off
-            (when off, rules without contact details from an active admin's chat count at once while rules from members'
-            chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
+            agent page's count follows; the switch is off until an admin turns it on
+            (off, or reset: what an active admin says in their own message in their own chat counts at once, without
+            contact details; rules from members, routines, check-backs, long jobs and shared Slack channels always wait.
+            On: every rule waits. A brand that set the switch keeps its choice); both survive a reload and Reset demo clears them; Add in a task opens a
             new task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
-            server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts
+            server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
+            server/mcp/tools/memory/pending.test.ts (the proposal, whose words count at once, who reads what, the bells),
+            src/agent/mock.memory-approval.test.ts (the demo)
   Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page
-            shows Off; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
+            shows Off; no browser test opens this page from the bell; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
             store's tests prove it)
 
 Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)

@@ -334,7 +334,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       await reviewMemoryLine(this.http, k, line, approved)
     } catch (e) {
       const current = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.memoryLine.safeParse(e.current) : null
-      if (!current?.success || !reviewLanded(current.data, line.rev, approved)) {
+      if (!current?.success || !reviewLanded(current.data, line.rev, approved, line)) {
         if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
         throw this.fail(e)
       }

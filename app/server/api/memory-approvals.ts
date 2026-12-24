@@ -7,22 +7,22 @@ import { apiError, apiJson } from '../http.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { CONTACT_DETAILS_NOTE, personalDataIn } from '../mcp/tools/memory/personal-data.ts'
-import { factLine, WAITING_MAX } from '../mcp/tools/memory/store.ts'
-import type { Fact, SetForgottenResult } from '../mcp/tools/memory/store.ts'
+import { decisionLine, WAITING_MAX } from '../mcp/tools/memory/store.ts'
+import type { DecidedResult, Fact } from '../mcp/tools/memory/store.ts'
 import { z } from 'zod'
 
 
-/** A waiting team fact as route 77 lists it. Anything else from the store is a bug: it throws (500), never a quiet row. */
+/** What waits on a team fact, as route 77 lists it: a new fact, or a proposal beside the approved words. Anything else from the store is a bug: it throws (500), never a quiet row. */
 const waitingLine = (f: Fact): WaitingMemory => {
-  if (f.scope !== 'brand' || f.status !== 'waiting') throw new Error(`route 77: ${f.id} is not a waiting team fact`)
-  const hasContact = personalDataIn(f.text) !== null
-  return { ...factLine(f), kind: 'memory', scope: 'brand', waiting: true, ...(hasContact ? { note: CONTACT_DETAILS_NOTE } : {}) }
+  if (f.scope !== 'brand' || (f.status !== 'waiting' && f.pending === null)) throw new Error(`route 77: nothing waits on ${f.id}`)
+  const hasContact = personalDataIn(f.pending === null ? f.text : f.pending.text ?? '') !== null
+  return { ...decisionLine(f), kind: 'memory', scope: 'brand', waiting: true, ...(hasContact ? { note: CONTACT_DETAILS_NOTE } : {}) }
 }
 
-const answer = (r: SetForgottenResult): Response =>
-  'ok' in r ? apiJson(factLine(r.ok)) : 'conflict' in r ? apiError('conflict', { current: factLine(r.conflict) }) : apiError('not_found')
+const answer = (r: DecidedResult): Response =>
+  'ok' in r ? apiJson(decisionLine(r.ok)) : 'conflict' in r ? apiError('conflict', { current: decisionLine(r.conflict) }) : apiError('not_found')
 
-/** Route 77, `GET /api/memory/waiting`: the team's waiting facts, newest first, at most 200 (`WaitingMemoryList`). */
+/** Route 77, `GET /api/memory/waiting`: what waits on the team's facts, newest first, at most 200 (`WaitingMemoryList`). */
 export async function listWaitingMemory(c: ApiCtx): Promise<Response> {
   const query = readQuery(c.request, z.object({}).strict())
   if ('error' in query) return query.error
@@ -34,17 +34,24 @@ export async function listWaitingMemory(c: ApiCtx): Promise<Response> {
 }
 
 /**
- * Route 78, `PUT /api/memory/brand/:id/approved` `{ approved, ifRev }`: approve (`active`) or reject (`forgotten`) a
- * waiting team fact at the rev last read. A person fact or an unknown id is 404; anything not waiting at that rev is a
- * conflict with the fact as it is.
+ * Route 78, `PUT /api/memory/brand/:id/approved` `{ approved, ifRev }`: approve or reject what waits on a
+ * team fact, at the rev last read. A person fact or an unknown id is 404; nothing waiting at that rev is a conflict with
+ * the fact as it is. Whoever proposed it gets a bell.
  */
 export async function approveBrandMemory(c: ApiCtx): Promise<Response> {
   const id = MemoryIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, MemoryApproveInputSchema)
   if ('error' in body) return body.error
-  const memory = storesOf(c).memory
+  const { memory, memoryNotices } = storesOf(c)
   const found = await memory.byId(id.data)
   if (!found || found.scope !== 'brand') return apiError('not_found')
-  return answer(await memory.setBrandApproved({ id: id.data, approved: body.ok.approved, ifRev: body.ok.ifRev }, writer(c)))
+  const at = writer(c)
+  const { approved, ifRev } = body.ok
+  const r = await memory.setBrandApproved({ id: id.data, approved, ifRev }, at)
+  if ('ok' in r) {
+    await memoryNotices.decided(r.was, { approved, by: at.actorId, nowMs: at.nowMs })
+    await memoryNotices.settleWaiting(at.nowMs)
+  }
+  return answer(r)
 }

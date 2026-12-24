@@ -65,13 +65,13 @@ describe('update and forgetOwn: the statement re-checks owner and status (failur
     }
     // A team fact sent to waiting between the read and the write (an admin, or another agent's update): not changed again.
     const t = await seed('brand', 'active')
-    expect(await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET text/, set(t, "status = 'waiting'")) }).update({ memberId: A, id: t, text: 'Changed', nowMs: 2, requestId: 'r' })).toEqual({ conflict: true })
+    expect(await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET pending_text/, set(t, "status = 'waiting'")) }).update({ memberId: A, id: t, text: 'Changed', nowMs: 2, requestId: 'r' })).toEqual({ conflict: true })
     expect((await row(t))?.text).toBe(`Fact ${t}`)
   })
   it('forgetOwn: the fact forgotten, or given to another owner, between the read and the write', async () => {
     for (const meddle of ["status = 'waiting'", `owner_id = '${B}'`]) {
       const f = await seed('person', 'active')
-      const r = await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET status = 'forgotten'/, set(f, meddle)) }).forgetOwn({ memberId: A, id: f, nowMs: 2, requestId: 'r' })
+      const r = await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET status = 'forgotten'/, set(f, meddle)) }).forget({ memberId: A, id: f, nowMs: 2, requestId: 'r' })
       expect(r, meddle).toEqual({ conflict: true })
       expect((await row(f))?.rev, meddle).toBe(1)
     }

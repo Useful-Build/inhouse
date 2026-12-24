@@ -25,6 +25,7 @@ import { memberStore } from '../db/members.ts'
 import { settingStore } from '../db/settings.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
 import { actingMemberFor } from '../routines/acting.ts'
+import { memoryStore } from '../mcp/tools/memory/store.ts'
 import { othersRead } from '../slack/shared.ts'
 import { storeCheckBudget } from './read-budget.ts'
 import type { ActionsRouteDeps } from './actions.ts'
@@ -415,6 +416,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
     toolLinks: toolLinkStore(env.DB, env.AUDIT_HASH_KEY),
+    approvedFacts: addresses => memoryStore({ db: env.DB }).approvedTexts(addresses),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.

@@ -65,6 +65,9 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   needs_check: { source: 'approvals', text: 'A send needs a check', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_expired: { source: 'approvals', text: 'An approval expired', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   restore_reconciled: { source: 'approvals', text: 'Sends checked after a restore', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
+  // Team facts waiting for an admin (mcp/tools/memory/notices.ts): one a day to the admins, and the decision to who proposed it.
+  memory_waiting: { source: 'memory', text: 'Team memory is waiting for approval', who: 'Inhouse', fields: {} },
+  memory_decided: { source: 'memory', text: 'An admin decided on your team memory', who: 'Inhouse', fields: {}, body: { max: 2400 } },
   question_waiting: { source: 'questions', text: 'A question is waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   question_closed: { source: 'questions', text: 'A question was closed', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   // A long job's one notice, to its owner, bell only. `job_stopped` says why in a fixed server line

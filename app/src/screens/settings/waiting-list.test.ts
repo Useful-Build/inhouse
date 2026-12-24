@@ -127,6 +127,33 @@ describe('a decision settles (failures 2 to 4)', () => {
     }
   })
 
+  it('a change or a retirement: the words say what the agent does from now on, and a conflict what became of it', async () => {
+    const change = { ...fact('a'), proposed: 'Rule b' }
+    const retire = { ...fact('a'), retiring: true as const }
+    for (const [f, approved, words] of [
+      [change, true, 'Approved. Your Inhouse agent will use this.'], [change, false, 'Rejected. The rule stays as it was.'],
+      [retire, true, 'Approved. Your Inhouse agent no longer uses this.'], [retire, false, 'Rejected. Your Inhouse agent still uses this rule.'],
+    ] as const) {
+      const h = await ready(f)
+      h.list.decide('a', approved)
+      h.decisions[0].d.resolve(); await flush()
+      expect(h.toasts).toEqual([words])
+    }
+    for (const [f, current, words] of [
+      [change, { text: 'Rule a', rev: 3 }, 'Someone rejected this already.'],
+      [change, { text: 'Rule b', rev: 3 }, 'Someone approved this already. Your Inhouse agent uses it.'],
+      [change, { text: 'Rule a', proposed: 'Rule c', rev: 3, waiting: true }, 'Someone changed this. It\'s now "Rule c".'],
+      [retire, { text: 'Rule a', rev: 3, forgotten: true }, 'This rule is retired already.'],
+      [retire, { text: 'Rule a', rev: 3 }, 'Someone rejected this already.'],
+      [change, { text: 'Rule a', retiring: true, rev: 3, waiting: true }, 'Someone changed this. It has been updated.'],
+    ] as const) {
+      const h = await ready(f)
+      h.list.decide('a', true)
+      h.decisions[0].d.reject(conflict({ key: 'a', ...current })); await flush()
+      expect(h.toasts).toEqual([words])
+    }
+  })
+
   it('an approve that failed some other way (a dropped reply) still reads memory; a reject\'s does not', async () => {
     const h = await ready(fact('a'), fact('b'))
     h.list.decide('a', true)

@@ -3,46 +3,38 @@
     "Suppliers": [
       {
         "text": "Kestrel Supply ships in 14 days.",
-        "source": "Learned from 6 past orders",
-        "used": "used 12 times",
-        "lastUsed": "0d 06:05"
+        "source": "Learned from 6 past orders"
       },
       {
         "text": "Mei Chen is the contact at Kestrel.",
         "source": "Sam told your Inhouse agent in a task",
-        "at": "-12d 14:20",
-        "used": "used 7 times"
+        "at": "-12d 14:20"
       }
     ],
     "Customers": [
       {
         "text": "Offer a refund before a discount.",
         "source": "Leo told your Inhouse agent in a task",
-        "at": "-11d 11:05",
-        "used": "used 41 times"
+        "at": "-11d 11:05"
       },
       {
         "text": "Sign customer replies \"The Northline team\".",
-        "source": "Added during setup",
-        "used": "used on every reply it writes"
+        "source": "Added during setup"
       }
     ],
     "Stock and money": [
       {
         "text": "Returns marked \"sellable\" at ShipBob go straight back on sale.",
         "source": "Sam told your Inhouse agent in a task",
-        "at": "-7d 16:30",
-        "used": "used 3 times"
+        "at": "-7d 16:30"
       },
       {
         "text": "Reorder when a product has under 21 days of stock.",
-        "source": "Added during setup",
-        "used": "used every Monday"
+        "source": "Added during setup"
       },
       {
         "text": "The Amazon rate card was last updated on Sep 30.",
-        "source": "Read from Amazon",
-        "used": "used in the payout check"
+        "source": "Read from Amazon"
       }
     ]
   },
@@ -50,8 +42,7 @@
     "sam": [
       {
         "text": "You like numbers in a table, most urgent first.",
-        "source": "Learned from your tasks",
-        "used": "used 41 times"
+        "source": "Learned from your tasks"
       },
       {
         "text": "You want short answers, with the source for each number.",
@@ -63,5 +54,19 @@
         "source": "Learned from your tasks"
       }
     ]
-  }
+  },
+  "waiting": [
+    {
+      "rule": "Reorder when a product has under 21 days of stock.",
+      "proposed": "Reorder when a product has under 28 days of stock.",
+      "source": "Leo told your Inhouse agent in a task",
+      "at": "-1d 15:10"
+    },
+    {
+      "rule": "The Amazon rate card was last updated on Sep 30.",
+      "retiring": true,
+      "source": "Dana told your Inhouse agent in a task",
+      "at": "-2d 10:25"
+    }
+  ]
 }

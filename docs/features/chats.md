@@ -1094,7 +1094,9 @@ Chat: answer actions
             in a part the URL parser drops (a `..` segment) or splits (a user name from its host) is read too: one
             carrying a token the brand's tools, files or messages returned in the last 7 days becomes "[link removed]"
             (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
-            kept exactly; the text is also read as the chat draws it, one node after another, so an address that runs
+            kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
+            with the words an admin pressed Approve on (not in one that counted at once, nor in words only proposed);
+            the text is also read as the chat draws it, one node after another, so an address that runs
             from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
             then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
             removed when it leaks, under each way the renderer can draw the text (blocked links' addresses shown or not,
@@ -1192,7 +1194,8 @@ Chat: answer actions
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
-            unlisted result's address as text, and the search-only answer's sources), server/egress/answer-links.test.ts
+            unlisted result's address as text, and the search-only answer's sources), server/egress/approved-links.test.ts
+            (an approved fact's address), server/egress/answer-links.test.ts
             and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored

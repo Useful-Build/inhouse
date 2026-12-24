@@ -89,6 +89,24 @@ it('a waiting fact with a review note shows the note before the source', () => {
   expect(rows[0].desc).toMatch(/^Has contact details\. Approve only if they are the business's own\. · Priya told your Inhouse agent in a task, /)
 })
 
+it('a change shows the rule as it is now and the words it would have; a retirement says so; each asks its own question', () => {
+  const now = fact('mem_change', 'We restock on Fridays')
+  const rows = page({ waiting: list([{ ...now, proposed: 'We restock on Mondays' } as typeof now, { ...now, key: 'mem_retire', retiring: true } as typeof now]) }).sections[0].rows
+  expect(rows.map(r => r.title)).toEqual(['Now: We restock on Fridays', 'Retire: We restock on Fridays'])
+  expect(rows[0].desc).toMatch(/^Change to: We restock on Mondays · Priya told your Inhouse agent in a task, /)
+  expect(rows.map(r => r.ariaLabel)).toEqual(['Approve: Change to: We restock on Mondays', 'Approve: Retire: We restock on Fridays'])
+  expect(rows.map(r => r.also?.ask)).toEqual([
+    { title: 'Reject this change?', text: 'The rule stays as it is now.', action: 'Reject' },
+    { title: 'Keep this rule?', text: 'Your Inhouse agent will go on using it.', action: 'Reject' },
+  ])
+})
+
+it('the switch is off until an admin turns it on, and its help says what always waits', () => {
+  const row = page().sections.at(-1)!.rows[0]
+  expect([row.key, row.def]).toEqual(['m:ask', false])
+  expect(row.desc).toMatch(/shared Slack channels always wait/)
+})
+
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {
   expect(page().sections.map(s => s.label)).toEqual([...agent.read().memory.team.map(g => g.group), 'How team rules are saved'])
 })

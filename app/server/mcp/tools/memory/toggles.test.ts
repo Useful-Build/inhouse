@@ -28,9 +28,10 @@ const INHOUSE = 'm_tog_inhouse'
 let rid = 0
 const at = (actorId: string) => ({ actorId, requestId: `r-tog-${++rid}`, nowMs: 10 })
 
-async function call(who: string, name: string, args: Record<string, unknown>, database: D1Database = db) {
+/** A call from `who`'s own message in their own chat; `own: false` is any other turn (a check-back, a job's step). */
+async function call(who: string, name: string, args: Record<string, unknown>, database: D1Database = db, own = true) {
   const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method: 'tools/call', params: { name, arguments: args } }) }),
-    { memberId: who, chatId: 'c_tog', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }, { db: database, now: () => 1_800_000_000_000 })
+    { memberId: who, chatId: 'c_tog', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', ...(own ? { personAsking: true as const } : {}) }, { db: database, now: () => 1_800_000_000_000 })
   const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
   return body.result
 }
@@ -119,7 +120,8 @@ describe('the literal cases (failures 1 to 4)', () => {
   it('m:ask on (missing, null, true): every brand fact waits; m:ask off: an active admin\'s save and reword are active, a member\'s, inhouse\'s and routine\'s wait', async () => {
     for (const v of ['missing', null, true] as const) {
       await reset(); await ask(v)
-      const byAdmin = await call(ADMIN, 'memory_save', { scope: 'brand', text: `Ask-on admin fact ${String(v)}` })
+      // Only a brand that turned it on holds an admin's own words; missing or reset, any other turn of theirs still waits.
+      const byAdmin = await call(ADMIN, 'memory_save', { scope: 'brand', text: `Ask-on admin fact ${String(v)}` }, db, v === true)
       expect((await row(savedId(byAdmin)))!.status).toBe('waiting')
       const byMember = await call(P1, 'memory_save', { scope: 'brand', text: `Ask-on member fact ${String(v)}` })
       expect((await row(savedId(byMember)))!.status).toBe('waiting')
@@ -127,11 +129,11 @@ describe('the literal cases (failures 1 to 4)', () => {
     await reset(); await ask(false)
     const active = await call(ADMIN, 'memory_save', { scope: 'brand', text: 'Ask-off fact by an active admin' })
     expect((await row(savedId(active)))!.status).toBe('active')
-    expect(active.content[0].text).toBe(`Saved for the team (memory_id: ${savedId(active)}). It counts from now.`)
+    expect(active.content[0].text.startsWith(`Saved for the team (memory_id: ${savedId(active)}). It counts from now. Closest saved facts: `)).toBe(true)
     // A member's brand save always waits, even with m:ask off.
     const memberSave = await call(P1, 'memory_save', { scope: 'brand', text: 'Ask-off fact by a member' })
     expect((await row(savedId(memberSave)))!.status).toBe('waiting')
-    expect(memberSave.content[0].text).toBe(`Saved for the team (memory_id: ${savedId(memberSave)}). It waits for an admin's OK, so don't rely on it until then.`)
+    expect(memberSave.content[0].text.startsWith(`Saved for the team (memory_id: ${savedId(memberSave)}). It waits for an admin's OK, so don't rely on it until then. Closest saved facts: `)).toBe(true)
     // An Inhouse member's brand save always waits, even with m:ask off.
     const ihSave = await call(INHOUSE, 'memory_save', { scope: 'brand', text: 'Ask-off fact by inhouse' })
     expect((await row(savedId(ihSave)))!.status).toBe('waiting')
@@ -143,14 +145,14 @@ describe('the literal cases (failures 1 to 4)', () => {
     expect(reworded.content[0].text).toBe(`Changed (memory_id: ${id}). It counts from now.`)
     // A member's reword of an active team fact always waits, even with m:ask off.
     const memberReword = await call(P2, 'memory_update', { memory_id: id, text: 'Ask-off fact reworded by a member' })
-    expect(await row(id)).toEqual({ status: 'waiting', text: 'Ask-off fact reworded by a member', rev: 3 })
-    expect(memberReword.content[0].text).toBe(`Changed (memory_id: ${id}). A team fact waits for an admin's OK again after a change, so don't rely on it until then.`)
-    // Re-activate so we can test m:ask on for admin reword too.
+    expect(await row(id)).toEqual({ status: 'active', text: 'Ask-off fact by an active admin, reworded', rev: 3 })
+    expect(memberReword.content[0].text).toBe(`Proposed (memory_id: ${id}). The approved words still count for the team until an admin agrees: "Ask-off fact by an active admin, reworded". In this task, go by what the person told you.`)
     await store.setBrandApproved({ id, approved: true, ifRev: 3 }, at(ADMIN))
-    await ask('missing')
+    expect(await row(id)).toEqual({ status: 'active', text: 'Ask-off fact reworded by a member', rev: 4 })
+    await ask(true)
     const back = await call(ADMIN, 'memory_update', { memory_id: id, text: 'Ask-on again, reworded by admin' })
-    expect((await row(id))!.status).toBe('waiting')
-    expect(back.content[0].text).toBe(`Changed (memory_id: ${id}). A team fact waits for an admin's OK again after a change, so don't rely on it until then.`)
+    expect(await row(id)).toEqual({ status: 'active', text: 'Ask-off fact reworded by a member', rev: 5 })
+    expect(back.content[0].text).toContain('The approved words still count for the team until an admin agrees: "Ask-off fact reworded by a member".')
   })
 
   it('a routine\'s or removed admin\'s reword of an active team fact waits, with m:ask off; a service row (smoke) saves as waiting', async () => {
@@ -158,12 +160,12 @@ describe('the literal cases (failures 1 to 4)', () => {
     const id = savedId(await call(ADMIN, 'memory_save', { scope: 'brand', text: 'Routine reword target' }))
     expect((await row(id))!.status).toBe('active')
     const r = await store.update({ memberId: SYSTEM_MEMBER_ID, id, text: 'Routine reword target, changed', nowMs: 5, requestId: 'r-sys-up' })
-    expect('updated' in r && r.updated.status).toBe('waiting')
-    expect(await row(id)).toEqual({ status: 'waiting', text: 'Routine reword target, changed', rev: 2 })
+    expect('proposed' in r && r.proposed.pending?.text).toBe('Routine reword target, changed')
+    expect(await row(id)).toEqual({ status: 'active', text: 'Routine reword target', rev: 2 })
     const id2 = savedId(await call(ADMIN, 'memory_save', { scope: 'brand', text: 'Removed admin reword target' }))
     expect((await row(id2))!.status).toBe('active')
-    const remUp = await store.update({ memberId: REMOVED_ADMIN, id: id2, text: 'Removed admin reword target, changed', nowMs: 5, requestId: 'r-rem-up' })
-    expect('updated' in remUp && remUp.updated.status).toBe('waiting')
+    const remUp = await store.update({ memberId: REMOVED_ADMIN, id: id2, text: 'Removed admin reword target, changed', nowMs: 5, requestId: 'r-rem-up', ownWords: true })
+    expect('proposed' in remUp && remUp.proposed.text).toBe('Removed admin reword target')
     const smoke = await store.save({ memberId: 'm_smoke', scope: 'brand', text: 'Smoke row team fact', chatId: null, nowMs: 5, requestId: 'r-smoke' })
     expect('saved' in smoke && smoke.saved.status).toBe('waiting')
   })
@@ -171,7 +173,7 @@ describe('the literal cases (failures 1 to 4)', () => {
   it('the waiting answer for a save is the old text', async () => {
     await reset()
     const r = await call(P1, 'memory_save', { scope: 'brand', text: 'Waiting answer fact' })
-    expect(r.content[0].text).toBe(`Saved for the team (memory_id: ${savedId(r)}). It waits for an admin's OK, so don't rely on it until then.`)
+    expect(r.content[0].text).toMatch(new RegExp(`^Saved for the team \\(memory_id: ${savedId(r)}\\)\\. It waits for an admin's OK, so don't rely on it until then\\.`))
   })
 
   it('turning m:ask off leaves a waiting fact waiting; an admin\'s restore still sends a fact to waiting; waiting facts are never found', async () => {
@@ -229,7 +231,9 @@ describe('pins from the line-A review', () => {
     const id = savedId(await call(P1, 'memory_save', { scope: 'brand', text: 'Pin brand fact' }))
     await db.prepare("UPDATE memories SET status = 'active' WHERE id = ?").bind(id).run()   // an admin's OK
     await call(P2, 'memory_update', { memory_id: id, text: 'Pin brand fact, reworded' })
-    expect(await row(id)).toEqual({ status: 'waiting', text: 'Pin brand fact, reworded', rev: 2 })
+    // The change waits; the approved words don't.
+    expect(await row(id)).toEqual({ status: 'active', text: 'Pin brand fact', rev: 2 })
+    expect((await store.waiting(200)).find(f => f.id === id)?.pending).toMatchObject({ text: 'Pin brand fact, reworded', by: P2 })
   })
   it('m:learn off: an admin cannot reword someone else\'s person fact (owner only)', async () => {
     await reset()
@@ -306,19 +310,19 @@ describe('races (failure 1)', () => {
 
 // ----- the property: histories against a reference model written here, not the store's SQL -----
 type Op =
-  | { op: 'save'; who: 'admin' | 'p1' | 'p2' | 'sys'; scope: 'person' | 'brand'; t: number }
-  | { op: 'update'; who: 'admin' | 'p1' | 'p2' | 'sys'; pick: number; t: number }
+  | { op: 'save'; who: 'admin' | 'p1' | 'p2' | 'sys'; own: boolean; scope: 'person' | 'brand'; t: number }
+  | { op: 'update'; who: 'admin' | 'p1' | 'p2' | 'sys'; own: boolean; pick: number; t: number }
   | { op: 'learn'; who: 'admin' | 'p1' | 'p2'; v: Switch }
   | { op: 'ask'; v: Switch }
 const sw = fc.constantFrom<Switch>(true, false, null, 'missing')
 // Weighted toward rewords of active team facts (saves, then rewords, with m:ask flipping between them).
 const opArb: fc.Arbitrary<Op> = fc.oneof(
-  { weight: 4, arbitrary: fc.record({ op: fc.constant('save' as const), who: fc.constantFrom('admin' as const, 'p1' as const, 'p2' as const, 'sys' as const), scope: fc.constantFrom('person' as const, 'brand' as const, 'brand' as const), t: fc.integer({ min: 0, max: 3 }) }) },
-  { weight: 5, arbitrary: fc.record({ op: fc.constant('update' as const), who: fc.constantFrom('admin' as const, 'p1' as const, 'p2' as const, 'sys' as const), pick: fc.nat(20), t: fc.integer({ min: 0, max: 3 }) }) },
+  { weight: 4, arbitrary: fc.record({ op: fc.constant('save' as const), who: fc.constantFrom('admin' as const, 'p1' as const, 'p2' as const, 'sys' as const), own: fc.boolean(), scope: fc.constantFrom('person' as const, 'brand' as const, 'brand' as const), t: fc.integer({ min: 0, max: 3 }) }) },
+  { weight: 5, arbitrary: fc.record({ op: fc.constant('update' as const), who: fc.constantFrom('admin' as const, 'p1' as const, 'p2' as const, 'sys' as const), own: fc.boolean(), pick: fc.nat(20), t: fc.integer({ min: 0, max: 3 }) }) },
   { weight: 2, arbitrary: fc.record({ op: fc.constant('learn' as const), who: fc.constantFrom('admin' as const, 'p1' as const, 'p2' as const), v: sw }) },
   { weight: 3, arbitrary: fc.record({ op: fc.constant('ask' as const), v: sw }) },
 )
-interface ModelFact { id: string; scope: 'person' | 'brand'; owner: string | null; text: string; status: 'active' | 'waiting' }
+interface ModelFact { id: string; scope: 'person' | 'brand'; owner: string | null; text: string; status: 'active' | 'waiting'; pending: string | null }
 const idOf = { admin: ADMIN, p1: P1, p2: P2, sys: SYSTEM_MEMBER_ID }
 let runNo = 0
 
@@ -329,22 +333,22 @@ describe('histories against a reference model (failures 1 and 2)', () => {
     const run = ++runNo
     const text = (scope: string, t: number) => `prop run ${run} ${scope} text ${t}`
     const learnOff = { admin: false, p1: false, p2: false }
-    let askOff = false
+    let askOn = false
     const facts: ModelFact[] = []
     for (const o of ops) {
       if (o.op === 'learn') { await learn(idOf[o.who], o.v); learnOff[o.who] = o.v === false; continue }
-      if (o.op === 'ask') { await ask(o.v); askOff = o.v === false; continue }
+      if (o.op === 'ask') { await ask(o.v); askOn = o.v === true; continue }
       if (o.op === 'save') {
         const who = idOf[o.who]
         const owner = o.scope === 'person' ? who : null
         const t = text(o.scope, o.t)
-        const r = await store.save({ memberId: who, scope: o.scope, text: t, chatId: null, nowMs: 1, requestId: `r-p-${++rid}` })
+        const r = await store.save({ memberId: who, scope: o.scope, text: t, chatId: null, nowMs: 1, requestId: `r-p-${++rid}`, ownWords: o.own })
         if (o.scope === 'person' && o.who === 'sys') { expect(r).toEqual({ refused: 'service_person_fact' }); continue }
         if (facts.some(f => f.scope === o.scope && f.owner === owner && f.text === t)) { expect('duplicate' in r, 'duplicate').toBe(true); continue }
         if (o.scope === 'person' && learnOff[o.who as 'admin' | 'p1' | 'p2']) { expect(r).toEqual({ refused: 'learning_off' }); continue }
-        const status = o.scope === 'person' ? 'active' : o.who === 'admin' && askOff ? 'active' : 'waiting'
+        const status = o.scope === 'person' ? 'active' : o.who === 'admin' && o.own && !askOn ? 'active' : 'waiting'
         expect('saved' in r && r.saved.status, JSON.stringify(o)).toBe(status)
-        if ('saved' in r) facts.push({ id: r.saved.id, scope: o.scope, owner, text: t, status })
+        if ('saved' in r) facts.push({ id: r.saved.id, scope: o.scope, owner, text: t, status, pending: null })
         continue
       }
       // update: the model's visible facts for `who` are active ones of the brand and their own
@@ -353,14 +357,21 @@ describe('histories against a reference model (failures 1 and 2)', () => {
       if (visible.length === 0) continue
       const target = visible[o.pick % visible.length]
       const t = text(`${target.scope}-re`, o.t)
-      const r = await store.update({ memberId: who, id: target.id, text: t, nowMs: 2, requestId: `r-p-${++rid}` })
-      if (target.text === t) { expect('unchanged' in r).toBe(true); continue }
+      const r = await store.update({ memberId: who, id: target.id, text: t, nowMs: 2, requestId: `r-p-${++rid}`, ownWords: o.own })
+      if (target.text === t) { expect('unchanged' in r).toBe(true); target.pending = null; continue }
       if (target.scope === 'person' && o.who !== 'sys' && learnOff[o.who]) { expect(r, JSON.stringify(o)).toEqual({ refused: 'learning_off' }); continue }
-      expect('updated' in r, JSON.stringify(o)).toBe(true)
-      target.text = t
-      target.status = target.scope === 'person' || (o.who === 'admin' && askOff) ? 'active' : 'waiting'
-      if ('updated' in r) expect(r.updated.status).toBe(target.status)
+      if (target.scope === 'person' || (o.who === 'admin' && o.own && !askOn)) {
+        expect('updated' in r && r.updated.status, JSON.stringify(o)).toBe('active')
+        target.text = t
+        target.pending = null
+      } else {
+        expect('proposed' in r && [r.proposed.status, r.proposed.text, r.proposed.pending?.text], JSON.stringify(o)).toEqual(['active', target.text, t])
+        target.pending = t
+      }
     }
-    for (const f of facts) expect((await row(f.id))!.status, f.text).toBe(f.status)
+    for (const f of facts) {
+      expect(await row(f.id), f.text).toMatchObject({ status: f.status, text: f.text })
+      expect((await store.byId(f.id))!.pending?.text ?? null, f.text).toBe(f.pending)
+    }
   })
 })

@@ -47,7 +47,7 @@ const CHATS: { id: string; owner: Who; deleted: boolean; text: string; family: F
   { id: 'c_stem_b_deleted', owner: B, deleted: true, text: 'Bravo discussed refunds for the spring sale', family: 'refund', seenBy: [] },
 ]
 
-const factsFound = async (who: Who, q: string) => (await memory.search(who, q, 50, 5)).map(f => f.id).sort()
+const factsFound = async (who: Who, q: string) => (await memory.search(who, q, 50)).map(f => f.id).sort()
 const chatsFound = async (who: Who, q: string) =>
   [...new Set((await history.search(who, q, { afterMs: null, beforeMs: null, limit: 50 })).map(h => h.chatId))].sort()
 

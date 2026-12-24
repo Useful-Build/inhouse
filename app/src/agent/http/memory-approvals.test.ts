@@ -96,6 +96,20 @@ describe('reviewLanded: a conflict that is an earlier send of the same decision 
   test('reject: done when the line is one rev on and forgotten (a concurrent forget reads as done too)', () => {
     expect(reviewLanded({ ...base, rev: 4, forgotten: true }, sentAt, false)).toBe(true)
   })
+  test('a change or a retirement: done only when the line is as that decision leaves it, with nothing waiting', () => {
+    const change = { ...base, proposed: 'Kestrel wants CSVs' }
+    const retire = { ...base, retiring: true as const }
+    const at4 = (over: object = {}) => ({ ...base, rev: 4, ...over })
+    expect(reviewLanded(at4({ text: 'Kestrel wants CSVs' }), sentAt, true, change)).toBe(true)
+    expect(reviewLanded(at4(), sentAt, true, change), 'someone rejected it').toBe(false)
+    expect(reviewLanded(at4(), sentAt, false, change)).toBe(true)
+    expect(reviewLanded(at4({ text: 'Kestrel wants CSVs' }), sentAt, false, change), 'someone approved it').toBe(false)
+    expect(reviewLanded(at4({ forgotten: true }), sentAt, false, change), 'someone forgot the rule').toBe(false)
+    expect(reviewLanded(at4({ waiting: true, proposed: 'Kestrel wants XLS' }), sentAt, false, change), 'a newer proposal').toBe(false)
+    expect(reviewLanded(at4({ forgotten: true }), sentAt, true, retire)).toBe(true)
+    expect(reviewLanded(at4(), sentAt, true, retire)).toBe(false)
+    expect(reviewLanded(at4(), sentAt, false, retire)).toBe(true)
+  })
   test('reject: active, waiting or a newer rev is a conflict', () => {
     expect(reviewLanded({ ...base, rev: 4 }, sentAt, false)).toBe(false)
     expect(reviewLanded({ ...base, rev: 4, waiting: true }, sentAt, false)).toBe(false)

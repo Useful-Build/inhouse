@@ -179,7 +179,7 @@ async function switchValue(request: APIRequestContext, who: Actor, scope: 'perso
 }
 
 /** The team's waiting facts as the admin's page reads them (route 77). */
-async function waiting(admin: Page): Promise<{ key: string; text: string; rev: number }[]> {
+async function waiting(admin: Page): Promise<{ key: string; text: string; proposed?: string; rev: number }[]> {
   const r = await api(admin, 'GET', '/api/memory/waiting')
   expect(r.status).toBe(200)
   return r.json.facts
@@ -333,22 +333,22 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   // The Admin's page, open on the fact as it is now: this is the "old page".
   await settingsPage(admin, 'Team settings', 'Team memory')
   await expect(admin.getByRole('button', { name: `Approve: ${old}`, exact: true })).toBeVisible()
-  // Meanwhile it is approved (a second tab, here the API), and the agent rewords it: it is waiting again at a new revision.
+  // Meanwhile it is approved (a second tab, here the API), and the agent rewords it: the new words wait beside the approved ones, at a new revision.
   const [first] = (await waiting(admin)).filter(f => f.text === old)
   expect(first, 'the saved fact is waiting').toBeDefined()
   expect((await api(admin, 'PUT', `/api/memory/brand/${first!.key}/approved`, { approved: true, ifRev: first!.rev })).status).toBe(200)
   await askInNewTask(page, `scenario:memory-reword-team-ref please change the restock rule [${ref}]`, TEAM_FACT_CHANGED_ANSWER)
-  await expect.poll(async () => (await waiting(admin)).map(f => f.text), { message: 'the reworded fact waits again' }).toContain(reworded)
+  await expect.poll(async () => (await waiting(admin)).map(f => f.proposed), { message: 'the reworded fact waits again' }).toContain(reworded)
   // The old page's Approve is refused, and says what the fact is now.
   await admin.getByRole('button', { name: `Approve: ${old}`, exact: true }).click()
   await expect(toast(admin, `Someone changed this. It's now "${reworded}".`)).toBeVisible()
-  await expect(admin.getByRole('button', { name: `Approve: ${reworded}`, exact: true })).toBeVisible()
+  await expect(admin.getByRole('button', { name: `Approve: Change to: ${reworded}`, exact: true })).toBeVisible()
   await expect(admin.getByRole('button', { name: `Approve: ${old}`, exact: true })).toHaveCount(0)
   // Still waiting: the refused approve changed nothing, so the agent doesn't find it yet.
   await recall(page, ref, MEMORY_RECALL_NONE, 'memory-recall-team-ref-reworded')
   await shot(admin, 'S4-refused-with-the-new-wording')
   // Approving the new wording works, and then the agent finds it.
-  await admin.getByRole('button', { name: `Approve: ${reworded}`, exact: true }).click()
+  await admin.getByRole('button', { name: `Approve: Change to: ${reworded}`, exact: true }).click()
   await expect(toast(admin, APPROVED_TOAST)).toBeVisible()
   await recall(page, ref, memoryRecallAnswer(reworded), 'memory-recall-team-ref-reworded')
   await closeDrawer(page)

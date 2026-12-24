@@ -1,8 +1,8 @@
 // The two memory switches honoured by the server (P6a acceptance 2 and 3). Oracles are the plan's text, written out here:
 //  - `m:learn` (a person's own setting) off: the agent's person save is refused, so the Memory page stays empty; on again
 //    (or reset to unset, which means on), it saves. Brand facts don't follow `m:learn`.
-//  - `m:ask` (the brand's setting) on or unset: every brand save by a person's agent waits for an admin. Off: an active
-//    admin's brand save is active at once; a member's and a routine's brand save always wait. An admin's restore (route
+//  - `m:ask` (the brand's setting) on: every brand save by a person's agent waits for an admin. Off or unset: an active
+//    admin's brand save from their own message is active at once; a member's and a routine's brand save always wait. An admin's restore (route
 //    45's undo) always waits, and turning `m:ask` off approves nothing that already waits.
 // The facts are made by the agent's own tool through scripted scenarios (app/test/scripted-model/scenarios.ts). Each turn
 // checks its scripted answer (so a scripted model miss or MCP error fails loud with the error text, and a refused save
@@ -70,6 +70,7 @@ async function turn(request: APIRequestContext, scenario: string, who: Actor = d
   return textOf(await answerOf(request, who, chat, sent.turnId, 150_000))
 }
 const factRow = (id: string) => readSql<{ status: string; rev: number; text: string }>('SELECT status, rev, text FROM memories WHERE id = ?', id)[0]
+const proposedOn = (id: string) => readSql<{ pending_text: string | null }>('SELECT pending_text FROM memories WHERE id = ?', id)[0]!.pending_text
 function seedFact(id: string, scope: 'brand' | 'person', owner: string | null, body: string, by: string): void {
   const now = Date.now()
   writeSql('DELETE FROM memories WHERE id = ?', id)
@@ -117,7 +118,7 @@ test('`m:ask` on or unset: every team save waits; turning it off approves nothin
   test.setTimeout(400_000)
   await reset(request)
   try {
-    // Unset (the default) is on.
+    // Unset (the default): a member's save waits.
     expect(await turn(request, 'memory-save-team')).toBe('Saved for the team.')
     const [waited] = await waitingLines(request, TEAM_FACT)
     expect(waited, 'unset: the team fact waits').toBeTruthy()
@@ -236,13 +237,14 @@ test('`m:ask` off: an admin\'s agent\'s team reword is active at once; a member\
 
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
     expect(await turn(request, 'memory-save-reword-team', dana)).toBe('Reworded.')
-    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a member\'s agent\'s reword waits even with the switch off').toMatchObject({ status: 'waiting', rev: 2 })
+    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a member\'s agent\'s reword waits even with the switch off, beside the approved words').toEqual({ status: 'active', rev: 2, text: old })
+    expect(proposedOn(MEMORY_REWORD_TEAM_ID)).toBe(MEMORY_REWORD_TEAM_TEXT)
 
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
     const run = await call(request, dana, 'POST', `/api/routines/${id}/run`, { json: { clientKey: randomBytes(16).toString('hex') } })
     expect(run.status, run.text).toBe(200)
-    await expect.poll(() => factRow(MEMORY_REWORD_TEAM_ID)!.text, { timeout: 180_000, message: 'the routine reworded the fact' }).toBe(MEMORY_REWORD_TEAM_TEXT)
-    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a routine\'s reword waits whatever the switch says').toMatchObject({ status: 'waiting', rev: 2 })
+    await expect.poll(() => proposedOn(MEMORY_REWORD_TEAM_ID), { timeout: 180_000, message: 'the routine reworded the fact' }).toBe(MEMORY_REWORD_TEAM_TEXT)
+    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a routine\'s reword waits whatever the switch says').toEqual({ status: 'active', rev: 2, text: old })
   } finally {
     retireRoutines()
     await reset(request)
