@@ -4,7 +4,8 @@
 //  L1. the level set during the hold moves the policy revision the approved use is sent at, so the hub refuses the very
 //      use just approved (`definition_changed`), while the level after the send leaves the use sent;
 //  L2. the card offers the button where the level isn't why it asks: a script's proposal or an `approval_request` card
-//      (each cards whatever the level), or to anyone but an Admin who may approve it.
+//      (each cards whatever the level), or to anyone but an Admin who may approve it;
+//  L3. a sibling card of the same tool, approved after the level is set, is refused though the level was only loosened.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteResult } from '../../hub/index/contract.ts'
@@ -51,9 +52,12 @@ interface HubCode {
   runWriteAction(deps: Record<string, unknown>, req: unknown): Promise<WriteResult>
   mcpWriteVia(stub: { connectionOp(accountId: string, op: string, req: unknown): unknown }, input: unknown): Promise<WriteResult>
   writeCallOp(ctx: unknown, req: unknown): Promise<unknown>
+  confirmed(record: unknown, req: unknown, manifest: null): { ok: true; record: Record<string, unknown> } | { ok: false }
+  withRevs(prev: unknown, next: unknown): Record<string, unknown>
+  preparedRecord(p: unknown): Record<string, unknown>
 }
 const hubCode = async (): Promise<HubCode> => {
-  const files = ['../../hub/outbox-entry/gateway.ts', '../../hub/connections/write-call.ts']
+  const files = ['../../hub/outbox-entry/gateway.ts', '../../hub/connections/write-call.ts', '../../hub/connections/snapshot.ts', '../../hub/connections/record.ts']
   return Object.assign({}, ...(await Promise.all(files.map(f => import(/* @vite-ignore */ f) as Promise<Record<string, unknown>>)))) as unknown as HubCode
 }
 /** The hub's write entry; each MCP write reaches `write` (what the connection's object would be asked). */
@@ -91,9 +95,43 @@ describe('the level waits for the approved use to go out (L1)', () => {
     const id = await ask()
     await port(T0 + 1).answer(AN_ADMIN, id, { choice: 'approve', ifRev: 1 })
     const hub = await hubCode()
+    // A record stored before each tool's own stamp: any newer revision stops an older pin.
     const record = { binding: { destinations: null }, generation: 7, policyRev: NOTES.policyRev + 1, paused: false, tools: [tool('write')] }
     const row = await send(id, await hubVia(r => hub.writeCallOp({ accountId: 'mcp:notes', read: () => record, now: () => HOLD_OVER }, r)))
     expect([row.state, row.error_code]).toEqual(['failed', 'definition_changed'])
+  })
+})
+
+describe('the other waiting cards of the tool (L3)', () => {
+  /** The connection as the hub stores it, the notes tool on Needs approval at the revision the cards are made at. */
+  const stored = (hub: HubCode) => hub.withRevs(undefined, {
+    ...hub.preparedRecord({
+      slug: 'notes', memberId: ADMIN, nowMs: T0, after: null,
+      input: { transport: 'https', path: 'none', destinations: { mcp: 'https://notes.example.com/mcp', metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
+    }),
+    generation: NOTES.generation, policyRev: NOTES.policyRev, state: 'live', listed: true,
+    list: { fetchedAtMs: T0, ttlMs: 3_600_000, complete: true },
+    tools: [{ ...tool('ask'), title: null, description: 'Add a note.', inputSchema: { type: 'object' }, readOnlyHint: false, confirmedHash: HASH, confirmedGen: NOTES.generation, hidden: null }],
+  })
+  it.each([['write', 'sent', null], ['off', 'failed', 'unknown_tool']] as const)('one card sent, then the tool set to %s: the next card approved ends %s', async (level, state, code) => {
+    const hub = await hubCode()
+    let record = stored(hub)
+    const reached: string[] = []
+    const gateway = await hubVia(r => hub.writeCallOp({
+      accountId: 'mcp:notes', read: () => record, now: () => HOLD_OVER,
+      call: async (q: { tool: string }) => { reached.push(q.tool); return { ok: true, value: { kind: 'write', result: { content: [] } } } },
+    }, r))
+    const [first, sibling] = [await ask(), await ask()]
+    await port(T0 + 1).answer(AN_ADMIN, first, { choice: 'approve', ifRev: 1 })
+    expect((await send(first, gateway)).state).toBe('sent')
+    const set = hub.confirmed(record, { generation: NOTES.generation, ifRev: NOTES.policyRev, tools: [{ name: 'notes_write', defHash: HASH, mode: level }] }, null)
+    if (!set.ok) throw new Error('the level was refused')
+    record = hub.withRevs(record, set.record)
+    expect(record.policyRev).toBe(NOTES.policyRev + 1)
+    await port(T0 + 2).answer(AN_ADMIN, sibling, { choice: 'approve', ifRev: 1 })
+    const row = await send(sibling, gateway)
+    expect([row.state, row.error_code]).toEqual([state, code])
+    expect(reached).toHaveLength(state === 'sent' ? 2 : 1)
   })
 })
 

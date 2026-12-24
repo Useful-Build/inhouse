@@ -509,7 +509,9 @@ demo's Larkdesk ticket chat)
             is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
-            settles leaves the tool on Needs approval. A level changed while the agent is still working holds from its
+            settles leaves the tool on Needs approval. The tool's other waiting cards still go out once approved when a
+            write tool is set to Always allow; any other change of its level, and Always allow on a read-only tool, still
+            stops them (the card says it didn't go out). A level changed while the agent is still working holds from its
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
             the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
             which action to call, or that it can use it from the person's next message
