@@ -104,8 +104,20 @@ describe('the button', () => {
        VALUES ('ac_slackfix_stop', 1, 'sent', 'exact', 'chat', 'tool', ?1, ?1, 'c_other', 'shopify:store', 1, 'shopify.product.stop_overselling', 1, ?2, 'k', ?3, 'h', 1, 1, '{}', ?4, '{"ref":"x"}', 'tool', ?5, 9e15, 'single', 0, ?5, ?5)`,
     ).bind(ADA, JSON.stringify({ shop: 'store-a' }), args, JSON.stringify({ rows: [{ ref: 'Variant 7', product: 'Jacket, M', sku: 'SKU' }] }), now).run()
     await press(id)
-    expect(w.agent.fixes[0]!.input.text).toBe(fixText('oversold', { stopped: true }))
+    expect(w.agent.fixes[0]!.input.text).toBe(fixText('oversold', { stopped: true, rules: [] }))
     await db.prepare("DELETE FROM outbox_actions WHERE id = 'ac_slackfix_stop'").run()
+  })
+
+  it("tells the fix what the team's rules leave out of its kind, as the app's button does", async () => {
+    const id = await found('oversold')
+    await db.prepare("INSERT INTO check_rules (id, kind, words, skus_json, made_by, made_at_ms) VALUES ('cr_slackfix', 'oversold', 'preorder products', '[\"LIN-NAT-L\"]', ?, 1)").bind(ADA).run()
+    try {
+      await press(id)
+      expect(w.agent.fixes[0]!.input.text).toBe(fixText('oversold', { stopped: false, rules: [{ id: 'cr_slackfix', kind: 'oversold', words: 'preorder products', skus: ['LIN-NAT-L'] }] }))
+      expect(w.agent.fixes[0]!.input.text).toContain('"LIN-NAT-L"')
+    } finally {
+      await db.prepare("DELETE FROM check_rules WHERE id = 'cr_slackfix'").run()
+    }
   })
 
   it('pressed twice, at once and later, starts one fix', async () => {

@@ -70,6 +70,8 @@ export function startFixWith(catalog: readonly CatalogModel[]): Handler {
     const agent = brandAgent(c.env)
     // The usual refusals are said before anything is claimed.
     if ((await agent.getPause()).paused) return apiError('forbidden', { reason: 'paused' })
+    // Read before the claim, so a failed read leaves nothing claimed.
+    const rules = await stores.checkRules.list()
     const claim = await stores.today.startFix(id.data, writer(c))
     if ('refused' in claim) return apiError('not_found')
     if ('taken' in claim) return apiError('conflict', { current: claim.taken })
@@ -78,7 +80,7 @@ export function startFixWith(catalog: readonly CatalogModel[]): Handler {
     if (fix.send) {
       const sent = await agent.submitFix({
         chatId: fix.chatId, by, ...resolved, requestId: c.requestId,
-        input: fixTurn(fix, body.ok.model),
+        input: fixTurn({ ...fix, rules }, body.ok.model),
       })
       // `key_reused`: this start's turn went out on an earlier click, with another model.
       if ('refused' in sent && sent.refused.reason !== 'key_reused') return refused(sent)

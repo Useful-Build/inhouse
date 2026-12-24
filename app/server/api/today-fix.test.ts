@@ -7,7 +7,8 @@
 //  5. a task whose agent is at work reads as idle (someone could take it over), or an idle one as at work;
 //  6. the starter's click on their own stopped fix answers 200 and the agent never gets the instruction again, or a double
 //     click there sends it twice, or a click while it works or waits sends it;
-//  7. a turn that ends in the task never leads to the fix closing.
+//  7. a turn that ends in the task never leads to the fix closing;
+//  8. the task isn't told what the team's rules leave out of its kind.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -20,6 +21,7 @@ import { CATALOG } from '../model/catalog.ts'
 import { fixText } from '../prompt/fix.ts'
 import type { HandlerContext } from '../routes.ts'
 import { STARTING_MS } from '../today/fixes.ts'
+import { checkRuleStore } from '../today/rules-store.ts'
 import { addSlot } from '../today/test-kit.ts'
 import { startFixWith } from './today.ts'
 
@@ -33,7 +35,7 @@ let alice: string
 let bob: string
 let item: string
 beforeEach(async () => {
-  await db.batch(['today_fixes', 'today_items', 'tool_calls', 'routine_slots'].map(t => db.prepare(`DELETE FROM ${t}`)))
+  await db.batch(['check_rules', 'today_fixes', 'today_items', 'tool_calls', 'routine_slots'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await reset(db)
   const make = (name: string) => person(stores, { email: `${name}-${++u}@example.test`, subject: `s-${name}-${u}`, role: 'member' })
   alice = await make('a')
@@ -63,8 +65,19 @@ describe('route 179: start a fix', () => {
     const taskId = both[0].body.taskId!
     expect(await fixes()).toEqual([{ started_by: alice, chat_id: taskId }])
     const turns = await turnsOf(taskId)
-    expect(turns).toMatchObject([{ owner_id: alice, source: 'fix', text: fixText('late-orders', { stopped: false }) }])
+    expect(turns).toMatchObject([{ owner_id: alice, source: 'fix', text: fixText('late-orders', { stopped: false, rules: [] }) }])
     if (turns[0]!.start_json !== null) expect(JSON.parse(turns[0]!.start_json)).not.toHaveProperty('titleFrom')
+  })
+
+  it("gives the task the team's open rules of that kind (failure 8)", async () => {
+    const rule = { kind: 'late-orders', words: 'preorders', skus: [] } as const
+    const at = { actorId: alice, nowMs: Date.now(), requestId: 'r-rule' }
+    const added = await checkRuleStore({ db }).add({ ...rule, skus: [] }, at)
+    if (!('ok' in added)) throw new Error('the rule was refused')
+    const r = await click(alice)
+    const [turn] = await turnsOf(r.body.taskId!)
+    expect(turn!.text).toBe(fixText('late-orders', { stopped: false, rules: [{ ...rule, id: added.ok.rule.id }] }))
+    expect(turn!.text).toContain('"preorders"')
   })
 
   it('someone else is told who is on it, never the task (failure 2)', async () => {
@@ -119,7 +132,7 @@ describe('route 179: start a fix', () => {
     const both = await Promise.all([click(alice, { nowMs: later }), click(alice, { nowMs: later + 1 })])
     for (const r of both) expect(r).toMatchObject({ status: 200, body: { taskId } })
     const turns = await turnsOf(taskId)
-    expect(turns.map(t => [t.source, t.text])).toEqual([['fix', fixText('late-orders', { stopped: false })], ['fix', fixText('late-orders', { stopped: false })]])
+    expect(turns.map(t => [t.source, t.text])).toEqual([['fix', fixText('late-orders', { stopped: false, rules: [] })], ['fix', fixText('late-orders', { stopped: false, rules: [] })]])
     expect(await fixes()).toEqual([{ started_by: alice, chat_id: taskId }])
   })
 

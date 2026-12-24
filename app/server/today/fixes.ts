@@ -9,6 +9,7 @@ import type { At } from '../db/members.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { fixText } from '../prompt/fix.ts'
+import type { PinnedRule } from './rules.ts'
 
 /** The BrandAgent's word on which tasks have the agent at work now: turns live in the object, not in D1. */
 export type FixTasks = Pick<BrandAgentRpc, 'busyChats'>
@@ -192,7 +193,7 @@ export const startStands = (f: Pick<FixStart, 'id' | 'atMs'>, startedBy: string)
   ({ sql: 'SELECT 1 FROM today_fixes WHERE id = ? AND started_at_ms = ? AND started_by = ? AND closed_at_ms IS NULL', params: [f.id, f.atMs, startedBy] })
 
 /** The first message of a fix, wherever it was started from. */
-export const fixTurn = (f: { kind: ProblemKey; turnKey: string; stopped: boolean }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind, f), model, priority: 'next', attachments: [] })
+export const fixTurn = (f: { kind: ProblemKey; turnKey: string; stopped: boolean; rules: readonly PinnedRule[] }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind, f), model, priority: 'next', attachments: [] })
 
 /** A set-aside closes the open fix of the item's kind, only where that set-aside was written (its stamp). */
 export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stmt => stmt(

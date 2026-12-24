@@ -13,6 +13,7 @@ import { submitSettings } from '../routines/brand.ts'
 import { safeError } from '../safe-error.ts'
 import { stopWasSent } from '../today/can.ts'
 import { fixTurn, startStands, turnKeyOf } from '../today/fixes.ts'
+import { openRules } from '../today/rules-store.ts'
 import type { FixStart } from '../today/fixes.ts'
 import type { WebhookContext } from '../webhooks/serve.ts'
 import { inboxDeps, privately, whoIs } from './inbox.ts'
@@ -115,7 +116,8 @@ export async function takeFix(d: InboxDeps, { fix, at }: Kept): Promise<void> {
   // Set aside while Slack was answering.
   if (!await stands(d, fix)) return dropFix(d, { fix, at }, null)
   const stopped = await stopWasSent(d.db, fix, d.now())
-  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn({ kind: fix.kind, turnKey, stopped }, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
+  const rules = await openRules(d.db)
+  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn({ kind: fix.kind, turnKey, stopped, rules }, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
   if (!('refused' in sent)) return d.store.postIsFor(key, sent.turnId)
   const { reason } = sent.refused
   if (reason === 'draining') throw new TryAgain(reason)
