@@ -187,6 +187,11 @@ describe('what is asked and made (failures 2, 3)', () => {
   it('counts the days from the order, not from a stock read of an earlier day', async () => {
     expect(await orderArgs(db, input(5), NOW + DAY_MS)).toMatchObject({ args: { expectedOn: '2026-12-01' } })
   })
+  it('refuses stock read days ago, and takes a read from before a weekend', async () => {
+    expect(await orderArgs(db, input(5), NOW + DAY_MS)).toHaveProperty('args')
+    expect(await orderArgs(db, input(5), NOW + 3 * DAY_MS)).toHaveProperty('args')
+    for (const days of [4, 10]) expect(await orderArgs(db, input(5), NOW + days * DAY_MS)).toEqual({ why: expect.stringContaining(`last read this store's stock ${days} days ago`) })
+  })
   it('refuses while the stock was never read', async () => {
     await db.prepare('DELETE FROM stock_sales_days').run()
     expect(await orderArgs(db, input(5), NOW)).toMatchObject({ why: expect.stringContaining("hasn't read this store's stock") })

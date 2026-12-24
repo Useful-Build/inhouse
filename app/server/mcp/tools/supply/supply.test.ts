@@ -9,7 +9,8 @@
 //  8. a plan is dated today from stock read before, while a check is between its sales and its stock;
 //  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan;
 // 10. a product the team said not to reorder reads as one to order;
-// 11. a product on the card can't be reached in a plan longer than one answer.
+// 11. a product on the card can't be reached in a plan longer than one answer;
+// 12. a plan from stock read days ago reads as today's.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -27,13 +28,13 @@ const db = env.DB
 const NOW = Date.parse('2026-11-16T12:30:00Z')
 let calls = 0
 /** One turn's calls: they share its request id, and each has a tool use id of its own. */
-const scope = (memberId: string): ToolScope => ({ memberId, chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: NOW, requestId: 'req_supply', toolUseId: `toolu_supply_${++calls}` })
+const scope = (memberId: string, nowMs: number): ToolScope => ({ memberId, chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs, requestId: 'req_supply', toolUseId: `toolu_supply_${++calls}` })
 /** A call as the server makes one: its arguments checked first. */
-async function call(name: 'supply_get' | 'supply_save' | 'purchase_order_close', args: unknown, memberId = 'm_supply') {
+async function call(name: 'supply_get' | 'supply_save' | 'purchase_order_close', args: unknown, memberId = 'm_supply', nowMs = NOW) {
   const h = handlers[name]!
   const parsed = h.input.safeParse(args)
   if (!parsed.success) return { error: 'invalid_args', message: parsed.error.issues.map(i => i.message).join('; ') } as Record<string, unknown>
-  return (await h.call(parsed.data, scope(memberId), { db })).structuredContent!
+  return (await h.call(parsed.data, scope(memberId, nowMs), { db })).structuredContent!
 }
 const rows = async () => (await db.prepare('SELECT variant_id, fact, value_json, set_by FROM product_supply ORDER BY variant_id, fact').all<{ variant_id: string; fact: string; value_json: string; set_by: string }>()).results
   .map(r => [Number(r.variant_id.split('/').at(-1)), r.fact, JSON.parse(r.value_json) as unknown, r.set_by])
@@ -217,6 +218,16 @@ describe('supply_get', () => {
     await level(2)
     expect(await call('supply_get', { skus: ['RIDGE-30'] })).toMatchObject({ as_of: '2026-11-17', products: [{ sold_14_days: 200, available: 50 }] })
   })
+})
+
+it('says how old the stock is when it was read on an earlier day, and never to use the plan as it is (failure 12)', async () => {
+  expect((await call('supply_get', {})).message).toContain('use them as they are')
+  for (const [days, said] of [[1, '1 day old'], [10, '10 days old']] as const) {
+    const r = await call('supply_get', {}, 'm_supply', NOW + days * 86_400_000)
+    expect(r).toMatchObject({ as_of: '2026-11-16', total: 5 })
+    expect(r.message).toMatch(new RegExp(`^This stock is ${said}`))
+    expect(r.message).not.toContain('use them as they are')
+  }
 })
 
 describe('purchase_order_close', () => {

@@ -1,7 +1,7 @@
 // A purchase order filled in from what's known about each product, before anyone is asked to approve it. Apart from making
 // one (orders.ts), so the egress, which only asks, never loads the spreadsheet library.
 import { OWN_OPERATION } from '../../shared/packs/installed.ts'
-import { plusDays } from '../../shared/reorder.ts'
+import { daysBetween, plusDays } from '../../shared/reorder.ts'
 import { invalidArgsText } from '../outbox/invalid-args-words.ts'
 import { PurchaseOrderArgsSchema, PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
 import type { PurchaseOrderArgs } from '../outbox/operations/purchase-order-create.ts'
@@ -11,6 +11,9 @@ import { checkDay, newestStockRead } from './plan.ts'
 
 const plain = (s: string) => s.trim().toLowerCase()
 const listed = (names: readonly string[]) => names.slice(0, 10).join(', ') + (names.length > 10 ? ` and ${names.length - 10} more` : '')
+
+/** The oldest stock read an order may be made from, in days: a store checked on weekdays only still orders on a Monday morning. */
+const READ_DAYS_MAX = 3
 
 /** Where the agent asks from, when it does: its chat and the tool call. */
 export interface AskedFrom { chatId: string; toolUseId: string }
@@ -41,6 +44,9 @@ export async function orderArgs(db: D1Database, raw: Record<string, unknown>, no
   if (read === null) return { why: "Inhouse hasn't read this store's stock in full yet, so nothing was asked. Try again after the next store check." }
   // Days count from the order, not from the stock read, which may be an earlier day's.
   const today = checkDay(tz, nowMs)
+  if (read.today < plusDays(today, -READ_DAYS_MAX)) {
+    return { why: `Nothing was asked: Inhouse last read this store's stock ${daysBetween(read.today, today)} days ago, too long ago to order from. The store check reads it: ask the person to run it, then make the order from a new supply_get.` }
+  }
   const byId = new Map(read.variants.map(v => [v.variantId, v]))
   const lines = input.data.lines.map(l => ({ ...l, v: byId.get(l.variant_id) }))
   const strange = lines.filter(l => l.v === undefined).map(l => l.variant_id)

@@ -27,6 +27,8 @@ export type ReorderSum = Pick<ReorderLine, 'onWay' | 'daysLeft' | 'runOut' | 'or
 
 /** `date` (YYYY-MM-DD) plus calendar days: no clock change or year's end moves it. */
 export const plusDays = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+/** The calendar days from one date to a later one. */
+export const daysBetween = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000
 
 /** `today` is the brand's local date. A variant that sold nothing has no pace, so there's no sum to make: it throws. */
 export function reorderSum(today: string, stock: StockFacts, supply: Supply): ReorderSum {
