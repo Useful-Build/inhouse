@@ -6,6 +6,10 @@ import type { ActivityGuard } from '../activity/store.ts'
 import { ACTIVITY_TEMPLATES } from '../activity/templates.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import type { FieldValues } from '../activity/fields.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { addNotice } from '../notices/store.ts'
+import { runBellLink } from '../../shared/notify/links.ts'
+import { hashId } from './keys.ts'
 
 export interface RoutineRow {
   id: string
@@ -144,3 +148,19 @@ export function slotLine(
 export const inState = (slotKey: string, state: SlotState, claimedAtMs?: number): ActivityGuard => claimedAtMs === undefined
   ? { sql: 'EXISTS (SELECT 1 FROM routine_slots WHERE slot_key = ? AND state = ?)', params: [slotKey, state] }
   : { sql: 'EXISTS (SELECT 1 FROM routine_slots WHERE slot_key = ? AND state = ? AND claimed_at_ms = ?)', params: [slotKey, state, claimedAtMs] }
+
+/**
+ * The bell notice to a team routine's maker about a run that never finished, one per slot, written only while the slot is
+ * in `to` (the close it rides with took it there). None for a built-in routine (Today shows its state) and none for a
+ * paused agent, which someone chose. A lost run started, so its notice opens it; the others open Routines.
+ */
+export async function notRunNotice(
+  db: D1Database, s: Pick<SlotRow, 'slot_key' | 'routine_id' | 'creator_id' | 'chat_id'>, to: 'missed' | 'lost' | 'refused', reason: string, atMs: number,
+): Promise<D1PreparedStatement[]> {
+  if (s.creator_id === SYSTEM_MEMBER_ID || (to === 'refused' && reason === 'paused')) return []
+  return [addNotice(db, {
+    id: await hashId('rn_', `${s.slot_key}|${s.creator_id}`), audience: 'member', audienceMemberId: s.creator_id,
+    template: to === 'refused' && reason === 'cap_reached' ? 'routine_over_limit' : `routine_${to}`, fields: { routine: s.routine_id }, icon: 'error',
+    link: to === 'lost' ? runBellLink({ kind: 'run', routineId: s.routine_id, chatId: s.chat_id }) : { to: 'page', page: 'routines' }, atMs,
+  }, inState(s.slot_key, to))]
+}

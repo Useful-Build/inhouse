@@ -43,6 +43,11 @@ export const RoutineDefSchema = z.strictObject({
     /** Its last finished run's open question, who it waits on; never its words. */
     openQuestion: RoutineOpenQuestionSchema.optional(),
   }).optional(),
+  /**
+   * Its newest run, when that one never finished (it missed its time, couldn't start or stopped with no end): when, and
+   * what became of it in plain words. `last` stays the last run that did finish.
+   */
+  notRun: z.object({ at: InstantSchema, result: z.string() }).optional(),
   /** Made in a sample chat (the stuck orders chat): listed only from the stage it needs, since below it the chat couldn't make it. */
   inChat: z.boolean().optional(),
   /** Who made it, as shown ("Inhouse", a member's name). Absent: the panel leaves its "Made by" line out. */

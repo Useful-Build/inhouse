@@ -1,6 +1,7 @@
 // The one visibility rule (p3-design section 10) for `memory_search`, `memory_list`, `history_search`, `history_read`
 // and route 43: a member sees the brand's active facts and their own active facts, and their own chats that aren't
 // deleted. Waiting and forgotten facts, another member's person facts and another member's chats are never visible.
+// A routine's run reads routine chats, narrowed further by who may read each run (history/store.ts).
 // Each is an SQL condition with one `?`, the member id; every read in this folder and in history/ uses it.
 
 /** A visible fact, on the `memories` row aliased `alias`. One parameter: the member id. */

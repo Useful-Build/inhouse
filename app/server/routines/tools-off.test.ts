@@ -112,11 +112,39 @@ describe('the store check with Stripe switched off', () => {
     await setSetting(CHECK_OFF_SETTING, 'stripe')
     await tick(h, connect, SIX)
     const [held] = await slotsOf(CHECK)
-    expect([held.state, held.submit_failures, stored(held.submit_json).connectionsOff, h.runs.calls]).toEqual(['claimed', 1, undefined, 0])
+    expect([held.state, held.submit_failures, stored(held.submit_json).connectionsOff, h.runs.calls]).toEqual(['claimed', 0, undefined, 0])
     connect.answer = () => ({ ok: true, value: BRAND })
     await tick(h, connect, SIX + RETRY_MS)
     const [s] = await slotsOf(CHECK)
     expect([s.state, h.runs.byChat(s.chat_id)!.submit.input.connectionsOff]).toEqual(['started', ['mcp:payments']])
+  })
+
+  it('a hub that is down for a while holds the check back without using up its tries, whether it answers so or throws; the check starts once the hub is back', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    await storeCheck()
+    for (let i = 0; i <= 3; i++) {
+      connect.answer = i % 2 === 0 ? () => ({ ok: false, error: { code: 'unavailable' } }) : () => { throw new Error('the hub is unreachable') }
+      await tick(h, connect, SIX + i * RETRY_MS)
+    }
+    expect((await slotsOf(CHECK)).map(s => [s.state, s.submit_failures, s.next_attempt_ms])).toEqual([['claimed', 0, SIX + 4 * RETRY_MS]])
+    expect(connect.asked).toBe(4)
+    connect.answer = () => ({ ok: true, value: BRAND })
+    await tick(h, connect, SIX + 4 * RETRY_MS)
+    expect((await slotsOf(CHECK)).map(s => s.state)).toEqual(['started'])
+    expect(h.runs.turns.size).toBe(1)
+  })
+
+  it('a hub still down when the time to start has passed: the check is missed, never refused', async () => {
+    const h = harness()
+    const connect = new FakeConnect()
+    connect.answer = () => ({ ok: false, error: { code: 'unavailable' } })
+    await storeCheck()
+    await tick(h, connect, SIX)
+    await tick(h, connect, SIX + 5 * MIN)
+    await tick(h, connect, SIX + 11 * MIN)
+    expect((await slotsOf(CHECK)).map(s => [s.state, s.reason])).toEqual([['missed', 'late']])
+    expect(h.runs.calls).toBe(0)
   })
 
   it('more brand connections than a turn can be told to leave out: the slot is never submitted (failure 6)', async () => {
@@ -138,11 +166,11 @@ describe('the store check with Stripe switched off', () => {
     await setSetting(CHECK_OFF_SETTING, 'stripe')
     await tick(h, connect, SIX)
     const [held] = await slotsOf(CHECK)
-    expect([held.state, held.submit_failures, connect.asked]).toEqual(['claimed', 1, 1])
+    expect([held.state, held.submit_failures, connect.asked]).toEqual(['claimed', 0, 1])
     // Past its on-time window with the hub still down: it is late, whatever the hub would have said.
     await tick(h, connect, held.deadline_ms + MIN)
     const [late] = await slotsOf(CHECK)
-    expect([late.state, late.reason, late.submit_failures, connect.asked, h.runs.calls]).toEqual(['missed', 'late', 1, 1, 0])
+    expect([late.state, late.reason, late.submit_failures, connect.asked, h.runs.calls]).toEqual(['missed', 'late', 0, 1, 0])
   })
 
   it('a slot whose routine was switched off closes as skipped without asking the hub (failure 7)', async () => {
