@@ -5,6 +5,7 @@ import { chatAnswering, chatEntries, useCtx, useUi } from '../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader, SectionHeader, SelectionBar } from '../../ui'
 import { ChatRow, SuggestionChip } from '../../ui/chat'
 import { useWaitingChats } from '../../shell/asks-count'
+import { useAllChats } from '../../state/all-chats'
 import { useUnread } from '../../state/unread'
 import { SearchBox } from '../../ui/fields'
 import { ListGate } from '../../ui/list-state'
@@ -19,6 +20,8 @@ export function ChatList() {
   const ctx = useCtx()
   const { data, agent: agentState } = ctx
   const chatsGate = gateOf(data, 'chat')
+  // This page lists and searches every task, so it reads the pages past the first.
+  const older = useAllChats(true)
   // The day's cards, for the suggestions under "No tasks yet": their own chunk, loaded with this list, not with Today.
   const sets = useChunk(setsChunk)
   const openChat = useUi(s => s.openChat)
@@ -105,14 +108,14 @@ export function ChatList() {
         {/* What shows with no chats (M19): a search that found none, with Clear, or none at all, with questions to start one. */}
         {found.length === 0 && (
           <div tabIndex={-1} data-chat-fallback className="flex flex-col items-center outline-none">
-            {needle ? (
+            {chatsGate.state !== 'ready' ? (
+              <div className="w-full"><ListGate {...chatsGate} what="your tasks" /></div>
+            ) : older.state !== 'ready' ? null : needle ? (
               <>
                 <EmptyState variant="inline" className="mb-3">No tasks match "{q.trim()}".</EmptyState>
                 {/* The button goes with the empty state: focus goes back to the search box. */}
                 <Button variant="outline" onClick={() => { search(''); content.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus() }}>Clear search</Button>
               </>
-            ) : chatsGate.state !== 'ready' ? (
-              <div className="w-full"><ListGate {...chatsGate} what="your tasks" /></div>
             ) : (
               <EmptyState className="mt-6 flex w-full flex-col items-center gap-3 py-8">
                 <Icon name="forum" size={28} className="text-muted-foreground" />
@@ -124,6 +127,8 @@ export function ChatList() {
             )}
           </div>
         )}
+        {/* The tasks past the first page, still being read or not read: under the rows found so far. */}
+        <ListGate {...older} what="your older tasks" rows={1} />
         {/* Select mode: the last row scrolls clear of the bar, above a phone's home bar too. */}
         {selecting && <div aria-hidden="true" className="h-selection-room" />}
       </div>

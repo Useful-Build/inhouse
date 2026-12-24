@@ -68,8 +68,11 @@ export const StoredMessageSchema = z.discriminatedUnion('role', [
 ])
 export type StoredMessage = z.infer<typeof StoredMessageSchema>
 
-/** `GET /api/chats?cursor&limit&deleted`. */
-export const ChatListSchema = z.object({ items: z.array(ChatSummarySchema), nextCursor: CursorSchema.nullable() })
+/**
+ * `GET /api/chats?cursor&limit&deleted`. `pinned` comes with the first page of the live list: every pinned chat older than
+ * that page, newest first. They are apart from `items`, so they say nothing about where the page ends. Absent on any other page.
+ */
+export const ChatListSchema = z.object({ items: z.array(ChatSummarySchema), nextCursor: CursorSchema.nullable(), pinned: z.array(ChatSummarySchema).optional() })
 export type ChatList = z.infer<typeof ChatListSchema>
 
 /**
