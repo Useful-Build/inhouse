@@ -1192,8 +1192,8 @@ describe('the baseline\'s harness faults', () => {
     const t04 = kase('T04')
     expect(t04.seed).toEqual([{ memoryId: 'm_moss', fact: 'The Moss glaze mug is our bestseller.', scope: 'person', person: 'current' }])
     const memoryTools = readFileSync(new URL('../server/mcp/tools/memory/index.ts', import.meta.url), 'utf8')
-    expect(memoryTools).toMatch(/storeOf\(deps\)\.forgetOwn\(/)
-    expect(memoryTools).toMatch(/only an admin can forget those/)
+    expect(memoryTools).toMatch(/storeOf\(deps\)\.forget\(/)
+    expect(memoryTools).toMatch(/The fact still counts until one agrees/)
   })
 })
 
