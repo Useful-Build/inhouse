@@ -38,8 +38,10 @@ const facts = {
     amount: z.string().max(20).describe('The price of one unit as plain digits, such as "38.50".'),
     currency: z.string().regex(/^[A-Z]{3}$/).describe("The price's own currency, such as USD. Only the shop's currency is taken: never convert."),
   }).optional(),
+  clear: z.array(z.enum(SUPPLY_FACTS)).min(1).max(SUPPLY_FACTS.length).refine(c => new Set(c).size === c.length, 'name each fact to clear once')
+    .describe("Saved facts to take back, when the person says one is wrong: Shopify's own supplier or unit cost counts again, and any other fact is not known.").optional(),
 }
-const hasFact = (o: object): boolean => SUPPLY_FACTS.some(f => (o as Record<string, unknown>)[f] !== undefined)
+const hasFact = (o: object): boolean => [...SUPPLY_FACTS, 'clear'].some(f => (o as Record<string, unknown>)[f] !== undefined)
 
 const Item = z.strictObject({ sku: z.string().trim().min(1).max(200).optional(), variant_id: z.string().max(80).describe("Shopify's id, for a product with no SKU or one it shares.").optional(), ...facts })
   .refine(i => (i.sku === undefined) !== (i.variant_id === undefined), 'name each product by `sku` or by `variant_id`, not both')
@@ -171,7 +173,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const replaced = replacedOf(o.replaced)
       const left = total - replaced.reduce((n, g) => n + g.products.length, 0)
       return answer(
-        `${text} It replaced ${total} ${total === 1 ? 'value' : 'values'} saved before: \`replaced\` has each with whose it was and when, and saving it again puts it back.${left === 0 ? '' : ` ${left} of them aren't listed.`}`,
+        `${text} It replaced or cleared ${total} ${total === 1 ? 'value' : 'values'} saved before: \`replaced\` has each with whose it was and when, and saving it again puts it back.${left === 0 ? '' : ` ${left} of them aren't listed.`}`,
         { saved: o.saved, replaced_total: total, replaced, people: await peopleOf(deps.db, replaced.map(g => g.by)) },
       )
     },
