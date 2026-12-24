@@ -590,7 +590,8 @@ Chat: side panel (desktop)
             the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is
             read by SheetJS in a worker, off the page's thread, as a tab per visible sheet (a hidden sheet isn't shown)
             with the same table and line, each cell as Excel shows it (its number format kept: "$9,120.00", "1.6%", "Nov
-            7, 2026"), never its formula, only its first 50 columns read ("Showing the first 50 of N columns."), and a
+            7, 2026"), never its formula, a formula the file holds no value for (as the agent's own workbooks can) marked
+            "Not calculated" with a line under the table to open the file in Excel, only its first 50 columns read ("Showing the first 50 of N columns."), and a
             workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
             whose zip headers could make the reader unzip more than that (a local header that disagrees with the
             central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
@@ -648,7 +649,8 @@ Chat: side panel (desktop)
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
-            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
+            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no
+            stored value marked while a stored 0 stays 0, hidden sheets left out, an empty
             sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
             back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
             large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
