@@ -33,6 +33,8 @@ const thread = (r: (Omit<SlackThread, 'shared' | 'deleted' | 'opening'> & { shar
 
 const REV = 'COALESCE((SELECT rev FROM slack_settings WHERE id = 1), 0)'
 
+/** The post that says a message is being worked on: this and the message's ts. It learns its turn once the task has the message. */
+export const WORKING = 'working:'
 /** A message's key in the inbox: one a message, so Slack's retry finds it taken. */
 export const messageKey = (channelId: string, ts: string): string => `message:${channelId}:${ts}`
 
@@ -160,11 +162,16 @@ export function slackStore({ db }: { db: D1Database }) {
       return all(db, stmt('SELECT key, received_at_ms AS receivedAtMs FROM slack_inbox WHERE done_at_ms IS NULL AND COALESCE(claimed_at_ms, received_at_ms) <= ? ORDER BY received_at_ms LIMIT 20', nowMs - CLAIM_MS))
     },
 
-    /** The messages among `tss` that were delivered as asks, or as answers to a question. */
-    async asksAmong(channelId: string, tss: readonly string[]): Promise<Set<string>> {
-      const keys = new Map(tss.map(ts => [messageKey(channelId, ts), ts]))
-      const rows = await all<{ key: string }>(db, stmt('SELECT key FROM slack_inbox WHERE key IN (SELECT value FROM json_each(?))', JSON.stringify([...keys.keys()])))
-      return new Set(rows.map(r => keys.get(r.key)!))
+    /**
+     * The messages among `tss` that reach the task as themselves: it has them, as an ask or an answer, or they're still being
+     * dealt with. A delivery that ended any other way (no link yet, a channel not turned on, a task that took no more) isn't one.
+     */
+    async asksAmong(t: Pick<SlackThread, 'chatId' | 'channelId'>, tss: readonly string[]): Promise<Set<string>> {
+      const rows = await all<{ ts: string }>(db, stmt(
+        `SELECT m.value AS ts FROM json_each(?) m WHERE EXISTS (SELECT 1 FROM slack_inbox WHERE key = ? || m.value AND done_at_ms IS NULL)
+          OR EXISTS (SELECT 1 FROM slack_posts WHERE key = ? || m.value AND chat_id = ? AND turn_id IS NOT NULL)`,
+        JSON.stringify(tss), messageKey(t.channelId, ''), WORKING, t.chatId))
+      return new Set(rows.map(r => r.ts))
     },
     /** The task has the thread up to the message `ts`. Never back: an older ask may be taken up again after a newer one. */
     async sawUpTo(chatId: string, ts: string): Promise<void> {

@@ -171,14 +171,14 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
 /**
  * What was said in the thread that the task hasn't seen: all of it before the first ask, a post of Inhouse's own included
  * (the morning summary), then what people wrote since the last message that became a turn. Left out: what Inhouse said in
- * the task, and the asker's own asks and answers, which reach the task as themselves.
+ * the task, and the asker's own asks and answers that reach the task as themselves. One it never got is quoted.
  */
 async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread): Promise<string> {
   if (ask.dm || ask.threadTs === ask.ts) return ''
   const { messages } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
   const seen = Number(t.seenTs), began = Number(t.askedTs)
   const since = messages.filter(m => m.text !== '' && Number(m.ts) > seen && !(m.userId === on.botUserId && Number(m.ts) > began))
-  const asks = await d.store.asksAmong(ask.channelId, since.filter(m => m.userId === ask.userId).map(m => m.ts))
+  const asks = await d.store.asksAmong(t, since.filter(m => m.userId === ask.userId).map(m => m.ts))
   const unseen = since.filter(m => !asks.has(m.ts))
   if (unseen.length === 0) return ''
   const names = await namesOf(d, unseen.flatMap(m => [...(m.userId === null ? [] : [m.userId]), ...mentioned(m.text)]))

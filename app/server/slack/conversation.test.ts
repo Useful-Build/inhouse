@@ -182,7 +182,36 @@ describe('asking', () => {
       w.agent.refuseNext = 'queue_full'
       await adaSays(ts, 'go on')
       await adaSays(ts, 'go on now')
-      expect(w.agent.turns.map(t => t.input.quote)).toEqual([undefined, `${HEAD}Ben: only the blue ones`])
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([undefined, `${HEAD}Ben: only the blue ones\nAda: go on`])
+    })
+
+    it('a question asked before its writer was linked comes with their next ask', async () => {
+      await db.prepare('DELETE FROM slack_links').run()
+      const top = newTs()
+      says(top, 'U0TESTBEN1', 'jackets are selling fast', top)
+      await adaSays(top, '<@U0TESTBOT1> which jackets run out?')
+      expect([w.agent.turns, whispered()]).toEqual([[], [expect.stringMatching(/link|connect/i)]])
+      await linked('U0TESTADA1', 'Ada')
+      await adaSays(top, '<@U0TESTBOT1> try again')
+      expect(w.agent.turns.map(t => [t.input.text, t.input.quote])).toEqual([['try again', `${HEAD}Ben: jackets are selling fast\nAda: @someone which jackets run out?`]])
+    })
+
+    it('a question asked before the channel was turned on comes with the next ask', async () => {
+      await db.prepare('DELETE FROM slack_channels').run()
+      const top = newTs(), text = '<@U0TESTBOT1> which jackets run out?'
+      await w.deliver('events', w.message({ type: 'app_mention', ts: says(top, 'U0TESTADA1', text, top), text }))
+      expect([w.agent.turns, whispered().length]).toEqual([[], 1])
+      await db.prepare("INSERT INTO slack_channels (channel_id, name, added_by, added_at_ms) VALUES (?, 'ops-alerts', ?, 1)").bind(CH, ada).run()
+      await adaSays(top, '<@U0TESTBOT1> try again')
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([`${HEAD}Ada: @someone which jackets run out?`])
+    })
+
+    it('an ask still being dealt with isn’t quoted to the next: it comes as itself', async () => {
+      const { ts } = await ask()
+      w.agent.refuseNext = 'draining'
+      await adaSays(ts, 'go on')
+      await adaSays(ts, 'and quickly')
+      expect(w.agent.turns.map(t => t.input.quote)).toEqual([undefined, undefined])
     })
   })
 
