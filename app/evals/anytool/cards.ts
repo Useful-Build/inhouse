@@ -29,7 +29,7 @@ function argsOf(lines: readonly string[]): Record<string, unknown> | null {
 export function cardFacts(card: CardWords, made: readonly MadeConnection[]): { role: string | null; tool: string; args: Record<string, unknown> | null } {
   const args = argsOf(card.lines)
   for (const m of made) {
-    const tool = Object.keys(m.tools).find((t) => plainTitle(t, connectionName(m.role), args ?? {}) === card.title)
+    const tool = Object.keys(m.tools).find((t) => plainTitle(t, connectionName(m.role)) === card.title)
     if (tool !== undefined) return { role: m.role, tool, args }
   }
   const hubName = /^Use (\S+) in /.exec(card.title)?.[1] ?? ''

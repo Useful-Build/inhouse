@@ -292,10 +292,9 @@ export const ActionCardSchema = z.object({
    */
   plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
   /**
-   * A connected tool's call, said first on its card in one or two plain sentences (shared/call-words.ts `callSays`): what
-   * it does, where, and to how many or to which one, from the tool's name and the call's arguments alone. Every input as
-   * it goes out stays in `lines`, behind the card's Show more. Absent when it would say no more than the title (that card
-   * keeps its rows in view), and on every other card, whose title says it already.
+   * A line said first on a card, over its inputs. The server sends none: a connected tool's card says its call only as
+   * its title and `lines`. The client fills it for a whole fix's opened step (its summary) and for the demo's card
+   * drafted with a change.
    */
   says: z.string().optional(),
   /** What a connected tool's call that spends makes and costs. Absent on a call that doesn't spend, and on a card stored before. */

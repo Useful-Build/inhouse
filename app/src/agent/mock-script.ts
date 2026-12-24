@@ -2,11 +2,10 @@
 // the first run (mock-chat.ts), not with the page: Today's JS budget (scripts/check-bundle.mjs) has no room for it.
 import chatScriptRaw from '@sample/chat-script.json'
 import { keepTimesTogether } from './clock'
-import { clockTimeOf, problems, seedChat, seedTable } from './data'
+import { clockTimeOf, seedChat, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames, skillMaker } from '../state/derive'
 import { dayIndexOf, sampleQuestions } from '../state/sample-questions'
-import { ASK_FINDING_PREFIX } from '../state/today'
 import { display } from '../state/display'
 import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
@@ -1022,10 +1021,8 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
       },
     }
   }
-  // Ask Inhouse about a finding: the phone and the panel quote it in the question (src/state/today.ts `askAboutFinding`),
-  // Today's composer sends its facts as the quote (`findingFacts`). Either way the answer starts from its facts.
-  const p = q.trim().startsWith(ASK_FINDING_PREFIX) ? problems.find(x => q.trim().startsWith(`${ASK_FINDING_PREFIX}${x.title}.`))
-    : quote !== undefined ? h.read().problems.find(x => quote.startsWith(`${x.title.replace(/\.$/, '')}.`)) : undefined
+  // Ask Inhouse about a finding sends its facts as the quote (src/state/today.ts `findingFacts`): the answer starts from them.
+  const p = quote !== undefined ? h.read().problems.find(x => quote.startsWith(`${x.title.replace(/\.$/, '')}.`)) : undefined
   if (p) {
     const s = pick('Ask about a finding: {problem title}') as { thinking: string[]; delayMs: number }
     const found = p.found.map(([t]) => t).join('')

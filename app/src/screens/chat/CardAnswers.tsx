@@ -9,7 +9,7 @@ import type { ActionCard } from '../../agent/types'
 import { cn } from '@/lib/utils'
 import { Kbd } from '../../ui'
 import { alwaysCoversOf, captionOf } from './ask-card'
-import type { Answer, CardButton } from './ask-card'
+import type { Answer, CardButton, Hides } from './ask-card'
 
 /** Leaving an answer only counts after this long, so moving across the row goes straight from one to the next. */
 const LEAVE_GRACE_MS = 60
@@ -18,6 +18,8 @@ export interface CardAnswersProps {
   /** The card whose words the captions use: the card the answers belong to (as it waited, after a press guessed on screen). Null for answers of no one card, which bring their own `captions`. */
   card: ActionCard | null
   captions?: Readonly<Record<string, string>>
+  /** Where some of what goes out waits, if any does (ask-card.ts `captionOf`). */
+  hides?: Hides
   /** Each answer's key is shown on it (Approvals, once a key was used). */
   hints?: boolean
   answers: readonly Answer[]
@@ -45,7 +47,7 @@ export interface CardAnswersProps {
 /** The key that gives each answer on Approvals. Never one for Always allow or a tool's level: those are pressed on purpose. */
 const ANSWER_KEY: Readonly<Record<string, string>> = { approve: 'A', once: 'A', change: 'C', deny: 'N' }
 
-export function CardAnswers({ card, captions, hints = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+export function CardAnswers({ card, captions, hides, hints = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
   const coversId = useId()
   // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
   // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
@@ -106,7 +108,7 @@ export function CardAnswers({ card, captions, hints = false, answers, place, bus
       <p aria-hidden="true" className="m-0 mt-2.5 grid min-h-5 text-approval-meta leading-normal text-pretty wrap-anywhere text-muted-foreground" data-card-answer-captions
         data-going={going || undefined}>
         {answers.map(a => {
-          const c = card ? captionOf(card, a.key) : { lead: '', text: captions?.[a.key] ?? '' }
+          const c = card ? captionOf(card, a.key, hides) : { lead: '', text: captions?.[a.key] ?? '' }
           const isOn = a.key === shown
           return (
             <span key={a.key} id={a.key === 'always' && covers !== null ? coversId : undefined} data-caption-line

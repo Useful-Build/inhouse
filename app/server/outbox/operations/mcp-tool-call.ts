@@ -28,16 +28,15 @@ import { MCP_TITLE_MAX, plainTitle } from '../../../shared/call-words.ts'
 export { MCP_TITLE_MAX }
 
 /**
- * The card's words (server words only): the tool's name said as plain words, the connection's name (our words), how
- * many records the call carries when that's clear, and every argument as a name and a value. No argument's text and
+ * The card's words (server words only): the tool's name said as plain words, the connection's name (our words), and every argument as a name and a value. No argument's text and
  * nothing from the server's description ever reaches the title (N44): both are written by the model or the vendor, and
  * a title is what the person reads first when deciding. Kept here, beside the entry, as every operation keeps its
  * card's words: words.ts would pull the outbox's SQL into the e2e project.
  */
 export const MCP_CARD = {
-  /** "Create 14 catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
-  title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string, args: Record<string, unknown>) =>
-    plainTitle(tool.name, connection, args) ?? `Use ${tool.hubName} in ${connection}`,
+  /** "Create catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
+  title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string) =>
+    plainTitle(tool.name, connection) ?? `Use ${tool.hubName} in ${connection}`,
   /** A call with no arguments says so in plain words, so the card never looks cut. */
   noArguments: 'This tool takes no inputs.',
 } as const
@@ -131,7 +130,7 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   unitsLabel: 'calls',
   itemLine(a, f) {
     const { c, t } = named(f, a)
-    return `${MCP_CARD.title(t, c.label, a.arguments)}: ${argumentLines(a.arguments).join('; ')}`
+    return `${MCP_CARD.title(t, c.label)}: ${argumentLines(a.arguments).join('; ')}`
   },
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true },
   memberMay: false,
@@ -141,6 +140,6 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   defaults: { grant: null },
   card(a, f) {
     const { c, t } = named(f, a)
-    return { title: MCP_CARD.title(t, c.label, a.arguments), lines: argumentLines(a.arguments) }
+    return { title: MCP_CARD.title(t, c.label), lines: argumentLines(a.arguments) }
   },
 }

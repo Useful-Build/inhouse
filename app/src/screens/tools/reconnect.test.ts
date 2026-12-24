@@ -49,6 +49,19 @@ describe('reusing the tool pages\' sign-in start', () => {
     expect(await reconnectConnection({ id: 'mcp:notes', state: 'sign_in_again', path: 'signin', trusted: false, changed: 0 })).toEqual({ kind: 'failed' })
   })
 
+  test('a sign-in that also goes to another host doesn\'t leave from here: it returns its slug, for the connect dialog to name the host', async () => {
+    const d = conn().destinations!
+    for (const destinations of [
+      { ...d, token: 'https://tokens.example.net/token' },
+      { ...d, issuer: 'https://login.microsoftonline.com/x', authorize: 'https://login.microsoftonline.com/x/authorize', token: 'https://login.microsoftonline.com/x/token' },
+    ]) {
+      fake.read.mockResolvedValue(conn({ destinations }))
+      expect(await reconnectConnection({ id: 'mcp:notes', state: 'sign_in_again', path: 'signin', trusted: false, changed: 0 })).toEqual({ kind: 'ask-host', slug: 'notes' })
+    }
+    expect(fake.startSignIn).not.toHaveBeenCalled()
+    expect(fake.leave).not.toHaveBeenCalled()
+  })
+
   test('a login server that needs the team\'s own app returns its slug for the connect dialog', async () => {
     fake.read.mockResolvedValue(conn())
     fake.startSignIn.mockRejectedValue(new AgentError('invalid', 'needs app', { reason: 'no_client' }))

@@ -576,7 +576,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
               </div>
               {/* Ink marks the cards that can't wait (the Urgent ones): the rest take the outline button, so the page says where to start. */}
               <Button variant={urgent ? 'primary' : 'outline'} className={cn('relative z-raised self-start', TAP)} aria-label={`Ask Inhouse about ${p.title}`}
-                onClick={() => void ask(askAboutFinding(p, amount))}>Ask Inhouse</Button>
+                onClick={() => void ask(...askAboutFinding(p, amount))}>Ask Inhouse</Button>
             </div>
           </article>
         )

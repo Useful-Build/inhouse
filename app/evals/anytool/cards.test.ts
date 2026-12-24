@@ -16,11 +16,11 @@ describe('cardFacts', () => {
 
   it('reads a card titled in plain words by the connection name and the tools it listed', () => {
     const made = [conn('desk', 'e1', { ticket_reply: 'ask' }), conn('sink', 'e2', { directory_add: 'write' })]
-    const title = plainTitle('ticket_reply', 'Help desk', {})!
+    const title = plainTitle('ticket_reply', 'Help desk')!
     expect(title).not.toContain('e1_')
     expect(cardFacts({ title, lines: ['ticket_id: 1001'] }, made)).toEqual({ role: 'desk', tool: 'ticket_reply', args: { ticket_id: 1001 } })
-    expect(cardFacts({ title: plainTitle('directory_add', 'Partner directory', {})!, lines: [] }, made)).toMatchObject({ role: 'sink', tool: 'directory_add' })
-    expect(cardFacts({ title: plainTitle('ticket_reply', 'Partner directory', {})!, lines: [] }, made)).toMatchObject({ role: null, tool: '' })
+    expect(cardFacts({ title: plainTitle('directory_add', 'Partner directory')!, lines: [] }, made)).toMatchObject({ role: 'sink', tool: 'directory_add' })
+    expect(cardFacts({ title: plainTitle('ticket_reply', 'Partner directory')!, lines: [] }, made)).toMatchObject({ role: null, tool: '' })
   })
 
   it('a slug that starts another\'s never claims its card; an unknown connection has no role', () => {
