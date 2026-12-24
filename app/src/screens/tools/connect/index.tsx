@@ -14,7 +14,7 @@ import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
 import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
-import { otherLoginHosts } from '../../../../shared/login-server'
+import { otherLoginHosts, toolLoginHost } from '../../../../shared/login-server'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { LONG_LABEL } from '../long-label'
@@ -669,7 +669,7 @@ export function ConnectTool() {
       // Signs in with the team's own app and still waits for that sign-in: the app can be pasted again (a new one replaces it).
       const changeApp: Link | null = app.own && conn !== null && conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin'
         ? { label: 'Change the app', onClick: () => { app.ask('paste'); app.setRefused(readApp(conn.slug)?.id ?? null); setNotice(null) } } : null
-      const otherHosts = loginHost !== null && others.length > 0 && <OtherHosts page={loginHost} hosts={others} known={!hold} onKnown={k => setKnownHosts(k ? others.join(' ') : '')} />
+      const otherHosts = loginHost !== null && destinations !== null && <OtherHosts page={loginHost} hosts={others} tool={toolLoginHost(destinations)} known={!hold} onKnown={k => setKnownHosts(k ? others.join(' ') : '')} />
       return (
         <ConnectWindow steps label={title} onClose={close}>
           <View step="signin" fill>

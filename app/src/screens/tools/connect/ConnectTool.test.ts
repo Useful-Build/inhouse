@@ -1134,6 +1134,14 @@ describe('a connection that is already there', () => {
     await show()
     expect(page().querySelector('[data-step="signin"]')).toBeNull()
   })
+  test('the sign-in step names the tool\'s own host when its sign-in page is another\'s, with nothing to tick', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    await check()
+    expect(step('signin').querySelector('[data-tool-gets]')?.textContent).toBe('Once you sign in, mcp.kestreldesk.com can use that account.')
+    expect(step('signin').querySelector('[data-other-hosts]')).toBeNull()
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(false)
+  })
   test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
