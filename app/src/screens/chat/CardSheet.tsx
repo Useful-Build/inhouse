@@ -16,7 +16,7 @@ import { useUi } from '../../state/store'
 import { answerable, subtitleOf } from './ask-card'
 import { CardAnswers } from './CardAnswers'
 import { CHANGE, ChangeSlot, focusChange, type ChangeDraft } from './change-slot'
-import type { CardButton, Whose } from './ask-card'
+import type { CardButton, Hides, Whose } from './ask-card'
 import { CARD_SHEET } from './ask-look'
 import { cardTitle } from './item-detail'
 
@@ -35,6 +35,8 @@ export interface CardSheetProps {
   onChange: (change: ChangeDraft) => void
   /** The card's own buttons (none when it is gone), drawn as the card draws them, with the same caption. */
   buttons: readonly CardButton[]
+  /** A row or a value is still folded behind Show all (ask-card.ts `captionOf`). */
+  hides?: Hides
   /** What Always allow covers: the card's own line, which its caption shows (kept so the panel's props stay the card's). */
   always: string | null
   /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
@@ -42,7 +44,7 @@ export interface CardSheetProps {
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, pressStart, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, unread = false, refusal, onClose, onAnswer, change, onChange, buttons, hides, pressStart, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   // The answer pressed here: held at .6 while its press is out.
@@ -84,7 +86,7 @@ export function CardSheet({ card, whose, busy, unread = false, refusal, onClose,
             {changing ? (
               <ChangeSlot inChannel={card.inChannel} text={change.text} onText={text => onChange({ open: true, text })} busy={busy || unread} onSend={note => { setPressed(CHANGE.key); onAnswer(CHANGE, note) }} onCancel={closeForm} />
             ) : buttons.length > 0 && (
-              <CardAnswers card={card} answers={buttons} place="sheet" busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
+              <CardAnswers card={card} answers={buttons} place="sheet" hides={hides} busy={busy} unread={unread} tap={tap} kept={!answerable(card)} pressed={pressed} pressStart={pressStart}
                 onPress={b => { if (b.kind === 'list') throw new Error('Inhouse: a single card has no full list to open.'); if (b.kind === 'change') { onChange({ ...change, open: true }); return } setPressed(b.key); onAnswer(b) }} />
             )}
           </div>

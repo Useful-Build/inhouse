@@ -896,7 +896,8 @@ Chat: the tools menu's tools that need attention
             listed. An Admin's row is the fix ("Resume" resumes it in place, the row saying "Resuming", then the toast
             "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
             its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
-            its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
+            its page's connect start; a login server that needs the team's own app, or a
+            sign-in that also goes to another host (the dialog names it), opens the connect dialog, and a
             refusal or failed start says "We couldn't start the sign-in. Try again."; a key that stopped working opens the
             connect dialog where a new one goes). Where the client can't sign in a built-in tool (the product:
             `signsInBuiltIns`), a lost built-in login has no action for anyone and its row says "Inhouse sets up this

@@ -177,6 +177,8 @@ export function McpToolPage({ toolKey, detail, connection, admins = [] }: { tool
     if (!alive.current) return
     if (r === 'left') return
     setSigningIn(false)
+    // The sign-in also goes to a host the Admin has to know: the dialog names it and waits for their word.
+    if (r === 'ask-host') { goConnect(); return }
     // The login server takes no Inhouse app by itself: trying again here can't help, the dialog's app card can.
     if (r === 'needs-app') { rememberNeedsApp(conn.slug); goConnect(); return }
     showToast("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
