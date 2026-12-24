@@ -132,8 +132,9 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, sett
       {libraryDelete !== null && <LibraryDeleteBody card={libraryDelete} open={open} busy={busy !== null || held} onAnswer={answer} />}
       {open && connect === null && libraryDelete === null && (
         <div className="mt-3 flex flex-wrap gap-2">
+          {/* The second click of a double click would land on the next question's option, not read yet. A keyboard press has detail 0. */}
           {steps[step]!.options.map(o => (
-            <Button key={o} variant="soft" disabled={busy !== null || held} onClick={() => pickStep(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
+            <Button key={o} variant="soft" disabled={busy !== null || held} onClick={e => { if (e.detail < 2) pickStep(o) }} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>
           ))}
           {step > 0 && <Button variant="ghost" disabled={busy !== null} onClick={() => { setError(null); setGiven(given.slice(0, -1)) }} className="h-auto min-h-8 py-1.5">Back</Button>}
         </div>

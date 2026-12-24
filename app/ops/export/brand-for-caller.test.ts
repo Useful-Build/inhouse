@@ -269,7 +269,7 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
     expect(note('theirs')).not.toHaveProperty('change_note_by')
     for (const who of ['mine', 'admins']) expect(note(who)).toMatchObject({ change_note: `NOTE_${who}${tag}`, change_note_by: other })
     // Their rows are still there, with who, what and how much.
-    expect(x.rows('usage_turns').find(r => r.member_id === other)).toEqual({ member_id: other, model: 'sonnet', month, reserved_micro: 250000, settled_micro: 200000, final: 1, source: null, runner_cost_micro: null })
+    expect(x.rows('usage_turns').find(r => r.member_id === other)).toEqual({ member_id: other, model: 'sonnet', month, reserved_micro: 250000, settled_micro: 200000, final: 1, source: null, runner_cost_micro: null, model_micro_json: null })
     expect(x.rows('memories').find(r => r.text === `THEIRFACT${tag}`)).not.toHaveProperty('source_chat_id')
     expect(x.rows('routines').find(r => r.id === theirRoutine.id)).toMatchObject({ creator_id: other })
     expect(x.rows('routines').find(r => r.id === theirRoutine.id)).not.toHaveProperty('source_chat_id')

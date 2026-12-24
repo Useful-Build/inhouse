@@ -5,21 +5,24 @@
 //  2. the reason isn't plain or loses the day the sign-in expired; a lost login reads Resume, which wouldn't bring it back;
 //  3. a Member sees an Admin's button the server would refuse them, or isn't told who can fix it;
 //  4. an Admin's Resume doesn't resume the tool, or Reconnect doesn't open its page;
-//  5. the trigger's words say "1 need attention".
+//  5. the trigger's words say "1 need attention";
+//  6. a key that stopped working starts a sign-in, which is always refused for one, instead of asking for a new key;
+//  7. a built-in tool offers Reconnect where the client can't sign one in, or nobody is told who can.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AgentData, Instant, ToolDetail, ToolsData } from '../agent/types'
 import type { ToolConnectionDetail } from '../../shared/contract/tools'
+import { SUPPORT_LINE } from '../../shared/support-contact'
 import { NO_TODAY_SCENE } from '../../shared/today-cards'
 import type { Ctx } from '../state/derive'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { askOf, attentionLabel, pausedWhy, toolsNeedingAttention, type AttentionTool } from './tools-attention'
 import { ToolsAttention } from './ToolsAttention'
 
-const fake = vi.hoisted(() => ({ paused: vi.fn(async () => undefined), connect: vi.fn(async () => ({ authorizeUrl: '/tools/klaviyo?connected=1' })), go: vi.fn(), toasts: [] as string[] }))
+const fake = vi.hoisted(() => ({ paused: vi.fn(async () => undefined), connect: vi.fn(async () => ({ authorizeUrl: '/tools/klaviyo?connected=1' })), go: vi.fn(), startSignIn: vi.fn(), toasts: [] as string[] }))
 vi.mock('../agent', () => ({
-  agent: { setToolPaused: fake.paused, connectTool: fake.connect, subscribe: () => () => undefined, me: () => null },
+  agent: { setToolPaused: fake.paused, connectTool: fake.connect, connections: { startSignIn: fake.startSignIn, read: async (id: string) => ({ id, slug: id.slice('mcp:'.length), state: 'needs_key', path: 'key' }) }, subscribe: () => () => undefined, me: () => null },
   connectionIconSrc: (id: string, hash: string) => `/icons/${id}/${hash}`,
 }))
 vi.mock('../state/store', () => {
@@ -52,12 +55,12 @@ describe('which tools need attention, and why (failures 1 and 2)', () => {
   }, { klaviyo: true, slack: true })
 
   test('paused, signed out, a key refused or not answering, in the data order; live and being connected are not', () => {
-    const rows = toolsNeedingAttention(ctx)
+    const rows = toolsNeedingAttention(ctx, true)
     expect(rows.map(r => r.key)).toEqual(['gorgias', 'klaviyo', 'slack', 'mcp:desk', 'mcp:vault', 'mcp:ledger', 'mcp:wiki', 'mcp:lost'])
   })
 
   test('each says why in plain words, with the day a sign-in expired when it is known', () => {
-    const why = Object.fromEntries(toolsNeedingAttention(ctx).map(r => [r.key, [r.why, r.fix]]))
+    const why = Object.fromEntries(toolsNeedingAttention(ctx, true).map(r => [r.key, [r.why, r.fix]]))
     expect(why).toEqual({
       gorgias: ['Sign-in expired Dec 12', 'reconnect'],
       klaviyo: ['Paused by an admin', 'resume'],
@@ -71,8 +74,16 @@ describe('which tools need attention, and why (failures 1 and 2)', () => {
     })
   })
 
+  test("a built-in tool this client can't sign in offers no Reconnect, and says who can fix it (failure 7)", () => {
+    const rows = toolsNeedingAttention(ctx, false)
+    expect(rows.find(r => r.key === 'gorgias')).toEqual({ key: 'gorgias', name: 'Gorgias', why: `Sign-in expired Dec 12. Inhouse sets up this login. ${SUPPORT_LINE}`, fix: null })
+    // A pause, and a connection of the brand's own, are still theirs to fix.
+    expect(rows.find(r => r.key === 'klaviyo')?.fix).toBe('resume')
+    expect(rows.find(r => r.key === 'mcp:desk')?.fix).toBe('reconnect')
+  })
+
   test('none when every connected tool reads', () => {
-    expect(toolsNeedingAttention(ctxOf({ connected: ['shopify'], details: { shopify: tool('Shopify') } }))).toEqual([])
+    expect(toolsNeedingAttention(ctxOf({ connected: ['shopify'], details: { shopify: tool('Shopify') } }), true)).toEqual([])
   })
 
   test('a paused tool says who paused it and when from its pause line, and falls back when it has none', () => {
@@ -81,7 +92,7 @@ describe('which tools need attention, and why (failures 1 and 2)', () => {
       connected: ['shopify', 'klaviyo'],
       details: { shopify: tool('Shopify', { pausedBy: 'm_sam', pausedAt: at }), klaviyo: tool('Klaviyo') },
     }, { shopify: true, klaviyo: true })
-    expect(toolsNeedingAttention(paused).map(r => [r.key, r.why])).toEqual([
+    expect(toolsNeedingAttention(paused, true).map(r => [r.key, r.why])).toEqual([
       ['shopify', 'Paused by Sam on Dec 14'],
       ['klaviyo', 'Paused by an admin'],
     ])
@@ -107,7 +118,7 @@ describe('the NEEDS ATTENTION rows, by role (failures 3 and 4)', () => {
   let root: ReturnType<typeof createRoot>
   beforeEach(() => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-    fake.paused.mockClear(); fake.connect.mockClear(); fake.go.mockClear(); fake.toasts.length = 0
+    fake.paused.mockClear(); fake.connect.mockClear(); fake.go.mockClear(); fake.startSignIn.mockClear(); fake.toasts.length = 0
   })
   afterEach(() => { act(() => root.unmount()); host.remove() })
 
@@ -147,6 +158,18 @@ describe('the NEEDS ATTENTION rows, by role (failures 3 and 4)', () => {
     await vi.waitFor(() => expect(fake.connect).toHaveBeenCalledWith('klaviyo'))
     expect(fake.toasts).toEqual(['Your Inhouse agent can read Gorgias again.', "Reconnect isn't connected in this demo."])
     expect(fake.go).not.toHaveBeenCalled()
+  })
+
+  test('a key that stopped working opens the step that takes a new one, and starts no sign-in (failure 6)', async () => {
+    const [key, vault] = byAddress('vault', 'Vault', 'needs_key')
+    const t: AttentionTool = { key, name: 'Vault', why: 'Its key stopped working', fix: 'reconnect' }
+    act(() => root.render(createElement(DropdownMenu, { open: true, modal: false },
+      createElement(DropdownMenuTrigger, null, 'Tools'),
+      createElement(DropdownMenuContent, null, createElement(ToolsAttention, { rows: [t], admin: true, detail: () => ({ ...vault, connection: { ...vault.connection!, path: 'key' as const } }) })))))
+    await act(async () => { row(key).click() })
+    await vi.waitFor(() => expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'vault' }))
+    expect(fake.startSignIn).not.toHaveBeenCalled()
+    expect(fake.toasts).toEqual([])
   })
 
   test('a Member is told which Admins to ask', () => {

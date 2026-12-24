@@ -138,7 +138,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             (never for a connected tool our own review or connector says only reads), the guardrail),
             `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
             `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option (a card of
-            several questions: one question at a time, "Question 2 of 3" and Back, every answer sent after the last)
+            several questions: one question at a time, "Question 2 of 3" and Back, every answer sent after the last; a double click
+            answers only the question shown, src/screens/approvals/QuestionCard.test.ts)
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No
             (Always allow first when the server nudges it), an exact one Approve and No, each with Change something before its No
             (the next entry); an approval goes out at once

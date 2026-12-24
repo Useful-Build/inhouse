@@ -130,6 +130,9 @@ export interface OpenJobInput { jobId: string; rootTurnId: string; nowMs: number
 export type JobBudgetRefusal = 'job_budget'
 export type UsageExtendRefusal = 'cap_reached' | 'turn_budget' | 'held' | JobBudgetRefusal
 
+/** A turn's cost by the model each of its calls ran on, in micro-USD: only models that cost something, summing to the turn's. */
+export type ModelMicro = Record<string, number>
+
 export interface UsageLedgerPort {
   /** Snapshot the job budget and charge its root turn once. */
   openJob(input: OpenJobInput): Promise<void>
@@ -149,8 +152,11 @@ export interface UsageLedgerPort {
   headroom(turnId: string): Promise<number>
   /** Record a call's actual cost and set the turn's hold to `holdMicro`; a no-op once the turn is final. */
   close(turnId: string, callId: string, actualMicro: number, holdMicro: number): Promise<{ ledgerHold: number }>
-  /** Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added. */
-  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null): Promise<void>
+  /**
+   * Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added.
+   * `byModel` splits `micro` by model; null leaves all of it under the turn's own model.
+   */
+  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null, byModel?: ModelMicro | null): Promise<void>
   release(turnId: string, nowMs: number): Promise<void>
 }
 

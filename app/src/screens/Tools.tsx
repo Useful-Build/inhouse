@@ -9,6 +9,7 @@ import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { SlackTeammate, ToolChannel } from '../agent/types'
+import { LOGIN_BY_US } from '../../shared/support-contact'
 import { SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
 import { fmtDay, fmtTime } from '../lib/format'
 import { intent } from '../lib/intent'
@@ -89,6 +90,7 @@ export function Tools() {
   const { connected, notConnected } = toolsList({
     who, byAddress, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
     view: k => toolView(ctx, k),
+    signsInBuiltIns: agent.signsInBuiltIns(),
     failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
   })
   const [connecting, setConnecting] = useState<string | null>(null)
@@ -290,6 +292,8 @@ function ToolDetailPage() {
   const off = !!st.toolPaused[key]
   const pauseLabel = off ? 'Resume access' : 'Pause access'
   const connectLabel = bad ? 'Reconnect' : 'Connect'
+  const noLogin = bad || view.state === 'off'
+  const signsIn = agent.signsInBuiltIns()
   const reconnect = async () => {
     setSigningIn(true)
     if (!(await connectTool(key, connectLabel, (text, tier) => showToast(text, { icon: 'info', tier })))) setSigningIn(false)
@@ -377,14 +381,15 @@ function ToolDetailPage() {
         </div>
         {manage && (
           <div className="flex flex-wrap gap-2">
-            {(bad || view.state === 'off') && <Button size="lg" className={tap} disabled={signingIn} onClick={() => { void reconnect() }}>{connectLabel}</Button>}
+            {noLogin && signsIn && <Button size="lg" className={tap} disabled={signingIn} onClick={() => { void reconnect() }}>{connectLabel}</Button>}
             {(view.state === 'connected' || view.state === 'paused' || bad) && (
               <Button variant="secondary" size="lg" className={tap} disabled={working !== null} onClick={onPause}><BusyLabel busy={working === 'pause'} idle={pauseLabel} doing={off ? 'Resuming' : 'Pausing'} /></Button>
             )}
             {A.canDisconnect && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
           </div>
         )}
-        {bad && manage && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
+        {noLogin && manage && !signsIn && <div className={`basis-full ${DESC}`}>{LOGIN_BY_US}</div>}
+        {bad && manage && signsIn && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
         {A.revokeFailed && <div className="basis-full text-sm text-pretty text-warning-text">{`${A.name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</div>}
       </div>
       <SectionHeader title="Details" className={LABEL} />

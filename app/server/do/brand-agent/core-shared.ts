@@ -129,6 +129,8 @@ export interface CoreDeps {
    * (trace-export.ts). Absent: the Worker holds no key, so nothing is read or built.
    */
   traceSink?: SpanSink
+  /** A turn's money was just settled (index.ts: the spending alert). Never throws; the ledger queue doesn't wait on it. */
+  onSettled?(): void
   scheduler: Scheduler
   tokens: RunTokens
   ports: BrandAgentPorts

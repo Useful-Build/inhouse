@@ -14,9 +14,10 @@
 //  9. the month taken in UTC (or the server's zone) instead of the brand's `g:tz`, at 23:59, 00:00 and across DST.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { sweepOnce } from './sweep.ts'
+import type { ModelMicro } from '../do/brand-agent/ports.ts'
 import { createUsageLedger } from './ledger.ts'
 import { monthOf } from './month.ts'
 import { MONTH, NOV, db, lossyDb, monthRow, resetUsage, setSetting, turnIn, turnRow } from './test-fixtures.ts'
@@ -119,7 +120,7 @@ describe('job budget', () => {
     await ledger.reserve(jobTurn('next'))
     await ledger.closeJob('job')
     await runInDurableObject(env.BRAND_AGENT.getByName('job-usage-sweep'), async (_agent, state) => {
-      const run = () => sweepOnce({ db, sql: state.storage.sql, nowMs: NOV + 3 * 60 * 60_000, turnCalls: (_sql, id) => ({ micro: id === 'root' ? 700_000 : 400_000 }) })
+      const run = () => sweepOnce({ db, sql: state.storage.sql, nowMs: NOV + 3 * 60 * 60_000, turnCalls: (_sql, id) => { const micro = id === 'root' ? 700_000 : 400_000; return { micro, byModel: { 'claude-sonnet-5-6': micro } } } })
       expect(await run()).toMatchObject({ settled: 2, failed: 0 })
       expect(await run()).toMatchObject({ settled: 0, failed: 0 })
     })
@@ -452,6 +453,32 @@ describe('boundaries and guards (review round 1)', () => {
     expect((await monthRow())?.alert_crossed_at_ms).toBe(1_111)
     await ledger.settle('t2', 1_000_000, 2_222)
     expect((await monthRow())?.alert_crossed_at_ms).toBe(1_111)
+  })
+
+  it('a split by model that is not the settled cost never loses the bill: the cost is booked whole, with no split, and logged', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const splits: ModelMicro[] = [{ 'claude-sonnet-5-6': 400_000 }, { 'claude-sonnet-5-6': 600_000, 'claude-haiku-5-5': -100_000 }, {}]
+    for (const split of splits) {
+      await resetUsage('$10')
+      await ledger.reserve(turnIn('t1'))
+      await ledger.settle('t1', 500_000, 1, null, split)
+      expect(await turnRow('t1')).toMatchObject({ final: 1, settled_micro: 500_000 })
+      expect(await monthRow()).toMatchObject({ spent_micro: 500_000, reserved_micro: 0 })
+      expect(await db.prepare("SELECT model_micro_json FROM usage_turns WHERE turn_id = 't1'").first('model_micro_json')).toBeNull()
+      expect(err).toHaveBeenLastCalledWith({ event: 'usage_split_dropped', turnId: 't1', micro: 500_000, byModel: split })
+    }
+    expect(err).toHaveBeenCalledTimes(3)
+    err.mockRestore()
+  })
+
+  it('an unusable runner estimate never loses the bill either: it is dropped and logged', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await resetUsage('$10')
+    await ledger.reserve(turnIn('t1'))
+    await ledger.settle('t1', 500_000, 1, 1e300)
+    expect(await turnRow('t1')).toMatchObject({ final: 1, settled_micro: 500_000, runner_cost_micro: null })
+    expect(err).toHaveBeenCalledWith({ event: 'usage_runner_cost_dropped', turnId: 't1', runnerCostMicro: 1e300 })
+    err.mockRestore()
   })
 
   it('(g) a stale replay of an earlier close doesn\'t shrink a later extend\'s hold', async () => {

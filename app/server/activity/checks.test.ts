@@ -80,10 +80,10 @@ describe('the tables (failure 2)', () => {
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
     for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_one_tool_changed', 'connection_tools_changed', 'connection_admin_step', 'connection_login_given', 'routine_ready', 'routine_incomplete', 'routine_missed', 'routine_lost', 'routine_refused', 'routine_over_limit']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
-    // The eleven rows that carry a body; its own test checks them against a hand-copied list.
+    // The rows that carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
       'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_login_given', 'connection_one_tool_changed', 'connection_tool_changed', 'connection_tools_changed', 'job_finished', 'job_stopped', 'morning_check_found',
-      'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed', 'routine_incomplete', 'routine_lost', 'routine_missed', 'routine_over_limit', 'routine_ready', 'routine_refused',
+      'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed', 'routine_incomplete', 'routine_lost', 'routine_missed', 'routine_over_limit', 'routine_ready', 'routine_refused', 'spend_alert',
     ])
   })
 })
@@ -118,12 +118,12 @@ describe('checkActivity (failure 3)', () => {
 
 describe('checkNotice (failures 3 and 4)', () => {
   const body = (max: number): NoticeTemplate => ({ source: 'test', text: 'T', who: 'W', fields: {}, body: { max } })
-  // The eleven body-carrying kinds and their maximums, as a literal list, plus the two older kinds.
+  // The body-carrying kinds and their maximums, as a literal list, plus the two older kinds.
   const P5: [string, number][] = [
     ['notify_message', 3122], ['notify_report', 3122],
     ['notify_chat_message', 3122], ['notify_chat_report', 3122],
     ['notify_routine_message', 3122], ['notify_routine_report', 3122],
-    ...['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed'].map(k => [k, 300] as [string, number]),
+    ...['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed', 'spend_alert'].map(k => [k, 300] as [string, number]),
   ]
   // A stopped job's notice always says why (its own row's body, required).
   const M1B: [string, number][] = [['job_stopped', 300]]
