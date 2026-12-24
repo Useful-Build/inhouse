@@ -244,7 +244,8 @@ Settings: Team memory
             the switch is off until an admin turns it on
             (off, or reset: an admin's rule counts for the team at once when the admin typed it in that message;
             anything the agent picked up elsewhere waits for an Approve. Typed means every number and every word that
-            means something in the rule, or in the rule being retired, is in the message, in their own chat, with
+            means something in the rule, or in the rule being retired, is in the message, and a saved rule leaves out no
+            "not" the message holds, in their own chat, with
             nothing read from outside before it, no file, no quote, no leading "/" and no "@" path. Contact details
             always wait. Rules from members, routines, check-backs, long jobs and shared Slack channels always wait. On:
             every rule waits. A brand that set the switch keeps its choice); both survive a reload and Reset demo clears
@@ -257,7 +258,9 @@ Settings: Team memory
   Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page
             shows Off; no browser test opens this page from the bell; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
             store's tests prove it); the contact check reads common formats only; a rule the agent saves in another
-            language than the message, or in other words, waits; when an answer holds an address
+            language than the message, or in other words, waits; the "not" check knows English only, and a "not"
+            about something else ("Don't forget: ...") makes the rule wait; two typed numbers swapped inside a rule aren't
+            noticed; when an answer holds an address
             the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
             so the lookup grows with the log
 

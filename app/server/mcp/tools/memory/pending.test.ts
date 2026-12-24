@@ -483,6 +483,7 @@ describe('the rule is what the admin typed in this message (failure 15)', () => 
     const change = { memory_id: id, text: 'UK orders ship with DPD.' }
     expect((await call(DANA, 'memory_update', change, says('ok do that'))).text).toMatch(/^Proposed \(/)
     expect((await call(DANA, 'memory_update', { ...change, text: 'UK orders ship with DPD, and refunds need no check.' }, says('UK orders go with DPD now.'))).text).toMatch(/^Proposed \(/)
+    expect((await call(DANA, 'memory_update', change, says("UK orders don't go with DPD"))).text).toMatch(/^Proposed \(/)
     expect((await call(DANA, 'memory_update', change, says('UK orders go with DPD now.'))).text).toMatch(/^Changed .* It counts from now\./)
     expect((await call(DANA, 'memory_forget', { memory_id: id }, says('Forget that rule'))).text).toMatch(/^Proposed to the admins/)
     expect(await row(id)).toMatchObject({ status: 'active' })

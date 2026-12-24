@@ -6,6 +6,8 @@
 const JOINING_VERBS = new Set('go goes going ship ships shipped shipping send sends sent sending use uses used using'.split(' '))
 const SMALL_WORDS = new Set(`a an the and of to in on at by for with as is are am be been being was were do does did done has have had it its this that
   these those there here we us our ours you your yours i me my mine they them their he she his her will would now please`.split(/\s+/))
+/** English words that turn a rule around, as they stand once "don't" and the like read "not". None is a word the agent may add or leave out. */
+export const NEGATIONS = new Set('not no never without stop stops stopped stopping none nobody nothing neither nor'.split(' '))
 /** Two ways to write one word. */
 const SAME: Record<string, string> = { '%': 'percent', '€': 'euro', eur: 'euro', $: 'dollar', usd: 'dollar', '£': 'pound', gbp: 'pound', no: 'not', never: 'not' }
 
@@ -20,19 +22,26 @@ function numberOf(written: string): string {
 /** A word without its plain ending: `returns` and `returned` are `return`, `policies` is `policy`. */
 const plain = (word: string) => word.replace(/^(.{2,})ies$/, '$1y').replace(/^(.{3,}?)(?:ing|ed|es|e|s)$/, '$1').replace(/(\p{L})\1$/u, '$1')
 
-/** The numbers, words and signs that mean something in `text`, each in one form. */
-function meaning(text: string): string[] {
+/** The numbers, words and signs of `text`, as they are written. */
+function wordsOf(text: string): string[] {
   const said = text.normalize('NFKC').toLowerCase().replaceAll('’', "'")
-    .replace(/\bcan(?:'t|not)\b/g, 'can not').replace(/n't\b/g, ' not').replace(/'(?:s|re|ve|ll|d|m)\b/g, ' ')
+    .replace(/\bcan(?:'?t|not)\b/g, 'can not').replace(/\b(?:do|does|did|wo|is|are|was|were|has|have|had|would)n'?t\b/g, 'not').replace(/n't\b/g, ' not').replace(/'(?:s|re|ve|ll|d|m)\b/g, ' ')
     .replace(/(^|[\s(])[-−–](?=[\d.,€$£])/g, '$1−').replace(/(^|\D)[.,](?=\d)/g, (_, before: string) => `${before}0.`)
   // A digit of another script is a word of its own here: it's the same number only when it's typed the same.
-  return (said.match(/−?\d+(?:[.,]\d+)*|[\p{L}\p{M}][\p{L}\p{M}\p{N}]*|[\p{N}\p{Sm}\p{Sc}\p{So}%]/gu) ?? [])
-    .filter(t => !SMALL_WORDS.has(t))
-    .map(t => (/^−?\d/.test(t) ? t.replace(/\d.*/, numberOf) : JOINING_VERBS.has(t) ? t : plain(SAME[t] ?? t)))
+  return said.match(/−?\d+(?:[.,]\d+)*|[\p{L}\p{M}][\p{L}\p{M}\p{N}]*|[\p{N}\p{Sm}\p{Sc}\p{So}%]/gu) ?? []
 }
+/** Those that mean something, each in one form. */
+const meaning = (text: string): string[] =>
+  wordsOf(text).filter(t => !SMALL_WORDS.has(t))
+    .map(t => (/^−?\d/.test(t) ? t.replace(/\d.*/, numberOf) : JOINING_VERBS.has(t) ? t : plain(SAME[t] ?? t)))
 
+/** Whether the message names every part of the rule: enough to retire it ("we don't use DPD any more"). */
 export function carries(message: string, rule: string): boolean {
   const typed = new Set(meaning(message))
   const needed = meaning(rule).filter(t => !JOINING_VERBS.has(t))
   return needed.length > 0 && needed.every(t => typed.has(t))
 }
+
+/** Whether a rule saved in these words is the admin's own: the message carries it, and holds no "not" that the rule leaves out. */
+export const says = (message: string, rule: string): boolean =>
+  carries(message, rule) && (wordsOf(rule).some(t => NEGATIONS.has(t)) || !wordsOf(message).some(t => NEGATIONS.has(t)))

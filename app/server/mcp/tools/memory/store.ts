@@ -26,7 +26,7 @@ import { all, first, runBatch, stmt } from '../../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../../db/sql.ts'
 import { personalDataIn } from './personal-data.ts'
 import type { PersonalDataKind } from './personal-data.ts'
-import { carries } from './typed.ts'
+import { carries, says } from './typed.ts'
 import { factVisible, matchExpression } from './visibility.ts'
 
 export type MemoryScope = 'brand' | 'person'
@@ -205,8 +205,8 @@ const fact = (r: FactRow): Fact => ({
   createdAtMs: r.created_at_ms, updatedAtMs: r.updated_at_ms, changed: r.changed_by === null ? null : { byName: r.changer_name, byService: r.changer_kind === 'service' }, rev: r.rev, pending: pendingOf(r),
 })
 
-/** Whether `rule` is the writer's own words. */
-const ownWords = (w: Writer, rule: string) => w.typed !== undefined && carries(w.typed, rule)
+/** Whether a rule saved as `rule` is the writer's own words. */
+const ownWords = (w: Writer, rule: string) => w.typed !== undefined && says(w.typed, rule)
 
 /** A switch row that is off: the settings store writes `false` as the text `false`; a reset (`null`) or a missing row is on. */
 const SWITCH_OFF = (owner: string, key: string) => `EXISTS (SELECT 1 FROM settings WHERE owner = ${owner} AND key = '${key}' AND value_json = 'false')`
@@ -291,9 +291,9 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     if (f.scope === 'person') return f.status === 'active' && f.ownerId === memberId ? { fact: f } : { notFound: true }
     return f.status === 'waiting' && f.createdBy !== memberId ? { waitsForAdmin: 'fact' } : { fact: f }
   }
-  /** Whether the writer may replace or take back what is proposed on `f`, and so be given its words: who proposed it, in a chat nobody else reads, or an admin whose own words `rule` is. */
-  const mayTouchProposal = async (f: Fact, w: Writer, rule: string) =>
-    f.pending === null || (w.othersRead !== true && (f.pending.by === w.memberId || (ownWords(w, rule) && await isAdmin(w.memberId))))
+  /** Whether the writer may replace or take back what is proposed on `f`, and so be given its words: who proposed it, in a chat nobody else reads, or an admin in their own words (`own`). */
+  const mayTouchProposal = async (f: Fact, w: Writer, own: boolean) =>
+    f.pending === null || (w.othersRead !== true && (f.pending.by === w.memberId || (own && await isAdmin(w.memberId))))
   /** Runs `now` (its change first), then `wait` (the same), in one batch at one `rev`: whether the change counted at once, or was kept to wait. */
   const countOrWait = async (now: readonly Stmt[], wait: readonly Stmt[]): Promise<[direct: boolean, held: boolean]> => {
     const results = await runBatch(db, [...now, ...wait])
@@ -422,7 +422,8 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       if (kind && (current.scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
       const stamp = writeStamp(requestId)
       const now = async () => (await byId(id))!
-      if (!await mayTouchProposal(current, input, text)) return { waitsForAdmin: 'proposal' }
+      const own = ownWords(input, text)
+      if (!await mayTouchProposal(current, input, own)) return { waitsForAdmin: 'proposal' }
       if (current.text === text) {
         if (current.pending === null) {
           const counted = current.scope === 'brand' ? await countNow(current, input) : null
@@ -448,7 +449,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         return untouched && await learningOff(memberId) ? { refused: 'learning_off' } : { conflict: true }
       }
       const [direct, held] = await countOrWait(
-        ownWords(input, text) && kind === null ? [stmt(
+        own && kind === null ? [stmt(
           `UPDATE memories SET text = ?, ${KEEP_EARLIER}, changed_by = ?, status = 'active', ${NOTHING_PENDING}, rev = rev + 1, updated_at_ms = ?, req_id = ?
            WHERE id = ? AND rev = ? AND scope = 'brand' AND status = ? AND ${COUNTS_AT_ONCE}`,
           text, memberId, nowMs, stamp, id, current.rev, current.status, memberId,
@@ -494,9 +495,10 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         )
         return changed > 0 ? { withdrawn: await now() } : { conflict: true }
       }
-      if (!await mayTouchProposal(current, input, current.text)) return { waitsForAdmin: 'proposal' }
+      const own = input.typed !== undefined && carries(input.typed, current.text)
+      if (!await mayTouchProposal(current, input, own)) return { waitsForAdmin: 'proposal' }
       const [direct, held] = await countOrWait(
-        ownWords(input, current.text) ? [
+        own ? [
           stmt(
             `UPDATE memories SET status = 'forgotten', ${NOTHING_PENDING}, rev = rev + 1, updated_at_ms = ?, req_id = ?
              WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'active' AND ${COUNTS_AT_ONCE}`,
