@@ -11,12 +11,14 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { lastLineId, linesSince } from '../db/test-support.ts'
+import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
+import { callAction } from '../egress/actions.ts'
 import { instructionShaOf, permissionStore } from '../permissions/grants.ts'
 import { ceiling, routineRow, routineRun } from '../permissions/test-support.ts'
 import { deleteRoutine, updateRoutine } from '../routines/store.ts'
 import { cardOf, kindOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
-import { ASKER, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
+import { ASKER, HUB_FACTS, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from './test-support.ts'
 import type { OutboxRequestCtx } from './types.ts'
 
 const db = env.DB
@@ -121,6 +123,25 @@ describe('the same change from a later run', () => {
     const c = await outbox(db, clock).request(requestCtx({ nowMs: now, ...monday }), { operation: 'shopify.order.tag_add', args: tagArgs(9) }, { mode: 'tool', collect: true, script: true })
     if (c.outcome !== 'collected') throw new Error(c.outcome)
     expect(await ask(9, await run('rc_tuesday'))).toMatchObject({ outcome: 'collected', existing: true, action: { id: c.action.id }, item: { n: 1 } })
+  })
+
+  it('tells the later run’s agent that the first run’s card still waits', async () => {
+    const callFrom = async (chatId: string) => {
+      const { chatId: chat } = await run(chatId), turnId = fresh('t_rt')
+      const rpc = new FakeBrandAgentRpc()
+      rpc.admitActionAnswer = { toolUseId: fresh('toolu'), turnId, runId: 'r_rt', chatId: chat, ownerId: 'm_system', jobId: null, replay: false }
+      rpc.hubAccountsAnswer = [...HUB_FACTS]
+      const r = await callAction({
+        turnId, runId: 'r_rt', chatId: chat, memberId: 'm_system', sessionId: '00000000-0000-4000-8000-0000000000e5', model: 'claude-sonnet-5-6',
+        sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
+      }, 'shopify_order_tag_add', tagArgs(1), { db, rpc, now: clock, requestId: () => fresh('req'), log: () => {}, sleep: async () => {} })
+      return { id: (r.structuredContent as Record<string, unknown>).approval_id as string, text: r.content[0]!.text }
+    }
+    const first = await callFrom('rc_monday'), again = await callFrom('rc_tuesday')
+    expect(await rowOf(db, again.id)).toMatchObject({ state: 'waiting', chat_id: 'rc_monday' })
+    expect(first.text).toContain("You'll get the result when there is one.")
+    // The result goes to the run that made the card, so the later one isn't promised it.
+    expect(again).toEqual({ id: first.id, text: `Waiting for the person's OK. It's in Approvals. (approval_id: ${first.id})` })
   })
 })
 
