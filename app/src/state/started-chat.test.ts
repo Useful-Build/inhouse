@@ -5,7 +5,8 @@
 //  3. a second chat is made on the server for the one question (a second create under a new id);
 //  4. the reload creates the chat again (the product's server has it from its first create on), or the saved session
 //     still lists it as started (the chat screen would treat a stored chat as new);
-//  5. a reload before the server answered the create loses the chat, or the question asked in it.
+//  5. a reload before the server answered the create loses the chat, or the question asked in it;
+//  6. a create that failed is never sent again: every Try again asks in a chat the server doesn't have.
 // The ship spec S5 is the end-to-end proof of the same thing.
 // Each step waits for the store to reach the state it checks, never for a count of timer turns: the send loads the chat
 // code and the client's schemas on first use, and those imports take as long as the machine makes them.
@@ -39,7 +40,11 @@ const saved = () => JSON.parse(storage.get(KEY) ?? 'null') as { started: { id: s
 
 /** The server: the chats it was asked to make, by id, and every create it was sent. `holdFirstCreate`: the first create
  *  never answers (the page leaves before it does) and makes nothing. */
-function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean } = {}) {
+function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean; failFirstCreate?: boolean; failFirstTurn?: boolean } = {}) {
+  let turns = 0
+  const files: string[] = []
+  const down = () => new Response(JSON.stringify({ error: { code: 'unavailable' } }), { status: 503 })
+  const missing = () => new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 })
   const chats = new Map<string, { id: string; title: string }>()
   const creates: string[] = []
   const base = server(reads())
@@ -51,16 +56,30 @@ function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean } = {}) {
       const c = JSON.parse(String(init?.body)) as { id: string; title: string }
       creates.push(c.id)
       if (o.holdFirstCreate && creates.length === 1) return new Promise<Response>(() => {})
+      if (o.failFirstCreate && creates.length === 1) return down()
       if (!chats.has(c.id)) chats.set(c.id, c)
       return answer(chatRow(c.id, { title: chats.get(c.id)!.title }))
     }
     if (at === 'GET /api/chats?limit=50') return answer({ items: [...chats.values()].map(c => chatRow(c.id, { title: c.title })), nextCursor: null })
     if (at === 'GET /api/runs/active') return answer({ runs: [] })
     if (o.refuseTurns && /^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return new Response(JSON.stringify({ error: { code: 'unavailable', message: 'The agent is paused.' } }), { status: 503 })
-    if (/^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return answer({ runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' })
+    const file = /^POST \/api\/chats\/([^/]+)\/attachments$/.exec(at)
+    if (file) {
+      if (!chats.has(file[1]!)) return missing()
+      files.push(file[1]!)
+      return answer({ fileId: `f_${RANDOM}`, kind: 'input', path: `inputs/f_${RANDOM}-stock.csv`, name: 'stock.csv', bytes: 1, contentType: 'text/csv', atMs: 1000 })
+    }
+    const turn = /^POST \/api\/chats\/([^/]+)\/turns$/.exec(at)
+    if (turn) {
+      if (o.failFirstTurn && ++turns === 1) return down()
+      // Route 29: a chat the server doesn't have is made only by a turn that carries its title.
+      const title = (JSON.parse(String(init?.body)) as { title?: string }).title
+      if (!chats.has(turn[1]!)) { if (title === undefined) return missing(); chats.set(turn[1]!, { id: turn[1]!, title }) }
+    }
+    if (turn) return answer({ runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' })
     return base.fetch(input, init)
   }
-  return { fetch, chats, creates }
+  return { fetch, chats, creates, files }
 }
 
 /** A socket that answers an attach with the whole run: a short answer, then the run's end. */
@@ -224,4 +243,36 @@ test('a reload while the short title is made ends the bar: the chat shows its cu
   expect(first.ui().started).toEqual([])
   const again = await load(be)
   expect(again.listed().find(c => c.id === made.id)).toMatchObject({ title: shortTitleOf(LONG), naming: false })
+})
+
+test('the create and the first send both failed: Try again creates the chat and the question is answered', async () => {
+  const be = backend({ failFirstCreate: true, failFirstTurn: true })
+  const page = await load(be)
+  page.ui().go('today')
+  await page.ui().ask(Q)
+  const id = page.ui().chatId as string
+  await page.until(s => s.extras.some(m => m.role === 'agent' && m.part.type === 'error'))
+  expect(be.chats.size, 'the server has no chat').toBe(0)
+  const line = page.ui().extras.at(-1)!
+  page.ui().retryAnswer(line.id, '', Q)
+  await page.until(s => s.extras.some(m => m.role === 'agent' && m.part.type === 'text'))
+  await page.answered()
+  expect([...be.chats.keys()]).toEqual([id])
+  expect(page.listed().map(c => c.id)).toEqual([id])
+  expect(page.ui().extras.map(m => m.role)).toEqual(['user', 'agent'])
+})
+
+test('only the create failed, and the question has a file: Try again creates the chat, then the file goes up and the question is answered', async () => {
+  const be = backend({ failFirstCreate: true })
+  const page = await load(be)
+  const { keepFile } = await import('./pending-files')
+  page.ui().newChat()
+  page.ui().patch({ atts: [{ name: 'stock.csv', meta: '1 B', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }] })
+  await page.ui().ask(Q, { fromComposer: true })
+  const id = page.ui().chatId as string
+  await page.until(s => s.extras.some(m => m.role === 'agent' && m.part.type === 'error'))
+  page.ui().retryAnswer(page.ui().extras.at(-1)!.id, '', Q)
+  await page.until(s => s.extras.some(m => m.role === 'agent' && m.part.type === 'text'))
+  expect([...be.chats.keys()]).toEqual([id])
+  expect(be.files).toEqual([id])
 })

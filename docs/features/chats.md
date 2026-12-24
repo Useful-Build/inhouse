@@ -1911,7 +1911,7 @@ Chat: the product's chat (real client)
             the live socket stays the truth, so a kept page never hides newer events; a
             new chat's first question leaves beside the chat's save, not after it, carrying the chat's title, and the
             turn saves the chat when it gets there first (one chat either way; another person's chat id is still not
-            found)
+            found); when both fail, Try again saves the chat again before it sends the question and its file
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
@@ -1924,7 +1924,7 @@ Chat: the product's chat (real client)
             rested on its row, or the row took focus, paints with no read of its own; the top 5 read at idle; a chat's
             address read while the chat list is held, with no new-task screen; no raw markdown with the renderer held);
             which chats are read: src/screens/chat/history.test.ts (`chatSource`); the first question beside the save:
-            src/agent/http/chat-client.test.ts, server/api/runs.test.ts
+            src/agent/http/chat-client.test.ts, server/api/runs.test.ts, src/state/started-chat.test.ts (a save that failed)
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench
