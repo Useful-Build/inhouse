@@ -16,7 +16,7 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../../shared/question-answers'
 import type { QuestionReply, StepReply } from '../../../shared/question-answers'
 import { useUi } from '../../state/store'
-import { own } from '../../state/store-types'
+import { composerKey, dropDraft, own } from '../../state/store-types'
 import type { SavedStep } from '../../state/store-types'
 import { readAsks } from '../../shell/asks-count'
 import { Button, Icon } from '../../ui'
@@ -55,6 +55,17 @@ export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: 
   }, [chatId, asked])
   // Each question starts with no row highlighted and nothing sent.
   return q === null ? null : <Asking key={q.id} q={q} chatId={chatId} draft={draft} control={control} onAsking={onAsking} toField={toField} />
+}
+
+const FILES_WAIT = "Files can't go with an answer. Remove them, or press Skip and send them as a message."
+
+/** Own words were sent as an answer: they leave the field they came from, open now or put away as its chat's draft. */
+function clearSent(chatId: string, sent: string) {
+  const s = useUi.getState()
+  if (composerKey(s) === chatId) { s.patch({ chatDraft: '' }); return }
+  const kept = own(s.drafts, chatId)
+  if (kept === undefined || ownWords(kept.text) !== sent) return
+  s.patch({ drafts: kept.atts.length > 0 ? { ...s.drafts, [chatId]: { ...kept, text: '' } } : dropDraft(s.drafts, chatId) })
 }
 
 type Step = { question: string; options: string[] }
@@ -101,6 +112,9 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   // Set when a step is answered from its rows, so the next step's first row takes the keyboard.
   const refocus = useRef(false)
   const [error, setError] = useState<{ text: string; retry: QuestionReply | null } | null>(null)
+  // An answer holds only words, so one given while a file is attached doesn't go: it would leave the file behind unsaid.
+  const files = useUi(s => s.atts.length > 0)
+  const [heldForFiles, setHeldForFiles] = useState(false)
   const { showToast, followActiveRuns, patch, keepQuestionSteps } = useUi.getState()
   const titleId = useId()
   const empty = draft === ''
@@ -118,6 +132,8 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   // A step's answer: the next question, or with the last one every answer goes.
   const answerStep = (a: StepReply) => {
     if (busy) return
+    setHeldForFiles(files)
+    if (files) { setError(null); return }
     if (step < steps.length - 1) {
       // Own words for a step before the last are its answer now: the field empties for the next one.
       if (typeof a !== 'string') patch({ chatDraft: '' })
@@ -155,7 +171,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
       done()
       settledHere(q.id)
       keepQuestionSteps(q.id, [])
-      if (typeof lastStep !== 'string') patch({ chatDraft: '' })
+      if (typeof lastStep !== 'string') clearSent(chatId, lastStep.text)
       void readAsks()
       // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
       followActiveRuns()
@@ -240,6 +256,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
           </button>
         ))}
       </div>
+      {heldForFiles && files && <p role="alert" className="m-0 mt-2 text-sm text-destructive-text">{FILES_WAIT}</p>}
       {error && (
         <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive-text">
           <span className="min-w-0 flex-1">{error.text}</span>

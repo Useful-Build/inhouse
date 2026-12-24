@@ -13,7 +13,8 @@
 //  - Skip leaves it in the composer, or answers it;
 //  - a card of several questions sends before its last question, loses an answer on Back, or sends them out of
 //    order; the keyboard is lost between its questions; a reload part way asks its first question again, or keeps the
-//    agent's words with the session; a double click answers the next question too, which the person never read.
+//    agent's words with the session; a double click answers the next question too, which the person never read;
+//  - an answer goes while a file is attached: the file can't go with it, and nobody says so.
 import { createElement, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as KeyEvent } from 'react'
 import { act } from 'react'
@@ -28,6 +29,7 @@ const fake = vi.hoisted(() => ({
   updated: new Set<() => void>(), approvals: new Set<() => void>(), saved: new Set<() => void>(),
   // The store's `questionSteps`, which the session keeps across a reload.
   steps: {} as Record<string, unknown[]>,
+  atts: [] as unknown[],
 }))
 vi.mock('../../agent', () => ({
   agent: {
@@ -35,7 +37,7 @@ vi.mock('../../agent', () => ({
     onQuestionUpdated: (l: () => void) => { fake.updated.add(l); return () => { fake.updated.delete(l) } },
     onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     onLink: () => () => undefined, subscribe: () => () => undefined, listNotifications: () => [],
-    me: () => ({ memberId: 'm_Owner' }),
+    me: () => ({ memberId: 'm_Owner' }), read: () => ({}),
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
@@ -46,6 +48,8 @@ vi.mock('../../state/store', async () => {
     followActiveRuns: () => { fake.followed++ },
     patch: (p: unknown) => { fake.patches.push(p) },
     get questionSteps() { return fake.steps },
+    get atts() { return fake.atts },
+    page: 'chats', chatList: false, chatId: 'c_EEEEEEEEEEEEEEEEEEEEEE', drafts: {},
     keepQuestionSteps: (id: string, steps: unknown[]) => {
       const rest = Object.fromEntries(Object.entries(fake.steps).filter(([k]) => k !== id))
       fake.steps = steps.length === 0 ? rest : { ...rest, [id]: steps }
@@ -75,7 +79,7 @@ let root: ReturnType<typeof createRoot>
 let asking: (string | null)[]
 let typed: (string | undefined)[]
 beforeEach(() => {
-  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []; fake.steps = {}
+  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.toasts = []; fake.patches = []; fake.steps = {}; fake.atts = []
   asking = []; typed = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -233,6 +237,28 @@ describe('ComposerQuestion', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Your answer is too long: 1000 characters at most.')
     expect(button('Try again')).toBeUndefined()
     expect(panel()).not.toBeNull()
+  })
+
+  test('with a file attached no answer goes, typed or picked, and it says why; with the file gone the answer goes', async () => {
+    const q = question()
+    const why = "Files can't go with an answer. Remove them, or press Skip and send them as a message."
+    const alert = () => host.querySelector('[role="alert"]')?.textContent
+    fake.answerQuestion.mockResolvedValue({ ...q, state: 'answered', answer: 'Use this list' })
+    fake.atts = [{ name: 'skus.csv', meta: '2 KB', icon: 'description' }]
+    await show([q], { draft: 'Use this list' })
+    expect(alert()).toBeUndefined()
+    await click(host.querySelector('[data-send]')!)
+    expect(alert()).toBe(why)
+    await click(rows()[0]!)
+    expect(alert()).toBe(why)
+    expect(fake.answerQuestion).not.toHaveBeenCalled()
+    expect(field().value).toBe('Use this list')
+    expect(fake.patches).toEqual([])
+    expect(fake.toasts).toEqual([])
+    await act(async () => { fake.atts = []; fake.saved.forEach(l => l()) })
+    expect(alert()).toBeUndefined()
+    await click(host.querySelector('[data-send]')!)
+    expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, { text: 'Use this list' })
   })
 
   test('a click on an option answers it, once however fast the presses, and focus goes to the field', async () => {
