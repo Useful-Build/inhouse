@@ -762,7 +762,8 @@ Today: a problem being fixed (product contract)
             When the BrandAgent can't answer, Today still opens and its fixes read as `working` (`waiting` where a card or
             question waits); a fix whose stored item is gone is logged and left out.
             A card with an open fix is always in `items`, over midnight and after a check that no longer finds it; its
-            stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays), and
+            stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays) and withdraws the cards still waiting in it (each says "Its
+            problem was set aside on Today, so this was withdrawn."; one already approved keeps its course), and
             an Undo doesn't open it again: a card only its fix kept listed stays in `handled` that day, and an Undo lists it
             again for the rest of the day, with no fix. In a fix's task every change waits for a card, open or closed (Approvals:
             "every change in a fix asks first").

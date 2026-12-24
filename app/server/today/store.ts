@@ -21,8 +21,9 @@ import { askableAdmins, cansOf, stopWasSent } from './can.ts'
 import type { CanCard } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
-import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, turnKeyOf, viewFix } from './fixes.ts'
+import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedByAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, turnKeyOf, viewFix } from './fixes.ts'
 import type { FixNow, FixTasks, OpenFix, WithClaim } from './fixes.ts'
+import { withdrawForSetAside } from '../outbox/fix-set-aside.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
@@ -337,7 +338,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
 
     /**
      * Route 58: one item's set-aside write, its `today.set_aside` audit line and (for a set-aside, not an Undo) its Activity
-     * line, in one batch. A set-aside closes the open fix of the item's kind with it. `not_found` when the id isn't a card of the shown run or an item Today holds.
+     * line, in one batch. A set-aside closes the open fix of the item's kind with it, and withdraws the cards still waiting in that fix's task. `not_found` when the id isn't a card of the shown run or an item Today holds.
      */
     async setAside(w: { id: string; reason: TodayAsideReason | null; asked?: true | undefined; why?: string | undefined; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
       const current = await shown(at.nowMs)
@@ -358,7 +359,8 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       )
       const batch: D1PreparedStatement[] = [prep(change), prep(hook(line))]
       if (w.reason !== null) {
-        batch.push(prep(closeForAside(w.id, stamp, at.nowMs)))
+        const [withdraw, withdrawnLine] = withdrawForSetAside(closedByAside(w.id, stamp, at.nowMs), at)
+        batch.push(prep(closeForAside(w.id, stamp, at.nowMs)), prep(withdraw), prep(hook(withdrawnLine)))
         batch.push(recordActivity(
           db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs },
           { source: 'today-aside', key: `${w.id}|${w.ifRev + 1}` },
