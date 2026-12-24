@@ -1,6 +1,7 @@
 // The outbox's words (N11, N14, N18): what the agent reads when a request is refused, and what a card says about a
 // lapse or an outcome. Server words only: never connector output, never the model's text.
 import type { OrderPart } from '../../shared/order-part.ts'
+import { failedWhy } from '../../shared/audit-text.ts'
 import { SETTING_REFUSALS } from '../../shared/setting-refusal.ts'
 import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
@@ -278,6 +279,13 @@ export function failedForAgent(resultJson: string | null): string | null {
   const because = failedBecause(resultJson)
   return because === null ? null : `${because.why} ${because.agent}`
 }
+
+/**
+ * Why a failed action or item didn't go out, as the agent reads it: the stored reason, else its closed code's words. A batch
+ * whose changes failed for different reasons has none: its code is only its first one's.
+ */
+export const failedWhyForAgent = (row: { kind: string; result_json: string | null; error_code: string | null }): string | null =>
+  failedForAgent(row.result_json) ?? (row.kind === 'batch' || row.error_code === null ? null : `Why: ${failedWhy(row.error_code)}.`)
 
 /**
  * Stage 1 M3-B (N22): the title a collecting card (or the rest of a batch moved to a new card) stores, for the words that

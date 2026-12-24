@@ -229,6 +229,20 @@ describe('approval_get and approval_list (failure 4)', () => {
     }
   })
 
+  it('one that failed says why, from its code or from what an Admin can fix', async () => {
+    const id = await made(1)
+    for (const [json, why] of [
+      [null, 'Why: the tool refused the sign-in.'],
+      [JSON.stringify({ missingScope: 'write_products' }), 'Shopify hasn’t given Inhouse the write_products permission.'],
+    ] as const) {
+      await db.prepare("UPDATE outbox_actions SET state = 'failed', error_code = 'credentials_rejected', result_json = ? WHERE id = ?").bind(json, id).run()
+      const got = await call('approval_get', { approval_id: id }, scope())
+      expect(text(got)).toContain(`Approval ${id} is finished, and it didn't go out. ${why}`)
+      expect(data(got).why).toContain(why)
+      expect((data(await call('approval_list', {}, scope())).approvals as { why: string }[])[0]!.why).toContain(why)
+    }
+  })
+
   it("read the person's own actions only: another member's isn't found, and an admin gets no wider view in a chat", async () => {
     const mine = await made(1)
     const theirs = await made(2, scope(OTHER))

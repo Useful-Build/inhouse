@@ -21,7 +21,7 @@ import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
 import { resumeFacts } from '../do/brand-agent/asks.ts'
-import { ACTION_WORDS, wordsFor } from '../egress/actions.ts'
+import { ACTION_WORDS, itemWords, wordsFor } from '../egress/actions.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
 import { lastLineId, linesSince, personPrincipal, ctx as handlerCtx } from '../db/test-support.ts'
 import { setCeilingStmt } from '../permissions/ceiling.ts'
@@ -41,7 +41,7 @@ import {
   ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, unreleasedUses, world,
 } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
-import type { OutboxActionRow } from './types.ts'
+import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 
 afterEach(stopRecordingSpans)
@@ -385,6 +385,13 @@ describe('the result (failure 5)', () => {
     const s = await sendWith('no')
     expect(s.row).toMatchObject({ state: 'failed', error_code: 'upstream_rejected' })
     expect(await unreleasedUses(db, s.id)).toEqual([])
+  })
+
+  it('a refusal known only by its code: the waiting turn hears why, and a collected call hears its own reason, never its batch’s', async () => {
+    const { row } = await sendWith('no')
+    expect(wordsFor(row, 'Asker', false)).toBe(`${ACTION_WORDS.failed} Why: the tool refused it.`)
+    const item = { state: 'failed', result_json: null, error_code: 'rate_limited' } as OutboxItemRow
+    expect(itemWords(item, { ...row, kind: 'batch' }, 'Asker', false)).toBe(`${ACTION_WORDS.failed} Why: the tool asked to slow down.`)
   })
 
   it('a permission the store hasn’t given: failed, and the card and the agent name it and who adds it', async () => {

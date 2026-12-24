@@ -8,7 +8,7 @@ import { stepsOfOne } from '../outbox/group/read.ts'
 import { MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import { failedForAgent, partForAgent } from '../outbox/words.ts'
+import { failedWhyForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
 import { ORDER_NEXT } from '../prompt/outcome.ts'
@@ -142,7 +142,7 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
     case 'approved':
     case 'sending': return ACTION_WORDS.approved
     case 'failed': {
-      const because = failedForAgent(row.result_json)
+      const because = failedWhyForAgent(row)
       return because === null ? ACTION_WORDS.failed : `${ACTION_WORDS.failed} ${because}`
     }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
@@ -157,7 +157,7 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
   if (state === 'sent' && partForAgent(item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
-  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json }, name, laterWait)
+  return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json, error_code: item.error_code }, name, laterWait)
 }
 
 /** `wordsFor`, and once any step of a whole fix ran, every step's outcome. */

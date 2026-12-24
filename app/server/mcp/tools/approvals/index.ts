@@ -28,7 +28,7 @@ import { operationForTool } from '../../../outbox/operations/index.ts'
 import { stepsOfOne } from '../../../outbox/group/read.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
-import { batchShortfall, partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { batchShortfall, failedWhyForAgent, partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
 import { stepsWords } from '../../../prompt/steps.ts'
 import { answer, fromConnection, refusal, tool, withOwnParts } from '../../server/tool.ts'
 import type { InhouseToolName, OwnPart, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
@@ -119,10 +119,18 @@ const partly = (row: OutboxActionRow): string | null => {
   return count === null ? null : TEXT.notAll(row.id, count)
 }
 
+/** Why a failed action didn't go out, or null. A whole fix's row stands for step 1 only: each step says its own. */
+const failedWhyOf = (row: OutboxActionRow): string | null => (row.state === 'failed' && row.group_id === null ? failedWhyForAgent(row) : null)
+
+/** What the agent reads of where an action stands now, a failed one with why. */
+const statusText = (row: OutboxActionRow, nowMs: number): string =>
+  [TEXT.status(row.id, stateOf(row, nowMs)), failedWhyOf(row)].filter(t => t !== null).join(' ')
+
 /** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result (`approval_get` adds it). */
 async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
   const [card] = await cardsOf(db, [row], { memberId: row.asked_by, role: 'member' }, scope.nowMs)
   if (!card) throw new Error(`approval tools: no card for ${row.id}`)
+  const why = failedWhyOf(row)
   return {
     approval_id: row.id,
     status: stateOf(row, scope.nowMs),
@@ -138,6 +146,7 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     ...(card.batch !== undefined ? { items: card.batch.itemCount } : {}),
     // Not `result`: that is a connected tool's own answer (`approval_get`).
     ...(card.batch !== undefined && (row.state === 'sent' || row.state === 'failed') && card.result !== undefined ? { outcome: card.result } : {}),
+    ...(why !== null ? { why } : {}),
     ...(card.batch?.failedCount !== undefined ? { failed: card.batch.failedCount } : {}),
     ...(card.steps !== undefined
       ? {
@@ -252,7 +261,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
           return withOwnParts(answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) }), own)
         }
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
-        if (result === null) return answer(partly(row) ?? (row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id)), data)
+        if (result === null) return answer(partly(row) ?? (row.change_note === null ? statusText(row, scope.nowMs) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Everything else in this answer is the card's, whose values went to this same connection.
         return await stillThere(deps.db, row) ? fromConnection(answered, row.account_id) : answered
