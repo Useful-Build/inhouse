@@ -1,20 +1,44 @@
 # Inhouse
 
-Inhouse is a web app for a brand's team to work with an AI agent: Today, Library, Approvals, Routines, Activity, Tools, Skills, Usage and Settings, plus chats.
+**An internal AI agent connected to the tools a company runs on.** It checks them through the day, finds what's wrong, prepares the fix and asks before it acts.
 
-This repo ships two builds. The demo runs on invented sample data through a deterministic mock agent, so nothing real is connected. The product runs on a Cloudflare Worker with Durable Objects, D1 and R2, a container runner for the agent and an isolated connector hub. Each brand has one host and one sign-in, and a person is a Member or an Admin ([decision 0032](docs/decisions/0032-one-door-two-roles.md)). Every screen reads through one `AgentClient` interface: a mock in the demo, an HTTP client in the product.
+**[Try the live demo](https://demo.usefulbuild.com)** (no sign-in, invented data) · [Architecture](docs/architecture.md) · [How it's built](docs/how-we-build.md)
 
-The code lives in [`app/`](app/). Its [README](app/README.md) covers the architecture, the mock agent and the UI regression suite.
+![Today: three problems found across Shopify and ShipBob, each with a prepared fix.](docs/images/readme/today-light.png)
 
-**Live demo:** [demo.usefulbuild.com](https://demo.usefulbuild.com). It deploys from `main` on every merge.
+## What it does
 
-![Today in light mode on desktop: six things that need the team, each with a drafted fix](app/e2e/visual.spec.ts-snapshots/light-act-today-visual-desktop-linux.png)
+- **Finds problems first.** Scheduled checks read the connected tools and put what matters on Today: oversold stock, late purchase orders, items about to run out.
+- **Prepares the fix.** Each card shows the numbers, where they came from and the action ready to go.
+- **Asks before it acts.** Changes wait for a yes, unless that kind of action is already allowed.
+- **Answers across tools.** Ask about orders, stock or refunds and get one answer with its sources.
+- **Runs routines.** Turn any request into a scheduled job, in plain words.
+- **Works in Slack.** Tag it in a channel, get the answer in the thread and approve work there.
 
-| Desktop, dark | Phone, light |
-|---|---|
-| ![A chat in dark mode: a table of stuck orders, a drafted message and a new routine](app/e2e/visual.spec.ts-snapshots/dark-act-chat-stuck-visual-desktop-linux.png) | ![The same chat on a 390px phone](app/e2e/visual.spec.ts-snapshots/light-act-chat-stuck-visual-phone-linux.png) |
+It's built for ecommerce first, with connectors such as Shopify, ShipBob, Slack and Triple Whale, and it can connect to other tools over MCP. Each company gets its own deployment, with its own data and sign-in.
 
-The screenshots are the committed visual baselines, so they match what CI checks.
+### Ask, then hand over the work
+
+![A chat: three stuck orders found, then a drafted Slack post and a new morning routine.](docs/images/readme/chat-light.png)
+
+### Nothing changes without a yes
+
+![Approvals: each request shows the exact change, with Allow once, Change something and No.](docs/images/readme/approvals-light.png)
+
+### Connected to the company's tools
+
+![Plugins: connected tools with when each was last read, and more to connect.](docs/images/readme/plugins-light.png)
+
+### Light and dark
+
+![Today in dark mode.](docs/images/readme/today-dark.png)
+
+## Two builds, one app
+
+- **The demo** runs on invented sample data with a scripted agent, so nothing real is connected. It deploys from `main` on every merge.
+- **The product** runs the real agent on Cloudflare: a Worker with Durable Objects, D1 and R2, a container that runs the agent and an isolated connector hub that holds the tool connections.
+
+Every screen reads through one `AgentClient` interface, so both builds share the same UI. The code lives in [`app/`](app/), and its [README](app/README.md) covers the details.
 
 ## How it's built
 
@@ -30,9 +54,10 @@ This repo is also a case study in building with AI coding agents.
 ## Stack
 
 - React 19 and TypeScript, built with Vite
-- Tailwind v4 and shadcn/ui (Radix), light and dark themes
-- Cloudflare Workers with static assets
-- Playwright for end-to-end, visual and accessibility tests
+- Tailwind v4 and [ui-base](https://github.com/Useful-Build/ui-base) (shadcn/ui on Radix), light and dark
+- Claude Agent SDK, with tools connected over MCP
+- Cloudflare Workers, Durable Objects, D1, R2 and Containers
+- Playwright for end-to-end, visual and accessibility tests, Vitest for unit and property tests
 
 ## Run it
 
@@ -48,7 +73,7 @@ Then open http://localhost:5173. Add `?demo` to the URL to show the demo switche
 
 ## Check it
 
-On Wasim's laptop, run only `typecheck`, `lint` and `test:unit`. The build, E2E, visual and a11y suites run in GitHub CI on every PR, not on Wasim's laptop.
+GitHub CI runs the full set on every PR.
 
 ```bash
 cd app
@@ -59,7 +84,7 @@ npm run build       # CI
 npm run test:e2e    # CI: every Playwright project, against the production build
 ```
 
-E2E runs in CI. On a Linux or Windows machine, the first run needs a browser: `npx playwright install chromium`. On any Mac, Playwright refuses to run unless `CI` is set (`app/playwright.config.ts`); push and read the CI results instead. The visual baselines are Linux renders, so CI runs the visual projects in the Playwright image, and baselines update through the `baselines` workflow. See `app/README.md`.
+The Playwright suites are made for CI: the visual baselines are Linux renders, and Playwright refuses to run on a Mac unless `CI` is set. To run E2E on Linux or Windows, install a browser first with `npx playwright install chromium`. See [`app/README.md`](app/README.md).
 
 ## Contributing
 
@@ -67,7 +92,7 @@ Issues are welcome. Outside pull requests aren't accepted. See [CONTRIBUTING.md]
 
 ## License
 
-[PolyForm Strict 1.0.0](LICENSE). Commercial use isn't permitted.
+Source-available under [PolyForm Strict 1.0.0](LICENSE). You can read it and run it for noncommercial purposes. Commercial use, changes and redistribution aren't permitted.
 
 ## Sample data
 
