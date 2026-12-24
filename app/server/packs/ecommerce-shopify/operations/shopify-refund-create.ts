@@ -8,7 +8,7 @@
 // sends only when it equals the amount ("the refund amount changed" otherwise), the amount explicit in its transactions
 // (hub/packs/ecommerce-shopify/write/ops/refund-create.ts). The same check runs before the card (`problem`), so nobody
 // approves an amount that leaves out tax or a discount. `notifyCustomer` sends only Shopify's own refund email; the card
-// says whether it will.
+// says whether it's asked to.
 import { z } from 'zod'
 import { currencyDigits } from '../../../../shared/currency-digits.ts'
 import { detailOf, orderRow, refundLineRow, refundPaymentRows, type CardFactsView } from '../../../outbox/detail.ts'
@@ -75,7 +75,8 @@ const restockAsWords = (a: RefundArgs): string[] => (['cancel', 'return'] as con
   if (as === 'cancel') return [n === 1 ? '1 item hasn’t shipped, so it’s cancelled.' : `${n} items haven’t shipped, so they’re cancelled.`]
   return [n === 1 ? '1 item has shipped, so it’s counted as returned.' : `${n} items have shipped, so they’re counted as returned.`]
 })
-const emailWords = (a: RefundArgs) => `The customer gets Shopify’s refund email: ${a.notifyCustomer ? 'yes' : 'no'}.`
+/** Said as what is asked: whether the order has an address to email isn't read. */
+const emailWords = (a: RefundArgs) => `Shopify is asked to email the customer about the refund: ${a.notifyCustomer ? 'yes' : 'no'}.`
 
 const UNCHECKED_NOTE = 'Shopify couldn’t be asked for the items’ names or to check the amount.'
 

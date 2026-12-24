@@ -56,7 +56,7 @@
     "id": "ac_demoDanaRefund00000000",
     "askedBy": "dana",
     "title": "Refund $238.00 (USD) on order 4838",
-    "lines": ["1 item, shipping $0.00.", "1 × line 48381", "Restock the items: no.", "The customer gets Shopify’s refund email: no."],
+    "lines": ["1 item, shipping $0.00.", "1 × line 48381", "Restock the items: no.", "Shopify is asked to email the customer about the refund: no."],
     "askedAt": "0d 07:31",
     "order": 4838,
     "customer": "Nora Lindqvist",

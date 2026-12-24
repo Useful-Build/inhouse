@@ -108,11 +108,13 @@ describe('shopify.refund.create', () => {
     const a = RefundArgsSchema.parse(refund())
     expect(e.card(a, facts())).toEqual({
       title: 'Refund $24.90 (USD) on order 1042',
-      lines: ['2 items, shipping $0.00.', '2 × line 11', 'Restock the items: no.', 'The customer gets Shopify’s refund email: no.'],
+      lines: ['2 items, shipping $0.00.', '2 × line 11', 'Restock the items: no.', 'Shopify is asked to email the customer about the refund: no.'],
     })
     const b = RefundArgsSchema.parse(refund({ shippingMinor: 500, amount: { minor: 2990, currency: 'USD' }, ...BACK, lines: [line(11, 2, 'return')], notifyCustomer: true }))
     expect(e.itemLine(b, facts())).toBe('Refund $29.90 (USD) on order 1042 (store-a); 2 × line 11 (return); shipping $5.00; restock: yes, at location 601; refund email: yes')
     expect(e.card(b, facts()).lines).toContain('Restock the items: yes, at location 601.')
+    expect(e.card(b, facts()).lines).toContain('Shopify is asked to email the customer about the refund: yes.')
+    expect(e.card(b, facts()).lines.join(' ')).not.toContain('The customer gets')
     expect(e.card(b, facts()).lines).toContain('2 items have shipped, so they’re counted as returned.')
     expect(e.amount!(b, facts())).toEqual({ minor: 2990, currency: 'USD' })
     expect(moneyWords({ minor: 2490, currency: 'JPY' })).toBe('¥2,490')
@@ -126,7 +128,7 @@ describe('shopify.refund.create', () => {
     const e = OPERATIONS['shopify.refund.create']
     const lines = (ls: unknown[]) => e.card(RefundArgsSchema.parse(refund({ ...BACK, lines: ls })), facts()).lines
     expect(lines([line(11, 1, 'cancel')])).toEqual([
-      '1 item, shipping $0.00.', '1 × line 11', 'Restock the items: yes, at location 601.', '1 item hasn’t shipped, so it’s cancelled.', 'The customer gets Shopify’s refund email: no.',
+      '1 item, shipping $0.00.', '1 × line 11', 'Restock the items: yes, at location 601.', '1 item hasn’t shipped, so it’s cancelled.', 'Shopify is asked to email the customer about the refund: no.',
     ])
     // Both kinds on one refund: each line is named with its own.
     const mixed = lines([line(11, 2, 'cancel'), line(12, 1, 'return'), line(13, 1, 'cancel')])
