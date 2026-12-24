@@ -319,11 +319,16 @@ export function batchShortfall(row: { kind: string; state: string; result_json: 
 
 /**
  * Stage 1 M3-B (N22): a batch that stopped part way, to its approver: what went out, and where the rest is now ("Paused:
- * 12 of 40 went out; the other 28 need a new OK").
+ * 12 of 40 went out; the other 28 need a new OK"), and any change that failed or that a person has to check.
  */
-export function batchStoppedText(p: { sent: number; total: number; left: number; moved: boolean; why: string }): string {
+export function batchStoppedText(p: { sent: number; unclear: number; failed: number; total: number; left: number; moved: boolean; why: string }): string {
   const rest = p.moved
     ? `The other ${p.left} ${p.left === 1 ? 'needs' : 'need'} a new OK on a new card.`
     : `The other ${p.left} ${p.left === 1 ? 'was' : 'were'} withdrawn.`
-  return `${p.sent} of ${p.total} went out before this stopped. ${rest} ${p.why}`
+  return [
+    `${p.sent} of ${p.total} went out before this stopped.`,
+    ...(p.unclear > 0 ? [`${p.unclear} ${p.unclear === 1 ? 'needs' : 'need'} a check.`] : []),
+    ...(p.failed > 0 ? [`${p.failed} didn’t go out.`] : []),
+    rest, p.why,
+  ].join(' ')
 }

@@ -342,6 +342,22 @@ describe('sending (failure 3)', () => {
     expect(r.notices).toEqual([expect.objectContaining({ kind: 'approval_lapsed', actionId: rest!.id, body: expect.stringMatching(/^2 of 5 went out before this stopped\. The other 3 need a new OK/) })])
   })
 
+  it('a stopped batch’s notice names the changes that are unclear and the ones that failed, not only what went out and what is left', async () => {
+    const b = await approve(await collecting(5))
+    now += HOLD
+    const hub = itemHub(db, req => (req.item!.n === 1 ? 'unknown' : 'no'))
+    let calls = 0
+    const gateway = {
+      async runAction(req: Parameters<typeof hub.gateway.runAction>[0]) {
+        const r = await hub.gateway.runAction(req)
+        if (++calls === 2) await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+        return r
+      },
+    }
+    const r = await pass(db, b.id, { nowMs: now, hub: gateway })
+    expect(r.notices.find(n => n.kind === 'approval_lapsed')!.body).toMatch(/^0 of 5 went out before this stopped\. 1 needs a check\. 1 didn’t go out\. The other 3 need a new OK on a new card\./)
+  })
+
   it('a batch stopped before any item went out lapses in place: every item moved to a new card, nothing sent', async () => {
     const b = await approve(await collecting(3))
     now += HOLD
