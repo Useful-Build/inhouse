@@ -68,6 +68,25 @@ test('with another behind it, focus goes to that one\'s Send now', async () => {
   expect(document.activeElement?.getAttribute('aria-label')).toBe('Send now: By colour')
 })
 
+test('Remove while the server is still taking it out: focus is in the field at once, and stays there when it goes', async () => {
+  await waiting('Only the outlet')
+  const real = agent.stop.bind(agent)
+  let answer!: () => void
+  vi.spyOn(agent, 'stop').mockImplementationOnce(async id => { await new Promise<void>(res => { answer = res }); return real(id) })
+  await press('Remove queued message: Only the outlet')
+  expect(document.activeElement).toBe(field())
+  await act(async () => { answer() })
+  await vi.waitFor(() => expect(host.querySelectorAll('[data-queued]')).toHaveLength(0))
+  expect(document.activeElement).toBe(field())
+})
+
+test('the same with another behind it: focus goes to that one\'s Remove', async () => {
+  await waiting('Only the outlet', 'By colour')
+  vi.spyOn(agent, 'stop').mockReturnValue(new Promise(() => {}))
+  await press('Remove queued message: Only the outlet')
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove queued message: By colour')
+})
+
 test('Remove on the only one: focus is in the field', async () => {
   await waiting('Only the outlet')
   await press('Remove queued message: Only the outlet')
