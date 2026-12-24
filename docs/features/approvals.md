@@ -468,8 +468,8 @@ demo's Larkdesk ticket chat)
             is folded; a call that only may spend shows its rows the same way, and its spend caption
             ends with where the rest is; `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
-            `[data-arg]` per argument shown (on the card as above, each by its plain field name, a nested one by every name that leads to it, so "Skip tags 1"
-            is never read as "Tags 1"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
+            `[data-arg]` per argument shown (on the card as above, each by its plain field name, a nested one by every name that leads to it, as in "Style
+            tags 1"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"

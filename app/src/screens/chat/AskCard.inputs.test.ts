@@ -192,9 +192,9 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
   })
 
   const NESTED: readonly [string, Record<string, unknown>, readonly string[]][] = [
-    ['update_listing', { current: { stock: 3 }, next: 9 }, ['Current stock', 'Next']],
-    ['send_note', { skip: { tags: ['z'] } }, ['Skip tags 1']],
-    ['set_booking', { limit: { count: 2 }, keep: { owner: 'y' } }, ['Limit count', 'Keep owner']],
+    ['update_listing', { shelf: { row: 3 }, next: 9 }, ['Shelf row', 'Next']],
+    ['send_note', { style: { tags: ['z'] } }, ['Style tags 1']],
+    ['set_booking', { room: { count: 2 }, host: { name: 'y' } }, ['Room count', 'Host name']],
   ]
   test.each(NESTED)('%s %j: a nested input is named whole, on the card and on a closed step', async (name, args, labels) => {
     await show(card(name, args))
