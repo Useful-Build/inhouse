@@ -482,7 +482,8 @@ Tools: list and pages
 
 Tools: what Shopify's reads tell the agent
   Path:     a chat or the store check -> the agent reads the store (no screen of its own)
-  Expected: `products_search` gives each variant's sellable stock (`available`, not on hand; null when stock isn't
+  Expected: `products_search` takes a SKU or title fragment with any printable character but a quote or a backslash
+            (`TEE_BLK_M`, `Tee (Black)`), starting with a letter or a digit. It gives each variant's sellable stock (`available`, not on hand; null when stock isn't
             tracked) and whether it keeps selling at zero (`oversell`), three variants a product; with only a
             `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
             with the product, variant, inventory item and location ids a change needs, the product's status and
@@ -492,7 +493,7 @@ Tools: what Shopify's reads tell the agent
             not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them
-  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, hub/codemode/route.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and search.test.ts, hub/codemode/route.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`)
   Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
             test orders; the recorded fixture

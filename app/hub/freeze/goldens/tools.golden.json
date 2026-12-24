@@ -206,7 +206,7 @@
           "text": {
             "description": "Words in the product title, or a SKU.",
             "type": "string",
-            "pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} .'&-]{0,59}$"
+            "pattern": "^[\\p{L}\\p{N}][^\"\\\\\\p{C}\\p{Zl}\\p{Zp}]{0,59}$"
           },
           "status": {
             "description": "Only products with this status.",
