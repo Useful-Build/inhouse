@@ -58,6 +58,50 @@ describe('callSays', () => {
     expect(callSays('send_email', 'Acme', { to: one, recipients: one })).toBeNull()
   })
 
+  test('a number of recipients is said only when it is sure to be all of them', () => {
+    const say = (args: Record<string, unknown>) => callSays('send_email', 'Acme', { subject: 'Hi', ...args })
+    const a = 'a@example.test', b = 'b@example.test', c = 'c@example.test'
+    for (const args of [
+      { to_email: a, cc: [b] }, { to_emails: [a, b], bcc: [c] }, { toRecipients: [a, b], ccRecipients: [c] }, { segment_id: 's1', bcc: [a] }, { list_ids: ['l1'], to: [a] },
+      { recipients: [a], additional_recipients: [b] }, { message: { to: [a, b] }, cc: [c] }, { cc: [a] }, { to: [a, a.toUpperCase()] }, { to: ['vip-customers'] }, { to: [a], destinations: [b] },
+    ]) expect(say(args), JSON.stringify(args)).toBeNull()
+    // Who it is from and where replies go are no recipients.
+    expect(say({ to: [a], from_email: b, reply_to: c })).toBe('Send an email called “Hi” to 1 recipient in Acme.')
+    expect(say({ to: [a, '+15550100200'] })).toBe('Send an email called “Hi” to 2 recipients in Acme.')
+  })
+
+  test('a call on a list of things never reads as one of them', () => {
+    expect(callSays('cancel_order', 'Acme', { order_ids: [1, 2, 3], notify_customer: true })).toBeNull()
+    expect(callSays('close_ticket', 'Acme', { ids: [1, 2], notify_customer: true })).toBeNull()
+    expect(callSays('close_ticket', 'Acme', { ids: '1,2', notify_customer: true })).toBeNull()
+    expect(callSays('cancel_order', 'Acme', { orders: ['1', '2'], notify_customer: true })).toBeNull()
+    expect(callSays('order_cancel', 'Acme', { order_ids: [1, 2], notify_customer: true })).toBeNull()
+    expect(callSays('cancel_order', 'Acme', { id: 7, order_ids: [1, 2] })).toBeNull()
+    // Its own count, or a list of something else, is still said.
+    expect(callSays('cancel_order', 'Acme', { orders: [{ id: 1 }, { id: 2 }], notify_customer: true })).toBe('Cancel 2 orders in Acme. It notifies the customer.')
+    expect(callSays('create_campaign', 'Acme', { name: 'Promo', segment_ids: [1, 2] })).toBe('Create a campaign called “Promo” in Acme.')
+  })
+
+  test('a request it can\'t say has no sentence from the tool\'s name either', () => {
+    expect(callSays('api_request', 'Acme', { method: 'POST', path: '/v1/send-email', to: ['a@example.test', 'b@example.test'] })).toBeNull()
+    expect(callSays('update_record', 'Acme', { method: 'POST', path: '/v1/send-email', id: 7 })).toBeNull()
+    expect(callSays('http_request', 'Acme', { method: 'POST', path: '/v1/send-email', notify_customer: false })).toBeNull()
+    expect(callSays('api_request', 'Acme', { path: '/orders/5', notify_customer: false })).toBeNull()
+    expect(callSays('api_request', 'Acme', { method: 'PURGE', path: '/orders/5', notify_customer: false })).toBeNull()
+  })
+
+  test('a POST is said only when it adds to a collection, or does one plain thing to one thing', () => {
+    const says = (method: string, path: string) => callSays('http_request', 'Acme', { method, path })
+    for (const path of ['/api/campaign-send-jobs', '/v3/email-campaigns/12/send', '/v1/payment_intents/pi_1/confirm', '/v1/payment_intents/pi_123abc/confirm', '/v1/invoices/in_1/pay', '/v1/invoices/in_123abc/pay',
+      '/orders/bulk-cancel', '/orders/cancel', '/chat.delete', '/messages:send', '/orders/5/void', '/orders/1001/fulfill', '/graphql', '/x/graphql.json', '/v1/email-send', '/test-send', 'chat.postMessage', '/payments', '/messages', '/campaigns/12', '/']) {
+      expect(says('POST', path), path).toBeNull()
+    }
+    expect(says('POST', '/lists/5/members')).toBe('Add to members of list 5 in Acme.')
+    expect(says('POST', '/campaigns/12/send')).toBe('Send campaign 12 in Acme.')
+    for (const [method, path] of [['DELETE', '/campaigns/12/actions'], ['PUT', '/orders/5/void'], ['DELETE', '/order-items/5']] as const) expect(says(method, path), path).toBeNull()
+    expect(says('PATCH', '/orders/5/status')).toBe('Change status of order 5 in Acme.')
+  })
+
   test('a path the sentence can\'t say whole says nothing: what happens sits earlier in it, an id has no name, or a POST runs something', () => {
     const says = (method: string, path: string) => callSays('http_request', 'Acme', { method, path })
     for (const path of ['/v1/send/email', '/v1/send-email', '/send', '/messages/send/123', '/campaigns/12/triggers', '/orders/5/refunds', '/workflows/7/run']) {
@@ -93,26 +137,45 @@ describe('callSays', () => {
     },
   )
 
+  // Its steps, by what the sentence can do with each: a plural collection, a thing that isn't one, what happens, an id, nothing.
+  const COLLECTIONS = ['campaigns', 'lists', 'members', 'orders']
+  const OTHERS = ['graphql', 'pay', 'void', 'status', 'send-email', 'email-campaigns', 'chat.delete', 'messages:send', 'pi_1']
+  const IDS = ['123', '01HXY123ABC', '7']
   fcTest.prop([
     fc.constantFrom('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'get', 'post', 'delete'),
-    fc.array(fc.constantFrom('campaigns', 'lists', '123', 'v2', 'members', 'send', '01HXY123ABC', 'api'), { maxLength: 5 }),
-    fc.integer({ min: 1, max: 99_999 }),
+    fc.array(fc.constantFrom(...COLLECTIONS, ...OTHERS, ...IDS, 'v2', 'send', 'api', 'actions'), { minLength: 1, maxLength: 6 }),
   ], { numRuns: runs('default') })(
-    'a request tool\'s sentence never shows the method or the path, and any id it names is in the path', (method, steps, id) => {
-      const path = `/${[...steps, String(id)].join('/')}`
-      const says = callSays('http_request', 'Klaviyo', { method, path })
-      // No sentence (the card keeps its rows) only when the path says what happens in a step, or holds an id right after
-      // something that names nothing (here "api", a version, another id, or the start).
-      const all = path.split('/').slice(1)
-      const unnamed = all.some((s, i) => /^\d+$|^01HXY/.test(s) && (i === 0 || !/^(campaigns|lists|members|send)$/.test(all[i - 1]!)))
-      if (says === null) {
-        expect(all.includes('send') || unnamed).toBe(true)
-        return
-      }
-      expect(unnamed).toBe(false)
+    'a request tool\'s sentence never shows the method or the path, and any id it names is in the path', (method, steps) => {
+      const says = callSays('http_request', 'Klaviyo', { method, path: `/${steps.join('/')}` })
+      const post = method.toUpperCase() === 'POST'
+      // What a POST may say, and so must: every step reads as one plain word, each id follows one, nothing before the last step
+      // is itself what happens, and it ends in a
+      // collection, or in "send" on one thing named by its id. Anything else has no sentence.
+      const real = steps.filter(s => s !== 'v2' && s !== 'api')
+      const idsNamed = steps.every((s, i) => !IDS.includes(s) || [...COLLECTIONS, ...OTHERS.slice(0, 4), 'send'].includes(steps[i - 1] ?? ''))
+      const body = real.filter(s => s !== 'actions')
+      const last = body.at(-1) ?? ''
+      const sure = idsNamed && real.at(-1) !== 'actions' && body.slice(0, -1).every(s => [...COLLECTIONS, ...IDS, 'graphql', 'status'].includes(s))
+        && (COLLECTIONS.includes(last) || (last === 'send' && IDS.includes(body.at(-2) ?? '')))
+      if (post) expect(says !== null, steps.join('/')).toBe(sure)
+      if (steps.some(s => OTHERS.slice(4).includes(s)) || !idsNamed) expect(says, steps.join('/')).toBeNull()
+      if (says === null) return
       expect(says).not.toMatch(/\b(GET|POST|PUT|PATCH|DELETE)\b|\//)
       expect(says).toMatch(/^[A-Z].* in Klaviyo\.$/)
-      for (const token of says.match(/\b\d[\dA-Z]*\b/g) ?? []) expect(path.split('/')).toContain(token)
+      for (const token of says.match(/\b\d[\dA-Z]*\b/g) ?? []) expect(steps).toContain(token)
+    },
+  )
+
+  const address = fc.integer({ min: 0, max: 40 }).map(n => `p${n}@example.test`)
+  const several = fc.oneof(address, fc.array(address, { maxLength: 5 }), fc.array(address, { minLength: 2, maxLength: 3 }).map(l => l.join(', ')), fc.array(address.map(email => ({ email })), { maxLength: 3 }))
+  const KEYS = ['to', 'cc', 'bcc', 'recipients', 'to_email', 'to_emails', 'toRecipients', 'ccRecipients', 'additional_recipients', 'emails', 'destination', 'message', 'segment_id']
+  fcTest.prop([fc.dictionary(fc.constantFrom(...KEYS), several, { maxKeys: 4 }), fc.option(fc.constantFrom('to', 'cc', 'bcc')), several], { numRuns: runs('default') })(
+    'the number of recipients said is never lower than the addresses in the call', (args, nestedKey, nested) => {
+      const call = nestedKey === null ? args : { ...args, options: { [nestedKey]: nested } }
+      const said = /to (\d+) recipients?/.exec(callSays('send_email', 'Klaviyo', call) ?? '')
+      if (said === null) return
+      expect(Number(said[1])).toBeGreaterThanOrEqual((JSON.stringify(call).match(/@/g) ?? []).length)
+      expect(call).not.toHaveProperty('segment_id')
     },
   )
 })
