@@ -128,9 +128,10 @@ describe('shopify.refund.create', () => {
     expect(lines([line(11, 1, 'cancel')])).toEqual([
       '1 item, shipping $0.00.', '1 × line 11', 'Restock the items: yes, at location 601.', '1 item hasn’t shipped, so it’s cancelled.', 'The customer gets Shopify’s refund email: no.',
     ])
-    const mixed = lines([line(11, 2, 'cancel'), line(12, 1, 'return')])
-    expect(mixed).toContain('2 items haven’t shipped, so they’re cancelled.')
-    expect(mixed).toContain('1 item has shipped, so it’s counted as returned.')
+    // Both kinds on one refund: each line is named with its own.
+    const mixed = lines([line(11, 2, 'cancel'), line(12, 1, 'return'), line(13, 1, 'cancel')])
+    expect(mixed).toContain('Not shipped, so cancelled: 2 × line 11; 1 × line 13.')
+    expect(mixed).toContain('Shipped, so counted as returned: 1 × line 12.')
   })
 
   it('is money and the customer, admins only, never collected, no grant, $500 at most in one call', () => {

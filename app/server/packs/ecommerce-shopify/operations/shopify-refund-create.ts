@@ -64,9 +64,13 @@ const itemCount = (a: RefundArgs) => a.lines.reduce((n, l) => n + l.quantity, 0)
 const itemsWords = (a: RefundArgs) => (itemCount(a) === 1 ? '1 item' : `${itemCount(a)} items`)
 const shippingWords = (a: RefundArgs) => moneyWords({ minor: a.shippingMinor ?? 0, currency: a.amount.currency })
 const restockWords = (a: RefundArgs) => (a.restockLocationId === undefined ? 'no' : `yes, at location ${num(a.restockLocationId)}`)
+const lineWords = (l: RefundArgs['lines'][number]) => `${l.quantity} × line ${num(l.lineItemId)}`
 /** What the restock does with the items, by whether they have shipped. A card made before lines said so has none. */
 const restockAsWords = (a: RefundArgs): string[] => (['cancel', 'return'] as const).flatMap(as => {
-  const n = a.lines.filter(l => l.restockAs === as).reduce((sum, l) => sum + l.quantity, 0)
+  const own = a.lines.filter(l => l.restockAs === as)
+  // Both kinds on one refund: which item is which. The card shows the store's names for the lines (item-detail.ts `plainLines`).
+  if (own.length > 0 && own.length < a.lines.length) return [`${as === 'cancel' ? 'Not shipped, so cancelled' : 'Shipped, so counted as returned'}: ${own.map(lineWords).join('; ')}.`]
+  const n = own.reduce((sum, l) => sum + l.quantity, 0)
   if (n === 0) return []
   if (as === 'cancel') return [n === 1 ? '1 item hasn’t shipped, so it’s cancelled.' : `${n} items haven’t shipped, so they’re cancelled.`]
   return [n === 1 ? '1 item has shipped, so it’s counted as returned.' : `${n} items have shipped, so they’re counted as returned.`]
@@ -121,7 +125,7 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
     const shop = f.accounts.shopify?.shop
     return [
       `Refund ${moneyWords(a.amount)} (${a.amount.currency}) on order ${num(a.orderId)}${shop ? ` (${shop})` : ''}`,
-      ...(a.lines.length > 0 ? [`${a.lines.map(l => `${l.quantity} × line ${num(l.lineItemId)}${l.restockAs === undefined ? '' : ` (${l.restockAs})`}`).join(', ')}`] : []),
+      ...(a.lines.length > 0 ? [`${a.lines.map(l => `${lineWords(l)}${l.restockAs === undefined ? '' : ` (${l.restockAs})`}`).join(', ')}`] : []),
       `shipping ${shippingWords(a)}`,
       `restock: ${restockWords(a)}`,
       `refund email: ${a.notifyCustomer ? 'yes' : 'no'}`,
@@ -153,7 +157,7 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
     title: `Refund ${moneyWords(a.amount)} (${a.amount.currency}) on order ${num(a.orderId)}`,
     lines: [
       `${itemsWords(a)}, shipping ${shippingWords(a)}.`,
-      ...a.lines.map(l => `${l.quantity} × line ${num(l.lineItemId)}`),
+      ...a.lines.map(lineWords),
       `Restock the items: ${restockWords(a)}.`,
       ...restockAsWords(a),
       emailWords(a),

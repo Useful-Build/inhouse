@@ -85,6 +85,14 @@ describe('a refund', () => {
     expect(plainLines({ lines, detail: { rows: [], note: 'Not read.' } })).toEqual(lines)
     expect(plainLines({ lines })).toEqual(lines)
   })
+  test('a line that says which items are cancelled or returned names them as the store does, and keeps the number of one it did not name', () => {
+    const kinds = ['Not shipped, so cancelled: 2 × line 90011; 1 × line 90012.', 'Shipped, so counted as returned: 1 × line 90013.']
+    const tote = { ref: 'Line 90013', product: 'Tote $& 3 × line 90012', quantity: 1 }
+    expect(plainLines({ lines: kinds, detail: { rows: [order(9001), sold, tote] } })).toEqual([
+      'Not shipped, so cancelled: 2 × Linen shirt, M; 1 × line 90012.', 'Shipped, so counted as returned: 1 × Tote $& 3 × line 90012.',
+    ])
+    expect(plainLines({ lines: kinds, detail: { rows: [], note: 'Not read.' } })).toEqual(kinds)
+  })
 })
 
 describe('a product setting', () => {

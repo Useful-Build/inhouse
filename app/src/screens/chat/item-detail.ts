@@ -48,10 +48,15 @@ export function detailRows(detail: ActionDetail): RowView[] {
     : { ref: '', main: productText(r), ...(r.sku ? { sub: r.sku } : {}) }))
 }
 
-/** A single card's own lines, without a refund's "2 × line 90011" once a row of the store's names that line. */
+/**
+ * A single card's own lines, without a refund's "2 × line 90011" once a row of the store's names that line; a line that
+ * says more of it ("Not shipped, so cancelled: 2 × line 90011.") shows the name in place of the number.
+ */
 export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[] {
-  const named = new Set(card.detail?.rows.map(r => r.ref))
-  return card.lines.filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
+  const named = new Map(card.detail?.rows.map(r => [r.ref, r] as const))
+  return card.lines
+    .filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
+    .map(l => l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }))
 }
 
 /** The words a search over a row reads beyond the item's own: the order names, customers and products. */
