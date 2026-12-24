@@ -77,11 +77,22 @@ describe('the card (failure 1)', () => {
     const a = await waits()
     await db.prepare('UPDATE outbox_actions SET detail_json = ? WHERE id = ?').bind(JSON.stringify({ rows: [{ ref: 'Order 9001', order: '#1042', customer: 'Alex Moore' }] }), a.id).run()
     await show(a.id)
-    expect(JSON.stringify(cardsIn()[0]!.blocks)).toContain('Order 9001: #1042')
+    expect(cardsIn()[0]!.text).toBe('Add a tag to order #1042?')
+    expect(JSON.stringify(cardsIn()[0]!.blocks)).not.toContain('9001')
     expect(JSON.stringify(cardsIn()[0])).not.toContain('Alex')
     await db.prepare('UPDATE outbox_actions SET detail_json = ? WHERE id = ?').bind(JSON.stringify({ rows: [{ ref: 'Order 9001', notFound: true }] }), a.id).run()
     await show(a.id)
     expect(JSON.stringify(cardsIn()[0]!.blocks)).toContain('Order 9001: not found in the store')
+  })
+
+  it('names several orders on their one line, and leaves the same digits in a tag alone', async () => {
+    const a = await waits()
+    const card = { ...JSON.parse(a.card_json) as object, title: 'Add a tag to 2 orders', lines: ['Tag: order 9001', 'Orders: 9001, 9002'] }
+    await db.prepare('UPDATE outbox_actions SET card_json = ?, detail_json = ? WHERE id = ?').bind(JSON.stringify(card), JSON.stringify({ rows: [{ ref: 'Order 9001', order: '#1042' }, { ref: 'Order 9002', order: '#1043' }] }), a.id).run()
+    await show(a.id)
+    const said = JSON.stringify(cardsIn()[0]!.blocks)
+    expect(said).toContain('Tag: order 9001\\nOrders: #1042, #1043')
+    expect(said).not.toContain('Order 9001:')
   })
 
   it('a list too long for a card says how many more there are, with a way to them', async () => {

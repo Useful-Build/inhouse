@@ -261,11 +261,19 @@ describe('the end of a turn (failure 6)', () => {
 
   it('the answer comes with a link to the task, "Working on it" goes, and a second run says nothing more', async () => {
     const { ts, chatId } = await ask()
-    expect(await ends(chatId, { texts: ['Two run out.', '**Ridge Shell** goes first.'] })).toEqual([])
+    expect(await ends(chatId, { texts: ['Two run out. **Ridge Shell** goes first.'] })).toEqual([])
     expect(said(ts)).toEqual(['Two run out. Ridge Shell goes first.'])
-    expect(inThread(ts)[0]!.blocks).toMatchObject([{ type: 'markdown', text: 'Two run out.' }, { type: 'markdown', text: '**Ridge Shell** goes first.' }, { type: 'context' }])
+    expect(inThread(ts)[0]!.blocks).toMatchObject([{ type: 'markdown', text: 'Two run out. **Ridge Shell** goes first.' }, { type: 'context' }])
     await ends(chatId, { texts: ['Two run out.'] })
     expect(inThread(ts)).toHaveLength(1)
+  })
+
+  it('only its last words are the answer, with the charts it drew on the way', async () => {
+    const { ts, chatId } = await ask()
+    const chart = '```chart\ntype: bar\ntitle: Left\nSize,Units\nSmall,4\n```'
+    await ends(chatId, { texts: ['Raising a card for #1321.', `Here it is.\n\n${chart}\n\nNow the file.`, 'I couldn’t put the card up.'] })
+    expect(inThread(ts)[0]!.blocks).toMatchObject([{ type: 'data_visualization' }, { type: 'markdown', text: 'I couldn’t put the card up.' }, { type: 'context' }])
+    expect(JSON.stringify(inThread(ts))).not.toMatch(/Raising|Here it is|Now the file/)
   })
 
   it('its file is put in the thread', async () => {

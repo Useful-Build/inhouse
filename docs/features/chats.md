@@ -923,7 +923,9 @@ Chat: a task in Slack (product; the demo shows one)
   Path:     Slack -> tag @Inhouse in a picked channel, or message it directly; Inhouse -> the task it made
   Selector: `[data-slack-reply]` ("This task is in Slack. Reply in its thread there.", Open Slack)
   Expected: "Working on it." appears in the thread at once and goes when the answer is there. The answer comes as text,
-            tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Each
+            tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Only
+            the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
+            drew there still comes. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the

@@ -53,17 +53,41 @@ export function onlyInApp(rows: readonly Pick<OutboxActionRow, 'operation' | 'ca
   return card.title.length + whatItDoes(card).join('\n').length > WORDS_MAX ? 'A long change' : null
 }
 
+type CardPart = Pick<ActionCard, 'title' | 'lines' | 'batch' | 'detail'>
+/** `s` with the orders it names by id at `at` named as the store does, where that's known. `said` collects those ids. */
+const withOrderNames = (s: string, at: RegExp, detail: ActionCard['detail'] | null | undefined, said = new Set<string>()): string => {
+  const names = orderNamesOf(detail ?? null)
+  return s.replace(at, (_, before: string, ids: string) => before + ids.replace(/\d+/g, id => {
+    const name = names.get(id)
+    if (name !== undefined) said.add(id)
+    return name ?? id
+  }))
+}
+// Only where our own words put an order's id: the same digits in a tag or a note stay as they are.
+const IN_TITLE = /(\border )(\d+)/, IN_LINE = /^(Orders?:? )(\d+(?:, \d+)*)/
+const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => withOrderNames(c.title, IN_TITLE, c.detail, said)
+
 /** Everything the card says it does, as its card in Inhouse. Never a customer's name: a channel reads this. */
 function whatItDoes(card: ActionCard): string[] {
-  const namesIn = (d: ActionCard['detail'] | null) => (d?.rows ?? []).flatMap(r => (r.notFound ? 'not found in the store' : r.order ?? r.product ?? []))
-  const listOf = (c: Pick<ActionCard, 'lines' | 'batch' | 'detail'>) => {
+  /** What the store calls each row, but for an order `said` has by its name already. */
+  const namesIn = (d: ActionCard['detail'] | null, said: ReadonlySet<string>) => (d?.rows ?? []).filter(r => !said.has(r.ref.replace(/^Order /, '')))
+    .flatMap(r => { const name = r.notFound ? 'not found in the store' : r.order ?? r.product; return name === undefined ? [] : [{ ref: r.ref, name }] })
+  const listOf = (c: CardPart) => {
     const { batch } = c
-    if (batch === undefined) return [...c.lines, ...(c.detail?.rows ?? []).flatMap(r => namesIn({ rows: [r] }).map(name => `${r.ref}: ${name}`)), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
+    if (batch === undefined) {
+      const said = new Set<string>()
+      titleOf(c, said)
+      const lines = c.lines.map(l => withOrderNames(l, IN_LINE, c.detail, said))
+      return [...lines, ...namesIn(c.detail, said).map(n => `${n.ref}: ${n.name}`), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
+    }
     const more = batch.itemCount - batch.firstLines.length
-    const lines = batch.firstLines.map((l, i) => [l, ...namesIn(batch.firstDetails?.[i] ?? null), ...[batch.firstDetails?.[i]?.note ?? []].flat()].join(' · '))
+    const lines = batch.firstLines.map((l, i) => {
+      const said = new Set<string>(), d = batch.firstDetails?.[i] ?? null
+      return [withOrderNames(l, IN_LINE, d, said), ...namesIn(d, said).map(n => n.name), ...[d?.note ?? []].flat()].join(' · ')
+    })
     return more > 0 ? [...lines, `And ${count(more)} more.`] : lines
   }
-  return card.steps ? card.steps.items.flatMap(s => [`${s.n}. ${s.title}`, ...listOf(s).map(l => `    ${l}`)]) : listOf(card)
+  return card.steps ? card.steps.items.flatMap(s => [`${s.n}. ${titleOf(s)}`, ...listOf(s).map(l => `    ${l}`)]) : listOf(card)
 }
 
 const factsOf = (card: ActionCard) => [
@@ -107,7 +131,7 @@ export function cardMessage(o: { card: ActionCard; came: Came; appOnly: string |
   const admins = card.approverKind === 'admins'
   // An Admin can’t open someone else’s task, and whoever asked sees their own cards in Approvals too.
   const page = admins ? `${o.origin}/#/approvals` : taskUrl(o.origin, o.chatId)
-  const title = (appOnly ?? card.title) + (outcome === null ? '?' : '')
+  const title = (appOnly ?? titleOf(card)) + (outcome === null ? '?' : '')
   const head = { type: 'header', text: { type: 'plain_text', text: title.length > 150 ? `${title.slice(0, 149)}…` : title } }
   if (outcome !== null) {
     const counted = o.came !== null && 'of' in o.came && ['sent', 'failed'].includes(card.state) ? o.came : null
