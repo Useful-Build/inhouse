@@ -176,7 +176,7 @@ describe('the finding cards', () => {
     expect(todayHead(ctx, { kind: 'cards', cards: 3, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 2, waitingReady: true }).headline).toBe('3 things need you today.')
   })
 
-  test("Ask Inhouse on the phone's card and in the problem window asks the card's question, its facts as the quote", () => {
+  test("Ask Inhouse quotes the finding's facts, then asks a question for its area", () => {
     expect(askAboutFinding(problem(), '$1,140')).toEqual(['Which products are affected, and what should we do first?', { quote: 'Trail Mug 12 oz will sell out in about 4 days. 38 left. $1,140 a week of sales at this pace.' }])
     expect(askAboutFinding(problem({ area: 'Orders', costNote: '', question: 'Why is it late?' }), null)).toEqual(['Why is it late?', { quote: 'Trail Mug 12 oz will sell out in about 4 days. 38 left.' }])
   })

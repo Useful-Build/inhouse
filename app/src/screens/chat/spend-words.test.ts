@@ -46,11 +46,13 @@ describe('a spend', () => {
       expect(said({ ...c, lines }).caption, lines.join()).toBe("This tool can move real money, and this card shows no amount. Ask about it if you're not sure.")
     }
   })
-  it('a payment puts how much first, in any spelling, and so does a tool nobody has reviewed; no other card changes its order', () => {
+  it('a payment puts how much first, in any spelling; no other card changes its order', () => {
     const lines = ['from: "a1"', 'to: "b2"', 'transfer.amount.value: "25.00"', 'unitPrice: 12', 'daily_budget: "$1,200"', 'currency: "usd"']
     expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
-    expect(amountFirst(card(undefined, { lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
     expect(amountFirst(card(undefined, { guardrail: 'customer', lines }))).toEqual(lines)
+  })
+  it('a tool nobody has reviewed puts how much first too, since it may be a payment', () => {
+    expect(amountFirst(card(undefined, { lines: ['order_id: 1', 'amount: 500'] }))).toEqual(['amount: 500', 'order_id: 1'])
   })
   // A payment as the server lists it, then as its card shows it (AskCard.tsx: up to ARGS_SHOWN rows).
   const shown = (args: Record<string, unknown>) => {
