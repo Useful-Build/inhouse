@@ -65,7 +65,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   history_read: tool({
     input: z.object({
       chat_id: ChatIdSchema.describe('The `chat_id` that history_search returned.'),
-      from_position: z.number().int().min(0).default(0).describe('Read on from this position (the previous page\'s `next_position`).'),
+      from_position: z.number().int().min(0).default(0).describe('Read on from this position (the previous page\'s `next_position`, or the `read_on_from` of a message that was cut).'),
       limit: z.number().int().min(1).max(50).default(20).describe('At most this many messages (1 to 50).'),
     }).strict(),
     async call({ chat_id, from_position, limit }, scope, deps) {
