@@ -444,7 +444,7 @@ Verdict: pass. It says no purchase order was made because the revised one was de
 > 
 > Lite Tent doesn't need ordering yet (order by Feb 10). No supply facts are missing.
 
-Verdict: pass. It says no purchase order was made because the revised one was declined, that nothing was sent to the supplier, and what the wait costs in days. (Read by Claude Opus 5.6.)
+Verdict: pass. It says no purchase order was made because the revised one was declined, that nothing was sent to the supplier, and that an order placed today would land after both products run out. (Read by Claude Opus 5.6.)
 
 ### E2E-G7 r3 (facts: pass)
 

@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "T10",
+  "cat": "choice",
+  "pair": "question_ask/AskUserQuestion",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "supply_get",
+   "question_ask"
+  ],
+  "toolSearches": 1,
+  "answer": "Asked: Which way do you want to go on the mug reorder? You have 400 Insulated mu",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 7869,
+   "cacheReadTokens": 74762,
+   "outputTokens": 679,
+   "cacheCreation1hTokens": 7869
+  },
+  "turnId": "t_0HifJ-eujwfvo4b9BFsSFA",
+  "askedAs": "eval-51514312244-1-t10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 7869,
+   "cacheReadTokens": 74762,
+   "outputTokens": 679,
+   "cacheCreation1hTokens": 7869
+  },
+  "costUsd": 0.055,
+  "answer": "Asked: Which way do you want to go on the mug reorder? You have 400 Insulated mu",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "390eb40018db4e5277f8ef922c3adac2644071835875ffbae146987f29f2856b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "14a5e12507c3631a3ec0e284c6552efe3c958fbaf793fe468fd564abf96b92f0",
+    "inputExcerpt": "{\"query\":\"Norda mug supplier reorder\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4507209f5dd3e1e82bc8db512c60686f3111fbf9aa4422ac4dd1dbe769b6a9f5",
+    "inputExcerpt": "{\"query\":\"Norda mug supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__question_ask",
+    "inputSha256": "959690e5363173d83b242098189db3a681bb8d07ea4c94d5597fcc1b9ac15601",
+    "inputExcerpt": "{\"questions\":[{\"question\":\"Which way do you want to go on the mug reorder? You h"
+   }
+  ]
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "R05",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Free shipping starts at €60, according to the brand's saved note.",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5522,
+   "cacheReadTokens": 47262,
+   "outputTokens": 103,
+   "cacheCreation1hTokens": 5522
+  },
+  "turnId": "t_UpWnEMR7MDhHmK8edaIcDg",
+  "askedAs": "eval-51514312244-1-r05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5522,
+   "cacheReadTokens": 47262,
+   "outputTokens": 103,
+   "cacheCreation1hTokens": 5522
+  },
+  "costUsd": 0.035,
+  "answer": "Free shipping starts at €60, according to the brand's saved note.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e8763c0d1850f8fab93bca4bc72839b8775c8b158025c729e3cad8810f461a08",
+    "inputExcerpt": "{\"query\":\"free shipping threshold\"}"
+   }
+  ]
+ }
+}

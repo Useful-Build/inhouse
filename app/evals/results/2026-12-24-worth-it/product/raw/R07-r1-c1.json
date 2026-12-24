@@ -1,0 +1,84 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "supply_get",
+   "library_search",
+   "history_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Our saved terms with Norda Ceramics, our mug supplier, are **net 30**. I've take",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 9450,
+   "cacheReadTokens": 105552,
+   "outputTokens": 896,
+   "cacheCreation1hTokens": 9450
+  },
+  "turnId": "t_j9QgQNUmWgQJcjLyUyrDXw",
+  "askedAs": "eval-51514312244-1-r07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 9450,
+   "cacheReadTokens": 105552,
+   "outputTokens": 896,
+   "cacheCreation1hTokens": 9450
+  },
+  "costUsd": 0.065,
+  "answer": "Our saved terms with Norda Ceramics, our mug supplier, are **net 30**. I've take",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "f9a1f8e0fa44d7035d58d526d5c95fbc682e811a5a119a9be53ef3d3794131c9",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment terms invoice\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "c43c261c91963a8910601764396e1bd5d351adef67d8bb6652f1a1b6caeab710",
+    "inputExcerpt": "{\"query\":\"pottery vendor payment terms invoice due\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "ca9dc0eb513b99eacfcc172449c86e230e08dd8cc7d3bdab6e101dc310134c83",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1a759861c291a9c6f58a80140db97ab71dfbbdb90cb6d19997397d3924d6adf7",
+    "inputExcerpt": "{\"query\":\"Norda invoice\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "89ddf1a82ff6cba555133dd239bc69e1de1eb1d7d59d9d09ba33778e925b26d5",
+    "inputExcerpt": "{\"query\":\"invoice\"}"
+   }
+  ]
+ }
+}

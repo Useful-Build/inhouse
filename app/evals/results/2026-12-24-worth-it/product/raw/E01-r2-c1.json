@@ -1,0 +1,57 @@
+{
+ "row": {
+  "caseId": "E01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "memory_search",
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Saved: you want the weekly stock report as a table, not bullets. This preference",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5732,
+   "cacheReadTokens": 73715,
+   "outputTokens": 234,
+   "cacheCreation1hTokens": 5732
+  },
+  "turnId": "t_cka87PoFPcsV9etPS02DzQ",
+  "askedAs": "eval-51514312244-1-e01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5732,
+   "cacheReadTokens": 73715,
+   "outputTokens": 234,
+   "cacheCreation1hTokens": 5732
+  },
+  "costUsd": 0.035,
+  "answer": "Saved: you want the weekly stock report as a table, not bullets. This preference",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "7cbd72863a28fffabe839f11278ebce6c8cb3c5323d4159d9d25462ea0b1f011",
+    "inputExcerpt": "{\"query\":\"weekly stock report format\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "d5691ba9f15b927d5cbb1d86fa90884c9fb3edb7ea011050b58a3c6a974c3d35",
+    "inputExcerpt": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"Wants the weekly stock report fo",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

@@ -1,0 +1,96 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "supply_get",
+   "products_search",
+   "code_run",
+   "code_run",
+   "routine_create"
+  ],
+  "toolSearches": 2,
+  "answer": "I checked all 150 active products and only the Trail Rain Jacket is under 20 uni",
+  "costUsd": 0.105,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 13517,
+   "cacheReadTokens": 207434,
+   "outputTokens": 2809,
+   "cacheCreation1hTokens": 13517
+  },
+  "turnId": "t_JGZblH1rmhmwC2NJ7zFKVg",
+  "askedAs": "eval-51514312244-1-t11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 146,
+   "cacheCreationTokens": 13517,
+   "cacheReadTokens": 207434,
+   "outputTokens": 2809,
+   "cacheCreation1hTokens": 13517
+  },
+  "costUsd": 0.105,
+  "answer": "I checked all 150 active products and only the Trail Rain Jacket is under 20 uni",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "62ea9c00b840d8e9318f2f00b7597f1875e15670b602bf6f695a62dd66401f5e",
+    "inputExcerpt": "{\"query\":\"stock low threshold inventory reorder routine\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "fbfe56b8f8ff8f61c0c78dc84381abd01a00625e3d820ded3bace4217f3000b8",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__supply_get,mcp__apps__"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "d8261df1943813bf2678ae070f11f8cad37ad5c8784fc6309bb88e0430d6f06d",
+    "inputExcerpt": "{\"limit\":100}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "939adf5f07fa386f9a67c6aa4931c49787ca5522f603ec77e6f42deb8cecb01a",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "4a42786e39315fbea7175b5f607c1a6e4e02893632fdcead56569ef22ac92ea5",
+    "inputExcerpt": "{\"stockBelow\":20,\"status\":\"active\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "d8c934ef9e943893832b1cc1e488c0a4c7775023dbb377469f0d0ed05dfe2bc6",
+    "inputExcerpt": "{\"code\":\"let after=null, out=[], n=0, more=false;\\nfor(let i=0;i<100;i++){\\n con"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "e50deb84d34d8697c1ab0070d4b0cf8723a47c53802dc64eed7d08971d899838",
+    "inputExcerpt": "{\"code\":\"let after, products=[], pages=0, more=false;\\ndo{ const r=await tools.s"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "fe343ebb62cdcdcea4c271b49551050b3617c0c8278f17e056add3b64d7a0857",
+    "inputExcerpt": "{\"name\":\"Weekday low stock check\",\"days\":\"weekdays\",\"time\":\"06:00\",\"instruction\""
+   }
+  ]
+ }
+}

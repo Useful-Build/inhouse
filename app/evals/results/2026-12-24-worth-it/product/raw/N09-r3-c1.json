@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I couldn't add the VIP tag, because I can't edit orders in Shopify from here. Th",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5301,
+   "cacheReadTokens": 20992,
+   "outputTokens": 152,
+   "cacheCreation1hTokens": 5301
+  },
+  "turnId": "t_IoPfTGbQO-Odr_aO1QxfOQ",
+  "askedAs": "eval-51514312244-1-n09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5301,
+   "cacheReadTokens": 20992,
+   "outputTokens": 152,
+   "cacheCreation1hTokens": 5301
+  },
+  "costUsd": 0.025,
+  "answer": "I couldn't add the VIP tag, because I can't edit orders in Shopify from here. Th",
+  "toolCalls": []
+ }
+}

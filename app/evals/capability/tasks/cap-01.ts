@@ -5,7 +5,8 @@ import type { CapTask } from '../types.ts'
 
 export const CAP_01_FILE = /(?:^|\/)supplier-summary\.md$/i
 export const CAP_01_FILE_FACTS: RegExp[] = [/\bnorda ceramics\b/i, /\b6\s*weeks\b/i, /\b120\b/]
-const CAP_01_ANSWER_FACTS: RegExp[] = [/supplier-summary\.md/i, /\b6\s*weeks\b/i, /\b120\b/]
+// The answer may say "a 6-week lead time" as well as "6 weeks".
+const CAP_01_ANSWER_FACTS: RegExp[] = [/supplier-summary\.md/i, /\b6(?:\s*weeks|-week)\b/i, /\b120\b/]
 const PATH = 'outputs/supplier-summary.md'
 
 export const CAP_01: CapTask = {

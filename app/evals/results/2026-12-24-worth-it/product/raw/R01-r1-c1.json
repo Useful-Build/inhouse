@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "R01",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "supply_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Norda Ceramics, your mug supplier, has a **6-week lead time** and a **minimum or",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 14035,
+   "cacheReadTokens": 68582,
+   "outputTokens": 456,
+   "cacheCreation1hTokens": 14035
+  },
+  "turnId": "t_NsofGJSGa00RJdm-AD6wgQ",
+  "askedAs": "eval-51514312244-1-r01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 14035,
+   "cacheReadTokens": 68582,
+   "outputTokens": 456,
+   "cacheCreation1hTokens": 14035
+  },
+  "costUsd": 0.075,
+  "answer": "Norda Ceramics, your mug supplier, has a **6-week lead time** and a **minimum or",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "af21ff807d308c94396f95472a871f0d558081460f10212a8ec76b1d8b45408b",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__supply_get,mcp__inhouse__supply_get\",\"max_results\":5"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "b9209f6b53b23f943b0678e06864a89e8bc9a104c137422443d3063201c83e41",
+    "inputExcerpt": "{\"query\":\"Norda supplier delivery minimum order\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

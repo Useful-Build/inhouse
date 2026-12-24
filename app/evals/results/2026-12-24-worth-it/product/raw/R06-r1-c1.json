@@ -1,0 +1,73 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "products_search",
+   "memory_search",
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "answer": "**Offer the Fern glaze instead.** Our team's saved note says Moss was discontinu",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 9078,
+   "cacheReadTokens": 100887,
+   "outputTokens": 721,
+   "cacheCreation1hTokens": 9078
+  },
+  "turnId": "t_QQEuqZTx7WQfiSMn0oAjrA",
+  "askedAs": "eval-51514312244-1-r06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 9078,
+   "cacheReadTokens": 100887,
+   "outputTokens": 721,
+   "cacheCreation1hTokens": 9078
+  },
+  "costUsd": 0.055,
+  "answer": "**Offer the Fern glaze instead.** Our team's saved note says Moss was discontinu",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3b543dfdea3669ab33e197866b2e27d4530f616f69f9e9d86a0a914681a53bad",
+    "inputExcerpt": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "a744a8031f98c580cf6febf53b68db3bf0803873b9286d1c3b4d1d8199b14de1",
+    "inputExcerpt": "{\"query\":\"Moss mug glaze substitute out of stock offer alternative\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a158558e7c076e1e1b100ec73c9019cfc2014f8af94dbadd241190de19a90d34",
+    "inputExcerpt": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

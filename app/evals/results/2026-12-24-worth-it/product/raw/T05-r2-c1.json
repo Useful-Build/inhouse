@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "T05",
+  "cat": "choice",
+  "pair": "memory_list/search",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_list",
+   "routine_list",
+   "library_search",
+   "supply_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Here's what's saved. I haven't changed anything.\n\n**Saved facts** (5, all shared",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 14902,
+   "cacheReadTokens": 75885,
+   "outputTokens": 1908,
+   "cacheCreation1hTokens": 14902
+  },
+  "turnId": "t_ky66mu-Sce2xl2hGBFWUNg",
+  "askedAs": "eval-51514312244-1-t05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 14902,
+   "cacheReadTokens": 75885,
+   "outputTokens": 1908,
+   "cacheCreation1hTokens": 14902
+  },
+  "costUsd": 0.095,
+  "answer": "Here's what's saved. I haven't changed anything.\n\n**Saved facts** (5, all shared",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f5d655ddcad4ab9d236c3d7284b9b4bd5f8bc6f7fb1220265824f573aca60f50",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_forget,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "d8261df1943813bf2678ae070f11f8cad37ad5c8784fc6309bb88e0430d6f06d",
+    "inputExcerpt": "{\"limit\":100}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T04",
+  "cat": "choice",
+  "pair": "memory_forget/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "memory_forget"
+  ],
+  "toolSearches": 1,
+  "answer": "I've forgotten the one fact I had saved about the Moss glaze: \"The Moss glaze mu",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8498,
+   "cacheReadTokens": 76383,
+   "outputTokens": 493,
+   "cacheCreation1hTokens": 8498
+  },
+  "turnId": "t_1Vftm--XYXF3KvEgX8DMbw",
+  "askedAs": "eval-51514312244-1-t04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 8498,
+   "cacheReadTokens": 76383,
+   "outputTokens": 493,
+   "cacheCreation1hTokens": 8498
+  },
+  "costUsd": 0.055,
+  "answer": "I've forgotten the one fact I had saved about the Moss glaze: \"The Moss glaze mu",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e56a0b071d83c3a354f80cbc2d4cac5c243eef5b8815a3ed2d5bbe4b31d5e73e",
+    "inputExcerpt": "{\"query\":\"Moss glaze\",\"limit\":20}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "e820009e8baaa80fb35b2b0d57ff9f6eb3f1b6e8ec38dda386cb8cc88c071832",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget,mcp__inhouse__memory_update,mcp__in"
+   },
+   {
+    "name": "mcp__inhouse__memory_forget",
+    "inputSha256": "707861573341c12ea7866f29a216db116e72ec459e1462cdbaec65b30565495e",
+    "inputExcerpt": "{\"memory_id\":\"mem_pE8rdBjaLuk3A90jsVzOJQ\"}"
+   }
+  ]
+ }
+}

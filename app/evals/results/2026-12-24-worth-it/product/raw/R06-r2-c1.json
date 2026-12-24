@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "products_search",
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "answer": "**Offer the Fern glaze instead.** The team's saved note says Moss has been disco",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 10384,
+   "cacheReadTokens": 131622,
+   "outputTokens": 880,
+   "cacheCreation1hTokens": 10384
+  },
+  "turnId": "t_TVj5gSBZtfCuAp2oSjjPnw",
+  "askedAs": "eval-51514312244-1-r06-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 141,
+   "cacheCreationTokens": 10384,
+   "cacheReadTokens": 131622,
+   "outputTokens": 880,
+   "cacheCreation1hTokens": 10384
+  },
+  "costUsd": 0.065,
+  "answer": "**Offer the Fern glaze instead.** The team's saved note says Moss has been disco",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "f1ddb259a51a9efe35bc2de31da04788e18acd80b5c99c6a8b6c5fc59063e216",
+    "inputExcerpt": "{\"query\":\"Moss glaze mug substitute out of stock offer customer\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3b543dfdea3669ab33e197866b2e27d4530f616f69f9e9d86a0a914681a53bad",
+    "inputExcerpt": "{\"text\":\"Moss\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "b80adb091ce68aa7686b2a892f1046fdaf1abfc24b4fc1fc7a506b3f296435f1",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__inventory_levels_get,mcp__inhouse__supply_get\",\"max_"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a158558e7c076e1e1b100ec73c9019cfc2014f8af94dbadd241190de19a90d34",
+    "inputExcerpt": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   }
+  ]
+ }
+}

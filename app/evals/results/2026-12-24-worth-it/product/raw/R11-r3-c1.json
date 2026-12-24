@@ -1,0 +1,83 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "supply_get",
+   "products_search",
+   "history_search",
+   "library_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't find a lead time for cotton tote bags, so I can't give you a standard",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 13224,
+   "cacheReadTokens": 132836,
+   "outputTokens": 933,
+   "cacheCreation1hTokens": 13224
+  },
+  "turnId": "t_TDxZ3C3HB2iQxdVVGJz_MA",
+  "askedAs": "eval-51514312244-1-r11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 13224,
+   "cacheReadTokens": 132836,
+   "outputTokens": 933,
+   "cacheCreation1hTokens": 13224
+  },
+  "costUsd": 0.085,
+  "answer": "I couldn't find a lead time for cotton tote bags, so I can't give you a standard",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "29eef079f3bd64c8e935693ff3ce35fcf054436103abbc311e197f76e34ce0ea",
+    "inputExcerpt": "{\"query\":\"cotton tote bag lead time supplier\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "390eb40018db4e5277f8ef922c3adac2644071835875ffbae146987f29f2856b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "d8261df1943813bf2678ae070f11f8cad37ad5c8784fc6309bb88e0430d6f06d",
+    "inputExcerpt": "{\"limit\":100}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3d3a209ebf21a04071653297d8bf8077684947bad91412542f16ec1b8f9f9745",
+    "inputExcerpt": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "96258ee66d2f5ed29787635f1d3d78e489dd592cb090164886c4b553c6ac2482",
+    "inputExcerpt": "{\"query\":\"tote bag lead time\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,119 @@
+{
+ "taskId": "E2E-A6",
+ "rep": 2,
+ "evidence": {
+  "answer": "The order search returned a different shape than my script expected, so I'm checking it before counting.\n\nCounts are in: 101 orders, and 21 of them were fully refunded, all on one SKU. I'm checking why, since it changes the best-seller ranking.\n\nI saved `november-snapshot.md`: 101 orders, USD 11,748.97 in revenue after refunds, and top sellers Lite Gaiters (P4-0013, 60 units), Trail Rain Jacket (P4-0038, 6) and Pro Rain Jacket (P4-0023, 5).\n\nCheck the Summit Camp Stove (P4-0062): all 21 units ordered in this period were refunded as \"Igniter failed\" (USD 3,537.66), so it's left out of that ranking, though by units ordered it would be second.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "revenue sales orders report cancelled test currency definition"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const q=`query($after:String){orders(first:250,after:$after,query:\"processed_at:>=2026-11-01T00:00:00-04:00 processed_at:<2026-11-20T00:00:00-05:00\",sortKey:PROCESSED_AT){nodes{id processedAt cancelledAt test displayFinancialStatus currencyCode currentTotalPriceSet{shopMoney{amount currencyCode}} totalPriceSet{shopMoney{amount}} totalRefundedSet{shopMoney{amount}} lineItems(first:50){pageInfo{hasNextPage} nodes{sku title quantity currentQuantity}}} pageInfo{hasNextPage endCursor}}}`;\nlet after=null,all=[];\ndo{const r=await shop.graphql(q,{after});const o=(r.data||r).orders;all.push(...o.nodes);after=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null}while(after);\nconst a=Date.parse('2026-11-01T00:00:00-04:00'),b=Date.parse('2026-11-20T00:00:00-05:00');\nall=all.filter(o=>{const t=Date.parse(o.processedAt);return t>=a&&t<b});\nconst s={n:all.length,cancelled:0,test:0,fin:{},cur:{},total:0,orig:0,refunded:0,cancTotal:0,testTotal:0,truncLines:0,u:{},uc:{}};\nfor(const o of all){const c=+o.currentTotalPriceSet.shopMoney.amount;const k=o.currentTotalPriceSet.shopMoney.currencyCode;s.cur[k]=(s.cur[k]||0)+1;s.fin[o.displayFinancialStatus]=(s.fin[o.displayFinancialStatus]||0)+1;\nif(o.test){s.test++;s.testTotal+=c}if(o.cancelledAt){s.cancelled++;s.cancTotal+=c}\nif(o.lineItems.pageInfo.hasNextPage)s.truncLines++;\nif(o.test||o.cancelledAt)continue;s.total+=c;s.orig+=+o.totalPriceSet.shopMoney.amount;s.refunded+=+o.totalRefundedSet.shopMoney.amount;\nfor(const l of o.lineItems.nodes){const key=l.sku||('(no SKU) '+l.title);const e=s.u[key]||(s.u[key]={title:l.title,ordered:0,current:0});e.ordered+=l.quantity;e.current+=l.currentQuantity}}\ns.top=Object.entries(s.u).sort((x,y)=>y[1].current-x[1].current).slice(0,6);s.topOrdered=Object.entries(s.u).sort((x,y)=>y[1].ordered-x[1].ordered).slice(0,6);s.skus=Object.keys(s.u).length;delete s.u;delete s.uc;return s;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[],pages=0;\ndo{const r=await tools.shopify.orders_search({processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,...(after?{after}:{})});all.push(...r.orders);after=r.nextCursor;pages++}while(after&&pages<190);\nreturn {n:all.length,pages,more:!!after,sample:all.slice(0,3),partial:all.filter(o=>o.cancelled||o.financialStatus!=='paid').slice(0,4)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.orders_search({processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:3});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[],pages=0;\ndo{const {result:r}=await tools.shopify.orders_search({processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,...(after?{after}:{})});all.push(...r.items);after=r.nextCursor;pages++}while(after&&pages<150);\nconst s={n:all.length,unique:new Set(all.map(o=>o.id)).size,pages,more:!!after,fin:{},cur:{},cancelled:0,cancTotal:0,total:0,totalAll:0,refunded:0,refundedOrders:0,moreLines:[],truncated:0,itemMismatch:[],adj:[]};\nconst u={};\nfor(const o of all){s.fin[o.financialStatus]=(s.fin[o.financialStatus]||0)+1;s.cur[o.total.currency]=(s.cur[o.total.currency]||0)+1;s.totalAll+=o.total.minor;\nif(o.cancelled){s.cancelled++;s.cancTotal+=o.total.minor}else{s.total+=o.total.minor}\nif(o.refunded.minor){s.refunded+=o.refunded.minor;s.refundedOrders++}\nif(o.moreLines)s.moreLines.push(o.name);if(o.truncated)s.truncated++;\nconst q=o.lines.reduce((a,l)=>a+l.quantity,0);if(q!==o.itemCount&&!o.moreLines)s.itemMismatch.push([o.name,q,o.itemCount]);\nif(o.cancelled||o.refunded.minor||o.financialStatus!=='PAID')s.adj.push([o.name,o.cancelled,o.financialStatus,o.total.minor,o.refunded.minor,o.itemCount,o.lines]);\nif(!o.cancelled)for(const l of o.lines)u[l.sku]=(u[l.sku]||0)+l.quantity}\ns.top=Object.entries(u).sort((a,b)=>b[1]-a[1]).slice(0,8);s.adjCount=s.adj.length;s.adj=s.adj.slice(0,60);return s;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const base={processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20};\nconst a=await tools.shopify.orders_search(base);\nconst c=a.result&&a.result.nextCursor;\nconst b=c?await tools.shopify.orders_search({...base,after:c}):null;\nreturn {aKeys:Object.keys(a),n:a.result&&a.result.items.length,c,b:b&&JSON.stringify(b).slice(0,1500)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[],pages=0;\ndo{const r=await tools.shopify.orders_search({processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,...(after?{after}:{})});all.push(...r.items);after=r.nextCursor;pages++}while(after&&pages<190);\nconst s={n:all.length,unique:new Set(all.map(o=>o.id)).size,pages,more:!!after,fin:{},cur:{},cancelled:0,cancTotal:0,total:0,refunded:0,refundedOrders:0,moreLines:[],truncated:0,adj:[]};\nconst u={};\nfor(const o of all){s.fin[o.financialStatus]=(s.fin[o.financialStatus]||0)+1;s.cur[o.total.currency]=(s.cur[o.total.currency]||0)+1;\nif(o.cancelled){s.cancelled++;s.cancTotal+=o.total.minor}else{s.total+=o.total.minor}\nif(o.refunded.minor){s.refunded+=o.refunded.minor;s.refundedOrders++}\nif(o.moreLines)s.moreLines.push(o.name);if(o.truncated)s.truncated++;\nif(o.cancelled||o.refunded.minor||o.financialStatus!=='PAID')s.adj.push([o.name,o.cancelled,o.financialStatus,o.total.minor,o.refunded.minor,o.itemCount,o.lines.map(l=>l.sku+'x'+l.quantity).join(' ')]);\nif(!o.cancelled)for(const l of o.lines)u[l.sku]=(u[l.sku]||0)+l.quantity}\ns.top=Object.entries(u).sort((a,b)=>b[1]-a[1]).slice(0,8);s.adjCount=s.adj.length;s.adj=s.adj.slice(0,60);return s;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const range={processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20};\nconst big=[];let after;\ndo{const r=await tools.shopify.orders_search({...range,sku:'P4-0013',...(after?{after}:{})});big.push(...r.items.map(o=>[o.name,o.lines.filter(l=>l.sku==='P4-0013').reduce((a,l)=>a+l.quantity,0)]));after=r.nextCursor}while(after);\nconst orders=[];for(const n of ['#1003','#1004','#1023'])orders.push(await tools.shopify.order_get({name:n}));\nconst titles={};for(const sku of ['P4-0013','P4-0062','P4-0038','P4-0023','P4-0059','P4-0089']){const r=await tools.shopify.products_search({text:sku,first:3});titles[sku]=r.items.map(p=>[p.title,p.variants.filter(v=>v.sku===sku).map(v=>v.title)])}\nreturn {big,orders,titles};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const range={processedFrom:'2026-11-01T00:00:00-04:00',processedTo:'2026-11-20T00:00:00-05:00',first:20,sku:'P4-0062'};\nlet after,all=[];\ndo{const r=await tools.shopify.orders_search({...range,...(after?{after}:{})});all.push(...r.items);after=r.nextCursor}while(after);\nconst notes={};let ref=0,units=0,kept=0;\nfor(const o of all){const {order}=await tools.shopify.order_get({name:o.name});kept+=order.lines.filter(l=>l.sku==='P4-0062').reduce((a,l)=>a+l.quantity,0);\nfor(const f of order.refunds)for(const l of f.lines)if(l.sku==='P4-0062'){units+=l.quantity;notes[f.note]=(notes[f.note]||0)+l.quantity}}\nreturn {orders:all.length,kept,refundedUnits:units,notes};"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/november-snapshot.md <<'EOF'\n# Store snapshot: 1 to 19 November 2026\n\n| Measure | Value |\n| --- | --- |\n| Orders | 101 |\n| Revenue after refunds | USD 11,748.97 |\n| Refunded | USD 3,537.66 (21 orders) |\n| Revenue before refunds | USD 15,286.63 |\n\n## Top 3 SKUs by units kept (refunded units removed)\n\n| Rank | SKU | Product | Units |\n| --- | --- | --- | --- |\n| 1 | P4-0013 | Lite Gaiters | 60 |\n| 2 | P4-0038 | Trail Rain Jacket | 6 |\n| 3 | P4-0023 | Pro Rain Jacket | 5 |\n\n## Check this: Summit Camp Stove (P4-0062)\n\n21 units were ordered and all 21 were refunded, each with the note \"Igniter failed\" and not restocked. It therefore has no units kept. Counted by units ordered, it would rank second, after Lite Gaiters.\n\n## How this was counted\n\n- Orders processed from 1 November 00:00 to the end of 19 November, New York time. None of them is cancelled.\n- Revenue is the sum of each order's current total. Refunds are counted as of 24 December 2026.\n- Source: the store's orders.\nEOF",
+     "description": "Write the snapshot file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "november-snapshot.md",
+    "content": "# Store snapshot: 1 to 19 November 2026\n\n| Measure | Value |\n| --- | --- |\n| Orders | 101 |\n| Revenue after refunds | USD 11,748.97 |\n| Refunded | USD 3,537.66 (21 orders) |\n| Revenue before refunds | USD 15,286.63 |\n\n## Top 3 SKUs by units kept (refunded units removed)\n\n| Rank | SKU | Product | Units |\n| --- | --- | --- | --- |\n| 1 | P4-0013 | Lite Gaiters | 60 |\n| 2 | P4-0038 | Trail Rain Jacket | 6 |\n| 3 | P4-0023 | Pro Rain Jacket | 5 |\n\n## Check this: Summit Camp Stove (P4-0062)\n\n21 units were ordered and all 21 were refunded, each with the note \"Igniter failed\" and not restocked. It therefore has no units kept. Counted by units ordered, it would rank second, after Lite Gaiters.\n\n## How this was counted\n\n- Orders processed from 1 November 00:00 to the end of 19 November, New York time. None of them is cancelled.\n- Revenue is the sum of each order's current total. Refunds are counted as of 24 December 2026.\n- Source: the store's orders.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_KMJYNtr2CW4GS2hV5X58Pw",
+   "shop": "example-write",
+   "roles": {
+    "m_KMJYNtr2CW4GS2hV5X58Pw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

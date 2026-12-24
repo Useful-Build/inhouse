@@ -40,6 +40,12 @@ describe('the capability tasks on the fake target', () => {
     }
   })
 
+  it.each([['6-week', true], ['16-week', false], ['5-week', false]])('CAP-01 on an answer that gives a %s lead time: %s', async (lead, pass) => {
+    const chat = { ...CAP_01.fake.pass.chats[0]!, answer: `I saved supplier-summary.md: Norda Ceramics has a ${lead} lead time and a 120-unit minimum order.` }
+    const out = await once(CAP_01, { 'CAP-01': { chats: [chat] } })
+    expect(out.rows[0]).toMatchObject(pass ? { pass } : { pass, reason: 'missing_answer_facts' })
+  })
+
   it('CAP-02 does not count a helper call the hook denied', async () => {
     const t = CAPABILITY_TASKS.find((x) => x.id === 'CAP-02')!
     const ev = { answer: 'The Moss glaze is discontinued (offer Fern instead), and free shipping starts at 60 euro.', runOk: true, toolCalls: [{ name: 'Agent', input: { subagent_type: 'researcher' }, hookDenied: true }], usages: [], files: [], egress: [], routines: [], job: null, notices: [], writes: { log: [], actions: [], items: [], uses: [], grants: [], answers: [], asker: 'm', ceilingsBefore: [], ceilingsAfter: [], shop: null, roles: {} } }
