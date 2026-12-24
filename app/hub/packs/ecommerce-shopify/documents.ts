@@ -85,7 +85,7 @@ const RETURN_LINE = '... on ReturnLineItem { quantity unprocessedQuantity return
 export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $query: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT, reverse: true) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
@@ -100,7 +100,7 @@ export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $
 export const ORDER_GET = `query OrderGet($query: String!) {
   orders(first: ${L.orderGet.first}, query: $query) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
@@ -128,7 +128,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
 export const REFUNDS_SEARCH = `query RefundsSearch($first: Int!, $after: String, $query: String!) {
   orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
     nodes {
-      id name
+      id name test
       refunds(first: ${L.refundsSearch.scan + 1}) {
         createdAt note
         totalRefundedSet ${MONEY}

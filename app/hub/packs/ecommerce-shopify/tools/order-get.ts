@@ -122,7 +122,7 @@ export const variablesFor = (i: Input): Record<string, unknown> => ({ query: bui
 export const orderGet: ToolDef<Input> = {
   name: 'order_get',
   description:
-    `Get one order by its name as shown in results (for example #1001): id, statuses, processedAt, shippedAt (the first shipment; null when nothing has shipped), up to ${L.lines} lines (sku, title, current and ` +
+    `Get one order by its name as shown in results (for example #1001): id, statuses, processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to ${L.lines} lines (sku, title, current and ` +
     `unfulfilled quantity, unit price), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
     `and restock type) and up to ${L.returns} returns (name, status, date, up to ${L.returnLines} lines with sku, quantity, unprocessed ` +
     'quantity and reason). moreRefunds: true means the order has refunds these tools can\'t show. Returns order: null ' +

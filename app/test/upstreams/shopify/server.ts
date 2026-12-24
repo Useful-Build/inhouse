@@ -442,8 +442,9 @@ const gqlError = (message: string, code: string, version: string) =>
  * recording still answers (withLaterFields fills what it lacks). Any further change to a document fails loud again.
  */
 const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> = {
-  OrdersSearch: ['bb1a2fa3', '49fa0297'],
-  OrderGet: ['52bc7aee', '8aaf61ed'],
+  OrdersSearch: ['bb1a2fa3', '6f60fd01'],
+  OrderGet: ['52bc7aee', '8f90a033'],
+  RefundsSearch: ['97532501', 'e8d2d6fd'],
   ProductsSearch: ['3c181229', 'c08b0d0c'],
   InventoryLevelsGet: ['11073517', '0de5e126'],
   RecordOrders: ['149abf6b', '5d2904b4'],
@@ -498,6 +499,13 @@ function withLaterFields(d: Dataset): Dataset {
   }
 }
 
+/**
+ * The order reads of a dataset that marks no test order: every order in it is a real one. Not in withLaterFields: the
+ * figure reads still fail loud on such a dataset.
+ */
+const TEST_MARK_READS: readonly string[] = ['OrdersSearch', 'OrderGet', 'RefundsSearch']
+const withTestMarks = (d: Dataset): Dataset => ({ ...d, orders: d.orders.map(o => ({ ...o, test: o.test ?? false })) })
+
 /** What the stock reads ask an order for that a dataset may leave out: no test order, and a line's variant is the one with its SKU. */
 function withStockFields(d: Dataset): Dataset {
   const bySku = new Map(d.products.flatMap(p => p.variants.nodes.flatMap(v => (v.sku === null ? [] : [[v.sku, v.id] as const]))))
@@ -514,6 +522,7 @@ function withStockFields(d: Dataset): Dataset {
 export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUpstreamOptions = {}): (req: Request) => Promise<Response> {
   const d = withLaterFields(checkDataset(datasetValue))
   const stock = withStockFields(d)
+  const marked = withTestMarks(d)
   const faults = new Set(options.faults ?? [])
   const granted = [...(options.scope ?? SHOPIFY_READ_SCOPES)]
   const creds = options.credentials ?? { clientId: TEST_CLIENT_ID, clientSecret: TEST_CLIENT_SECRET }
@@ -586,7 +595,7 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
           { 'X-Shopify-API-Version': d.apiVersion },
         )
       }
-      const data = execute(op === 'StockSalesPage' ? stock : d, granted, fields, variables)
+      const data = execute(op === 'StockSalesPage' ? stock : TEST_MARK_READS.includes(op) ? marked : d, granted, fields, variables)
       return json(
         {
           data,

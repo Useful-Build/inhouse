@@ -171,7 +171,7 @@ describe('refunds_search: the window before the cap', () => {
     refundLineItems: { nodes: [], pageInfo: { hasNextPage: false } },
   })
   const data = (...dates: string[]) => ({
-    orders: { nodes: [{ id: 'gid://shopify/Order/1', name: '#1', refunds: dates.map(refund) }], pageInfo: { hasNextPage: false, endCursor: null } },
+    orders: { nodes: [{ id: 'gid://shopify/Order/1', name: '#1', test: false, refunds: dates.map(refund) }], pageInfo: { hasNextPage: false, endCursor: null } },
   })
   const notes = async (dates: string[], input: Record<string, unknown>) => {
     const v = await value<Items<{ note: string; moreRefunds: boolean }>>('refunds_search', input, dataClient(data(...dates)))
@@ -359,6 +359,25 @@ describe('planted cases on the hand dataset', () => {
     const v = await value<{ order: { cancelled: boolean; total: unknown } }>('order_get', { name: '#1005' })
     expect(v.order.cancelled).toBe(true)
     expect(v.order.total).toEqual({ minor: 0, currency: 'USD' })
+  })
+
+  it('a test order is marked in orders_search, order_get and refunds_search, and a real one is not', async () => {
+    const d = structuredClone(handDataset) as { orders: { name: string; test?: boolean }[] }
+    for (const o of d.orders) o.test = o.name === '#1002'
+    const client = fakeClient(d)
+    type Marked = Items<{ name?: string; orderName?: string; test: boolean }>
+    const orders = await value<Marked>('orders_search', { first: 20 }, client)
+    expect(orders.items.filter(i => i.test).map(i => i.name)).toEqual(['#1002'])
+    expect(orders.items.filter(i => i.test === false)).toHaveLength(orders.items.length - 1)
+    const refunds = await value<Marked>('refunds_search', { createdFrom: '2026-11-19T00:00:00Z', sku: 'HX-0062' }, client)
+    expect(refunds.items.map(i => [i.orderName, i.test])).toEqual([['#1003', false], ['#1002', true]])
+    for (const [name, test] of [['#1002', true], ['#1003', false]] as const) {
+      expect(await value('order_get', { name }, client)).toMatchObject({ order: { name, test } })
+    }
+  })
+
+  it('the order reads say a test order is not a real sale', () => {
+    for (const name of ['orders_search', 'order_get', 'refunds_search']) expect(TOOLS[name]!.tool.description, name).toMatch(/test order, not a real sale/)
   })
 
   it('order_get: a refund can name an order and its items by what it returns', async () => {

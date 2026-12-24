@@ -113,6 +113,7 @@ const core = () => ({
   name: W.str(CAPS.orderName),
   processedAt: W.instant,
   cancelledAt: W.instant,
+  test: false,
   displayFinancialStatus: W.enum,
   displayFulfillmentStatus: W.enum,
   returnStatus: W.enum,
@@ -195,6 +196,7 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           id: W.id,
           // Exactly at the cap, so the name is listed in ordersWithUnreadRefunds (a longer one is left out).
           name: '🏕'.repeat(CAPS.orderName / 4),
+          test: false,
           refunds: rep(L.refundsSearch.scan + 1, () => refundNode(L.refundsSearch.refundLines)),
         })),
         pageInfo: page,
