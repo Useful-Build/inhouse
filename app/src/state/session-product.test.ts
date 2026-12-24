@@ -12,7 +12,9 @@
 //  7. every live part schedules a save (the whole session written to storage while an answer streams);
 //  8. a chat started before a reload whose create wasn't confirmed is lost, or one the server lists is created again
 //     or stays in `started` (where the chat screen treats it as new);
-//  9. a chat one member started is created in the account of the next member signed in on this browser.
+//  9. a chat one member started is created in the account of the next member signed in on this browser;
+// 10. a message queued over an answer is lost to a reload before the agent has it, or after its send failed;
+// 11. words typed in New Task are lost by looking at another task, or by a reload.
 // The demo's own session (everything, until Reset demo) is session.property.test.ts; started-chat.test.ts proves a
 // reload creates no chat the server has, and keeps one whose create was held.
 import { fc } from '@fast-check/vitest'
@@ -277,6 +279,60 @@ describe('a reload keeps what is the person\'s own', () => {
       feedback: { 't_x.0': 'up' }, stash: { [CHAT]: { extras: [], hidden: { 't_x.1': true } } }, started: [],
       questionSteps: { q_x: [{ text: 'Only the outlet' }, 1] },
     })
+  })
+})
+
+describe('words typed in New Task and not sent', () => {
+  test('are there again after a look at another task or page, and after pressing New Task twice', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    page.ui().openChat(CHAT)
+    expect(page.ui().chatDraft, 'the other task has its own draft').toBe('')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
+    page.ui().go('today')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
+  })
+
+  test('are there again after a reload', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    const again = await load()
+    again.ui().openChat(CHAT)
+    expect(again.ui().chatDraft).toBe('')
+    again.ui().newChat()
+    expect(again.ui().chatDraft).toBe('half typed')
+  })
+
+  test('give way to a prefill, and are gone once sent', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    page.ui().go('today')
+    page.ui().newChat('In Shopify, ')
+    expect(page.ui().chatDraft).toBe('In Shopify, ')
+    vi.spyOn((await import('../agent')).agent, 'send').mockReturnValue(new Promise(() => {}))
+    void page.ui().ask('In Shopify, what sold?', { fromComposer: true })
+    expect(page.ui().chatDraft, 'the task it started has an empty composer').toBe('')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('')
+  })
+
+  test('stay for New Task when Today or a suggestion starts a task instead', async () => {
+    const page = await load()
+    vi.spyOn((await import('../agent')).agent, 'send').mockReturnValue(new Promise(() => {}))
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    page.ui().go('today')
+    void page.ui().ask('What sold today?')
+    expect(page.ui().chatDraft).toBe('')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
   })
 })
 

@@ -912,12 +912,14 @@ Chat: composer files
   Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside
             one `role="alert"`)
   Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why
-            and isn't added (10 files per message); each chat keeps its own draft and files. In the product a reload
+            and isn't added (10 files per message); each chat, and New Task, keeps its own draft and files until it is
+            sent (words a button puts in New Task take the place of what was left there). In the product a reload
             keeps a draft's words only, never its files, so a draft that holds only files isn't kept across a reload
             (the saved session holds no file details). The composer is an
             `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while
             the field has focus, and the dashed border shows while files are dragged over it
-  Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
+  Covered:  e2e/composer.spec.ts, e2e/navigation.spec.ts and src/state/session-product.test.ts (New Task's draft),
+            src/ui/attachment-chip.test.ts
 
 Chat: a task in Slack (product; the demo shows one)
   Path:     Slack -> tag @Inhouse in a picked channel, or message it directly; Inhouse -> the task it made

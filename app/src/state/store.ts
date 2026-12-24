@@ -22,7 +22,7 @@ import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
 import { chatSourceOf, historyActions } from './store-history'
 import { attachSeen, lateCards, startLive } from './store-live'
-import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
+import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
@@ -450,8 +450,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
-      // A new chat has no composer key, like the pages without a composer: its files start empty, never carried over.
-      set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null, toolOff: without(s.toolOff, '') }))
+      set(s => ({
+        page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, replyTo: null, modelSel: null, toolOff: without(s.toolOff, ''),
+        // What was left in New Task comes back with its composer (the swap below), or is still there when it is the open one.
+        ...(prefill === '' && composerKey(s) === NEW_TASK ? {} : { chatDraft: prefill, atts: [] }),
+      }))
     },
     openChat: id => {
       // Its stored page is read (or found kept) in this same change, so the first frame is the rows or the skeleton, never empty.
@@ -740,15 +743,17 @@ useUi.subscribe((s, prev) => {
   // A change that also replaced `drafts` (Reset demo) has already set them: don't file the old composer back in.
   let drafts = s.drafts === prev.drafts && from !== null ? { ...s.drafts, [from]: { text: from === 'today' ? '' : left.text, atts: left.atts } } : s.drafts
   if (from !== null && !drafts[from]?.text && !drafts[from]?.atts.length) drafts = dropDraft(drafts, from)
-  const next = to === null ? undefined : own(drafts, to)
+  // A prefill (newChat) takes the place of what was left in New Task.
+  const prefilled = to === NEW_TASK && s.chatDraft !== ''
+  const next = to === null || prefilled ? undefined : own(drafts, to)
   useUi.setState({
     // The quote goes back to the one from before the edit too, unless the change set its own. Only off a chat (Today,
     // the chat list, another page): a quote never follows a person into another chat or a new one, so there it's dropped.
     ...(edit && s.editMsg === prev.editMsg ? { editMsg: null, ...(s.replyTo === prev.replyTo ? { replyTo: s.page === 'chats' && !s.chatList ? null : edit.replyTo } : {}) } : {}),
     drafts: dropDraft(drafts, to),
     atts: next?.atts ?? [],
-    // Today keeps its text in todayDraft; a new chat keeps what newChat() put there (its prefill).
-    ...(to !== null && to !== 'today' ? { chatDraft: next?.text ?? '' } : {}),
+    // Today keeps its text in todayDraft.
+    ...(to !== null && to !== 'today' && !prefilled ? { chatDraft: next?.text ?? '' } : {}),
   })
 })
 // ---------- end composer drafts ----------

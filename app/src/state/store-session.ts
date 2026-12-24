@@ -6,7 +6,7 @@ import { withoutPending } from './pending-files'
 import { shownClock, shownDateTimeIn, shownTimeOn } from '../agent/upgrade-times'
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
-import { openChatKey, without, composerKey, own } from './store-types'
+import { NEW_TASK, openChatKey, without, composerKey, own } from './store-types'
 import type { AttachedCard, ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, SavedStep, UiState } from './store-types'
 import { demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
@@ -349,7 +349,7 @@ function readSession(): SavedSession | null {
     return [[id, { extras, hidden: Object.fromEntries(Object.entries(c.hidden).filter(([, v]) => v === true)) as Record<string, true> }]]
   }))
   const drafts: Record<string, ComposerDraft> = Object.fromEntries(Object.entries(isRec(raw.drafts) ? raw.drafts : {}).flatMap(([k, d]) =>
-    ((k === 'today' || exists(k)) && isRec(d) && isStr(d.text) && isAtts(d.atts) ? [[k, { text: d.text, atts: withoutPending(d.atts) }]] : [])))
+    ((k === 'today' || k === NEW_TASK || exists(k)) && isRec(d) && isStr(d.text) && isAtts(d.atts) ? [[k, { text: d.text, atts: withoutPending(d.atts) }]] : [])))
   return {
     started, chats, drafts,
     todayDraft: isStr(raw.todayDraft) ? raw.todayDraft : '',

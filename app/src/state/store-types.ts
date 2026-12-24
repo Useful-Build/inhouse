@@ -290,6 +290,7 @@ export interface UiActions {
   /** For an undo closure: removes the toast whose Undo is running. Does nothing outside an Undo; never clears the stack. */
   clearToast(): void
   openTrace(id: string): void
+  /** Opens New Task, with the words left in it, or with `prefill` in their place. */
   newChat(prefill?: string): void
   /** Open one of the chats in the sidebar or in See all. */
   openChat(id: string): void
@@ -380,7 +381,6 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // ---------- composer drafts (PR 4) ----------
 // Each composer keeps its own text and files: Today, and every chat by id. The open one lives in todayDraft,
 // chatDraft and atts (what the screens and ask() read); the others wait in `drafts` until their composer opens again.
-// A new chat isn't kept, like its messages (see stashed()).
 
 export interface ComposerDraft { text: string; atts: Attachment[] }
 /** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
@@ -425,9 +425,11 @@ export interface UiActions {
   setComposerText(text: string, opts?: { focus?: boolean }): void
 }
 
-/** Which composer is open: 'today', a chat's id, or null (a new chat, the list of chats, or a page without one). */
+/** New Task's composer, by the word its address uses (`#/chats/new`), so no chat's id is ever this. */
+export const NEW_TASK = 'new'
+/** Which composer is open: 'today', a chat's id, New Task's, or null (the list of chats, or a page without one). */
 export const composerKey = (s: UiState): string | null =>
-  s.page === 'today' ? 'today' : s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null
+  s.page === 'today' ? 'today' : s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) ?? NEW_TASK : null
 
 /** The drafts without the one under `key`. */
 export const dropDraft = (drafts: UiState['drafts'], key: string | null): UiState['drafts'] => {
