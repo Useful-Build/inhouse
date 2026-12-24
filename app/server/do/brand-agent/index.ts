@@ -385,6 +385,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     const checkBacks = this.checkBacks()
     return chatIds.filter(id => live.has(id) || checkBacks.waits(id))
   }
+  async failedTools(turnId: string): Promise<string[]> {
+    return this.core.failedTools(turnId)
+  }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {
     return this.core.turnOwner(turnId)

@@ -527,7 +527,11 @@ Today: more tools than the store (product contract)
             the cards it didn't find again. A result that left a connected tool `not_read` is incomplete, with every
             unit of that tool a gap beside any gap it named itself, so Today's card names it ("couldn't read
             everything: Klaviyo flows, Klaviyo campaigns"); that holds for the store too (its own cards still keep
-            their backstop). When that alone made a complete run incomplete and the run read at least one check tool,
+            their backstop), and the store is held to it area by area: orders, products, stock, refunds and returns
+            each need a read of their own that answered (`products_search` reads the stock too; a script counts for
+            none), so an area the turn skipped is a gap even when the result says complete. A tool whose every call
+            failed counts as never read (the BrandAgent's record of the turn's steps, `failedTools`); one that failed
+            and then worked was read. When that alone made a complete run incomplete, no unread area or tool was tried and failed, and the run read at least one check tool,
             it writes its "didn't go fully" Activity line but rings no Admin and posts nothing to the alerts channel
             (`noAlert` on the handler's output); a run that read nothing, or none of its check tools (only a script,
             say), still does. With no store, whether there is anything to read goes by the hub's word on each
@@ -553,7 +557,8 @@ Today: more tools than the store (product contract)
   Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
             than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
-            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
+            shared/contract/today.test.ts (the full wire terms), server/do/brand-agent/runs-read.test.ts (`failedTools`),
+            server/today/store-areas.test.ts, server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
             v6: the cap from the constant, red first, the dropped kinds in `more`, what each kind's number or cost
             counts), server/freeze/prompts.test.ts (the

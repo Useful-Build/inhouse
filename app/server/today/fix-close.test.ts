@@ -28,7 +28,7 @@ import { runBatch } from '../db/sql.ts'
 import { STARTING_MS, openFixes, restartStmt } from './fixes.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
-import { DAY, addSlot } from './test-kit.ts'
+import { DAY, SHOPIFY, addSlot } from './test-kit.ts'
 
 const db = env.DB
 const ANA = 'm_close_ana'
@@ -327,7 +327,6 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
 })
 
 describe('what a later check says of it (failure 5)', () => {
-  const HUB = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} }] }) }
   const CONNECT = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
   /** A check that began at `claimed`, ran a minute and found these kinds, through the real end and the real object. */
   async function check(claimed: number, o: { finds?: ProblemKey[]; gaps?: string[]; leftOut?: ProblemKey } = {}): Promise<void> {
@@ -337,7 +336,7 @@ describe('what a later check says of it (failure 5)', () => {
     const items = (o.finds ?? []).map(key => ({ key, sev: PROBLEM_KINDS[key].sevs[0], area: PROBLEM_KINDS[key].area, title: key, sub: '', cost: null, costNote: '', next: 'n', found: [], sources: [], since: null }))
     const structuredOutput = { coverage: o.gaps ? 'incomplete' : 'complete', gaps: o.gaps ?? [], items, leads: [], ignored: o.leftOut ? [{ rule: 1, kind: o.leftOut, count: 2, sev: PROBLEM_KINDS[o.leftOut].sevs[0] }] : [] }
     const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: claimed, attempts: 0, payload: { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput } }
-    await routineEnd(task, { nowMs: claimed + 60_000, env: { DB: db, HUB, HUB_CONNECT: CONNECT, BRAND_AGENT: env.BRAND_AGENT } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
+    await routineEnd(task, { nowMs: claimed + 60_000, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: CONNECT, BRAND_AGENT: env.BRAND_AGENT } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
   }
   const AT_2PM = Date.parse('2026-06-01T17:59:00Z')
   const DONE = '1 change done.'

@@ -21,7 +21,7 @@ import type { Harness } from '../routines/test-kit.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from './ids.ts'
 import { quietStock } from '../stock/testing/support.ts'
 import { SUMMARY_TASK, todaySummary } from './summary.ts'
-import { SHOPIFY } from './test-kit.ts'
+import { SHOPIFY, storeCalls } from './test-kit.ts'
 
 const ADMIN = 'm_summary_retry'
 const SIX = at('2026-06-01T10:00:00Z') // 6:00 AM in New York
@@ -45,7 +45,7 @@ const restart = () => {
   for (const [k, t] of turns) h.runs.turns.set(k, t)
 }
 const env = {
-  DB: db, HUB: SHOPIFY, BRAND_AGENT: { getByName: () => ({ busyChats: async () => [] }) },
+  DB: db, HUB: SHOPIFY, BRAND_AGENT: { getByName: () => ({ busyChats: async () => [], failedTools: async () => [] }) },
   HUB_CONNECT: {
     listConnections: async () => ({ ok: true, value: [] }),
     listAccounts: async () => ({ ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: slackPaused, connectedAt: { ms: 7_000 } } }] }),
@@ -70,8 +70,8 @@ async function end(nowMs: number, e: End) {
   const open = [...h.runs.turns.values()].filter(t => !t.ended)
   expect(open).toHaveLength(1)
   const turn = open[0]!
-  // A result that says it read the store stands only with a store read on record.
-  if (e === FOUND_NOTHING) await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turn.turnId, turn.chatId).run()
+  // A result that says it read the store stands only with every store area read on record.
+  if (e === FOUND_NOTHING) await storeCalls(turn.turnId, turn.chatId)
   await quietStock(nowMs)
   await routineEnd(
     { id: turn.submit.onEnd!.id, kind: END_KIND, gen: 1, dueAtMs: nowMs, attempts: 0, payload: { turnId: turn.turnId, runId: turn.runId, chatId: turn.chatId, ...e } },

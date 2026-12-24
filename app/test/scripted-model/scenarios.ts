@@ -884,7 +884,8 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * The morning check's run on the recorded upstream: one read through the hub (orders), then the structured result with one
+   * The morning check's run on the recorded upstream: a read of each store area through the hub (the check's end holds a
+   * complete result to them; the orders read picks the branch), then the structured result with one
    * item (valid against `MorningCheckResultSchema`), so Today fills. The routine's prompt carries no `scenario:` marker, so
    * the orchestrator's test build names this scenario for the system routine (p4-w6 PR body, "Needs from the orchestrator").
    * A read the hub answered `upstream_unavailable` (the morning-check set's remote proof points the hub at the outage-all
@@ -894,7 +895,15 @@ export const SCENARIOS: Record<string, Scenario> = {
    */
   'morning-check': {
     turns: [
-      { content: [{ type: 'tool_use', id: 'toolu_scripted_mc_read', name: 'mcp__apps__orders_search', input: { first: 5 } }], expect: mainLoop() },
+      {
+        content: [
+          { type: 'tool_use', id: 'toolu_scripted_mc_read', name: 'mcp__apps__orders_search', input: { first: 5 } },
+          { type: 'tool_use', id: 'toolu_scripted_mc_products', name: 'mcp__apps__products_search', input: { first: 5 } },
+          { type: 'tool_use', id: 'toolu_scripted_mc_refunds', name: 'mcp__apps__refunds_search', input: { createdFrom: '2026-11-19T00:00:00Z', first: 5 } },
+          { type: 'tool_use', id: 'toolu_scripted_mc_returns', name: 'mcp__apps__returns_search', input: { first: 5 } },
+        ],
+        expect: mainLoop(),
+      },
       { content: [{ type: 'tool_use', id: 'toolu_scripted_mc_result', name: 'StructuredOutput', input: MORNING_CHECK_ANSWER }], expect: both(mainLoop(), resultIs('toolu_scripted_mc_read', false)) },
       { content: [{ type: 'text', text: 'Done.' }], expect: both(mainLoop('StructuredOutput'), resultOf('toolu_scripted_mc_result')) },
     ],
