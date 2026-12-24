@@ -1665,10 +1665,10 @@ Chat: model switch marker
 Chat: queue and edit
   Path:     send two messages mid-answer, Edit a question
   Selector: queued message, "Editing" label, Retry
-  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft. Asked
-            again after a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files
+  Expected: queued messages wait and send in order, Stop pauses the queue, Send now keeps the model the message
+            was queued with, Escape in an edit restores the draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files
   Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
-            src/state/chat-run.test.ts (Try again from the stored thread)
+            src/state/chat-run.test.ts (Try again from the stored thread, the queue's model)
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back

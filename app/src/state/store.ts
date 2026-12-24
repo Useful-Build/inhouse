@@ -200,6 +200,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   let keySeq = 0
   /** What a send that didn't come back was sent with, by the id of its failed line: Try again sends the same thing under the same key, so a send that did reach the agent is never asked twice. */
   const failedSends = new Map<string, { key: string; q: string; o: SendOpts }>()
+  /** The model each turn sent from here was sent on, by turn id: the run's events don't say which model a waiting one has. */
+  const sentModels = new Map<string, string>()
   /** The product's server has a started chat: one started here is marked `made` (saved no more), one from before a reload leaves the list. */
   const made = (id: string, before: boolean) => set(s => ({ started: before ? s.started.filter(x => x.id !== id) : s.started.map(x => (x.id === id ? { ...x, made: true as const } : x)) }))
   /** Started chats whose create failed, by id, and whether each is from before a reload: the next send in one creates it first. */
@@ -403,6 +405,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         })
         reached('send-ack', cid)
         sending.answered(result.turnId)
+        sentModels.set(result.turnId, mode.id)
       } finally {
         sending.done()
       }
@@ -581,8 +584,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       if (cid === null || !queuedItem) return
       // Sent, it waits for nothing any more.
       const { paused: _paused, ...item } = queuedItem
+      // On the model it was queued with; one this tab didn't send, on the composer's pick.
+      const model = item.model ?? sentModels.get(id) ?? get().modelSel
       // Send now ends what is running (E) and goes next in the same run; with nothing answering it is simply asked.
-      void runAsk(cid, item.text, { quote: item.quote, atts: item.atts ?? [], model: item.model, priority: own(get().runs, cid) ? 'now' : 'next' })
+      void runAsk(cid, item.text, { quote: item.quote, atts: item.atts ?? [], model, priority: own(get().runs, cid) ? 'now' : 'next' })
     },
     startEdit: (m, hide) => {
       const s = get()

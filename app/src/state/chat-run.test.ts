@@ -532,6 +532,22 @@ describe('toasts follow the write (U-17)', () => {
   })
 })
 
+describe('Send now', () => {
+  test('sends the queued message on the model it was queued with', async () => {
+    const l = await load()
+    const send = vi.spyOn(l.mock, 'send')
+    void l.ui().ask(Q)
+    await run(1000)
+    const other = l.mock.read().models.find(m => m.id !== send.mock.calls[0]![1].model)!.id
+    l.ui().patch({ modelSel: other, chatDraft: 'And which are over $500?' })
+    l.ui().queueMessage()
+    await settle()
+    l.ui().sendQueuedNow(l.ui().runs[open(l)].sent[0]!.id)
+    await settle()
+    expect(send.mock.calls.map(c => c[1].model).slice(1)).toEqual([other, other])
+  })
+})
+
 describe('Try again on a failed answer read from the history', () => {
   test('asks with the quote and files of the stored question', async () => {
     const l = await load()
