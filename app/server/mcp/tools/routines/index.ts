@@ -178,6 +178,7 @@ function writeRefused(o: Exclude<UpdateOutcome, { ok: RoutineRow }>, id: string)
  */
 async function readWhole(id: string, scope: ToolScope, deps: ToolDeps): Promise<ToolResult> {
   if (scope.memberId === SYSTEM_MEMBER_ID) return IN_ROUTINE
+  if (scope.othersRead) return refusal('others_read_this_chat', "Not in this chat: others read it, and a routine's instruction is for the person who made it and the admins. They can ask in a direct message to Inhouse.")
   const r = await readRoutine(deps.db, id)
   if (!r || r.deleted_at_ms !== null) return NOT_FOUND(id)
   if (r.origin === 'system') return refusal('system_instruction', SYSTEM_INSTRUCTION_TEXT)

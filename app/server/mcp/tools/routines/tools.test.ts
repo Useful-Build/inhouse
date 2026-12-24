@@ -218,6 +218,10 @@ describe('the routine tools (test 9)', () => {
       expect([r.isError, data(r).error]).toEqual([true, error])
       expect(JSON.stringify(r)).not.toContain('End with the total')
     }
+    // Nor where others read the chat, its creator's ask included.
+    const shared = await call('routine_list', { routine_id: id }, scope(ALEX, { othersRead: true }))
+    expect(data(shared).error).toBe('others_read_this_chat')
+    expect(JSON.stringify(shared)).not.toContain('End with the total')
     // The whole list never carries it.
     expect(JSON.stringify(await call('routine_list', {}, scope(ALEX)))).not.toContain('End with the total')
     expect(data(await call('routine_list', { routine_id: 'rt_AAAAAAAAAAAAAAAAAAAAAA' }, scope(ALEX))).error).toBe('not_found')
