@@ -64,7 +64,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
-const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
 const NOW = Date.now()
 const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
 const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
@@ -188,6 +188,18 @@ describe('an Admin', () => {
     await show({ state: 'waiting_key', path: 'key' })
     expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
     expect(button('Continue connecting')).toBeDefined()
+  })
+  test('a sign-in that also goes to another host opens the connect dialog, which names it, from Sign in again and Sign in to alike', async () => {
+    const destinations = { ...SIGNIN, token: 'https://tokens.example.net/token' }
+    for (const [state, action] of [['waiting_signin', 'Sign in to Kestrel Desk'], ['sign_in_again', 'Sign in again']] as const) {
+      fake.go.mockClear()
+      fake.read.mockResolvedValue(detailOf({ state, destinations }))
+      await show({ state })
+      await press(action)
+      expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+    }
+    expect(fake.startSignIn).not.toHaveBeenCalled()
+    expect(fake.toast).not.toHaveBeenCalled()
   })
   test('a sign-in its login server refuses for want of a registered app opens the connect dialog at its app card, not a toast; any other failure is a toast', async () => {
     const { takeNeedsApp } = await import('../connect/pending')

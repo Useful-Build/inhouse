@@ -34,7 +34,8 @@ export function ToolsAttention({ rows, admin, detail, admins = [] }: { rows: rea
       const { rememberNeedsApp } = await import('../screens/tools/connect/pending')
       rememberNeedsApp(r.slug)
       go('connect', { connectKey: r.slug })
-    } else if (r.kind === 'refused' || r.kind === 'failed') showToast("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
+    } else if (r.kind === 'ask-host') go('connect', { connectKey: r.slug })
+    else if (r.kind === 'refused' || r.kind === 'failed') showToast("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
   }
 
   const fix = (t: AttentionTool) => {
