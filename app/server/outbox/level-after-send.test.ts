@@ -1,8 +1,9 @@
 // "Always allow this tool" (an Admin's, on a connected tool's card on Needs approval) against the real outbox, the real
 // dispatcher and the hub's own write entry. The card approves this use and the tool's level is set only once the use has
 // settled (src/screens/chat/allow-tool.ts). Ways it could fail, written down first:
-//  L1. the level set during the hold moves the policy revision the approved use is sent at, so the hub refuses the very
-//      use just approved (`definition_changed`), while the level after the send leaves the use sent;
+//  L1. the level set before the use has settled stops the very use just approved (a use already on its way, a read-only
+//      tool, which becomes a read, or a record stored before each tool's own stamp), while the level after the send
+//      leaves the use sent;
 //  L2. the card offers the button where the level isn't why it asks: a script's proposal or an `approval_request` card
 //      (each cards whatever the level), or to anyone but an Admin who may approve it;
 //  L3. a sibling card of the same tool, approved after the level is set, is refused though the level was only loosened.

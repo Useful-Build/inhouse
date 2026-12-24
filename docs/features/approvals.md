@@ -230,7 +230,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             check of a routine's card adds its routine fields to the server's answer.
             A refund that puts items back in stock, and a stock change, name the location by its number (#2658). That
             refund's card also says which items haven't shipped, so are cancelled, and which have, so are counted as
-            returned; if that changes before it goes out, nothing is sent and the card says why (a card asked for before
+            returned (a refund with both names the items of each); if that changes, a line that shipped only in part
+            included, before it goes out, nothing is sent and the card says why (a card asked for before
             cards said so goes out as before). A
             restock of a shipped item, or on a store with several locations, isn't tried on a real store yet (#531); one of an
             unshipped item is.
@@ -500,8 +501,8 @@ demo's Larkdesk ticket chat)
             `approval_request` card). It reads the tool's list (route 168) and, only when the tool is still listed at
             that hash, not hidden and still on Needs approval (`ask`), approves this use ("Approved. Once it has gone
             out, <tool> is set to Always allow. Keep this page open until then."). The level waits for the use to settle
-            (sent, failed or checked), because a route 169 confirm moves the policy revision the approved
-            use is sent at and the hub would refuse it (`definition_changed`); then, read again and still the card's
+            (sent, failed or checked), because the hub stops a use already on its way when its tool's level moves, and
+            refuses an approved use of a read-only tool once the tool is a read; then, read again and still the card's
             tool on Needs approval, the tool is set to Always allow (`write` for a write tool, `read` for a read-only
             one; a level as its Permissions tab sets it, never a grant): "<tool> is always allowed now, so your Inhouse
             agent won't ask next time.". A tool changed, hidden, Blocked or already Always allow at the press changes nothing ("This tool
