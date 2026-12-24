@@ -114,8 +114,8 @@ interface Shown {
 export interface TodayHub { tools: Pick<ReadGateway, 'listTools'>; connections: Pick<ConnectGateway, 'listConnections'>; accounts?: Pick<ConnectGateway, 'listAccounts'> }
 
 type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
-interface ItemRow { item_json: string; created_at_ms: number; first_slot_key: string | null; found_claimed_at_ms: number | null }
-const ITEM_ROW = 'item_json, created_at_ms, first_slot_key, found_claimed_at_ms'
+interface ItemRow { item_json: string; local_date: string; created_at_ms: number; first_slot_key: string | null; found_claimed_at_ms: number | null }
+const ITEM_ROW = 'item_json, local_date, created_at_ms, first_slot_key, found_claimed_at_ms'
 
 /** `tasks`: the BrandAgent, for what a fix's task is doing; needed as soon as a fix is open. */
 export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; hook?: AuditHook; hub?: TodayHub; tasks?: FixTasks }) {
@@ -221,8 +221,10 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs), ...(chat === undefined ? {} : { runChatId: chat }) }
     }), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
-    // first slot and carries no mark; neither does yesterday's run).
-    const newAt = Object.fromEntries(items
+    // first slot and carries no mark; neither does yesterday's run, nor a card of an earlier day kept for a tool that
+    // couldn't be read since).
+    const ofToday = items.filter(i => i.row.local_date === today)
+    const newAt = Object.fromEntries(ofToday
       .filter(i => view.firstOfDay !== null && i.row.first_slot_key !== null && i.row.first_slot_key !== view.firstOfDay)
       .map(i => [i.item.id, instant(i.row.created_at_ms)]))
     const nextMs = nextCheckMs(routine, tz, nowMs)
@@ -256,7 +258,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       durationMs: durationOf(view.shown),
       stoppedMeta: stopped && { ...stopped, offTools: offToolsOf(stoppedSlot ?? null) },
     }
-    const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
+    const escalated = new Set(ofToday.filter(i => i.item.escalated === true).map(i => i.item.id))
     const redAt = new Map(items.flatMap(i => (i.item.redAtMs === undefined ? [] : [[i.item.id, i.item.redAtMs] as const])))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')

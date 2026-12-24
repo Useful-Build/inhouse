@@ -145,8 +145,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
     // result with every unit of it a gap, and its reason on the slot for Today's role wording and reconnect prompt.
     const gaps = skippedGaps(skipped)
+    const carry = carryForward(ctx.db, slot, gaps)
     return {
-      statements: storeCleared(ctx.db),
+      statements: [...storeCleared(ctx.db), ...(carry === null ? [] : [carry])],
       summary: incompleteSummary(0, gaps) + checkedWords(skipped.map(s => s.tool)),
       failure: 'incomplete',
       noFigures: true,

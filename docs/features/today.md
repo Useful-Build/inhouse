@@ -257,7 +257,9 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             kind (8 kinds; `<kind>-<suffix>` is put back to its kind, any other key is invalid; the kind sets the area
             and corrects a severity it doesn't take). One card per kind a day: a later run updates its text and sources
             and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later
-            run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run
+            run keeps the earlier cards of the kinds read from the areas it couldn't read, and the day's first run keeps the
+            day before's the same way (unmarked, its window says the day it was checked, "on Mon, Jun 1 at 7:31 AM"; not one
+            whose fix closed since it was found), so an open dispute stays while Stripe needs a sign-in; a failed or invalid run
             changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it (a later check, or a
             supply fact a person saved): then it's back on Today while it's red, until someone sets the red one aside. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
@@ -507,7 +509,7 @@ Today: more tools than the store (product contract)
             its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
             more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
             Shopify-only brand's receipt is still its eight; another tool's gap reads "Stripe disputes". An
-            incomplete run keeps the earlier cards of every unit it couldn't read, whatever the tool. Cards wear their
+            incomplete run keeps the earlier cards of every unit it couldn't read, whatever the tool, the day before's too. Cards wear their
             kind's tools as logos and its fixed `fix` and `actionKind`; `skippedTools` names each tool with no unit
             read (`skippedTool` stays its first), `durationMs` the shown run's length, `escalatedIds` the cards a later
             run of the day found red after amber (marked on the row by the upsert). New Task asks one plain question
