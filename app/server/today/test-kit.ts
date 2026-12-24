@@ -13,8 +13,9 @@ export const STORE_READS = ['orders_search', 'products_search', 'refunds_search'
 export const STORE_TOOLS: ToolInfo[] = STORE_READS.map(name => ({ ...tool('shopify'), name }))
 export const SHOPIFY = hubWith(STORE_TOOLS)
 /** Records a turn's allowed store reads, from call `from` on. */
-export const storeCalls = (turnId: string, chatId: string, reads: readonly string[] = STORE_READS, from = 0) => db.batch(reads.map((name, i) =>
-  db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'pre', ?, 'allow', 1, 'x', 1)").bind(turnId, from + i, chatId, `mcp__apps__${name}`)))
+export const storeCalls = (turnId: string, chatId: string, reads: readonly string[] = STORE_READS, from = 0) => db.prepare(
+  `INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms)
+   SELECT ?, ? + key, ?, 'm_system', 'pre', 'mcp__apps__' || value, 'allow', 1, 'x', 1 FROM json_each(?)`).bind(turnId, from, chatId, JSON.stringify(reads)).run()
 
 export let n = 0
 /** A slot of the morning check: its own turn (with every store area read, so a `complete` result stands). A scheduled slot's key is per local date and time, so a second one in a test names its own `time`. */
