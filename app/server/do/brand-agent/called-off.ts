@@ -1,6 +1,6 @@
 // Which of the agent's changes nobody waits on any more: the person stopped the task they were asked in, or cancelled its
 // job. One rule, read by the job engine (which queued result turns go with a Stop) and by the asks (whether a result may
-// start a turn).
+// start a turn, and what the chat's next turn is still to be told).
 //
 // A task can run through more than one turn: an action's result and an answered question each carry on, in a turn of their
 // own, what an earlier turn began. So a Stop on such a turn ends the whole task, and a turn is off when what it carries on is.
@@ -26,6 +26,13 @@ export interface TaskTurn {
 }
 /** The turn and the job an action's own row names: its asker even when no `ask` part of it was kept. */
 export interface Made { turnId: string | null; jobId: string | null }
+
+export const createOwedTable = (sql: SqlStorage): void => {
+  // A called-off action the chat's agent is still to be told of. `told_in`: the turn whose start carried it once it had
+  // settled, '' when the agent had heard of it another way.
+  sql.exec('CREATE TABLE IF NOT EXISTS ask_owed (action_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, at_ms INTEGER NOT NULL, told_in TEXT)')
+  sql.exec('CREATE INDEX IF NOT EXISTS ask_owed_chat ON ask_owed(chat_id)')
+}
 
 const turnsOf = (sql: SqlStorage, ids: readonly string[]): TaskTurn[] => ids.flatMap(id => sql.exec<TaskTurn>(
   'SELECT turn_id, client_key, source, person_stop, resume_json, job_id, asked_job_id FROM turns WHERE turn_id = ?', id).toArray())
@@ -74,4 +81,34 @@ export function actionOff(sql: SqlStorage, actionId: string, made?: Made): boole
   const askers = askersOf(sql, actionId, made)
   if (askers.length === 0) return made !== undefined && jobOff(sql, made.jobId)
   return askers.every(a => (a.turn_id === made?.turnId && jobOff(sql, made.jobId)) || turnOff(sql, a))
+}
+
+/** The action is called off: what comes of it waits for the chat's next turn. */
+export function owe(sql: SqlStorage, chatId: string, actionId: string, nowMs: number): void {
+  sql.exec('INSERT INTO ask_owed (action_id, chat_id, at_ms) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', actionId, chatId, nowMs)
+}
+
+/** A Stop or a Cancel, in its own step: each of the chat's actions it called off, one on its way out now too. */
+export function oweCalledOff(sql: SqlStorage, chatId: string, nowMs: number): void {
+  const ids = sql.exec<{ action_id: string }>(
+    'SELECT DISTINCT p.action_id FROM ask_parts p JOIN turns t ON t.turn_id = p.turn_id WHERE t.chat_id = ?', chatId).toArray()
+  for (const { action_id: id } of ids) if (actionOff(sql, id)) owe(sql, chatId, id, nowMs)
+}
+
+/** `told` (the turn `ask_owed.told_in` names) kept nothing of what its start said: it never ran, or its session wasn't saved. */
+const UNSAVED = '(told.saw_checkpoint = 0 OR told.mirror_error = 1)'
+
+/** The chat's called-off actions its agent hasn't been told the end of, the oldest first. */
+export const owedIn = (sql: SqlStorage, chatId: string): string[] => sql.exec<{ action_id: string }>(
+  `SELECT o.action_id FROM ask_owed o LEFT JOIN turns told ON told.turn_id = o.told_in
+   WHERE o.chat_id = ? AND (o.told_in IS NULL OR ${UNSAVED}) ORDER BY o.at_ms, o.rowid`, chatId).toArray().map(r => r.action_id)
+
+export function markTold(sql: SqlStorage, actionId: string, turnId: string): void {
+  sql.exec('UPDATE ask_owed SET told_in = ? WHERE action_id = ?', turnId, actionId)
+}
+
+/** Those told of before `beforeMs` go; one still owed is kept until a turn tells it. */
+export function pruneOwed(sql: SqlStorage, beforeMs: number): void {
+  sql.exec(`DELETE FROM ask_owed WHERE at_ms < ? AND told_in IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM turns told WHERE told.turn_id = ask_owed.told_in AND ${UNSAVED})`, beforeMs)
 }

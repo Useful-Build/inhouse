@@ -23,7 +23,9 @@
 //  action that turn asked about or waited on, not only the ones it first made.
 import { sweepToolConnections } from './connections-sync.ts'
 import type { ActionState } from '../../../shared/contract/actions.ts'
+import { composeTurnPrompt } from '../../../shared/contract/runs.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
+import { PROMPT_MAX_CHARS } from '../../../shared/protocol/index.ts'
 import { isCeilingOperation, OWN_OPERATION } from '../../../shared/packs/installed.ts'
 import { ORDERS_ON } from '../../stock/on-order.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
@@ -31,23 +33,26 @@ import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
 import { laterItemsWait } from '../../outbox/batch/answer.ts'
 import { stepsTitle } from '../../outbox/group/card.ts'
-import { cardRow, stepsOfOne } from '../../outbox/group/read.ts'
+import { cardRow, cardRows, stepsOfOne } from '../../outbox/group/read.ts'
 import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { failedForAgent, partForAgent } from '../../outbox/words.ts'
+import { ORDER_NEXT, outcome } from '../../prompt/outcome.ts'
+import { stepsWords } from '../../prompt/steps.ts'
 import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
 import { inSlack } from '../../slack/shared.ts'
-import type { AgentCore } from './core.ts'
+import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
-import { actionOff, askersOf, resumeKey, resumeKeyParts, turnOff } from './called-off.ts'
+import { actionOff, askersOf, createOwedTable, markTold, owe, owedIn, pruneOwed, resumeKey, resumeKeyParts, turnOff } from './called-off.ts'
 export { resumeKey, resumeKeyParts } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
+import type { StoredAttachment } from './run-start.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { AskWaitAnswer, Refusal, SubmitTurn } from './ports.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
@@ -250,6 +255,27 @@ export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operati
   return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note }
 }
 
+/** How much one start says of called-off changes; the first is said whatever its length. */
+const OWED_MAX_CHARS = 2_000
+
+/**
+ * What came of a called-off action, in the sentence the resume turn's note opens with (prompt/actions.ts `ACTION_TEXTS`),
+ * without what follows it there: the note says to carry on with the task, which the person ended. `steps`: a whole fix's.
+ * On one line, with no square bracket: a title holds words the agent chose, and could otherwise end this line and open another.
+ */
+export function owedWords(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: string): string {
+  const { result, toolError, failCode, failReason, part, readable, changeNote } = resumeFacts(row, owner)
+  const cards = (steps ?? [row]).map(s => JSON.parse(s.card_json) as StoredCard)
+  const title = steps === null ? cards[0]!.title : stepsTitle(steps.length, cards.map(c => c.label))
+  const came = part !== null ? 'was only partly done'
+    : changeNote !== null ? "didn't go out, and nothing was changed"
+      : outcome(row.state, result, toolError, failReason === null ? failCode : null, row.operation === OWN_OPERATION).replace(`. ${ORDER_NEXT}`, '')
+  const words = steps !== null && (row.state === 'sent' || row.state === 'failed')
+    ? `A fix you asked for as one card has a result: "${title}". ${stepsWords(steps, readable ? row.id : null)}`
+    : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, part].filter(w => w !== null).join(' ')
+  return words.replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
+}
+
 export interface AsksDeps {
   /** Null: no resume turn is sent (M2-G wired it, compose.ts). */
   texts: ActionTexts | null
@@ -282,6 +308,7 @@ export function createAskTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS ask_parts (turn_id TEXT NOT NULL, action_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
     PRIMARY KEY (turn_id, action_id))`)
   sql.exec('CREATE TABLE IF NOT EXISTS ask_seen (action_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, at_ms INTEGER NOT NULL)')
+  createOwedTable(sql)
 }
 
 /** The core's parts the asks use (core.ts). */
@@ -490,9 +517,11 @@ export class Asks {
     return (asking.turn_id === row.turnId ? row.jobId : null) ?? asking.job_id ?? asking.asked_job_id
   }
 
-  /** Whether the person ended the task the action was asked in: then no turn is started. */
+  /** Whether the person ended the task the action was asked in: then no turn is started, and the chat's next one is told. */
   private calledOff(row: ReportRow): boolean {
-    return actionOff(this.p.sql, row.id, row)
+    if (!actionOff(this.p.sql, row.id, row)) return false
+    owe(this.p.sql, row.chatId, row.id, this.p.now())
+    return true
   }
 
   /** No one to tell: the chat deleted or not there, the asker no longer an active member, or the task called off. */
@@ -562,6 +591,56 @@ export class Asks {
     return 'gone'
   }
 
+  /**
+   * What a turn's start says of the changes the person's Stop or Cancel called off, after its own lines (`context`): no turn
+   * was started for them, so this is where the agent hears that one went out, was declined, failed or needs a check. Each
+   * is told once it has settled, by the first turn whose session keeps it; one on its way out is told as that meanwhile, so
+   * a Retry doesn't make it again. What doesn't fit the prompt waits for the turn after. '' when nothing is owed.
+   */
+  async owedLine(t: TurnRow, context: string): Promise<string> {
+    const { sql, db } = this.p
+    // One whose result never reached its turn goes first: the agent may have read the others before it was stopped.
+    const read = (id: string) => (this.wait(id)?.delivered === true ? 1 : 0)
+    const owed = owedIn(sql, t.chat_id).sort((a, b) => read(a) - read(b))
+    if (owed.length === 0) return ''
+    let room = PROMPT_MAX_CHARS - '\n[Inhouse: ]'.length
+      - composeTurnPrompt({ text: t.text, quote: t.quote ?? undefined, attachments: JSON.parse(t.attachments_json) as StoredAttachment[], context }).length
+    const said: string[] = []
+    const settled: string[] = []
+    try {
+      const rows = new Map((await cardRows(db, ['c.id IN (SELECT value FROM json_each(?))'], [JSON.stringify(owed)], owed.length)).map(r => [r.id, r]))
+      for (const id of owed) {
+        const row = rows.get(id)
+        if (row === undefined || this.heard(row)) {
+          markTold(sql, id, '')
+          continue
+        }
+        // Open, or asked for again since by a turn that will get its result.
+        if (row.state === 'waiting' || !actionOff(sql, id, { turnId: row.turn_id, jobId: row.job_id })) continue
+        const words = owedWords(row, row.group_id === null ? null : await stepsOfOne(db, row.group_id), t.owner_id)
+        if (words.length + 1 > room || (said.length > 0 && said.join(' ').length + words.length > OWED_MAX_CHARS)) continue
+        room -= words.length + 1
+        said.push(words)
+        if (isFinal(row.state)) settled.push(id)
+      }
+    } catch (err) {
+      // Still owed: the next turn's start reads them again.
+      console.error({ event: 'turn_owed_unread', turnId: t.turn_id, error: safeError(err) })
+      return ''
+    }
+    for (const id of settled) markTold(sql, id, t.turn_id)
+    return said.length === 0 ? '' : `\n[Inhouse: ${said.join(' ')}]`
+  }
+
+  /** The agent has the called-off action's end already: a turn that finished read it, or a turn of its own told it and kept it. */
+  private heard(row: OutboxActionRow): boolean {
+    if (row.report === 'resume') return this.triesOf(row.chat_id, row.id).some(t => t.saw_checkpoint === 1 && t.mirror_error === 0)
+    if (row.report !== 'tool') return false
+    const w = this.p.sql.exec<{ turn_id: string }>('SELECT turn_id FROM ask_waits WHERE action_id = ?', row.id).toArray()[0]
+    const outcome = w === undefined ? null : this.p.core.turn(w.turn_id)?.outcome
+    return outcome === 'done' || outcome === 'failed'
+  }
+
   /** The resume turn's words: the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
   private async resumeText(row: OutboxActionRow, owner: string): Promise<string> {
     const { db, deps: { texts } } = this.p
@@ -579,6 +658,14 @@ export class Asks {
     return words + await fixResumeNote(db, { chat_id: row.chat_id, state: steps.some(s => s.state === 'sent') ? 'sent' : row.state }, now)
   }
 
+  /** Every try of the action's resume turn. */
+  private triesOf(chatId: string, actionId: string) {
+    return this.p.sql.exec<{ client_key: string; state: string; cancel_why: string | null; saw_checkpoint: number; mirror_error: number }>(
+      'SELECT client_key, state, cancel_why, saw_checkpoint, mirror_error FROM turns WHERE chat_id = ? AND (client_key = ? OR client_key LIKE ?)',
+      chatId, resumeKey(actionId), `${resumeKey(actionId)}-%`).toArray()
+      .flatMap(t => { const k = resumeKeyParts(t.client_key); return k && k.actionId === actionId ? [{ ...t, n: k.n }] : [] })
+  }
+
   /**
    * Which try of the resume turn to submit: the first, or the next once the last was cancelled before it started for a
    * passing cause. A last try that is queued, ran or ended is never submitted again (`submitted`: its key could meet a
@@ -586,10 +673,7 @@ export class Asks {
    * (logged loud), is `gone`. A try cancelled because the pool was full doesn't count toward the limit.
    */
   private resumeTry(row: ReportRow): { n: number } | { done: 'submitted' | 'gone' } {
-    const tries = this.p.sql.exec<{ client_key: string; state: string; cancel_why: string | null }>(
-      'SELECT client_key, state, cancel_why FROM turns WHERE chat_id = ? AND (client_key = ? OR client_key LIKE ?)',
-      row.chatId, resumeKey(row.id), `${resumeKey(row.id)}-%`).toArray()
-      .flatMap(t => { const k = resumeKeyParts(t.client_key); return k && k.actionId === row.id ? [{ ...t, n: k.n }] : [] })
+    const tries = this.triesOf(row.chatId, row.id)
     const last = tries.reduce<(typeof tries)[number] | null>((a, t) => (a === null || t.n > a.n ? t : a), null)
     if (last === null) return { n: 0 }
     if (last.state !== 'cancelled') return { done: 'submitted' }
@@ -642,6 +726,7 @@ export class Asks {
     sql.exec('DELETE FROM ask_waits WHERE until_ms < ?', now - ASKS_KEEP_MS)
     sql.exec('DELETE FROM ask_parts WHERE at_ms < ?', now - ASKS_KEEP_MS)
     sql.exec('DELETE FROM ask_seen WHERE at_ms < ?', now - ASKS_KEEP_MS)
+    pruneOwed(sql, now - ASKS_KEEP_MS)
   }
 }
 

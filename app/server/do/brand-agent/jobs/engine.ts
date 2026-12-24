@@ -21,7 +21,7 @@ import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
 import { connectionsOffFrom } from '../run-start.ts'
-import { taskOf, turnOff } from '../called-off.ts'
+import { oweCalledOff, taskOf, turnOff } from '../called-off.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
@@ -283,10 +283,11 @@ export class JobEngine {
   }
 
   /**
-   * After a Stop or a Cancel, in the same step: the turns in `states` that would carry on from a called-off action's
-   * result are stopped (called-off.ts). `spare`: as `personStopped`'s.
+   * After a Stop or a Cancel, in the same step: the chat's called-off actions are owed to its next turn (called-off.ts),
+   * and the turns in `states` that would carry on from one's result are stopped. `spare`: as `personStopped`'s.
    */
   private callOff(chatId: string, states: string, spare?: string): void {
+    oweCalledOff(this.h.sql, chatId, this.h.now())
     const turns = this.h.sql.exec<{ turn_id: string }>(`SELECT turn_id FROM turns WHERE chat_id = ? AND source = 'action' AND fenced = 0 AND ${states}`, chatId).toArray()
     for (const { turn_id: id } of turns) {
       // Read now: stopping one may have let the next start.

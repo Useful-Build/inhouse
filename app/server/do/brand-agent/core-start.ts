@@ -406,6 +406,7 @@ export class AgentCoreStart extends AgentCoreState {
       }
       const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
       context = turnContext([time ?? utcTimeLine(this.d.now()), slack, notSavedLine(refused.files, refused.more)])
+      context += await this.owedLine(t, context)
     }
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()

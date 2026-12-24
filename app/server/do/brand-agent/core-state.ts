@@ -452,6 +452,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly personMessageHooks: ((chatId: string) => void)[] = []
   /** Hooks run in the synchronous step of the owner's session reset (route 49). */
   protected readonly sessionResetHooks: ((chatId: string) => void)[] = []
+  /** What a start says, after its own lines, of the changes a Stop called off (asks.ts `owedLine`; index.ts wires it). */
+  owedLine: (t: TurnRow, context: string) => Promise<string> = async () => ''
 
   /**
    * Writes the turn's fixed rows to D1 (idempotent: the same ids and positions every time). True once they're in; a
