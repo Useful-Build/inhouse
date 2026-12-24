@@ -221,6 +221,21 @@ describe('merging a list into the snapshot', () => {
     expect(callable(marked.tools[0]!, 'read')).toBe(true)
   })
 
+  it.each([
+    ['outside the bounds for a while', async (r: ConnectionRecord) => stored(r, [tool('lookup', { description: 'x'.repeat(TOOL_BOUNDS.description + 1), annotations: { readOnlyHint: true } })], [], T + 1)],
+    ['`changed` under the old rule', async (r: ConnectionRecord): Promise<ConnectionRecord> => ({ ...r, state: 'needs_review', tools: r.tools.map(t => ({ ...t, defHash: 'f'.repeat(64), readOnlyHint: false, hidden: 'changed' as const })) })],
+  ])('a read %s, then missing from a list, comes back unmarked on Ask each time, and marked read-only as a read', async (_how, hide) => {
+    const r = confirm(await stored(fresh(), [tool('lookup', { annotations: { readOnlyHint: true } })]), 'lookup')
+    const gone = await stored(await hide(r), [], [], T + 2)
+    expect(gone.tools[0]).toMatchObject({ mode: 'read', hidden: 'gone' })
+    const unmarked = await stored(gone, [tool('lookup', { annotations: { readOnlyHint: false } })], [], T + 3)
+    expect(unmarked.tools[0]).toMatchObject({ mode: 'ask', hidden: null })
+    expect(callable(unmarked.tools[0]!, 'read')).toBe(false)
+    expect(checkTransition(gone, unmarked)).toEqual({ ok: true })
+    const marked = await stored(gone, [tool('lookup', { annotations: { readOnlyHint: true } })], [], T + 3)
+    expect(callable(marked.tools[0]!, 'read')).toBe(true)
+  })
+
   it('a read whose own read mark turns write steps down to Ask each time (never hidden, never a read), spending a revision', async () => {
     const r = confirm(await stored(fresh(), [tool('a', { annotations: { readOnlyHint: true } }), tool('b', { annotations: { readOnlyHint: true } })]), 'a')
     const both = confirm(r, 'b', 'off')

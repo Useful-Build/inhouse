@@ -7,7 +7,8 @@ import { cap, capNullable, enumValue, fail, money, nextCursor, runQuery, within,
 const L = LIMITS.productsSearch
 
 export const PRODUCT_STATUSES = ['active', 'draft', 'archived'] as const
-export const TEXT = /^[\p{L}\p{N}][\p{L}\p{N} .'&-]{0,59}$/u
+/** A SKU or title may hold any printable character; a quote, a backslash or an unprintable one never reaches the quoted phrase. */
+export const TEXT = /^[\p{L}\p{N}][^"\\\p{C}\p{Zl}\p{Zp}]{0,59}$/u
 
 const PRODUCT_GID = /^gid:\/\/shopify\/Product\/[1-9][0-9]{0,19}$/
 

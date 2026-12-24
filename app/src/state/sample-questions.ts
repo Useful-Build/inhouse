@@ -3,7 +3,8 @@
 // Shopify, or Shopify with Slack. A helpdesk or a 3PL adds nothing until their reads are verified (Gorgias and ShipBob
 // aren't built-in connectors yet). The Shopify set turns within its pool by the brand's local date, never on a refresh,
 // and leaves out a topic that already has a card on Today. Every question here is one the agent can answer from the
-// tools it names (Shopify's orders, products, inventory, refunds and returns; Slack's channel history).
+// tools it names (Shopify's orders of the last 60 days, products, inventory, refunds and returns; Slack's channel
+// history).
 
 /** A card's area on Today (shared/contract/today.ts `AREAS`). */
 export type FindingArea = 'Orders' | 'Stock' | 'Money'
@@ -31,7 +32,7 @@ export const SHOPIFY_POOL: readonly SampleQuestion[] = [
   { text: 'What changed in sales this week against last week, and which products drove it?', label: 'Sales', area: 'Money' },
   { text: 'Which products will sell out in the next 14 days at the current pace?', label: 'Stock', area: 'Stock' },
   { text: 'Which paid orders have waited longest to ship, and what are they worth?', label: 'Fulfillment', area: 'Orders' },
-  { text: 'How has average order value moved month on month over the last six months?', label: 'Sales', area: 'Money' },
+  { text: 'How has average order value moved week by week over the last eight weeks?', label: 'Sales', area: 'Money' },
   { text: "Which products haven't sold in the last 60 days, and how much stock do they hold?", label: 'Stock', area: 'Stock' },
   { text: 'Which products were refunded most in the last 30 days, and what reasons did customers give?', label: 'Returns', area: 'Orders' },
 ]
