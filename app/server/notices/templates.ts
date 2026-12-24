@@ -84,6 +84,13 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
     source: 'connections', text: "{connection} has {tools} tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again", who: 'Inhouse',
     fields: { connection: 'code', tools: 'number' },
   },
+  // The login of a tool connected by address ended (the server stopped taking it): once per login, to who can bring it back.
+  connection_signin_ended: {
+    source: 'connections', text: "{connection} needs someone to sign in again. Your Inhouse agent can't use it until then", who: 'Inhouse', fields: { connection: 'code' },
+  },
+  connection_key_ended: {
+    source: 'connections', text: "{connection} needs a new key. Your Inhouse agent can't use it until then", who: 'Inhouse', fields: { connection: 'code' },
+  },
   // One notice per tool, before the notice per connection: never sent now. Kept so a notice stored before still renders.
   connection_tool_changed: {
     source: 'connections', text: "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it", who: 'Inhouse', fields: {},

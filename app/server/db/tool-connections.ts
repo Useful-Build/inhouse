@@ -17,6 +17,7 @@
 //   to an older list (FRESH orders by the hub's list time), so a sync that read the hub earlier but commits later can't
 //   make a change be written twice, while a change that comes back later is written again. The notice's id is its
 //   changes and the hub state they were read in.
+// - When a working connection's login ends (`sign_in_again`, `needs_key`), one notice in the same batch (`loginEndedNotice`).
 // - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start, here
 //   and in routes 161 and 163: a writer that started first but read the hub last isn't taken for the older one. An
 //   'absent' tombstone lands only on a row written before the sync asked the hub, so a sync whose list was read before a
@@ -424,21 +425,39 @@ const UNSAID = `SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM too
 const saidJson = (said: readonly SaidGuard[]) => JSON.stringify(said.map(g => [g.name, g.defHash, g.hidden, g.isNew ? 1 : 0]))
 
 /**
- * The notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard) and on at least one of its
+ * A notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard) and, when it tells changes (`said`), on at least one of its
  * changes not said yet by its tool row (read before this batch's upserts, which come after it), still `ON CONFLICT (id)
  * DO NOTHING`. The changes go in as one JSON parameter, since a connection's tools would pass D1's 100 bound
  * parameters. Two syncs at once that read different lists can still both count a tool the first one told, when each
  * also tells a change of its own; neither misses one.
  */
-function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said: readonly SaidGuard[]): Stmt {
+function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said?: readonly SaidGuard[]): Stmt {
   const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
   return stmt(
     `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED}) AND EXISTS (${UNSAID}) ON CONFLICT (id) DO NOTHING`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED})${said === undefined ? '' : ` AND EXISTS (${UNSAID})`} ON CONFLICT (id) DO NOTHING`,
     n.id, n.audience, n.audienceMemberId ?? null, n.template, JSON.stringify(n.fields), n.body ?? null, n.icon, n.personId ?? null,
     n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, accountId, stamp,
-    saidJson(said), accountId,
+    ...(said === undefined ? [] : [saidJson(said), accountId]),
   )
+}
+
+/** Who a connection's notice is for: a personal one's owner alone (no other Admin can open it, route 70 hides it, so their link would lead nowhere), else the Admins. */
+const toldTo = (c: HubConnection) => (c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const })
+
+/**
+ * The notice that a working connection's login ended: the hub drops a refused login or key and keeps its generation, and
+ * every new sign-in, key or app is a new one, so one id per generation tells each login's end once. A new generation that
+ * waits for a sign-in is an Admin replacing the app, who is asked to sign in there and then: nothing is told.
+ */
+function loginEndedNotice(c: HubConnection, row: ToolConnectionRow | null, at: At & { stamp: string }): Stmt[] {
+  if (row === null || row.removed !== null || row.generation !== c.generation) return []
+  if (row.state !== 'live' && row.state !== 'unavailable') return []
+  if (c.state !== 'sign_in_again' && c.state !== 'needs_key') return []
+  return [guardedNotice({
+    id: `login-ended:${c.accountId}:${c.generation}`, ...toldTo(c), template: c.state === 'needs_key' ? 'connection_key_ended' : 'connection_signin_ended',
+    fields: { connection: c.accountId }, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
+  }, c.accountId, at.stamp)]
 }
 
 /**
@@ -511,14 +530,11 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
     }))
   }
   if (told.length > 0) {
-    // A personal connection's change is its owner's alone: no other Admin can open it (route 70 hides it), so their
-    // link would lead nowhere.
-    const to = c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const }
     const [template, fields] = told.length === 1
       ? ['connection_one_tool_changed', { connection: c.accountId }] as const
       : ['connection_tools_changed', { connection: c.accountId, tools: told.length }] as const
     out.push(guardedNotice({
-      id: await noticeIdOf(c, told), ...to, template, fields, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
+      id: await noticeIdOf(c, told), ...toldTo(c), template, fields, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
     }, c.accountId, at.stamp, told.map(x => x.said)))
   }
   return [...out, ...upserts]
@@ -594,7 +610,7 @@ export async function syncConnections(d: SyncDeps): Promise<SyncResult> {
     const tools = await toolStatements(c, toolRows.get(c.accountId) ?? [], at)
     const extra = d.extend ? await d.extend(c, row, at) : []
     if (row !== null && sameFacts(row, c) && tools.length === 0 && extra.length === 0) continue
-    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...extra])
+    batches.push([copyStmt(c, nowMs, stamp), ...tools, ...loginEndedNotice(c, row, at), ...extra])
   }
   if (!blind) {
     for (const row of rows.values()) {
