@@ -41,6 +41,8 @@ export const AgentDataSchema = z.object({
   todayFixes: z.object({ open: z.record(z.string(), TodayFixSchema), closed: z.array(TodayFixedSchema), can: z.record(z.string(), TodayCanSchema) }),
   tools: ToolsDataSchema,
   routines: z.array(RoutineDefSchema),
+  /** The deleted ones, newest delete first, when the client keeps them apart (the real one). Missing: they stay in `routines`, marked in `routinesDeleted` (the demo). */
+  deletedRoutines: z.array(RoutineDefSchema).optional(),
   skills: z.array(SkillDefSchema),
   skillSuggestions: z.array(SkillSuggestionSchema),
   /** The heading over `skillSuggestions` ("Suggested for Shopify brands"). Missing: "Suggested for you". */

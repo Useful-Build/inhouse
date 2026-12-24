@@ -5,6 +5,7 @@
 //  - a teammate's private run reads "Read only" when its write is hidden;
 //  - a run line shows an open question's words, names no one, or says "Waiting for your answer" to a teammate;
 //  - a private run folds into the quiet runs (which tells that it was quiet), or a single quiet run folds alone;
+//  - a Run now pressed here hides how that run ended, or any run after it;
 //  - a former member's name is cut to "A";
 //  - a run's timing, chips or the Approvals "From" line read wrong (an Oxford comma, a plural for one).
 import { beforeAll, describe, expect, test } from 'vitest'
@@ -13,7 +14,7 @@ import { runs as propRuns } from '../../shared/testing/prop-runs'
 import type { RoutineHistoryRun } from '../agent/types'
 import { setBrandZone } from '../state/display'
 import {
-  doesWord, fromRoutineWords, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
+  doesWord, fromRoutineWords, lastOf, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
 } from './routine-lines'
 
 beforeAll(() => setBrandZone(() => 'UTC'))
@@ -83,6 +84,15 @@ describe('the row', () => {
 })
 
 describe('Last runs', () => {
+  test('a Run now from here shows until the server has a later run, whose result or question then shows', () => {
+    const pressed = [{ routine: 'rt_a', at: at('2026-12-15T07:00:00Z') }]
+    const line = (last?: Parameters<typeof lastRowWords>[0]) => lastOf(pressed, { id: 'rt_a', last }, NOW)?.replace(/\s/g, ' ')
+    expect(line()).toBe('Last run today at 7:00 AM')
+    expect(line({ at: at('2026-12-15T06:00:00Z'), result: 'found 2 things' })).toBe('Last run today at 7:00 AM')
+    expect(line({ at: at('2026-12-15T07:05:00Z'), result: 'It stopped before it finished' })).toBe('Last run today at 7:05 AM · It stopped before it finished')
+    expect(line({ at: at('2026-12-15T07:05:00Z'), result: 'It finished', openQuestion: { isSelf: true } })).toBe('Last run today at 7:05 AM · Waiting for your answer')
+  })
+
   test('a question names who it waits on and never its words; the one it waits on reads "Waiting for your answer"', () => {
     expect(waitingWords({ isSelf: true })).toBe('Waiting for your answer')
     expect(waitingWords({ isSelf: false, waitingOn: 'Sam Mercer' })).toBe('Waiting on Sam to answer a question')

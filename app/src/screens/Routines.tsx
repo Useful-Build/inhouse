@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import type { RoutineDef } from '../agent'
-import { flags, lastRunLine, STAGE_TAGS, stageLocked, userName } from '../state/derive'
-import type { Instant } from '../agent/types'
+import { flags, STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -22,7 +21,7 @@ import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
-import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
+import { doesWord, lastOf, listWords, manages, onlyMakerLine, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
@@ -54,6 +53,8 @@ export function Routines() {
     const key = `r:${r.id}`
     return { r, id: r.id, locked, key, on: !locked && (st.toggles[key] ?? true) }
   })
+  // Listed until restored: a delete asked for in a task shows no Undo, and the toast's lasts seconds.
+  const gone = [...all, ...(data.deletedRoutines ?? []).filter(r => !all.some(x => x.id === r.id))].filter(r => st.routinesDeleted[r.id])
   const gate = gateOf(data, 'routines')
   const open = route ? list.find(it => it.id === route.id) ?? null : null
   // A link to a routine that isn't here (deleted, or never was) lands on the list, and says so.
@@ -89,6 +90,10 @@ export function Routines() {
     setDeleting(null)
     agent.deleteRoutine(id).then(() => showToast(`Deleted ${r.name}`, { icon: 'delete', undo: () => { agent.restoreRoutine(id); clearToast() } }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
   }
+  const restore = (r: RoutineDef) => {
+    // A refusal (the routine limit, someone else changed it) has the agent's own notice.
+    agent.restoreRoutine(r.id).then(() => showToast(`Restored ${r.name}`, { icon: 'check' }), (e: unknown) => console.warn('Inhouse: the routine was not restored.', e))
+  }
   const row = (it: Item) => <RoutineRow key={it.id} it={it} ctx={ctx} phone={phone} paused={paused} actions={actions} current={open?.id === it.id} />
 
   return (
@@ -115,10 +120,25 @@ export function Routines() {
           <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">{team.map(row)}</ul>
         </section>
       )}
+      {gone.length > 0 && (
+        <section aria-labelledby="routines-deleted" className="mt-7">
+          <SectionHead id="routines-deleted" title="Deleted" note="They don't run" />
+          <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">
+            {gone.map(r => (
+              <li key={r.id} data-deleted-routine={r.id} className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-1 rounded-xl px-4.5 py-2 text-md">
+                <span className="min-w-0 flex-1 text-foreground-3 wrap-anywhere">{r.name}</span>
+                {r.canManage === false
+                  ? <span className="text-sm text-muted-foreground">{r.builtIn ? 'Only an admin can restore it.' : onlyMakerLine(r.by, 'restore')}</span>
+                  : <Button variant="outline" size="sm" aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {open && <RoutineSheet item={open} chatId={route?.chatId ?? null} phone={phone} paused={paused} actions={actions} />}
       {deleting && (
         <Confirm label="Delete routine" title={`Delete ${deleting.r.name}?`} action="Delete" onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
-          It stops running for everyone on the team. You can undo it right after.
+          It stops running for everyone on the team. You can restore it from this page.
         </Confirm>
       )}
     </Page>
@@ -132,13 +152,6 @@ function SectionHead({ id, title, note }: { id: string; title: string; note: str
       <span className="text-sm text-muted-foreground">{note}</span>
     </div>
   )
-}
-
-/** The routine's last-run line: the newest Run now from this session (the sheet's first line), else the agent's last run. */
-const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: RoutineDef, now: number) => {
-  const own = runs.find(x => x.routine === r.id)
-  if (own) return lastRunLine(own, now)
-  return r.last ? lastRowWords(r.last, now) : undefined
 }
 
 function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ctx: Ctx; phone: boolean; paused: boolean; actions: Actions; current: boolean }) {

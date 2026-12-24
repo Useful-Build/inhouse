@@ -177,6 +177,7 @@ export class HttpAgentReads extends HttpAgentBase {
       auditLog: this.s.audit,
       memory: this.s.memory,
       routines: this.s.routines,
+      deletedRoutines: this.s.routinesGone,
       skills: this.s.skills,
       problems: this.s.problems,
       todaySummary: this.s.todaySummary,
