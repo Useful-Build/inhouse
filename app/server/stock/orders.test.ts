@@ -307,7 +307,7 @@ describe('on its way (failures 4, 5)', () => {
       ...Object.entries(sold).filter(([d]) => d < day).map(([d, n]) => db.prepare('INSERT OR REPLACE INTO stock_sales_days (local_date, tz, units_json, read_at_ms) VALUES (?, ?, json_object(?, ?), ?)').bind(d, TZ, variant(1), n, at)),
       db.prepare('UPDATE stock_levels SET available = ?, read_at_ms = ? WHERE variant_id = ?').bind(available, at, variant(1)),
     ])
-    return { at, open: await openOrders(db, TZ, day) }
+    return { at, open: await openOrders(db, TZ, day, at) }
   }
   const cameIn = (open: Awaited<ReturnType<typeof openOrders>>) => open.map(o => [o.number, o.lines[0]!.cameIn, o.arrived])
   const make = (id: string, quantity: number, nowMs: number, expectedOn = '2026-12-31', lines = [{ variantId: variant(1), sku: null as string | null, title: 'Ridge 30L Pack', quantity, unitCost: 100 }]) => makeOrder({ db, bucket: { put: (async () => null) as unknown as KeyedBucket['put'] }, nowMs }, {
@@ -329,7 +329,7 @@ describe('on its way (failures 4, 5)', () => {
     expect(cameIn(read.open)).toEqual([[1, null, false]])
     await closeArrived(db, read.open, read.at)
     expect(await orders()).toMatchObject([{ number: 1, closed_why: null }])
-    expect(onOrder(await openOrders(db, TZ, day), variant(1), day)).toEqual({ ordered: 560, overdue: null })
+    expect(onOrder(await openOrders(db, TZ, day, read.at), variant(1), day)).toEqual({ ordered: 560, overdue: null })
   })
   // Each day: the stock read, what sold the days before, what the person says, and the units of an order made then.
   type Told = [order: number, why: 'arrived' | 'cancelled' | 'not_sent']
@@ -355,7 +355,7 @@ describe('on its way (failures 4, 5)', () => {
       if (d.close !== undefined) await closeOrder(db, d.close[0], d.close[1], { memberId: ASKER, nowMs: at })
       if (d.order !== undefined) await make(`ac_${++made}`, d.order, at)
     }
-    const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1))).at(-1)!
+    const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1), 0)).at(-1)!
     expect([newest.number, newest.lines[0]!.cameIn, newest.arrived]).toEqual([made, null, false])
     // Still on its way whole, until its day.
     expect(onOrder([newest], variant(1), '2026-12-31').ordered).toBe(newest.lines[0]!.quantity)
@@ -378,7 +378,7 @@ describe('on its way (failures 4, 5)', () => {
     const both = async (day: string, n: number) => {
       const { at } = await readOn(day, n, {})
       await db.prepare('UPDATE stock_levels SET available = ?, read_at_ms = ? WHERE variant_id = ?').bind(n, at, variant(2)).run()
-      return openOrders(db, TZ, day)
+      return openOrders(db, TZ, day, at)
     }
     await both(TODAY, 0)
     await make('ac_1', 100, NOW, '2026-12-31', [line(1), line(2)])
@@ -419,7 +419,7 @@ describe('on its way (failures 4, 5)', () => {
       }
       await closeArrived(db, open, at)
       const out = all.filter(o => o.closed === 'no' && o.day >= day).reduce((n, o) => n + o.quantity - o.own, 0)
-      expect(onOrder(await openOrders(db, TZ, day), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
+      expect(onOrder(await openOrders(db, TZ, day, at), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
       const said = d.close === null ? undefined : all[d.close.order]
       if (said?.closed === 'no' && (d.close!.why !== 'not_sent' || said.own === 0)) {
         await closeOrder(db, d.close!.order + 1, d.close!.why, { memberId: ASKER, nowMs: at })

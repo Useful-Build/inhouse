@@ -53,7 +53,7 @@ export async function stockRead(db: D1Database, tz: string, today: string, since
   if (levels.results.length < sold.size) return null
   const saved = new Map<string, StockedVariant['saved']>()
   for (const f of facts.results) saved.set(f.variant_id, { ...saved.get(f.variant_id), [f.fact]: { value: JSON.parse(f.value_json), by: f.set_by, atMs: f.set_at_ms } })
-  const orders = await openOrders(db, tz, today)
+  const orders = await openOrders(db, tz, today, sinceMs)
   return {
     today, orders,
     variants: levels.results.filter(l => l.gone === 0).map(l => {

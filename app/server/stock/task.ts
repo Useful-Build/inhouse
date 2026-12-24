@@ -1,7 +1,7 @@
 // The `stock-reads` due task: the units each variant sold and its stock, which the low stock card is worked out from
 // (plan.ts). It starts when a store check is submitted, so it runs beside the check's turn, and stores as it goes:
 //   1. sales: the closed days of D-14..D-1 with no row in this zone, from the earliest of them, oldest order first;
-//   2. levels: the stock of every variant those days sold, read fresh for each check.
+//   2. levels: the stock of every variant those days sold or an open purchase order waits for, read fresh for each check.
 // A run reads at most RUN_PAGES pages. One it couldn't finish (a big store, or a rate limit) re-arms the task, at most
 // MAX_RUNS runs a check. Sales pages come oldest first, so each run stores the days it has fully passed and the next
 // check starts after them. Nothing says "done": the check's end finds every day and every level it needs, or says stock
@@ -131,9 +131,10 @@ export async function stockReads(task: DueTask, ctx: Pick<TaskContext, 'nowMs' |
   }
 
   const readLevels = async (): Promise<void> => {
-    const sold = [...soldUnits(await soldDays(db, state.tz, state.today)).keys()]
+    const ordered = await db.prepare('SELECT l.variant_id FROM purchase_order_lines l JOIN purchase_orders o ON o.number = l.order_number WHERE o.closed_at_ms IS NULL').all<{ variant_id: string }>()
+    const wanted = new Set([...soldUnits(await soldDays(db, state.tz, state.today)).keys(), ...ordered.results.map(r => r.variant_id)])
     const fresh = new Set((await db.prepare('SELECT variant_id FROM stock_levels WHERE read_at_ms >= ?').bind(state.claimedAtMs).all<{ variant_id: string }>()).results.map(r => r.variant_id))
-    const todo = sold.filter(v => !fresh.has(v)).sort()
+    const todo = [...wanted].filter(v => !fresh.has(v)).sort()
     const pages = Array.from({ length: Math.ceil(todo.length / LEVELS_PAGE) }, (_, i) => todo.slice(i * LEVELS_PAGE, (i + 1) * LEVELS_PAGE))
     for (let ids = pages.shift(); ids !== undefined; ids = pages.shift()) {
       const page = await call('stock_levels_page', { ids }, LevelsPage)

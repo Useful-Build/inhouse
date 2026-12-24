@@ -15,6 +15,7 @@ import { plusDays } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { MAX_RUNS, REARM_MS, STOCK_TASK, stockReads } from './task.ts'
+import { openOrders } from './on-order.ts'
 import { stockRead } from './plan.ts'
 import { variant } from './testing/support.ts'
 
@@ -92,7 +93,7 @@ const WINDOW = Array.from({ length: 14 }, (_, i) => plusDays(FROM, i))
 const LIMITED: HubError = { code: 'rate_limited', message: 'slow down', retryAfterMs: 5_000 }
 
 beforeEach(async () => {
-  await db.batch([db.prepare('DELETE FROM stock_sales_days'), db.prepare('DELETE FROM stock_levels'), db.prepare("DELETE FROM settings WHERE key = 'g:tz'"),
+  await db.batch([db.prepare('DELETE FROM purchase_order_lines'), db.prepare('DELETE FROM purchase_orders'), db.prepare('DELETE FROM stock_sales_days'), db.prepare('DELETE FROM stock_levels'), db.prepare("DELETE FROM settings WHERE key = 'g:tz'"),
     db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 0, 'system', 'req-tz')").bind(JSON.stringify(TZ))])
 })
 
@@ -151,6 +152,25 @@ describe('what is read again (failures 2 and 4)', () => {
     const moved = fakeStore(orders)
     await drain(moved.hub)
     expect(moved.calls[0]!.args).toEqual({ tz: 'Europe/Berlin', from: FROM, to: TODAY })
+  })
+  it('the stock of a product on an open order is read though none sold in the 14 days, so the order is counted', async () => {
+    const made = Date.parse('2026-10-20T15:00:00Z')
+    const level = (n: number, atMs: number) => db.prepare("INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms) VALUES (?, 0, NULL, 'Lamp', 1, 0, 0, NULL, NULL, 'USD', ?)").bind(variant(n), atMs)
+    await db.batch([
+      level(50, made), level(51, made),
+      ...[1, 2].flatMap(n => [
+        db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, closed_why, closed_by, closed_at_ms, created_by, created_at_ms) VALUES (?, ?, 'Kestrel Supply', 'USD', '2026-11-30', ?, ?, ?, 'm_system', ?)")
+          .bind(n, `ac_${n}`, ...(n === 1 ? [null, null, null] : ['cancelled', 'm_system', made]), made),
+        db.prepare("INSERT INTO purchase_order_lines (order_number, variant_id, sku, title, quantity, unit_cost_minor, stock_before, stock_on) VALUES (?, ?, NULL, 'Lamp', 500, 100, 0, '2026-10-20')").bind(n, variant(49 + n)),
+      ]),
+    ])
+    // Not read since the check began: no count, never a count from the old stock.
+    expect((await openOrders(db, TZ, TODAY, NOW))[0]!.lines).toEqual([{ variantId: variant(50), quantity: 500, cameIn: null, arrived: false }])
+    const { hub, calls } = fakeStore(orders)
+    await drain(hub)
+    // The closed order's product isn't asked for.
+    expect(calls.filter(c => c.name === 'stock_levels_page').map(c => c.args.ids)).toEqual([[variant(1), variant(2), variant(50)]])
+    expect((await stockRead(db, TZ, TODAY, NOW))!.orders).toMatchObject([{ number: 1, arrived: true, lines: [{ cameIn: 500 }] }])
   })
   it("a variant at many locations is read alone, a deleted one is marked, and a product's only variant takes no title of its own", async () => {
     const { hub, calls } = fakeStore([{ day: '2026-11-10', lines: [1, 2, 3].map(v => ({ v, n: 1 })) }], { manyLocations: [2], gone: [3] })

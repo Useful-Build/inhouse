@@ -334,7 +334,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
   Expected: the card is worked out in code, never by the model (a low stock item in its result is dropped). When a store
             check's turn is submitted, the `stock-reads` task starts beside it: it reads the units each variant sold on the
             closed brand-local days of D-14..D-1 not yet stored in this zone (`stock_sales_days`), then the stock of every
-            variant they sold (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
+            variant they sold or an open purchase order waits for (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
             `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
             retry time, and each run stores the days it fully passed, so the next check reads on from there.
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
