@@ -610,11 +610,20 @@ export type CardLineFacts =
  */
 export type RefundProblem = 'order' | 'currency' | 'quantity' | 'amount_changed' | 'transactions' | 'restock_part_fulfilled' | 'shipping_changed'
 
-/** `suggestedMinor`: what Shopify would refund for these lines and this shipping, tax and discounts counted, in the asked currency. */
-export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[] }
+/**
+ * One of the order's payments a refund goes back to: its name as Shopify shows it and how much of the refund it takes.
+ * `manual`: it was paid outside Shopify (cash on delivery, a bank transfer), so Shopify only records the refund.
+ */
+export type CardPaymentFacts = { name: string; minor: number; manual: boolean }
+
+/**
+ * `suggestedMinor`: what Shopify would refund for these lines and this shipping, tax and discounts counted, in the asked
+ * currency. `payments`: where it would go; empty with a `problem`.
+ */
+export type CardRefundFacts = { problem: RefundProblem | null; suggestedMinor: number | null; lines: CardLineFacts[]; payments: CardPaymentFacts[] }
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */
-export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64 } as const
+export const CARD_FACTS_CAPS = { orderName: 40, customer: 120, product: 120, variant: 40, sku: 64, payment: 60 } as const
 
 // ---- Notices to listed Slack channels ----
 

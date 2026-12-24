@@ -43,6 +43,10 @@ describe('a single card\'s rows and the search words', () => {
     expect(detailRows({ rows: [order(9001)] })).toEqual([{ ref: name(3901), main: 'Alex Moore', amount: '$642.10' }])
     expect(detailRows({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 2 }] })).toEqual([{ ref: '', main: '2 × Linen shirt, M', sub: 'LIN-M' }])
   })
+  test('a refund split over payments: one row for each, with its share', () => {
+    expect(detailRows({ rows: [{ ref: 'Payment 1', product: 'Gift card', amount: '$10.00' }, { ref: 'Payment 2', product: 'Visa', amount: '$14.90' }] }))
+      .toEqual([{ ref: '', main: 'To Gift card', amount: '$10.00' }, { ref: '', main: 'To Visa', amount: '$14.90' }])
+  })
   test('the search reads names, customers and products', () => {
     expect(detailWords({ rows: [order(9001), { ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M', quantity: 1 }] }))
       .toEqual([name(3901), 'Alex Moore', 'Linen shirt, M', 'LIN-M'])

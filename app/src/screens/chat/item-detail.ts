@@ -15,6 +15,7 @@ export interface RowView { ref: string; main: string; sub?: string; amount?: str
 export const NOT_IN_STORE = 'Not in the store now'
 
 const isOrder = (r: ActionDetailRow) => r.ref.startsWith('Order ')
+const isPayment = (r: ActionDetailRow) => r.ref.startsWith('Payment ')
 /** A draft line counts its product ("2 × Linen shirt, M"); a product setting names it alone. */
 const productText = (r: ActionDetailRow) => `${r.quantity === undefined ? '' : `${r.quantity} × `}${r.notFound ? `${r.ref} (${NOT_IN_STORE.toLowerCase()})` : r.product ?? r.ref}`
 
@@ -40,11 +41,13 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
 
 /**
  * A single card's detail as rows: one per order ("#1042 · Alex Moore · $642.10"), per draft line or per refunded line
- * ("2 × Linen shirt, M" with its SKU), or none when only the note is there (`detailNote`).
+ * ("2 × Linen shirt, M" with its SKU) and per payment a refund goes back to ("To Gift card · $10.00"), or none when only
+ * the note is there (`detailNote`).
  */
 export function detailRows(detail: ActionDetail): RowView[] {
   return detail.rows.map(r => (isOrder(r)
     ? { ref: r.order ?? r.ref, main: r.notFound ? NOT_IN_STORE : r.customer ?? '', ...(r.amount ? { amount: r.amount } : {}) }
+    : isPayment(r) ? { ref: '', main: `To ${r.product ?? r.ref}`, ...(r.amount ? { amount: r.amount } : {}) }
     : { ref: '', main: productText(r), ...(r.sku ? { sub: r.sku } : {}) }))
 }
 

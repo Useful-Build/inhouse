@@ -2,6 +2,7 @@
 import { fc, it as prop } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { ACTION_WORDS } from '../egress/action-words.ts'
 import { failedJson, outcomeOf } from './hub-call.ts'
 import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
 
@@ -95,6 +96,12 @@ describe('order words never carry Shopify\'s internal numbers', () => {
     // The hub's ref carries the draft's store name ("#D12"), the number a store owner knows it by.
     expect(sentText(JSON.stringify({ ref: 'draft order #D12: 2 items' }), names)).toBe('Sent. draft order #D12: 2 items')
     expect(sentText(null, names)).toBe('Sent.')
+  })
+
+  it('a refund someone has to pay by hand says so once sent, to the person and to the agent', () => {
+    const ref = 'refund 77 on order 9001: 24.90 USD. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand'
+    expect(sentText(JSON.stringify({ ref }), names)).toBe('Sent. refund on order #1311: 24.90 USD. Shopify only recorded it, so someone has to pay the customer 24.90 USD by hand')
+    expect(ACTION_WORDS.sent(ref)).toBe(`Done. It went out: ${ref}.`)
   })
 
   it('a refund drops its own id and a stock change drops its location and item numbers', () => {

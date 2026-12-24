@@ -232,6 +232,7 @@ export const CardFactsSchema = z.strictObject({
       z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable(), left: z.int().min(0) }),
       z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(false) }),
     ])).max(50),
+    payments: z.array(z.strictObject({ name: capped(60), minor: z.int().min(1).max(REFUND_MINOR_MAX), manual: z.boolean() })).max(10),
   }).optional(),
 })
 

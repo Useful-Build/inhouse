@@ -230,7 +230,7 @@ describe('a draft order names its products (#488, failure 4)', () => {
 
 describe('a refund shows the refund amount, not the order total', () => {
   it('names the order and customer with the approved amount', () => {
-    const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null, refund: { problem: null, suggestedMinor: 500, lines: [] } })
+    const f = factsView({ orders: [{ id: ORDER(9001), found: true, name: '#9001', customer: 'Alex Moore', amount: '$642.10', currency: 'USD' }], variants: null, refund: { problem: null, suggestedMinor: 500, lines: [], payments: [{ name: 'Visa', minor: 500, manual: false }] } })
     const args = OPERATIONS['shopify.refund.create'].args.parse({
       orderId: ORDER(9001), lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false,
     })
@@ -246,6 +246,7 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
     return clean({ ok: true, value: { orders: [order(9001, 'Alex Moore')], variants: null, refund: {
       problem: null, suggestedMinor: 5000,
       lines: [{ id: LINE(1), found: true, product: `Linen shirt ${HOSTILE}`, variant: 'M', sku: 'LIN-M', left: 2 }, { id: LINE(2), found: false }],
+      payments: [{ name: 'Visa', minor: 5000, manual: false }],
       ...o,
     } } }, { orderIds: [ORDER(9001)], variantIds: [], refund })
   }
@@ -295,9 +296,23 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
     expect((await asks(answer())).card?.detail).toEqual({ rows, note: 'Shopify couldn’t be asked for the items’ names or to check the amount.' })
   })
 
+  const NOTE_ALL = 'Shopify only records this refund. Someone has to pay the customer $50.00 by hand.'
+  it.each([
+    ['all of it by hand', [{ name: 'Cash on Delivery (COD)', minor: 5000, manual: true }], [], NOTE_ALL],
+    ['the manual part only', [{ name: 'Visa', minor: 1000, manual: false }, { name: 'Bank <b>deposit', minor: 4000, manual: true }],
+      [{ ref: 'Payment 1', product: 'Visa', amount: '$10.00' }, { ref: 'Payment 2', product: 'Bank bdeposit', amount: '$40.00' }],
+      'Shopify only records $40.00 of this refund. Someone has to pay the customer that part by hand.'],
+    ['nothing by hand for two paid online', [{ name: 'Gift card', minor: 1000, manual: false }, { name: 'Visa', minor: 4000, manual: false }],
+      [{ ref: 'Payment 1', product: 'Gift card', amount: '$10.00' }, { ref: 'Payment 2', product: 'Visa', amount: '$40.00' }], undefined],
+  ])('a refund says before the yes where the money goes and what Shopify only records: %s', async (_what, payments, rows, note) => {
+    const { card } = await asks(says({ payments }))
+    expect(card?.detail?.rows.slice(3)).toEqual(rows)
+    expect(card?.detail?.note).toBe(note)
+  })
+
   it('two sizes of a product with a very long name still read apart', () => {
     const line = (n: number, variant: string) => ({ id: LINE(n), found: true, product: 'Shirt '.repeat(20).trim(), variant, sku: null, left: 1 })
-    const f = clean({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 1, lines: [line(1, 'M'), line(2, 'Long sleeve L')] } } },
+    const f = clean({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 1, lines: [line(1, 'M'), line(2, 'Long sleeve L')], payments: [] } } },
       { orderIds: [], variantIds: [], refund: { ...args, lines: [{ lineItemId: LINE(1), quantity: 1 }, { lineItemId: LINE(2), quantity: 1 }] } })
     const names = f.refund!.lines.map(l => (l.found ? l.product! : ''))
     expect(names.map(n => n.slice(n.lastIndexOf(', ')))).toEqual([', M', ', Long sleeve L'])
@@ -306,7 +321,7 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
 
   it('an answer about other lines than the ones asked is not used', () => {
     const { notifyCustomer: _, ...refund } = args
-    expect(readCardFacts({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 5000, lines: [{ id: LINE(7), found: false }] } } }, { orderIds: [], variantIds: [], refund }))
+    expect(readCardFacts({ ok: true, value: { orders: null, variants: null, refund: { problem: null, suggestedMinor: 5000, lines: [{ id: LINE(7), found: false }], payments: [] } } }, { orderIds: [], variantIds: [], refund }))
       .toEqual({ facts: null, why: 'other_ids' })
   })
 })

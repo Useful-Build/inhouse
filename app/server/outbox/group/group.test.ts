@@ -55,7 +55,7 @@ describe('storing the steps (failure 1)', () => {
     const refund: Proposed = { operation: 'shopify.refund.create', args: { orderId: 'gid://shopify/Order/9001', lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } }
     const outbox = openOutbox({ db, now: clock, requestId: fresh('req'), facts: outboxFacts({
       db, hubAccounts: async () => HUB_FACTS,
-      cardFacts: async () => factsView({ orders: null, variants: null, refund: { problem: 'amount_changed', suggestedMinor: 320, lines: [] } }),
+      cardFacts: async () => factsView({ orders: null, variants: null, refund: { problem: 'amount_changed', suggestedMinor: 320, lines: [], payments: [] } }),
     }), schedule: async () => {} })
     const r = await outbox.requestSteps(requestCtx({ nowMs: now, chatId: FIX }), [tag([1]), refund])
     expect(r).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: 2, text: expect.stringContaining('$3.20') })

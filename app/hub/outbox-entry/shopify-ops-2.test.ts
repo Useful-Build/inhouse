@@ -320,7 +320,7 @@ describe('shopify.refund.create', () => {
     const five = { shopMoney: { amount: '5.00', currencyCode: 'USD' }, presentmentMoney: { amount: '5.00', currencyCode: 'USD' } }
     const decided = (left: number) => decideRefund({
       order: { id: ORDER(9001), currencyCode: 'USD', presentmentCurrencyCode: 'USD', suggestedRefund: {
-        amountSet: five, suggestedTransactions: [{ amountSet: five, gateway: 'manual', kind: 'SUGGESTED_REFUND', parentTransaction: { id: 'gid://shopify/OrderTransaction/1' } }] } },
+        amountSet: five, suggestedTransactions: [{ amountSet: five, gateway: 'manual', kind: 'SUGGESTED_REFUND', parentTransaction: { id: 'gid://shopify/OrderTransaction/1', manualPaymentGateway: false } }] } },
       lineItems: [{ id: LINE(90011), refundableQuantity: left, unfulfilledQuantity: 0 }],
     }, args)
     expect(decided(2).ok).toBe(true)

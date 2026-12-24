@@ -30,6 +30,8 @@ export interface RefundFacts {
   problem: RefundProblem | null
   suggestedMinor: number | null
   lines: ({ id: string } & ((VariantFacts & { left: number }) | NotFound))[]
+  /** The payments the money goes back to. `manual`: Shopify only records it, and someone pays the customer by hand. */
+  payments: { name: string | undefined; minor: number; manual: boolean }[]
 }
 
 /**
@@ -129,6 +131,7 @@ const Answer = z.discriminatedUnion('ok', [
           z.object({ id: z.string().regex(LINE_GID), found: z.literal(true), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable(), left: z.number().int().min(0) }),
           z.object({ id: z.string().regex(LINE_GID), found: z.literal(false) }),
         ])).max(50),
+        payments: z.array(z.object({ name: z.string().max(1000), minor: z.number().int().min(1), manual: z.boolean() })).max(10),
       }).optional(),
     }),
   }),
@@ -170,7 +173,11 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
         currency: o.total?.currencyCode,
       })),
       variants: variants === null ? null : variants.map(v => (v.found ? { id: v.id, ...named(v) } : { id: v.id, found: false as const })),
-      ...(refund ? { refund: { ...refund, lines: refund.lines.map(l => (l.found ? { id: l.id, ...named(l), left: l.left } : { id: l.id, found: false as const })) } } : {}),
+      ...(refund ? { refund: {
+        ...refund,
+        lines: refund.lines.map(l => (l.found ? { id: l.id, ...named(l), left: l.left } : { id: l.id, found: false as const })),
+        payments: refund.payments.map(p => ({ ...p, name: cardText(p.name, DETAIL_TEXT_MAX.product) })),
+      } } : {}),
     },
   }
 }
@@ -213,6 +220,12 @@ export function refundLineRow(f: CardFactsView, lineItemId: string, quantity: nu
   if (l === undefined) return undefined
   if (!l.found) return { ref, quantity, notFound: true }
   return row({ ref, product: l.product, sku: l.sku, quantity })
+}
+
+/** One row per payment a refund goes back to, each with its amount in words. None when it all goes to one: the order's row has it. */
+export function refundPaymentRows(f: CardFactsView, words: (minor: number) => string): ActionDetailRow[] {
+  const payments = f.refund?.payments ?? []
+  return payments.length < 2 ? [] : payments.map((p, i) => row({ ref: `Payment ${i + 1}`, product: p.name, amount: words(p.minor) }))
 }
 
 /** Rows as a detail: only when every id has one (a part-read list is never shown as if whole). */

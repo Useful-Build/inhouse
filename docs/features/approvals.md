@@ -152,7 +152,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a card's outcome names an order as the shop does ("Sent. order #1042: vip", "Orders #1042, #1043 went
             out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
-            says "refund on order #1042: 24.90 USD" with no refund id, a draft order its store name ("draft order #D12: 3
+            says "refund on order #1042: 24.90 USD" with no refund id (one to a manual payment goes on, for the agent too: "Shopify only
+            recorded it, so someone has to pay the customer 24.90 USD by hand"), a draft order its store name ("draft order #D12: 3
             items") and a stock change only its quantity ("stock +20"), none with a location or item number; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
@@ -232,7 +233,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             refund's card also says which items haven't shipped, so are cancelled, and which have, so are counted as
             returned (a refund with both names the items of each); if that changes, a line that shipped only in part
             included, before it goes out, nothing is sent and the card says why (a card asked for before
-            cards said so goes out as before). A
+            cards said so goes out as before). A refund asked for before cards named manual payments, or while the store
+            couldn't be read, doesn't say beforehand that someone has to pay by hand; its sent words do. The split over
+            payments is the store's when asked: the send uses Shopify's own at that moment, for the same total. A
             restock of a shipped item, or on a store with several locations, isn't tried on a real store yet (#531); one of an
             unshipped item is.
 
@@ -323,7 +326,12 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             7366245810432 the server's title carries for the agent; the id stays when the store wasn't read or no longer has
             the order, and when the name is the same number, as in the demo's "order 4512"), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
-            order or a refund (whose note says its amount wasn't checked either); a refund Shopify would refuse as it is
+            order or a refund (whose note says its amount wasn't checked either); a refund on an order paid by a manual
+            method (cash on delivery, a bank transfer, "Mark as paid": Shopify's own mark, not the method's name) says there
+            "Shopify only records this refund. Someone has to pay the customer $24.90 by hand.", or for a part "Shopify only
+            records $14.90 of this refund. Someone has to pay the customer that part by hand.", also under a closed step of a
+            whole fix and in Slack, and a refund that goes back to several payments has a row for each ("To Gift card",
+            $10.00); a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
             a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
             Moves money")
@@ -333,7 +341,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             Approvals, the table, the sheet and its search, the send on the demo clock, No; both themes),
             e2e/visual.spec.ts (act-chat-batch, pop-batch-sheet, act-approvals), src/screens/chat/AskCard.test.ts,
             src/screens/chat/BatchSheet.test.ts, src/screens/chat/item-detail.test.ts,
-            server/outbox/card-details.test.ts, src/screens/chat/ask-card.property.test.ts,
+            server/outbox/card-details.test.ts, hub/packs/ecommerce-shopify/write/card-facts.test.ts (what a refund's payments say
+            before the yes and once sent), src/screens/chat/ask-card.property.test.ts,
             server/outbox/operations/operations.test.ts (rows and titles), src/agent/contract/agent.contract.test.ts
             (both targets: pages in order, an answer must name what it covers, stale totals refused)
 

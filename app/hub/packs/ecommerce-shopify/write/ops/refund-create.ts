@@ -19,7 +19,11 @@
 //    - a line to restock isn't as the person approved it (`shipping_changed`): the card said a cancel or a return
 //      (`restockAs`), and which one Shopify is told follows what has shipped by the time of the send. A cancel that went
 //      out as a return would refund a parcel on its way and count units back that have left.
-//    The same check answers for the card before anyone is asked (`refundFacts`), with each line's name.
+//    The same check answers for the card before anyone is asked (`refundFacts`), with each line's name and each payment.
+//    Each payment says whether it was manual (cash on delivery, a bank transfer, "Mark as paid"): Shopify only records a
+//    refund to one and moves no money, so the card and the answer's `ref` say someone has to pay it by hand. It's Shopify's
+//    own mark (`OrderTransaction.manualPaymentGateway`, a Boolean!, Admin API 2026-10, read 2026-12-24), never the gateway's
+//    name; an answer without it doesn't read.
 // 2. The mutation, carrying each restocked line's location (REST's Refund requires one for a return or a cancel, and
 //    GraphQL doesn't say what happens without it), the amount explicitly in its transactions (each suggested transaction's parent and gateway),
 //    the currency, whether Shopify sends its own refund email (`notify`) and the idempotency key, so a later "try again"
@@ -29,7 +33,7 @@
 // (`field: null`), the shape of Shopify's idempotency errors: a refund under the same key may be running or done.
 import { z } from 'zod'
 import { CARD_FACTS_CAPS } from '../../../../index/contract'
-import type { CardLineFacts, CardRefundFacts, RefundAsk, RefundProblem } from '../../../../index/contract'
+import type { CardLineFacts, CardPaymentFacts, CardRefundFacts, RefundAsk, RefundProblem } from '../../../../index/contract'
 import { hubError } from '../../../../index/errors'
 import { cap } from '../../shape'
 import { writeErr } from '../provider'
@@ -66,7 +70,7 @@ export const RefundCreateArgsSchema = z.strictObject({
 export type RefundCreateArgs = z.infer<typeof RefundCreateArgsSchema>
 
 type RestockType = 'NO_RESTOCK' | 'RETURN' | 'CANCEL'
-type Looked = { transactions: { parentId: string; gateway: string; amount: string }[]; restockTypes: RestockType[] }
+type Looked = { transactions: { parentId: string; gateway: string; amount: string }[]; payments: CardPaymentFacts[]; restockTypes: RestockType[] }
 
 export const REFUND_LOOKUP_QUERY = `query RefundSuggestion($orderId: ID!, $refundLineItems: [RefundLineItemInput!]!, $shippingAmount: Money, $lineItemIds: [ID!]!) {
   order(id: $orderId) {
@@ -96,9 +100,11 @@ export const REFUND_LOOKUP_QUERY = `query RefundSuggestion($orderId: ID!, $refun
           }
         }
         gateway
+        formattedGateway
         kind
         parentTransaction {
           id
+          manualPaymentGateway
         }
       }
     }
@@ -171,8 +177,12 @@ export function refundFacts(data: Record<string, unknown>, a: RefundAsk): CardRe
     problem,
     suggestedMinor: money(obj(obj(obj(data.order)?.suggestedRefund)?.amountSet)?.shopMoney, a.amount.currency),
     lines,
+    payments: c.ok ? c.value.payments : [],
   }
 }
+
+/** How much of a refund Shopify only records, for someone to pay by hand, in minor units. */
+const byHand = (payments: readonly CardPaymentFacts[]) => payments.reduce((sum, p) => sum + (p.manual ? p.minor : 0), 0)
 
 function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
   const currency = a.amount.currency
@@ -195,17 +205,22 @@ function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
   const raw = suggested?.suggestedTransactions
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10) return no('transactions')
   const transactions: Looked['transactions'] = []
+  const payments: CardPaymentFacts[] = []
   let total = 0
   for (const t of raw) {
     const tx = obj(t)
-    const parentId = obj(tx?.parentTransaction)?.id
+    const parent = obj(tx?.parentTransaction)
+    const parentId = parent?.id
     const minor = money(obj(tx?.amountSet)?.presentmentMoney, currency)
     if (!tx || tx.kind !== 'SUGGESTED_REFUND' || typeof tx.gateway !== 'string' || !GATEWAY.test(tx.gateway)
       || typeof parentId !== 'string' || !TRANSACTION_GID.test(parentId) || minor === null || minor < 1) {
       return no('transactions')
     }
+    if (typeof parent?.manualPaymentGateway !== 'boolean') return no('lookup')
     total += minor
     transactions.push({ parentId, gateway: tx.gateway, amount: fromMinor(minor, currency) })
+    const name = typeof tx.formattedGateway === 'string' && tx.formattedGateway.trim() !== '' ? tx.formattedGateway : tx.gateway
+    payments.push({ name: cap({ truncated: false }, name, CARD_FACTS_CAPS.payment), minor, manual: parent.manualPaymentGateway })
   }
   if (total !== a.amount.minor) return no('transactions')
 
@@ -223,7 +238,7 @@ function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
       restockTypes.push(now === 'return' ? 'RETURN' : 'CANCEL')
     }
   }
-  return { ok: true, value: { transactions, restockTypes } }
+  return { ok: true, value: { transactions, payments, restockTypes } }
 }
 
 export const refundLookup = (a: RefundAsk): MutationDoc => ({
@@ -262,7 +277,7 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
       },
     }
   },
-  read: (data, a) => {
+  read: (data, a, looked) => {
     const refund = obj(obj(data.refundCreate)?.refund)
     const num = typeof refund?.id === 'string' ? REFUND_GID.exec(refund.id)?.[1] : undefined
     const refunded = money(obj(refund?.totalRefundedSet)?.shopMoney, a.amount.currency)
@@ -270,7 +285,10 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
     const outcome = rootOutcome(data.refundCreate, 'refund', () => num !== undefined && refunded === a.amount.minor, 'null_field')
     if (outcome === 'done') {
       const order = ORDER_GID.exec(a.orderId)?.[1] ?? 'order'
-      return { ok: true, value: { ref: `refund ${num} on order ${order}: ${fromMinor(a.amount.minor, a.amount.currency)} ${a.amount.currency}` } }
+      const words = (minor: number) => `${fromMinor(minor, a.amount.currency)} ${a.amount.currency}`
+      const hand = byHand(looked.payments)
+      const recorded = hand === 0 ? '' : `. Shopify only recorded ${hand === a.amount.minor ? 'it' : `${words(hand)} of it`}, so someone has to pay the customer ${words(hand)} by hand`
+      return { ok: true, value: { ref: `refund ${num} on order ${order}: ${words(a.amount.minor)}${recorded}` } }
     }
     if (outcome === 'refused') return writeErr('upstream_rejected', 'no')
     // A refund that came back with another amount went out: a person checks it.

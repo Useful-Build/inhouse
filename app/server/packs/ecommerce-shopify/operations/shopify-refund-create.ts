@@ -11,7 +11,7 @@
 // says whether it will.
 import { z } from 'zod'
 import { currencyDigits } from '../../../../shared/currency-digits.ts'
-import { detailOf, orderRow, refundLineRow, type CardFactsView } from '../../../outbox/detail.ts'
+import { detailOf, orderRow, refundLineRow, refundPaymentRows, type CardFactsView } from '../../../outbox/detail.ts'
 import { shopScope } from './shopify-order-tags.ts'
 import type { MoneyAmount, OperationEntry } from '../../../outbox/operations/types.ts'
 
@@ -79,6 +79,15 @@ const emailWords = (a: RefundArgs) => `The customer gets Shopify’s refund emai
 
 const UNCHECKED_NOTE = 'Shopify couldn’t be asked for the items’ names or to check the amount.'
 
+/** Said before the yes when all or part of the money was paid outside Shopify: no refund there moves it. */
+function byHandNote(a: RefundArgs, f: CardFactsView): string | null {
+  const minor = (f.refund?.payments ?? []).reduce((sum, p) => sum + (p.manual ? p.minor : 0), 0)
+  if (minor === 0) return null
+  const amount = moneyWords({ minor, currency: a.amount.currency })
+  return minor === a.amount.minor ? `Shopify only records this refund. Someone has to pay the customer ${amount} by hand.`
+    : `Shopify only records ${amount} of this refund. Someone has to pay the customer that part by hand.`
+}
+
 /** Why Shopify would refuse this refund as it is now, for the agent to put right or tell the person. */
 function refundProblem(a: RefundArgs, f: CardFactsView): string | null {
   const r = f.refund
@@ -140,7 +149,9 @@ export const shopifyRefundCreate: OperationEntry<RefundArgs> & { key: 'shopify.r
   detail: (a, f) => {
     const order = orderRow(f, a.orderId, { words: moneyWords(a.amount), currency: a.amount.currency })
     if (f.refund === undefined) return order === undefined ? null : { rows: [order], note: UNCHECKED_NOTE }
-    return detailOf([order, ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity))])
+    const rows = detailOf([order, ...a.lines.map(l => refundLineRow(f, l.lineItemId, l.quantity)), ...refundPaymentRows(f, minor => moneyWords({ minor, currency: a.amount.currency }))])
+    const note = byHandNote(a, f)
+    return note === null ? rows : { rows: rows?.rows ?? [], note }
   },
   unreadNote: UNCHECKED_NOTE,
   problem: refundProblem,
