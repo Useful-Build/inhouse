@@ -24,8 +24,8 @@ export interface ActivityTemplate {
 }
 
 export const ACTIVITY_TEMPLATES = {
-  // A team routine's run reads "Ran a routine" (its trace opens the steps); the closes `lost` and
-  // `missed` and a failure are problem lines keyed `slot_key|lost`, `slot_key|missed`, `slot_key`.
+  // A team routine's run reads "Ran a routine" (its trace opens the steps); the closes `lost`,
+  // `missed` and `refused` and a failure are problem lines keyed `slot_key|lost`, `slot_key|missed`, `slot_key|refused`, `slot_key`.
   routine_ran: {
     kind: 'read', source: 'routine-slot',
     text: 'Ran a routine', why: 'Its time came', result: 'It finished', who: 'Your Inhouse agent',
@@ -39,6 +39,11 @@ export const ACTIVITY_TEMPLATES = {
   routine_lost: {
     kind: 'problem', source: 'routine-slot',
     text: 'A routine stopped without an end', why: 'No end came in time', result: 'Its result was not saved', who: 'Your Inhouse agent',
+    fields: {},
+  },
+  routine_refused: {
+    kind: 'problem', source: 'routine-slot',
+    text: "A routine couldn't start", why: 'The agent was paused, at its spending limit or hit an error', result: "It didn't run", who: 'Your Inhouse agent',
     fields: {},
   },
   routine_failed: {

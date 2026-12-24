@@ -22,7 +22,7 @@ import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
-import { doesWord, lastRowWords, listWords, manages, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
+import { doesWord, listWords, manages, personalNote, rowLastRun, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
@@ -138,7 +138,7 @@ function SectionHead({ id, title, note }: { id: string; title: string; note: str
 const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: RoutineDef, now: number) => {
   const own = runs.find(x => x.routine === r.id)
   if (own) return lastRunLine(own, now)
-  return r.last ? lastRowWords(r.last, now) : undefined
+  return rowLastRun(r, now)
 }
 
 function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ctx: Ctx; phone: boolean; paused: boolean; actions: Actions; current: boolean }) {
