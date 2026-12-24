@@ -68,9 +68,9 @@ const writerOf = async (scope: ToolScope, deps: ToolDeps) => ({
   memberId: scope.memberId, othersRead: scope.othersRead === true, nowMs: scope.nowMs, requestId: scope.requestId,
   typed: (scope.personAsking === true && scope.othersRead !== true ? await deps.saidAlone?.(scope) : null) ?? undefined,
 })
-/** After a team write: the admins' bell settles if nothing waits any more, and whoever's proposal it ended hears how (`how`: whether it is what they asked for, or that a newer proposal took its place). */
-async function settled(scope: ToolScope, deps: ToolDeps, was: Fact, now: Fact, how: boolean | 'replaced'): Promise<void> {
-  if (was.status === 'waiting' || was.pending !== null) await bells(deps).decided(was, { approved: how, by: scope.memberId, nowMs: scope.nowMs, now })
+/** After a team write: the admins' bell settles if nothing waits any more, and whoever's proposal it ended hears how (`ended`: whether it is what they asked for, or that a newer proposal took its place). */
+async function settled(scope: ToolScope, deps: ToolDeps, was: Fact, now: Fact, ended: boolean | 'replaced'): Promise<void> {
+  if (was.status === 'waiting' || was.pending !== null) await bells(deps).decided(was, { approved: ended, by: scope.memberId, nowMs: scope.nowMs, now })
   await bells(deps).settleWaiting(scope.nowMs)
 }
 
