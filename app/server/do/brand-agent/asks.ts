@@ -6,15 +6,16 @@
 //    recorded here with its deadline, so a waiter that dies is noticed.
 //  - Who tells the agent the result (`outbox_actions.report`, the functions below): `tool` (the waiter returned it inline),
 //    `later` (it couldn't, so a resume turn will), `resume` (a resume turn was claimed and is submitted with the key
-//    `act_<id>`) or `none` (no one to tell: the chat deleted, the asker removed, the job cancelled). A doubled report is
-//    harmless; a missing one is not. The rules:
+//    `act_<id>`) or `none` (no one to tell: the chat deleted, the asker removed, the asking turn stopped by its person, the
+//    job cancelled). A doubled report is harmless; a missing one is not. The rules:
 //     * the waiter claims `tool` only from NULL and only while the asking turn is live, and checks again after the write:
 //       a turn that died in between flips the row to `later`;
 //     * a waiter that returns without a final state writes `later`;
-//     * a turn that ends any way but `done` flips its `tool` rows to `later` (its answer may never have reached the model);
+//     * a turn that ends any way but `done` flips its `tool` rows to `later` (its answer may never have reached the model),
+//       but the ones delivered to a turn that ended at its own limit with its session saved: that session holds them;
 //     * when an action is final, `action-deliver:<id>` claims `resume` when the report is `later`, or NULL with the asking
 //       turn gone, or `tool` whose waiter died without returning the result; and submits one turn into the chat. A
-//       refused submit is tried again later with the same key.
+//       refused submit is tried again later with the same key; one refused for a damaged session waits for Start fresh.
 //  The resume turn's text comes from the action texts port (`ActionTexts`, wired by M2-G): while it is null no resume
 //  turn is sent, and the report stays `later` or NULL; the sweep picks such rows up again once it is wired.
 //  M2-G (from #444's review): a resume turn goes in whenever the chat and its owner are there, even when the asking
@@ -41,7 +42,7 @@ import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
 import { inSlack } from '../../slack/shared.ts'
-import type { AgentCore } from './core.ts'
+import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
@@ -166,15 +167,18 @@ export interface DeliverFacts {
   nowMs: number
   turnLive(turnId: string): boolean
   wait(actionId: string): WaitRecord | null
-  /** No one to tell: the chat deleted or missing, the asker removed, the action's job cancelled. */
+  /** No one to tell: the chat deleted or missing, the asker removed, the asking turn stopped or its job cancelled. */
   gone(row: ReportRow): Promise<boolean>
   /** Whether resume turns are on (the action texts port is wired, M2-G). */
   resumes: boolean
-  /** Submits the resume turn with the key `act_<id>`. `retry`: refused for now, try again with the same key. */
-  submitResume(row: ReportRow): Promise<'submitted' | 'retry' | 'gone'>
+  /**
+   * Submits the resume turn with the key `act_<id>`. `retry`: refused for now, try again with the same key. `parked`:
+   * refused until the person starts the chat fresh, which delivers it again (`onSessionReset`).
+   */
+  submitResume(row: ReportRow): Promise<'submitted' | 'retry' | 'parked' | 'gone'>
 }
 
-export type DeliverOutcome = 'not_final' | 'reported' | 'waiting_turn' | 'waiting_waiter' | 'none' | 'off' | 'submitted' | 'retry'
+export type DeliverOutcome = 'not_final' | 'reported' | 'waiting_turn' | 'waiting_waiter' | 'none' | 'off' | 'submitted' | 'retry' | 'parked'
 
 /**
  * One delivery pass for one action (the `action-deliver` task). Safe to run any number of times: every change is a
@@ -211,13 +215,13 @@ export async function deliverReport(f: DeliverFacts, actionId: string): Promise<
     await f.store.set(actionId, 'none', ['resume'])
     return { outcome: 'none' }
   }
-  return { outcome: 'submitted' }
+  return { outcome: r }
 }
 
-/** A turn's end: its `tool` rows flip to `later` unless it ended `done`. Returns the turn's actions, for delivery. */
-export async function turnEndedReports(store: ReportStore, actionIds: readonly string[], outcome: string | null): Promise<void> {
+/** A turn's end: its `tool` rows flip to `later` unless it ended `done`, or its saved session holds the result (`kept`). */
+export async function turnEndedReports(store: ReportStore, actionIds: readonly string[], outcome: string | null, kept: (actionId: string) => boolean): Promise<void> {
   if (outcome === 'done') return
-  for (const id of actionIds) await store.set(id, 'later', ['tool'])
+  for (const id of actionIds) if (!kept(id)) await store.set(id, 'later', ['tool'])
 }
 
 // ---------- the action texts port ----------
@@ -422,7 +426,10 @@ export class Asks {
     const asked = this.p.sql.exec<{ action_id: string }>(
       'SELECT action_id FROM ask_parts WHERE turn_id = ? UNION SELECT action_id FROM ask_waits WHERE turn_id = ?', turnId, turnId).toArray().map(r => r.action_id)
     const ids = [...new Set([...made, ...asked])]
-    await turnEndedReports(d1Reports(this.p.db), ids, t?.outcome ?? null)
+    // Never a turn the server cut (`fenced`, the gate's spend limit too): a result on its way in may not have been saved.
+    const savedAtLimit = t !== null && t.outcome === 'failed' && (t.failure === 'max_turns' || t.failure === 'turn_budget')
+      && t.fenced === 0 && t.saw_checkpoint === 1 && t.mirror_error === 0
+    await turnEndedReports(d1Reports(this.p.db), ids, t?.outcome ?? null, id => savedAtLimit && this.wait(id)?.delivered === true)
     for (const id of ids) this.changed(id)
   }
 
@@ -474,17 +481,42 @@ export class Asks {
     return { done: true }
   }
 
-  /** No one to tell: the chat deleted or not there, the asker no longer an active member, the job cancelled. */
+  /** Route 49's reset (core.ts `addSessionResetHook`): the results its damaged session held back (`parked`) are delivered now. */
+  onSessionReset(chatId: string): void {
+    for (const r of this.p.sql.exec<{ action_id: string }>(
+      'SELECT DISTINCT p.action_id FROM ask_parts p JOIN turns t ON t.turn_id = p.turn_id WHERE t.chat_id = ?', chatId).toArray()) this.changed(r.action_id)
+  }
+
+  /** The turn that asked for the action, the last one when a later turn asked for the same card again; null once its row is gone. */
+  private asker(row: ReportRow): TurnRow | null {
+    const last = this.p.sql.exec<{ turn_id: string }>('SELECT turn_id FROM ask_parts WHERE action_id = ? ORDER BY at_ms DESC, rowid DESC LIMIT 1', row.id).toArray()[0]
+    const id = last?.turn_id ?? row.turnId
+    return id === null ? null : this.p.core.turn(id)
+  }
+
+  /**
+   * The job the action was asked in. Its own is stamped when its tool is called; a job's root turn asks before it becomes
+   * the job, so its actions name none, and the asking turn's own job stands in, or the job that turn was itself a resume of.
+   */
+  private jobOf(row: ReportRow, asking: TurnRow | null): string | null {
+    return row.jobId ?? asking?.job_id ?? asking?.asked_job_id ?? null
+  }
+
+  /** The person ended the task the action was asked in: they stopped the turn that asked, or its job was cancelled. */
+  private calledOff(row: ReportRow): boolean {
+    const asking = this.asker(row)
+    if (asking?.person_stop === 1) return true
+    const jobId = this.jobOf(row, asking)
+    return jobId !== null && this.p.sql.exec("SELECT 1 FROM jobs WHERE job_id = ? AND outcome = 'cancelled'", jobId).toArray().length > 0
+  }
+
+  /** No one to tell: the chat deleted or not there, the asker no longer an active member, or the task called off. */
   private async gone(row: ReportRow): Promise<boolean> {
     const chat = await first<{ deleted_at_ms: number | null }>(this.p.db, stmt('SELECT deleted_at_ms FROM chats WHERE id = ?', row.chatId))
     if (!chat || chat.deleted_at_ms !== null) return true
     const asker = await first<{ status: string; kind: string }>(this.p.db, stmt('SELECT status, kind FROM members WHERE id = ?', row.askedBy))
     if (!asker || asker.status !== 'active' || asker.kind !== 'person') return true
-    if (row.jobId !== null) {
-      const job = this.p.sql.exec<{ outcome: string | null }>('SELECT outcome FROM jobs WHERE job_id = ?', row.jobId).toArray()[0]
-      if (job?.outcome === 'cancelled') return true
-    }
-    return false
+    return this.calledOff(row)
   }
 
   /**
@@ -493,7 +525,7 @@ export class Asks {
    * model off now: the brand's default model. A chat this object never ran has no owner here: gone. No usable model at
    * all: tried again later.
    */
-  private async submitResume(row: ReportRow, full: OutboxActionRow): Promise<'submitted' | 'retry' | 'gone'> {
+  private async submitResume(row: ReportRow, full: OutboxActionRow): Promise<'submitted' | 'retry' | 'parked' | 'gone'> {
     const asking = row.turnId === null ? null : this.p.core.turn(row.turnId)
     const owner = asking?.owner_id
       ?? this.p.sql.exec<{ owner_id: string }>('SELECT owner_id FROM chat_state WHERE chat_id = ?', row.chatId).toArray()[0]?.owner_id
@@ -509,6 +541,8 @@ export class Asks {
     }
     const next = this.resumeTry(row)
     if ('done' in next) return next.done
+    // Called off since the resume was claimed (a try held back by a pause or a damaged session).
+    if (this.calledOff(row)) return 'gone'
     const n = next.n
     const text = await this.resumeText(full, owner)
     const turn: SubmitTurn = {
@@ -526,10 +560,8 @@ export class Asks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      // The action's job is stamped when its tool is called; a job's root turn asks before it becomes the job, so its
-      // actions name none, and the asking turn's own job stands in, or the job that turn was itself a resume of
-      // (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
-      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: row.jobId ?? asking?.job_id ?? asking?.asked_job_id ?? null })
+      // The job it is the tail of (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: this.jobOf(row, asking) })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'
@@ -537,6 +569,7 @@ export class Asks {
     if (!('refused' in answer)) return 'submitted'
     const { code, reason } = answer.refused
     if (reason !== undefined && RETRY_REFUSALS.has(reason)) return 'retry'
+    if (reason === 'session_damaged') return 'parked'
     if (code === 'not_found' || code === 'forbidden') return 'gone'
     console.error({ event: 'action_resume_refused', actionId: row.id, code, reason: reason ?? null })
     return 'gone'

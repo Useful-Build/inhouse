@@ -449,6 +449,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly finalHooks: ((t: TurnRow) => void)[] = []
   /** Hooks run in the admission's synchronous step, for a person's own new message only (never a retried send). */
   protected readonly personMessageHooks: ((chatId: string) => void)[] = []
+  /** Hooks run in the synchronous step of the owner's session reset (route 49). */
+  protected readonly sessionResetHooks: ((chatId: string) => void)[] = []
 
   /**
    * Writes the turn's fixed rows to D1 (idempotent: the same ids and positions every time). True once they're in; a

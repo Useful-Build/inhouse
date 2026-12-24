@@ -274,7 +274,15 @@ export class JobEngine {
    */
   personStopped(t: TurnRow, spare: boolean): void {
     this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', t.turn_id)
+    // An action it asked may have settled while it ran: the turn queued to carry on from that result is stopped with it.
+    this.stopResults("state = 'queued' AND client_key IN (SELECT 'act_' || action_id FROM ask_parts WHERE turn_id = ?)", t.turn_id)
     if (t.job_id !== null) this.endJob(t.job_id, 'cancelled', spare ? t.turn_id : undefined)
+  }
+
+  /** Stops the unfinished turns that carry on from an action's result and match `where`. */
+  private stopResults(where: string, arg: string): void {
+    const turns = this.h.sql.exec<TurnRow>(`SELECT * FROM turns WHERE source = 'action' AND state IN ('queued', 'starting', 'live') AND fenced = 0 AND ${where}`, arg).toArray()
+    for (const t of turns) this.h.stop(t)
   }
 
   /** `POST /api/jobs/:id/cancel` (the chat's owner only): one synchronous step; an ended job answers as it is. */
@@ -340,6 +348,8 @@ export class JobEngine {
       if (outcome === 'time' && t.state === 'live') this.cut(t, 'job_deadline')
       else this.h.stop(t)
     }
+    // A result asked before the job existed comes back in a turn that is none of the job's own: cancelled, it ends too.
+    if (outcome === 'cancelled') this.stopResults('asked_job_id = ?', jobId)
     // The job's question closes with it, whatever ended it and whatever the job's state said (its deferred turn may sit
     // between its checkpoint and `released`): a later answer can't resume an ended job, and the chat takes messages again.
     if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`)

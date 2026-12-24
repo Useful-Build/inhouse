@@ -32,6 +32,7 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
   addPersonMessageHook(h: (chatId: string) => void): void { this.personMessageHooks.push(h) }
+  addSessionResetHook(h: (chatId: string) => void): void { this.sessionResetHooks.push(h) }
 
   // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
   // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never

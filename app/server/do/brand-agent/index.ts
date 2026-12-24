@@ -178,6 +178,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.addFinalHook(t => slackTurnFinal(sql, sched, t, now()))
       // Their new message takes the chat's waiting check-back: its reply answers with the job in mind.
       this.core.addPersonMessageHook(chatId => this.checkBacks().onPersonMessage(chatId))
+      // Start fresh: what settled while the session was damaged is told to the new one.
+      this.core.addSessionResetHook(chatId => this.asks().onSessionReset(chatId))
       this.core.ensureSeeds()
       await sched.syncAlarm()
     })
