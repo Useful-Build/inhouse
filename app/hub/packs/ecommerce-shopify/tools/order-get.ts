@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, ORDER_GET } from '../documents'
 import { buildQuery } from '../search'
-import { cap, capNullable, enumValue, fail, instant, money, nullableInstant, runQuery, within, zHasNext, zInt, zMoneyBag, type Cut } from '../shape'
+import { cap, capNullable, enumValue, fail, instant, money, nullableInstant, runQuery, within, zHasNext, zId, zInt, zMoneyBag, type Cut } from '../shape'
 import { mapOrderCore, orderCore } from './orders-search'
 
 const L = LIMITS.orderGet
@@ -47,7 +47,7 @@ const parser = z.object({
           ...orderCore,
           lineItems: z.object({
             nodes: z.array(
-              z.object({ sku: z.string().nullable(), title: z.string(), currentQuantity: zInt, unfulfilledQuantity: zInt, originalUnitPriceSet: zMoneyBag }),
+              z.object({ id: zId, sku: z.string().nullable(), title: z.string(), currentQuantity: zInt, unfulfilledQuantity: zInt, originalUnitPriceSet: zMoneyBag }),
             ),
             pageInfo: zHasNext,
           }),
@@ -87,6 +87,8 @@ function map(d: Data, name: string) {
     order: {
       ...mapOrderCore(o, cut),
       lines: within(o.lineItems.nodes, L.lines).map(l => ({
+        // What a refund names its items by.
+        id: l.id,
         sku: capNullable(cut, l.sku, CAPS.sku),
         title: cap(cut, l.title, CAPS.title),
         quantity: l.currentQuantity,
