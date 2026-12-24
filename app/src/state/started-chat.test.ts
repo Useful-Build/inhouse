@@ -36,7 +36,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@cli
 
 
 const KEY = 'inhouse.ui.session.v1'
-const saved = () => JSON.parse(storage.get(KEY) ?? 'null') as { started: { id: string }[]; drafts: Record<string, { text: string }> } | null
+const saved = () => JSON.parse(storage.get(KEY) ?? 'null') as { started: { id: string }[]; queued: Record<string, { text: string }[]> } | null
 
 /** The server: the chats it was asked to make, by id, and every create it was sent. `holdFirstCreate`: the first create
  *  never answers (the page leaves before it does) and makes nothing. */
@@ -173,12 +173,12 @@ test('a reload before the server answered the create keeps the chat and its ques
 
   const again = await load(be)
   expect(saved()?.started.map(c => c.id), 'the unconfirmed chat is saved').toEqual([id])
-  expect(saved()?.drafts[id]?.text, 'its question is saved as its draft').toBe(Q)
+  expect(saved()?.queued[id]?.map(q => q.text), 'its question is saved as a message waiting to be sent').toEqual([Q])
   await again.until(s => s.started.length === 0)
   expect(be.creates, 'created again once the list was read without it').toEqual([id, id])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
   expect(again.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, TITLE]])
-  expect(again.ui().drafts[id]?.text, 'the question waits in its composer').toBe(Q)
+  expect(again.ui().queued[id]?.map(q => [q.text, q.paused]), 'the question waits, paused').toEqual([[Q, true]])
 
   // The next reload: the server has it, so nothing is saved as started and nothing is created.
   const third = await load(be)

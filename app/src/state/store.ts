@@ -26,7 +26,7 @@ import { NEW_TASK, openChatKey, own, without, isAnswering, composerActions, drop
 import type { UiState, UiActions, ChatAdds, ChatRun, QueuedMsg } from './store-types'
 import { DEFAULT_DEMO, demoSetupHidden, demoSwitches, loadDemo, saveDemo } from './store-demo'
 import { LOCAL, batches, logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, withAdds } from './store-helpers'
-import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty } from './store-session'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, unsentModels } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvalToastKey, approvals } from './store-approvals'
@@ -343,7 +343,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // With nothing answering a waiting message starts no run: its token counts as one that ended, so its send's answer says what to follow.
     if (!existing && busy) ended.add(token)
     else if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
-    if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }) }
+    if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }); unsentModels.set(local, mode.id) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
     const sending = (d: 1 | -1) => set(s => { const cur = own(s.runs, cid); return cur?.token === token ? { runs: { ...s.runs, [cid]: { ...cur, sends: Math.max(0, cur.sends + d) } } } : {} })
     if (existing && !busy) sending(1)
@@ -423,6 +423,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         pendingLocal.delete(local)
         if (busy) return
         ids.rename(local, result.messageId)
+        unsentModels.delete(local)
         updateChat(cid, c => ({ ...c, extras: c.extras.some(m => m.id === result.messageId) ? c.extras.filter(m => m.id !== local) : c.extras.map(m => (m.id === local ? { ...m, id: result.messageId } : m)) }))
       }
       const run = own(get().runs, cid)

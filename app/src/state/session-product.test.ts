@@ -100,7 +100,7 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
 const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY); return v === undefined ? null : JSON.parse(v) as Record<string, unknown> }
 
 /** What a product session may hold: these keys, chats with no messages, started chats with id, title and time only,
- *  queued messages with the person's words and model only, a card's answers so far as option places and own words, no run. */
+ *  queued messages with the person's words and model only (and whether each had a file or a quote), a card's answers so far as option places and own words, no run. */
 function expectContentFree(s: Record<string, unknown> | null, member: string) {
   expect(s).not.toBeNull()
   // A view choice another tab's save left out merges as missing (read back as its default).
@@ -108,7 +108,13 @@ function expectContentFree(s: Record<string, unknown> | null, member: string) {
   expect(Object.keys(s!).filter(k => !allowed.has(k))).toEqual([])
   expect(s!.member).toBe(member)
   for (const c of s!.started as object[]) expect(Object.keys(c).sort()).toEqual(['at', 'id', 'title'])
-  for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) expect(Object.keys(q).sort()).toEqual(['id', 'model', 'text'])
+  for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) {
+    const { lostFiles, lostQuote, ...rest } = q as Record<string, unknown>
+    expect(Object.keys(rest).sort()).toEqual(['id', 'model', 'text'])
+    // That there was a file or a quote, never which.
+    expect([undefined, true]).toContain(lostFiles)
+    expect([undefined, true]).toContain(lostQuote)
+  }
   for (const d of Object.values(s!.drafts as Record<string, { atts: unknown[] }>)) expect(d.atts).toEqual([])
   // The attached card: which card and the question, never its title or facts.
   const about = s!.todayAbout as Record<string, unknown> | null | undefined
@@ -138,7 +144,7 @@ const message: fc.Arbitrary<ChatMessage> = fc.oneof(
     fc.record({ type: fc.constant('suggestions' as const), questions: fc.array(marked, { minLength: 1, maxLength: 2 }) }),
   ) }),
 )
-/** The person's own question whose send hasn't answered: kept as a draft, so its words are theirs (no MARK). */
+/** The person's own question whose send hasn't answered: kept as a queued message, so its words are theirs (no MARK). */
 const unsent: fc.Arbitrary<ChatMessage> = fc.record({ id: id.map(x => `local-${x}`), role: fc.constant('user' as const), text: fc.string() })
 const thread = fc.array(fc.oneof({ weight: 4, arbitrary: message }, { weight: 1, arbitrary: unsent }), { maxLength: 3 })
 const adds = fc.record({ extras: thread, hidden: fc.dictionary(id, fc.constant(true as const), { maxKeys: 2 }) })
@@ -314,6 +320,47 @@ describe('a message queued over a running answer', () => {
     const again = await load()
     expect(again.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
   })
+})
+
+// A question asked in an idle chat, before the agent has it. Ways it fails: its words are gone after a reload when the
+// composer holds others, or when a second one is unsent; or it comes back without saying its file is gone.
+describe('a question the agent does not have yet', () => {
+  type Page = Awaited<ReturnType<typeof load>>
+  const file = async () => {
+    const { keepFile } = await import('./pending-files')
+    return [{ name: 'stock.csv', meta: '2 KB', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }]
+  }
+  const openChat = (page: Page) => page.store.useUi.setState({ page: 'chats', chatId: CHAT, fresh: false })
+  /** The open chat's question `text`, its send refused. */
+  const failedAsk = async (page: Page, text: string) => {
+    const { AgentError } = await import('../agent/types')
+    vi.spyOn((await import('../agent')).agent, 'send').mockRejectedValue(new AgentError('offline', 'x'))
+    await page.ui().ask(text)
+    expect(page.ui().extras.some(m => m.role === 'agent' && m.part.type === 'error')).toBe(true)
+  }
+  const waiting = (page: Page) => page.ui().queued[CHAT]?.map(q => [q.text, q.paused])
+
+  test('waits paused after a reload, and the words in the composer stay a draft', async () => {
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuck?')
+    page.ui().patch({ chatDraft: 'something else' })
+    const again = await load()
+    expect(waiting(again)).toEqual([['Which orders are stuck?', true]])
+    expect(again.ui().drafts[CHAT]?.text).toBe('something else')
+    expectContentFree(saved(), ME_ID)
+  })
+
+  test('two of them, one failed and one still uploading its file, both wait after a reload, in order', async () => {
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuck?')
+    vi.spyOn((await import('../agent')).agent, 'uploadFile').mockReturnValue(new Promise(() => {}))
+    void page.ui().ask('Only the outlet', { atts: await file() })
+    const again = await load()
+    expect(waiting(again)).toEqual([['Which orders are stuck?', true], ['Only the outlet', true]])
+  })
+
 })
 
 describe('words typed in New Task and not sent', () => {
