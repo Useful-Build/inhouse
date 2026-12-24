@@ -7,24 +7,36 @@ import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 import { personalDataIn, personalDataRefusal } from './personal-data.ts'
+import { memoryNotices } from './notices.ts'
 import { memoryStore } from './store.ts'
-import type { Fact, WriteRefusal } from './store.ts'
+import type { Fact, Pending, WriteRefusal } from './store.ts'
 
 const memoryId = MemoryIdSchema.describe('The `memory_id` that `memory_search` or `memory_list` returned, like "mem_…".')
 const text = z.string().trim().min(1).max(500).describe('The fact in one sentence, at most 500 characters.')
 
-/** A fact as the agent reads it. */
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+/** A fact as the agent reads it: the words that count. A proposal beside them is only in the answer to who made it. */
 const shown = (f: Fact) => ({
   memory_id: f.id,
   scope: f.scope,
   text: f.text,
   ...(f.status === 'waiting' ? { waiting_for_admin: true } : {}),
-  saved: new Date(f.createdAtMs).toISOString().slice(0, 10),
+  saved: day(f.createdAtMs),
+  ...(day(f.updatedAtMs) !== day(f.createdAtMs) ? { changed: day(f.updatedAtMs) } : {}),
 })
 const line = (f: Fact) => `- [${f.scope}] ${f.text} (memory_id: ${f.id})`
 
 const NOT_FOUND = (id: string) => refusal('not_found', `No saved fact you can see has memory_id "${id}". Use memory_search to find the fact and its memory_id, then try again.`)
 const CONFLICT = refusal('conflict', 'That fact changed while you were working on it. Search for it again and retry with what it says now.')
+
+const SOMEONE_ELSES = refusal('waiting_for_admin', "That fact waits for an admin's OK, so it can't be changed here. Don't save a second one: an admin can reject it in Settings > Team memory.")
+/** `: "the words"` of an earlier proposal, or that it was to retire the fact. */
+const earlier = (p: Pending) => (p.text === null ? ' to retire it' : `: "${p.text}"`)
+const replacedBy = (p: Pending | null) => (p === null ? '' : ` It replaces an earlier proposal${earlier(p)}.`)
+/** The closest saved facts, so two never say different things about one subject. No score decides: the agent reads them. */
+const closestWords = (facts: readonly Fact[]) => (facts.length === 0 ? '' : ` Closest saved facts: ${
+  facts.map(f => `"${f.text}" (memory_id: ${f.id}${f.status === 'waiting' ? ', waits for an admin' : ''})`).join('; ')
+}. If the new one replaces one of these, change that one with memory_update and take this one back with memory_forget.`)
 
 function refused(r: WriteRefusal, saving = true): ToolResult {
   switch (r.refused) {
@@ -37,21 +49,35 @@ function refused(r: WriteRefusal, saving = true): ToolResult {
   }
 }
 
+/** The most facts one search gives. */
+const SEARCH_MAX = 20
+
 const storeOf = (deps: ToolDeps) => memoryStore({ db: deps.db })
+const bells = (deps: ToolDeps) => memoryNotices({ db: deps.db })
 /** Whose saved facts a call reads: the person's with the team's, and the team's alone where others read the chat. */
 const readerOf = (scope: ToolScope) => (scope.othersRead ? SYSTEM_MEMBER_ID : scope.memberId)
-const hidden = async (scope: ToolScope, deps: ToolDeps, id: string) => scope.othersRead === true && (await storeOf(deps).visible(SYSTEM_MEMBER_ID, id)) === null
+const hidden = async (scope: ToolScope, deps: ToolDeps, id: string) => scope.othersRead === true && (await storeOf(deps).byId(id))?.scope !== 'brand'
+/** Who writes. Their own words: the person's own message (no check-back, job step or routine), in a chat nobody else reads. */
+const writerOf = (scope: ToolScope) => ({
+  memberId: scope.memberId, ownWords: scope.personAsking === true && scope.othersRead !== true, nowMs: scope.nowMs, requestId: scope.requestId,
+})
 
 /** The memory area's handlers (composed in ../index.ts). */
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   memory_search: tool({
     input: z.object({
       query: z.string().min(1).max(200).describe('Keywords, or "an exact phrase" in double quotes. Any of the words can match; best matches first.'),
-      limit: z.number().int().min(1).max(20).default(10).describe('At most this many facts (1 to 20).'),
+      limit: z.number().int().min(1).max(SEARCH_MAX).default(10).describe('At most this many facts (1 to 20).'),
     }).strict(),
     async call({ query, limit }, scope, deps) {
-      const facts = await storeOf(deps).search(readerOf(scope), query, limit, scope.nowMs)
+      // One extra row says whether more match.
+      const rows = await storeOf(deps).search(readerOf(scope), query, limit + 1)
+      const facts = rows.slice(0, limit)
       if (facts.length === 0) return answer(`Nothing saved matches "${query}". Try other words, or memory_list to look through everything.`, { facts: [] })
+      if (rows.length > limit) {
+        const wider = limit < SEARCH_MAX ? `narrower words, a higher limit (up to ${SEARCH_MAX}) or memory_list` : 'narrower words or memory_list'
+        return answer(`The ${limit === 1 ? 'closest fact' : `${limit} closest facts`}; more match. Use ${wider}.\n${facts.map(line).join('\n')}`, { facts: facts.map(shown), more: true })
+      }
       return answer(`${facts.length} saved ${facts.length === 1 ? 'fact matches' : 'facts match'}:\n${facts.map(line).join('\n')}`, { facts: facts.map(shown) })
     },
   }),
@@ -63,19 +89,21 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     }).strict(),
     async call({ scope: factScope, text: t }, scope, deps) {
       if (scope.othersRead && factScope === 'person') return refusal('others_read_this_chat', "Not saved: others read this chat, so a fact about one person isn't kept from it. They can tell Inhouse in a direct message. Don't save it for the team instead.")
-      const r = await storeOf(deps).save({ memberId: scope.memberId, scope: factScope, text: t, chatId: scope.chatId, nowMs: scope.nowMs, requestId: scope.requestId })
+      const r = await storeOf(deps).save({ ...writerOf(scope), scope: factScope, text: t, chatId: scope.chatId })
       if ('refused' in r) return refused(r)
       if ('duplicate' in r) return answer(`Already saved, nothing changed (memory_id: ${r.duplicate.id}).`, { fact: shown(r.duplicate), already_saved: true })
       const f = r.saved
+      if (f.status === 'waiting') await bells(deps).somethingWaits(scope.nowMs)
+      const close = closestWords(await storeOf(deps).closest(scope.memberId, f))
       const hasContact = f.scope === 'brand' && personalDataIn(f.text) !== null
       return answer(
-        f.scope === 'brand'
+        (f.scope === 'brand'
           ? f.status === 'active'
             ? `Saved for the team (memory_id: ${f.id}). It counts from now.`
             : hasContact
               ? `Saved for the team (memory_id: ${f.id}). It has contact details, so it waits for an admin's OK; don't rely on it until then.`
               : `Saved for the team (memory_id: ${f.id}). It waits for an admin's OK, so don't rely on it until then.`
-          : `Saved (memory_id: ${f.id}). It counts from now, for this person only.`,
+          : `Saved (memory_id: ${f.id}). It counts from now, for this person only.`) + close,
         { fact: shown(f) },
       )
     },
@@ -85,23 +113,29 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({ memory_id: memoryId, text }).strict(),
     async call({ memory_id, text: t }, scope, deps) {
       if (await hidden(scope, deps, memory_id)) return NOT_FOUND(memory_id)
-      const r = await storeOf(deps).update({ memberId: scope.memberId, id: memory_id, text: t, nowMs: scope.nowMs, requestId: scope.requestId })
+      const r = await storeOf(deps).update({ ...writerOf(scope), id: memory_id, text: t })
       if ('refused' in r) return refused(r, false)
       if ('notFound' in r) return NOT_FOUND(memory_id)
       if ('conflict' in r) return CONFLICT
-      if ('unchanged' in r) return answer(`It already says that, nothing changed (memory_id: ${memory_id}).`, { fact: shown(r.unchanged) })
+      if ('waitsForAdmin' in r) return SOMEONE_ELSES
+      if ('unchanged' in r) {
+        if (r.replaced === null) return answer(`It already says that, nothing changed (memory_id: ${memory_id}).`, { fact: shown(r.unchanged) })
+        await bells(deps).settleWaiting(scope.nowMs)
+        return answer(`It already says that (memory_id: ${memory_id}), so the earlier proposal is taken back${earlier(r.replaced)}.`, { fact: shown(r.unchanged) })
+      }
+      if ('proposed' in r) {
+        await bells(deps).somethingWaits(scope.nowMs)
+        const contact = personalDataIn(t) !== null ? ' It has contact details, so an admin always checks it.' : ''
+        return answer(
+          `Proposed (memory_id: ${memory_id}). The approved words still count for the team until an admin agrees: "${r.proposed.text}". In this task, go by what the person told you.${replacedBy(r.replaced)}${contact}`,
+          { fact: { ...shown(r.proposed), proposed: t } },
+        )
+      }
       const f = r.updated
-      const hasContact = f.scope === 'brand' && personalDataIn(f.text) !== null
-      return answer(
-        f.scope === 'brand'
-          ? f.status === 'active'
-            ? `Changed (memory_id: ${f.id}). It counts from now.`
-            : hasContact
-              ? `Changed (memory_id: ${f.id}). It has contact details, so it waits for an admin's OK; don't rely on it until then.`
-              : `Changed (memory_id: ${f.id}). A team fact waits for an admin's OK again after a change, so don't rely on it until then.`
-          : `Changed (memory_id: ${f.id}).`,
-        { fact: shown(f) },
-      )
+      if (f.status === 'waiting') return answer(`Changed (memory_id: ${f.id}). It still waits for an admin's OK.`, { fact: shown(f) })
+      if (f.scope === 'person') return answer(`Changed (memory_id: ${f.id}).`, { fact: shown(f) })
+      await bells(deps).settleWaiting(scope.nowMs)
+      return answer(`Changed (memory_id: ${f.id}). It counts from now.${r.replaced?.text === f.text ? '' : replacedBy(r.replaced)}`, { fact: shown(f) })
     },
   }),
 
@@ -109,16 +143,22 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({ memory_id: memoryId }).strict(),
     async call({ memory_id }, scope, deps) {
       if (await hidden(scope, deps, memory_id)) return NOT_FOUND(memory_id)
-      const r = await storeOf(deps).forgetOwn({ memberId: scope.memberId, id: memory_id, nowMs: scope.nowMs, requestId: scope.requestId })
+      const r = await storeOf(deps).forget({ ...writerOf(scope), id: memory_id })
       if ('notFound' in r) return NOT_FOUND(memory_id)
       if ('conflict' in r) return CONFLICT
-      if ('brandFact' in r) return refusal(
-        'team_fact',
-        r.isAdmin
-          ? "Not forgotten: this is a team fact, and team facts can only be forgotten in Settings > Team memory. If it's wrong, use memory_update to correct it, or tell the person they can forget it in Settings > Team memory."
-          : "Not forgotten: this is a team fact, and only an admin can forget those (Settings > Team memory). If it's wrong, use memory_update to correct it, or tell the person to ask an admin.",
-      )
-      return answer(`Forgotten (memory_id: ${memory_id}).`, { memory_id, forgotten: true })
+      if ('waitsForAdmin' in r) return SOMEONE_ELSES
+      if ('proposed' in r) {
+        await bells(deps).somethingWaits(scope.nowMs)
+        return answer(
+          `Proposed to the admins (memory_id: ${memory_id}). The fact still counts until one agrees. Tell the person so in a few words.${replacedBy(r.replaced)}`,
+          { fact: { ...shown(r.proposed), retiring: true } },
+        )
+      }
+      if ('forgotten' in r) return answer(`Forgotten (memory_id: ${memory_id}).`, { memory_id, forgotten: true })
+      await bells(deps).settleWaiting(scope.nowMs)
+      return 'retired' in r
+        ? answer(`Retired (memory_id: ${memory_id}). It no longer counts for the team.`, { memory_id, forgotten: true })
+        : answer(`Withdrawn (memory_id: ${memory_id}). The admins won't be asked.`, { memory_id, forgotten: true })
     },
   }),
 

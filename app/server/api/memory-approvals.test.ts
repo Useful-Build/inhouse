@@ -107,6 +107,43 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
   })
 })
 
+describe('a proposal beside the approved words, on both routes', () => {
+  const propose = (text: string | null) => db.prepare('UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = 5, rev = 2 WHERE id = ?').bind(text, A, F.team).run()
+  const team = async () => JSON.stringify((await send(person(A, 'member'), 'GET', '/api/memory')).body.team)
+  const bodies = async () => (await db.prepare("SELECT audience_member_id AS to_id, body FROM notices WHERE template = 'memory_decided'").all()).results
+  beforeEach(async () => { await db.batch([db.prepare('DELETE FROM notice_reads'), db.prepare('DELETE FROM notices')]) })
+
+  it('the list shows the words that count, the new ones, who proposed them and when; the Memory page shows only the first', async () => {
+    await db.prepare("UPDATE memories SET created_by = 'm_system' WHERE id = ?").bind(F.team).run()
+    await propose('We restock on Mondays')
+    const mine = ((await waiting(person(ADMIN, 'admin'))).body.facts as Record<string, unknown>[]).find(f => f.key === F.team)
+    expect(mine).toEqual({ kind: 'memory', key: F.team, text: 'We restock on Fridays', proposed: 'We restock on Mondays', source: 'Ada told your Inhouse agent in a task', at: { iso: '1970-01-01T00:00:00.005Z', ms: 5 }, rev: 2, scope: 'brand', waiting: true })
+    expect(await team()).toContain('We restock on Fridays')
+    expect(await team()).not.toMatch(/Mondays|proposed|retiring|waiting/)
+    await propose('Ask help@brand.example about restocks')
+    expect(((await waiting(person(ADMIN, 'admin'))).body.facts as { key: string; note?: string }[]).find(f => f.key === F.team)?.note).toMatch(/^Has contact details/)
+  })
+  it('approved, the new words count; rejected, the old ones still do; whoever proposed it hears which', async () => {
+    await propose('We restock on Mondays')
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: false, ifRev: 2 })).toMatchObject({ status: 200, body: { text: 'We restock on Fridays', rev: 3 } })
+    expect(await team()).toContain('We restock on Fridays')
+    expect(await bodies()).toEqual([{ to_id: A, body: 'Not approved: "We restock on Mondays". The team still uses: "We restock on Fridays"' }])
+    await propose('We restock on Mondays')
+    const yes = await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2 })
+    expect(yes).toMatchObject({ status: 200, body: { text: 'We restock on Mondays' } })
+    for (const k of ['proposed', 'retiring', 'waiting', 'forgotten']) expect(yes.body).not.toHaveProperty(k)
+    expect(await team()).toContain('We restock on Mondays')
+  })
+  it('a retirement approved takes the fact off the page; a stale decision is a conflict that shows what waits now', async () => {
+    await propose(null)
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 1 })).toMatchObject({ status: 409, body: { error: { current: { text: 'We restock on Fridays', rev: 2, waiting: true, retiring: true } } } })
+    expect(await team()).toContain('We restock on Fridays')
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2 })).toMatchObject({ status: 200, body: { forgotten: true } })
+    expect(await team()).not.toContain('We restock on Fridays')
+    expect(await bodies()).toEqual([{ to_id: A, body: 'Approved. The team no longer uses: "We restock on Fridays"' }])
+  })
+})
+
 describe('route 78, PUT /api/memory/brand/:id/approved (failures 1, 3 and 4)', () => {
   it('an Admin approves: the line as it is now, active; gone from the waiting list, on the Memory page', async () => {
     const before = await lastLineId(db)

@@ -174,7 +174,7 @@ describe('the store and MCP tools enforce person refusal vs brand admin-approval
   let rid = 0
   async function call(who: string, name: string, args: Record<string, unknown>) {
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++rid, method: 'tools/call', params: { name, arguments: args } }) }),
-      { memberId: who, chatId: 'c_pd', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }, { db, now: () => 1_800_000_000_000 })
+      { memberId: who, chatId: 'c_pd', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => 1_800_000_000_000 })
     const body = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
     return body.result
   }
@@ -221,15 +221,16 @@ describe('the store and MCP tools enforce person refusal vs brand admin-approval
         expect(ref.isError, cardText).toBe(true)
         expect(dataOf(ref)).toEqual({ error: 'personal_data' })
       }
-      // Updating an active brand fact to add contact details forces it back to waiting even with m:ask off.
+      // An admin's own change that adds contact details waits even with m:ask off, beside the words that count.
       const clean = await call('m_pd_admin', 'memory_save', { scope: 'brand', text: 'Support team replies within 24 hours' })
       const cleanId = (clean.structuredContent.fact as { memory_id: string }).memory_id
       expect((await db.prepare('SELECT status FROM memories WHERE id = ?').bind(cleanId).first<{ status: string }>())?.status).toBe('active')
       const updated = await call('m_pd_admin', 'memory_update', { memory_id: cleanId, text: 'Support team replies via help@brand.example' })
       expect(updated.isError).toBeUndefined()
-      expect((updated.structuredContent.fact as { waiting_for_admin?: boolean }).waiting_for_admin).toBe(true)
+      expect(updated.structuredContent.fact).toMatchObject({ text: 'Support team replies within 24 hours', proposed: 'Support team replies via help@brand.example' })
       expect(updated.content[0].text).toContain('contact details')
-      expect((await db.prepare('SELECT status FROM memories WHERE id = ?').bind(cleanId).first<{ status: string }>())?.status).toBe('waiting')
+      expect(await db.prepare('SELECT status, text, pending_text FROM memories WHERE id = ?').bind(cleanId).first())
+        .toEqual({ status: 'active', text: 'Support team replies within 24 hours', pending_text: 'Support team replies via help@brand.example' })
     } finally {
       await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'm:ask'").run()
     }

@@ -270,7 +270,7 @@ export const routes: readonly Route[] = [
   // P6a: rows 77 to 85 (rows 68 to 76 are P5's; P6a holds 77 to 85 and 87 to 89; 86 is main's routine runs). W2's 77 and 78 (wired): the waiting team facts and
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
-  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory'] },
+  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory', 'notifications'] },
   // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.

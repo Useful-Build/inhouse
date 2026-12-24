@@ -54,8 +54,12 @@ export async function forgetBrandMemory(c: ApiCtx): Promise<Response> {
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, MemoryForgetInputSchema)
   if ('error' in body) return body.error
-  const memory = storesOf(c).memory
+  const { memory, memoryNotices } = storesOf(c)
   const found = await memory.byId(id.data)
   if (!found || found.scope !== 'brand') return apiError('not_found')
-  return answer(await memory.setBrandForgotten({ id: id.data, forgotten: body.ok.forgotten, ifRev: body.ok.ifRev }, writer(c)))
+  const at = writer(c)
+  const r = await memory.setBrandForgotten({ id: id.data, forgotten: body.ok.forgotten, ifRev: body.ok.ifRev }, at)
+  // What waited on it went with it.
+  if ('ok' in r && body.ok.forgotten) await memoryNotices.settleWaiting(at.nowMs)
+  return answer(r)
 }
