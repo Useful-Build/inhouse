@@ -918,13 +918,16 @@ Chat: composer files
             one `role="alert"`)
   Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why
             and isn't added (10 files per message); each chat keeps its own draft and files until it is sent; New Task
-            keeps its words only and always starts with no files (words a button puts in it take the place of what was
-            left there). In the product a reload keeps a draft's words only, never its files, so a draft that holds
-            only files isn't kept across a reload (the saved session holds no file details). The composer is an
-            `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while
-            the field has focus, and the dashed border shows while files are dragged over it
+            keeps its words only and always starts with no files, and says over the composer when files left there are
+            gone (`[data-draft-lost]`), until the words are sent or cleared or a file is added (words a button puts in
+            it take the place of what was left there). In the product a reload keeps a draft's words only, never its
+            files, so a draft that holds only files isn't kept across a reload (the saved session holds no file
+            details). The composer is an `InputGroup` (`[data-composer]`): its field is the group's control, so the
+            card takes the focus look while the field has focus, and the dashed border shows while files are dragged
+            over it
   Covered:  e2e/composer.spec.ts, e2e/navigation.spec.ts and src/state/session-product.test.ts (New Task's draft),
-            src/ui/attachment-chip.test.ts
+            src/screens/chat/draft-note.test.ts (the line about its files), src/ui/attachment-chip.test.ts
+  Gaps:     after a page reload nothing says that a draft's files are gone
 
 Chat: a task in Slack (product; the demo shows one)
   Path:     Slack -> tag @Inhouse in a picked channel, or message it directly; Inhouse -> the task it made
@@ -1698,21 +1701,23 @@ Chat: queue and edit
             (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was
             answering). Stop ends that answer only and the queue carries on, and so does Undo of a Regenerate with a
             message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
-            refused because that model was turned off goes on the one picked since. Escape in an edit restores the
-            draft. Asked again after a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and
-            files. Send now ends the answer it replaces even before that one started (still getting its runner, or back
-            in the queue after a start that didn't take), a fix started from Today too, so it is never answered as
-            well; a long job's step it ends that way carries on after the answer; a message queued behind an answer
-            that asks a question waits too: it stays a chip (Remove only, no Send now or Edit), the task reads as
-            waiting for the person, and it runs after their answer's turn, or once the question expires or is given up;
-            removing one leaves the others waiting; however many wait, the answer gets in; a message sent after the
-            answer, while its turn still waits to start, queues behind it (Send now too) and the task says Getting
-            started, or what it waits for; a task put in the trash meanwhile never runs it
+            refused because that model was turned off goes on the one picked since. Send now, Edit and Remove on a
+            message the server holds count once: its buttons are off until the server has taken it out of its queue,
+            and come back if that fails (nothing is sent then). Escape in an edit restores the draft. Asked again after
+            a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
+            answer it replaces even before that one started (still getting its runner, or back in the queue after a
+            start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step
+            it ends that way carries on after the answer; a message queued behind an answer that asks a question waits
+            too: it stays a chip (Remove only, no Send now or Edit), the task reads as waiting for the person, and it
+            runs after their answer's turn, or once the question expires or is given up; removing one leaves the others
+            waiting; however many wait, the answer gets in; a message sent after the answer, while its turn still waits
+            to start, queues behind it (Send now too) and the task says Getting started, or what it waits for; a task
+            put in the trash meanwhile never runs it
   Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
             src/state/chat-queue.test.ts (the order behind an upload, also once the answer above has ended, a message
             taken back, Stop before a send, a failed send, the queue's model, Try again from the stored thread),
             src/state/session-product.test.ts (a reload before the agent has the message),
-            src/screens/Chats.queue-focus.test.ts (where focus goes after Send now and Remove),
+            src/screens/Chats.queue-focus.test.ts (where focus goes after Send now and Remove, also on a slow server),
             src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
             server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
             turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and
