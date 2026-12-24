@@ -239,6 +239,7 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
       // The oracle, from the rules in words: one stored row per kind and day, which a run claimed later takes over; an
       // incomplete run takes the unread kinds' rows from the newest valid run claimed before it; Today lists the rows of
       // the newest-claimed valid run; the bell rings for ids not stored yet unless a newer-claimed valid run already ended.
+      // A card set aside stays hidden until a later check turns it from amber to red.
       const rows = new Map<Name, { slot: number; first: number; sev: string }>()
       const ended: number[] = [] // valid runs, in the order they ended
       const bell: (readonly [string, number])[] = []
@@ -260,6 +261,7 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
           if (fresh.length > 0) bell.push([ended.some(k => k < i) ? 'check_found_later' : 'morning_check_found', fresh.length])
           for (const [x, it] of r.found.map((x, n) => [x, items[n]] as const)) {
             const row = rows.get(x)
+            if (row !== undefined && i > row.slot && row.sev !== RED && it.sev === RED) hidden.delete(x)
             if (row === undefined) rows.set(x, { slot: i, first: i, sev: it.sev })
             else if (i > row.slot) rows.set(x, { ...row, slot: i, sev: it.sev })
           }
