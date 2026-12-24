@@ -31,12 +31,12 @@ export function shareText(part: number | null, whole: number | null): string | n
   return shown === 0 && part > 0 ? `<${fmtCount(0.1, d)}%` : `${fmtCount(shown, d)}%`
 }
 
-/** An x value as the tooltip names it: "Mon, Nov 17", "Nov 2026", or the category as written. */
-export function xText(kind: ChartXKind, x: string): string {
+/** An x value as the tooltip names it: "Mon, Nov 17" (its year too when `withYear`), "Nov 2026", or the category as written. */
+export function xText(kind: ChartXKind, x: string, withYear = false): string {
   if (kind === 'category') return x
   const d = { timeZone: 'UTC', locale: display().locale }
   const ms = xTime(kind, x)
-  return kind === 'date' ? fmtWeekday(ms, d) : fmtMonth(ms, d, true)
+  return kind === 'date' ? fmtWeekday(ms, d, withYear) : fmtMonth(ms, d, true)
 }
 
 export function modelOfBlock(block: ChartBlock): ChartModel {

@@ -361,6 +361,18 @@ describe('a bar chart', () => {
     expect(labels.some(l => l.textContent!.endsWith('…'))).toBe(true)
   })
 
+  test('days in two years say their year on the axis and in the tooltip; days in one don\'t', () => {
+    const series = [{ name: 'Orders', values: [120, 131], color: 'var(--s1)' }]
+    draw(barModel({ x: { kind: 'date', values: ['2025-11-28', '2026-11-27'] }, series }))
+    expect(all('[data-chart-x]').map(l => l.textContent)).toEqual(['Nov 28, 2025', 'Nov 27, 2026'])
+    const title = (i: number) => { fire(host.querySelector(`[data-chart-hit="${i}"]`)!, 'pointerover'); return tooltip() }
+    expect(title(0)).toBe('Fri, Nov 28, 2025Orders$120')
+    expect(title(1)).toBe('Fri, Nov 27, 2026Orders$131')
+    draw(barModel({ x: { kind: 'date', values: ['2026-11-26', '2026-11-27'] }, series }))
+    expect(all('[data-chart-x]').map(l => l.textContent)).toEqual(['Nov 26', 'Nov 27'])
+    expect(title(1)).toBe('Fri, Nov 27Orders$131')
+  })
+
   test('counts get whole ticks, never halves', () => {
     draw(barModel({ series: [{ name: 'Orders', values: [1, 3, 2], color: 'var(--s1)' }] }))
     expect(all('[data-chart-tick]').map(t => t.textContent)).toEqual(['$0', '$1', '$2', '$3'])
@@ -533,6 +545,21 @@ describe('the chart table', () => {
     fire(more!, 'click')
     expect(rows()).toHaveLength(1000)
     expect(host.querySelector('tfoot')).toBeNull()
+  })
+})
+
+describe('the chart table\'s days', () => {
+  const heads = (days: string[]) => {
+    const block: ChartBlock = {
+      type: 'bar', stacked: false, horizontal: false, palette: 'brand', colors: {}, lineSeries: [],
+      xKind: 'date', xColumn: 'day', columns: ['Orders'], rows: days.map((x, i) => ({ x, values: [i] })),
+    }
+    act(() => root.render(createElement(ChartTable, { block, label: 'Orders, table' })))
+    return all('tbody th').map(th => th.textContent)
+  }
+  test('say their year when they fall in two', () => {
+    expect(heads(['2025-11-28', '2026-11-27'])).toEqual(['Fri, Nov 28, 2025', 'Fri, Nov 27, 2026'])
+    expect(heads(['2026-11-26', '2026-11-27'])).toEqual(['Thu, Nov 26', 'Fri, Nov 27'])
   })
 })
 
