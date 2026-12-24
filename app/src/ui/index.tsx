@@ -390,8 +390,7 @@ export function GooDefs() {
 export function InhouseMark({ size = 18, className }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className={cn('flex-none text-foreground', className)}>
-      <path d="M4 4H11V21H28V28H4Z" fill="currentColor" />
-      <path d="M14 4H28V18H21V11H14Z" fill="currentColor" />
+      <path fillRule="evenodd" d="M2 6a4 4 0 1 0 8 0a4 4 0 1 0 -8 0ZM2 30V22Q2 16 9 13L27 3V12.5L14 19.7Q11 21 11 25V30Z M16 30V23L25 18V30Z" fill="currentColor" />
     </svg>
   )
 }
