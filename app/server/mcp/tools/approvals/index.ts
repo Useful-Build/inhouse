@@ -208,7 +208,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
               { ...(await view(deps.db, r.action, scope)), created: !r.existing },
             )
           case 'existing':
-            return answer(partly(r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs)), { ...(await view(deps.db, r.action, scope)), created: false })
+            return answer(partly(r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs), r.action.approver_kind), { ...(await view(deps.db, r.action, scope)), created: false })
           case 'approved':
             // `ask_only` never runs (store.ts `decide`). Reaching here is a bug in the outbox: fail loud, never report a send.
             throw new Error(`approval_request: the outbox approved ${r.action.id} under ask_only`)
@@ -216,7 +216,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
             // The request joined one card other calls share. It's answered from its own item: its
             // state, never the card's (other calls' items are on it too).
             const state = itemState(r.item, r.action)
-            const text = r.existing ? TEXT.replay(r.action.id, state) : TEXT.collected(r.action.id, r.item.n)
+            const text = r.existing ? TEXT.replay(r.action.id, state, r.action.approver_kind) : TEXT.collected(r.action.id, r.item.n)
             return answer(text, { ...(await view(deps.db, r.action, scope)), status: state, item: r.item.n, created: !r.existing })
           }
         }
@@ -242,11 +242,11 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
             if (await stillThere(deps.db, s)) own.push({ accountId: s.account_id, text: JSON.stringify([data.steps?.find(v => v.step === s.group_step), got]) })
           }
           const ran = row.state === 'sent' || row.state === 'failed' || row.state === 'needs_check'
-          const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs))
+          const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs), row.approver_kind)
           return withOwnParts(answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) }), own)
         }
         const result = wiringOf(deps)?.sentResult?.(row) ?? null
-        if (result === null) return answer(partly(row) ?? (row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id)), data)
+        if (result === null) return answer(partly(row) ?? (row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs), row.approver_kind) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Everything else in this answer is the card's, whose values went to this same connection.
         return await stillThere(deps.db, row) ? fromConnection(answered, row.account_id) : answered
@@ -274,7 +274,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         // withdraw them all. One call's own batch (its `tool_use_id` on the row) is that call's, like a single action.
         if (row.kind === 'batch' && row.tool_use_id === null) return refusal('conflict', TEXT.batch)
         const state = stateOf(row, scope.nowMs)
-        if (state !== 'waiting') return refusal('conflict', TEXT.notWaiting(row.id, state))
+        if (state !== 'waiting') return refusal('conflict', TEXT.notWaiting(row.id, state, row.approver_kind))
         const r = await read.port.withdraw({ kind: 'agent', chatId: scope.chatId, turnId: scope.turnId }, row.id, { ifRev: row.rev })
         if ('refused' in r) return refusal('conflict', TEXT.changed)
         return answer(TEXT.withdrawn(r.action.id), await view(deps.db, r.action, scope))
