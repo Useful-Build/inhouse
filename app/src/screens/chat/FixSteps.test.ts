@@ -88,6 +88,21 @@ describe('before the answer', () => {
     // Any number can be open at once.
     expect([1, 2, 3].map(n => trigger(n).getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true'])
   })
+  test('a step that uses a tool nobody has reviewed says how much, closed and opened', async () => {
+    const facts = Array.from({ length: 45 }, (_, i) => `note_${i}: "n${i}"`)
+    const refund: ActionStep = {
+      ...base, n: 1, id: id(4), state: 'waiting', title: 'Refund order in Acme', summary: 'Refund order 1001 in Acme.', lines: ['order_id: 1001', ...facts, 'amount: 500'],
+      tool: { accountId: 'mcp:acme', label: 'Acme' }, reversible: false, guardrail: 'unreviewed',
+    }
+    const many: ActionStep = { ...refund, n: 2, id: id(5), title: 'Pay out in Acme', summary: 'Pay out in Acme', lines: ['note: "x"', ...[1, 2, 3, 4, 5].map(n => `items[${n - 1}].amount: ${n}`)] }
+    await show(fix({}, [refund, many]))
+    expect([1, 2].map(n => step(n).querySelector('[data-step-line]')!.textContent)).toEqual([
+      'Refund order 1001 in Acme. Amount: 500', 'Items 1 amount: 1, Items 2 amount: 2, Items 3 amount: 3 and 2 more amounts',
+    ])
+    await press(trigger(1))
+    expect(step(1).querySelector('[data-arg-value]')!.textContent).toBe('500')
+  })
+
   test('items that can’t be read say so and can be tried again', async () => {
     fake.actionItems.mockRejectedValueOnce(new AgentError('unavailable', 'Could not reach Inhouse.'))
     await show(fix())

@@ -9,17 +9,30 @@ import type { ArgRow } from './unreviewed'
 type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'tool'>
 
 const MONEY_WORDS = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'budget', 'bid'])
+/** What a payment is called: how much, when a figure's name ends in it (`refund: 25`, never `refund_order: 1001`). */
+const PAYMENT_WORDS = new Set(['refund', 'payment', 'payout', 'fee', 'charge', 'credit', 'deposit'])
 /** What a name with a money word in it says instead of how much: a price's id, an amount's currency. */
-const NOT_MONEY = new Set(['id', 'ids', 'currency', 'code', 'type', 'count', 'name'])
+const NOT_MONEY = new Set(['id', 'currency', 'code', 'type', 'count', 'name'])
 
-/** A figure, as a number or in a string: 5000, "25.00", "$1,200", "25 USD". Never an id ("price_1Nq"). */
-const FIGURE = /^"?[$€£¥]?\s?\d[\d.,]*(?:\s?[A-Za-z]{3})?"?$/
+/** A figure, as a number or in a string: 5000, "25.00", "$1,200", "25 USD", "USD 25". Never an id ("price_1Nq"). */
+const FIGURE = /^"?(?:[A-Z]{3}\s?)?[$€£¥]?\s?\d[\d.,]*(?:\s?[A-Za-z]{3})?"?$/
+
+/** The words of a name or a title, lower case, each as one thing ("line_items[0].amounts" is line, item, amount). */
+const wordsOf = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean).map(w => w.replace(/s$/, ''))
 
 /** Whether an input's line ("amount.value: 25") says how much money: by its name's own words, with a figure for its value. */
 export function saysAmount(line: string): boolean {
   const at = line.indexOf(': ')
-  const words = line.slice(0, at).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean)
-  return at > 0 && FIGURE.test(line.slice(at + 2)) && words.some(x => MONEY_WORDS.has(x)) && !NOT_MONEY.has(words.at(-1)!)
+  const words = wordsOf(line.slice(0, at))
+  const last = words.at(-1) === 'value' ? words.at(-2) : words.at(-1)
+  return at > 0 && last !== undefined && FIGURE.test(line.slice(at + 2)) && !NOT_MONEY.has(last) && (PAYMENT_WORDS.has(last) || words.some(x => MONEY_WORDS.has(x)))
+}
+
+/** Whether the call is about money by its tool's name (the title) or its path, while no input reads as how much. */
+export function amountUnread(card: Pick<ActionCard, 'title' | 'lines'>): boolean {
+  if (card.lines.some(saysAmount)) return false
+  const path = card.lines.filter(l => /^(?:path|url|uri|endpoint|route): /i.test(l))
+  return [card.title, ...path].flatMap(wordsOf).some(w => MONEY_WORDS.has(w) || PAYMENT_WORDS.has(w) || w === 'pay' || w === 'transfer')
 }
 
 /**

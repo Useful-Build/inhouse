@@ -17,6 +17,7 @@ import { cardTitle } from './item-detail'
 import { ItemOutcome } from './ItemOutcome'
 import { ItemRowView } from './ItemRow'
 import { ResolveAnswers } from './ResolveAnswers'
+import { amountFirst } from './spend-words'
 import { argRows, isUnreviewed } from './unreviewed'
 
 type Resolve = (step: ActionStep, outcome: ActionResolution, item?: number) => void
@@ -130,7 +131,7 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
         <div id={id} className="pb-3 pl-7" data-step-details>
           {step.batch
             ? <><SheetDetails card={{ ...own, lines: [] }} unreviewed={false} args={null} className="-mt-2 mb-1" /><StepItems step={step} busy={busy} onResolve={settle} /></>
-            : <SheetDetails card={own} unreviewed={isUnreviewed(own)} args={isUnreviewed(own) ? argRows(own.lines) : null} className="-mt-2" />}
+            : <SheetDetails card={own} unreviewed={isUnreviewed(own)} args={isUnreviewed(own) ? argRows(amountFirst(own)) : null} className="-mt-2" />}
           {risk && <p className="m-0 mt-2 text-sm text-warning-text">{risk}</p>}
           {step.state === 'done' && step.result && why === null && <p className="m-0 mt-2 text-sm text-foreground-2" data-step-result>{step.result}</p>}
         </div>
