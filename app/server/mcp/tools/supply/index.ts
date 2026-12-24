@@ -73,6 +73,7 @@ function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
     ...(v.tracked ? {
       available: v.stock.available, on_its_way: line.onWay, days_left: line.daysLeft, runs_out: line.runOut,
       order_by: line.orderBy, order_quantity: line.quantity, order_cost: line.cost && amountOf(line.cost), time_to_order: due,
+      ...(line.paceLow ? { pace_may_be_low: true } : {}),
       ...(line.overdue === undefined ? {} : { overdue_order: { order: orderName(line.overdue.order), expected_on: line.overdue.expectedOn } }),
     } : { stock_tracked: false }),
   }
@@ -102,6 +103,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const age = Math.max(0, daysBetween(read.today, checkDay(tz, scope.nowMs)))
       const text = (age === 0 ? '' : `This stock is ${age} ${age === 1 ? 'day' : 'days'} old: what sold or came in since isn't in it, and every date counts from ${read.today}. Say so when you give the plan. `)
         + `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out${age === 0 ? ': use them as they are' : ' from that day'}. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+        + (products.some(p => 'pace_may_be_low' in p) ? " A product with pace_may_be_low went a day or more without a sale, as when it's sold out or not on sale yet, so it may sell faster than the plan says: tell the person, and agree with them how many before you order it." : '')
         + (more ? ` There are ${found.length - next} more: read on with \`skip\` ${next}.` : '')
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
         + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in can\'t be counted, since it overlaps another order of the product, was made on a later day than its stock was read or has no newer read: the person says when it came in, and you close it.' : '')

@@ -10,9 +10,11 @@
 //  9. an order is closed by a routine, twice or without a trace, or an open one isn't in the plan;
 // 10. a product the team said not to reorder reads as one to order;
 // 11. a product on the card can't be reached in a plan longer than one answer;
-// 12. a plan from stock read days ago reads as today's.
+// 12. a plan from stock read days ago reads as today's;
+// 13. a pace read over days a product was sold out or not on sale yet passes for its real one, or a slow seller's doesn't.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { plusDays } from '../../../../shared/reorder.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { heldToStockRules, lowStockCard } from '../../../stock/card.ts'
 import { stockRead } from '../../../stock/plan.ts'
@@ -220,6 +222,22 @@ describe('supply_get', () => {
   })
 })
 
+it('marks a pace that may read low: sold out, new or back in stock inside the 14 days, never a slow seller (failure 13)', async () => {
+  const sells: [id: number, title: string, available: number, units: (day: number) => number][] = [
+    [1, 'Sold out for a week', 0, d => (d < 7 ? 21 : 0)], [2, 'On sale for four days', 150, d => (d >= 10 ? 20 : 0)], [3, 'Back after a gap', 150, d => (d < 4 || d >= 10 ? 9 : 0)],
+    [4, 'Slow and steady', 40, d => (d % 3 === 1 ? 1 : 0)], [5, 'Two in two weeks', 4, d => (d === 3 || d === 11 ? 1 : 0)], [6, 'Closed at weekends', 90, d => (d % 7 < 5 ? 6 : 0)],
+    [7, 'Sold on order at none', 0, () => 5], [8, 'One order', 30, d => (d === 13 ? 12 : 0)], [9, 'Not tracked', 0, d => (d < 7 ? 3 : 0)],
+  ]
+  await readStock(NOW, sells.map(([id, title, available]) => ({ id, title, sold: 1, available, vendor: 'Kestrel Supply', tracked: id !== 9 })))
+  await db.batch(Array.from({ length: 14 }, (_, d) => db.prepare('UPDATE stock_sales_days SET units_json = ? WHERE local_date = ?')
+    .bind(JSON.stringify(Object.fromEntries(sells.flatMap(([id, , , units]) => (units(d) > 0 ? [[variant(id), units(d)]] : [])))), plusDays('2026-11-02', d))))
+  await call('supply_save', { whole_supplier: { name: 'Kestrel Supply', delivery_days: 14, min_order: 1, pack_size: 1 } })
+  const r = await call('supply_get', {}) as { message: string; products: { title: string; order_quantity?: number; pace_may_be_low?: true }[] }
+  expect(r.products.filter(p => p.pace_may_be_low).map(p => p.title).sort()).toEqual(['Back after a gap', 'On sale for four days', 'Sold out for a week'])
+  expect(r.products.find(p => p.title === 'Sold out for a week')).toMatchObject({ order_quantity: 462, pace_may_be_low: true })
+  expect(r.message).toContain('it may sell faster than the plan says')
+  expect((await call('supply_get', { skus: ['SKU-4'] })).message).not.toContain('it may sell faster')
+})
 it('says how old the stock is when it was read on an earlier day, and never to use the plan as it is (failure 12)', async () => {
   expect((await call('supply_get', {})).message).toContain('use them as they are')
   for (const [days, said] of [[1, '1 day old'], [10, '10 days old']] as const) {

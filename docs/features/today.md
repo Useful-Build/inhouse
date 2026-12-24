@@ -345,7 +345,9 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
             today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
-            minimum order and then to whole packs; the cost is that times the unit cost. Amber, or red when any of them
+            minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale
+            as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
+            faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
             lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
             count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
@@ -377,7 +379,8 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
   Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
             not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
             another currency stays if the shop changes currency. A store that keeps its products at 11 to 40 locations has the stock
-            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. The Normal scenario's low stock card keeps its older words
+            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. The pace of a product sold out or new for some of the 14 days is marked, not corrected,
+            so its card can come late: Inhouse keeps no record of the days it could sell. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"
