@@ -127,63 +127,45 @@ describe('a tool nobody has reviewed, which may move money', () => {
   const refund = (o: Partial<ActionCard> = {}) => card(undefined, { title: 'Refund order in Acme', tool: { accountId: 'mcp:acme', label: 'Acme' }, lines: ['order_id: 1001', 'reason: "late"', 'note: "x"', 'amount: 500'], ...o })
   const args = () => [...host.querySelectorAll('[data-arg]')].map(a => a.textContent)
 
-  test('a card that says its call in plain words still shows how much, and says the rest is behind Show more', async () => {
-    await show(refund({ says: 'Refund order 1001 in Acme.' }))
-    expect(host.querySelector('[data-card-says]')?.textContent).toBe('Refund order 1001 in Acme.')
-    expect(args()).toEqual(['Amount500'])
-    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 3 moreShow 3 more')
-    expect(caption()).toBe(REST)
-  })
-
-  test('without a sentence, how much comes first and is never one of the inputs behind Show more', async () => {
+  test('how much comes first and is never one of the inputs behind Show more', async () => {
     await show(refund())
     expect(args()).toEqual(['Amount500', 'Order id1001'])
+    expect(host.querySelector('[data-card-more]')!.textContent).toBe('and 2 moreShow 2 more')
+    expect(caption()).toBe(REST)
   })
 
   test('Approve says "exactly as shown" only where every input is: in the panel, and on a card with none hidden', async () => {
-    await show(refund({ title: 'Close ticket in Acme', says: 'Close ticket 4821 in Acme.', lines: ['ticket_id: 4821', 'status: "solved"'] }))
-    expect(args()).toEqual([])
+    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', 'status: "solved"', 'note: "x"'] }))
     expect(caption()).toBe(REST)
     vi.useRealTimers()
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
-    await vi.waitFor(() => expect(document.querySelector('[data-card-sheet] [data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.'), { timeout: 10_000 })
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] [data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.'), { timeout: 10_000 })
+    // Another card, drawn fresh.
     act(() => root.unmount())
     root = createRoot(host)
-    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', 'status: "solved"'] }))
-    expect(caption()).toBe('It goes out now, exactly as shown.')
+    await show(refund({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', lines: ['order_id: 1001'] }))
+    expect(host.querySelector('[data-card-caption]')!.textContent).toBe("It goes out now. This card only shows an id, so ask what it's for if you're not sure.")
   })
 
-  const FOLDED = 'It goes out now. Press Show all to see the rest.'
   test('a value folded behind Show all is said under Approve until it is opened', async () => {
-    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', `body: ${JSON.stringify('x'.repeat(700))}`] }))
-    expect(caption()).toBe(FOLDED)
+    await show(refund({ title: 'Send email in Acme', lines: ['subject: "Hi"', `body: ${JSON.stringify('long '.repeat(200))}`] }))
+    expect(host.querySelector('[data-card-more]')).toBeNull()
+    expect(caption()).toBe('It goes out now. Press Show all to see the rest.')
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
     expect(caption()).toBe('It goes out now, exactly as shown.')
-    await act(async () => { host.querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
-    expect(caption()).toBe(FOLDED)
   })
 
   test('the panel says "exactly as shown" only once its long list, and every long value in it, is open', async () => {
-    const lines = [...Array.from({ length: 44 }, (_, i) => `field_${i}: "v${i}"`), `body: ${JSON.stringify('x'.repeat(700))}`]
-    await show(refund({ title: 'Close ticket in Acme', lines }))
+    await show(refund({ lines: [`note: ${JSON.stringify('long '.repeat(200))}`, ...Array.from({ length: 45 }, (_, i) => `field_${i}: "x"`)] }))
     vi.useRealTimers()
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })
-    const said = () => document.querySelector('[data-card-sheet] [data-card-caption]')?.textContent
-    await vi.waitFor(() => expect(said()).toBe(FOLDED), { timeout: 10_000 })
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-card-sheet] [data-args-show-all]')!.click() })
-    expect(said()).toBe(FOLDED)
-    await act(async () => { document.querySelector<HTMLButtonElement>('[data-card-sheet] [data-arg-show-all]')!.click() })
+    const panel = () => document.querySelector('[role="dialog"]')!
+    const said = () => panel().querySelector('[data-card-caption]')?.textContent
+    await vi.waitFor(() => expect(said()).toBe('It goes out now. Press Show all to see the rest.'), { timeout: 10_000 })
+    await act(async () => { panel().querySelector<HTMLButtonElement>('[data-args-show-all]')!.click() })
+    expect(said()).toBe('It goes out now. Press Show all to see the rest.')
+    await act(async () => { panel().querySelector<HTMLButtonElement>('[data-arg-show-all]')!.click() })
     expect(said()).toBe('It goes out now, exactly as shown.')
-  })
-
-  test('a call about money whose amount no input names keeps every input on the card', async () => {
-    const lines = ['order_id: 1001', 'value: 500', 'reason: "late"', 'note: "x"']
-    await show(refund({ says: 'Refund order 1001 in Acme.', lines }))
-    expect(args()).toHaveLength(4)
-    act(() => root.unmount())
-    root = createRoot(host)
-    await show(refund({ title: 'Api request in Acme', says: 'Change order 1001 in Acme.', lines: ['path: "/orders/1001/refunds"', ...lines] }))
-    expect(args()).toHaveLength(5)
   })
 })
 

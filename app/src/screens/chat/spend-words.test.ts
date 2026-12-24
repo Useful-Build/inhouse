@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { ActionCard } from '../../../shared/contract/actions'
 import { captionOf } from './ask-card'
 import { cardTitle } from './item-detail'
-import { amountFirst, moneyLabels, pricedNow, saysAmount, spendRows } from './spend-words'
+import { amountFirst, moneyLabels, pricedNow, spendRows } from './spend-words'
 import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
 import { ARGS_SHOWN, argRows, onlyPointers } from './unreviewed'
 
@@ -49,14 +49,7 @@ describe('a spend', () => {
   it('a payment puts how much first, in any spelling; no other card changes its order', () => {
     const lines = ['from: "a1"', 'to: "b2"', 'transfer.amount.value: "25.00"', 'unitPrice: 12', 'daily_budget: "$1,200"', 'currency: "usd"']
     expect(amountFirst(card(undefined, { movesMoney: true, lines }))).toEqual([lines[2], lines[3], lines[4], lines[0], lines[1], lines[5]])
-    expect(amountFirst(card(undefined, { guardrail: 'customer', lines }))).toEqual(lines)
-  })
-  it('a tool nobody has reviewed puts how much first too, since it may be a payment', () => {
-    expect(amountFirst(card(undefined, { lines: ['order_id: 1', 'amount: 500'] }))).toEqual(['amount: 500', 'order_id: 1'])
-  })
-  it('how much is read with its currency on either side, and under a name for money of its own', () => {
-    for (const line of ['amount: "USD 500"', 'amount: "500 USD"', 'refund: 25', 'amounts[0]: 12', 'payout: "EUR 1,200.50"', 'refunds[1].value: "$5"', 'fee: 3', 'charge_total: 9']) expect(saysAmount(line), line).toBe(true)
-    for (const line of ['refund_id: 25', 'payment_type: 2', 'amount: "price 5"', 'refund: true', 'refund_reason: "late"', 'order: 500']) expect(saysAmount(line), line).toBe(false)
+    expect(amountFirst(card(undefined, { lines }))).toEqual(lines)
   })
   // A payment as the server lists it, then as its card shows it (AskCard.tsx: up to ARGS_SHOWN rows).
   const shown = (args: Record<string, unknown>) => {

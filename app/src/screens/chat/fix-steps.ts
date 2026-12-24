@@ -6,7 +6,6 @@ import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import { factsOf, GUARDRAIL_TEXT, listed, resultText } from './ask-card'
 import { detailRows, rowView } from './item-detail'
-import { moneyLabels, saysAmount } from './spend-words'
 import { argRows, isUnreviewed } from './unreviewed'
 
 /** The step as a card of its own. */
@@ -24,24 +23,9 @@ function some(names: readonly string[], total: number): string {
   return total > shown.length ? `${shown.join(', ')} and ${fmtCount(total - shown.length, display())} more` : listed(shown)
 }
 
-/** How much a step on a tool nobody has reviewed says it moves, the first three: "Amount: 500". Null when it says none. */
-function amountsLine(s: ActionStep): string | null {
-  const lines = isUnreviewed(s) ? s.lines.filter(saysAmount) : []
-  if (lines.length === 0) return null
-  const rows = argRows(lines)
-  const labels = rows && moneyLabels(rows)
-  const shown = (rows ? rows.map((r, i) => `${labels![i]}: ${r.value}`) : lines).slice(0, 3)
-  const more = lines.length - shown.length
-  return more > 0 ? `${shown.join(', ')} and ${fmtCount(more, display())} more ${more === 1 ? 'amount' : 'amounts'}` : listed(shown)
-}
-
-/**
- * The short line under a step's title: which records it changes, or what its change does, and how much, since the one yes
- * covers it whether or not the step was opened. Null when the title says it all.
- */
+/** The short line under a step's title: which records it changes, or what its change does. Null when the title says it all. */
 export function stepLine(s: ActionStep): string | null {
-  const amounts = amountsLine(s)
-  if (s.summary !== s.title) return amounts === null ? s.summary : `${s.summary} ${amounts}`
+  if (s.summary !== s.title) return s.summary
   const { batch } = s
   if (batch) {
     const names = batch.firstRows.map((r, i) => {
@@ -54,7 +38,6 @@ export function stepLine(s: ActionStep): string | null {
   const rows = s.detail ? detailRows(s.detail) : []
   // One product is already the title's own name for it (`cardTitle`).
   if (rows.length > 1 || rows[0]?.ref) return some(rows.map(r => [r.main || r.ref, r.amount].filter(Boolean).join(', ')), rows.length)
-  if (amounts !== null) return amounts
   const arg = isUnreviewed(s) ? argRows(s.lines)?.[0] : undefined
   return arg ? `${arg.label}: ${arg.value}` : s.lines[0] ?? null
 }

@@ -363,7 +363,7 @@ export function captionOf(card: ActionCard, key: string, hides: Hides = false): 
   switch (key) {
     case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
     case 'once': return plain('Just this one. It asks again next time.')
-    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : hides === 'more' ? 'It goes out now. The rest of what it sends is behind Show more.' : hides === 'all' ? 'It goes out now. Press Show all to see the rest.' : 'It goes out now, exactly as shown.'))
+    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && !hides && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : hides === 'more' ? 'It goes out now. The rest of what it sends is behind Show more.' : hides === 'all' ? 'It goes out now. Press Show all to see the rest.' : 'It goes out now, exactly as shown.'))
     case 'level': {
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)

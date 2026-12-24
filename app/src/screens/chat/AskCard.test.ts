@@ -698,12 +698,12 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   // A card with the call in plain words leads with them; every input waits behind Show more, and the panel says it too.
   test('a card that says its call in plain words leads with them and keeps every input behind Show more', async () => {
     const says = 'Close ticket 4821 in Kestrel Desk. It notifies the customer.'
-    await show({ actionId: AC, initial: write({ title: 'Close ticket in Kestrel Desk', says }) })
+    await show({ actionId: AC, initial: write({ title: 'Close ticket in Kestrel Desk', says, guardrail: 'customer' }) })
     expect([host.querySelector('[data-card-says]')?.textContent, args(), host.querySelector('[data-card-more]')?.textContent]).toEqual([says, [], '4 inputsShow more'])
     expect(buttons()).toEqual(['Show more', 'Approve', 'Change something', 'No'])
     await openPanel('Show more')
     expect(document.querySelector('[data-card-sheet]')?.textContent).toContain(says)
-    expect(document.querySelectorAll('[data-card-sheet] [data-arg]')).toHaveLength(4)
+    expect(document.querySelectorAll('[data-card-sheet] [data-card-rows] li')).toHaveLength(4)
   })
   test('Show N more opens the side panel with every argument, and Approve and No are there too', async () => {
     await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })

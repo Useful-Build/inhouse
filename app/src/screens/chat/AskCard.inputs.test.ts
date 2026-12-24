@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+// The card of a tool nobody reviewed shows what the tool will receive. Ways it could break, written first: a sentence of
+// ours says something the call doesn't; an input is neither in view nor counted; the caption says "exactly as shown"
+// while something waits; a method, a path or a sum of money waits behind Show more; a step of a whole fix says less.
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { fc, test as fcTest } from '@fast-check/vitest'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
+import { runs } from '../../../shared/testing/prop-runs'
+import type { ActionCard, ActionStep } from '../../agent/types'
+
+vi.mock('../../agent', () => ({
+  agent: { action: vi.fn(), onActionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined, subscribe: () => () => undefined, me: () => ({ role: 'admin' }) },
+}))
+vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
+vi.mock('./card-fold', () => ({ noteShownAction: () => undefined, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined, useCardFolds: () => 0 }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { phone: boolean; showToast: () => void; dismissToast: () => void }) => unknown) => pick({ phone: false, showToast: () => undefined, dismissToast: () => undefined }) }))
+const { AskCard } = await import('./AskCard')
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const NOW = 1_800_000_000_000
+const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const tool = { accountId: 'mcp:acme', label: 'Acme' }
+const titleOf = (name: string) => MCP_CARD.title({ name, hubName: `acme_${name}` }, 'Acme')
+let made = 0
+const card = (name: string, args: Record<string, unknown>, o: Partial<ActionCard> = {}): ActionCard => ({
+  id: `ac_${String(++made).padStart(22, 'A')}`, rev: 1, kind: 'exact', state: 'waiting', guardrail: 'unreviewed', title: titleOf(name), lines: argumentLines(args), tool, records: 1, reachesCustomer: false, reversible: false,
+  chatId: null, askedBy: 'm_A', askedAt: instant(NOW), serverNow: instant(NOW), can: { allowOnce: false, alwaysAllow: false, approve: true, deny: true, undo: false, resolve: false, withdraw: false }, nudgeAlways: false, approverKind: 'person', ...o,
+})
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
+afterEach(() => { act(() => root.unmount()); host.remove() })
+const show = async (c: ActionCard) => { await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { key: c.id, actionId: c.id, initial: c })))) }
+
+/** Every value the tool will receive, as a row says it. */
+function leaves(v: unknown): string[] {
+  if (Array.isArray(v)) return v.length === 0 ? ['[]'] : v.flatMap(leaves)
+  if (v !== null && typeof v === 'object') return Object.keys(v).length === 0 ? ['{}'] : Object.values(v).flatMap(leaves)
+  if (v === true) return ['Yes']
+  if (v === false) return ['No']
+  if (v === null) return ['None']
+  // A string that reads like another kind of value is shown quoted.
+  if (typeof v === 'string') return [/^(?:Yes|No|None|\[\]|\{\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)?$/.test(v) ? JSON.stringify(v) : v]
+  return [String(v)]
+}
+/** The rows in view. A call with no inputs shows its one line, which has no name. */
+const rows = (within: ParentNode) => [...within.querySelectorAll('[data-card-rows] li')].map(r => ({ label: r.querySelector('[data-arg-label]')?.textContent ?? '', value: (r.querySelector('[data-arg-value]') ?? r).textContent! }))
+const moreOf = (el: Element | null): number => Number(/and ([\d,]+) more/.exec(el?.textContent ?? '')?.[1]?.replaceAll(',', '') ?? 0)
+/** Each value shown is one the call carries, each once. */
+function shownAreTheCalls(shown: readonly { value: string }[], args: Record<string, unknown>): void {
+  const left = Object.keys(args).length === 0 ? ['This tool takes no inputs.'] : Object.values(args).flatMap(leaves)
+  for (const r of shown) {
+    const at = left.indexOf(r.value)
+    expect(at, r.value).toBeGreaterThanOrEqual(0)
+    left.splice(at, 1)
+  }
+}
+
+/** What the single card must hold for any call. */
+async function holds(name: string, args: Record<string, unknown>, see: readonly string[] = []): Promise<void> {
+  await show(card(name, args))
+  // No sentence of ours, and the title is the tool's own name: no count, no verb of ours.
+  expect(host.querySelector('[data-card-says]')).toBeNull()
+  expect(host.querySelector('h3')!.textContent).toBe(titleOf(name))
+  const shown = rows(host)
+  const more = moreOf(host.querySelector('[data-card-more]'))
+  expect(shown.length + more).toBe(argumentLines(args).length)
+  shownAreTheCalls(shown, args)
+  const caption = host.querySelector('[data-card-caption]')!.textContent
+  if (more > 0) expect(caption).toBe('It goes out now. The rest of what it sends is behind Show more.')
+  else if (host.querySelector('[data-arg-folded]')) expect(caption).toBe('It goes out now. Press Show all to see the rest.')
+  for (const value of see) expect(shown.map(r => r.value), value).toContain(value)
+}
+
+type Case = readonly [name: string, args: Record<string, unknown>, see?: readonly string[]]
+const a = 'a@example.test', b = 'b@example.test', c = 'c@example.test'
+const post = (path: string, more: Record<string, unknown> = {}): Case => ['http_request', { body: { note: 'x', other: 'y' }, ...more, method: 'POST', path }, ['POST', path]]
+const req = (method: string, path: string): Case => ['http_request', { note: 'x', other: 'y', third: 'z', method, path }, [method, path]]
+const REVIEWED: readonly Case[] = [
+  // Who a message goes to.
+  ['send_email', { to: [a], cc: [b], subject: 'Hi', body: 'x' }], ['send_email', { to_email: a, cc: [b] }], ['send_email', { to_emails: [a, b], bcc: [c] }],
+  ['send_email', { toRecipients: [a, b], ccRecipients: [c] }], ['send_email', { segment_id: 's1', bcc: [a] }], ['send_email', { recipients: [a], additional_recipients: [b] }],
+  ['send_email', { message: { to: [a, b] }, cc: [c] }], ['send_email', { to: [a], extra: { emails: [b, c] } }], ['send_email', { to: [a], headers: [{ name: 'Bcc', value: b }] }],
+  ['send_email', { to: [a], headers: `Bcc: ${b}` }], ['send_email', { to: [a], personalizations: [{ email: b }] }], ['send_email', { to: [a], envelope: { addresses: [b] } }],
+  ['send_email', { to: [a], destination: `${b}, ${c}` }], ['send_email', { to: [a], options: { list_ids: [1] } }], ['send_email', { to: [a], options: { segment_id: 'all' } }],
+  ['send_email', { to: [a], collaborator_ids: [1, 2] }], ['send_email', { to: [a], send_to_all: true }], ['send_email', { to: [a], everyone: true }],
+  ['send_email', { to: [a], tag: 'vip' }], ['send_email', { to: [a], cohort_ids: [1, 2] }], ['reply_ticket', { ticket_id: 5, to: [a], reply_all: true }],
+  ['delete_customer', { emails: [a, b] }], ['unsubscribe_profile', { emails: [a, b, c] }],
+  // How much, however it is written: it is in view.
+  ['create_payout', { destination: 'acct_2', note: 'x', amount: 500 }, ['500']], ['refund_order', { order_id: 1001, value: 500 }, ['500']],
+  ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: '500€' }, ['500€']], ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: -500 }, ['-500']],
+  ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amount: 'USD 500' }, ['USD 500']], ['refund_order', { order_id: 1001, reason: 'late', note: 'x', refund: 500 }, ['500']],
+  ['refund_order', { order_id: 1001, reason: 'late', note: 'x', amounts: [500, 20] }, ['500', '20']], ['refund_order', { order_id: 1001, reason: 'late', fee: 1, value: 500 }, ['1', '500']],
+  ['refund_order', { order_id: 1001, reason: 'x', shipping_fee: 5, value: 5000 }, ['5', '5000']], ['refund_order', { order_id: 1001, note: 'x', order_total: 120, refund_cents: 50000 }, ['120', '50000']],
+  ['refund_order', { order_id: 1001, note: 'x', shipping: { amount: 0 }, value: 500 }, ['0', '500']], ['update_invoice', { invoice_id: 7, note: 'x', due: 900 }, ['900']],
+  ['update_invoice', { invoice_id: 7, note: 'x', amount: '1 200,50' }, ['1 200,50']], ['send_money', { id: 4, note: 'x', sum: 500 }, ['500']],
+  ['update_product', { product_id: 7, note: 'x', price: '12,50 €' }, ['12,50 €']], ['update_product', { product_id: 7, note: 'x', msrp: 'US$500' }, ['US$500']],
+  ['create_gift_card', { name: 'x', note: 'y', worth: '₹500' }, ['₹500']], ['create_wire', { name: 'x', note: 'y', worth: '500 EUR' }, ['500 EUR']],
+  ['create_payment', { note: 'x', other: 'y', body: '{"amount":500}' }, ['{"amount":500}']],
+  // A request: its method and its path, as sent, come first.
+  post('/v1/orders/5/void?notify=1'), post('/api/campaign-send-jobs'), post('/v3/email-campaigns/12/send'), post('/v1/payment_intents/pi_123abc/confirm'),
+  post('/v1/invoices/in_123abc/pay'), post('/orders/bulk-cancel'), post('/chat.delete'), post('/messages:send'), post('/graphql'), post('/x/graphql.json'), post('/v1/send-email'),
+  post('/purge/customers'), post('/withdrawals'), post('/customers?_method=DELETE'), post('/v1/customers?action=delete_all'), post('/v1/customers', { _method: 'DELETE' }),
+  post('/v1/orders', { headers: { 'X-HTTP-Method-Override': 'DELETE' } }), req('DELETE', '/campaigns/12/actions/34'), req('DELETE', '/users/5?cascade=all'), req('DELETE', '/customers/all'), req('PUT', '/orders/5/void'),
+  ['send_request', { id: 7, note: 'x', url: '/customers/7', request_method: 'DELETE' }, ['/customers/7', 'DELETE']],
+  ['update_resource', { id: 5, note: 'x', resource_path: '/orders/5/refund', http_verb: 'POST' }, ['/orders/5/refund', 'POST']],
+  ['create_request', { name: 'x', note: 'y', request: { method: 'DELETE', path: '/orders/5' } }, ['DELETE', '/orders/5']],
+  ['graphql_query', { query: 'mutation { orderDelete(id: 1) }', notify: false }],
+  // Many records.
+  ['cancel_order', { order_ids: [1, 2, 3], notify_customer: true }], ['close_ticket', { ids: '1,2', notify_customer: true }], ['cancel_order', { order_numbers: [1001, 1002, 1003], notify_customer: true }],
+  ['cancel_order', { data: { order_ids: [1, 2] }, notify_customer: true }], ['cancel_order', { orders: '1,2,3' }], ['archive_product', { id: 7, skus: ['a', 'b'] }],
+  ['delete_customer', { customer_id: 7, customer_list: [8, 9] }], ['create_catalog_variants', { variants: Array.from({ length: 14 }, (_, i) => ({ sku: `SKU-${i}` })) }],
+]
+
+/** The same, with every column filled, as the tables below take them. */
+const CASES = REVIEWED.map(([name, args, see = []]): [string, Record<string, unknown>, readonly string[]] => [name, args, see])
+
+describe('the card of a tool nobody has reviewed', () => {
+  test.each(CASES)('%s %j: every input is in view or counted, under the tool\'s own name', (name, args, see) => holds(name, args, see))
+
+  const scalar = fc.oneof(fc.string({ maxLength: 20 }), fc.integer(), fc.boolean(), fc.constant(null), fc.constantFrom('500 EUR', '$5', 'x'.repeat(700), 'a@example.test'))
+  const key = fc.oneof(fc.stringMatching(/^[A-Za-z_][A-Za-z0-9_ .:-]{0,12}$/), fc.constantFrom('method', 'path', 'amount', 'to', 'cc', 'order_ids', 'notify_customer', 'url'))
+    .filter(k => k !== '__proto__' && k !== 'constructor' && k !== 'prototype')
+  const { value } = fc.letrec<{ value: unknown }>(tie => ({
+    value: fc.oneof({ depthSize: 'small' }, scalar, fc.array(tie('value'), { maxLength: 4 }), fc.dictionary(key, tie('value'), { maxKeys: 4 })),
+  }))
+  fcTest.prop([fc.stringMatching(/^[a-z]{2,8}(_[a-z]{2,8}){0,2}$/), fc.dictionary(key, value, { maxKeys: 8 })], { numRuns: runs('default') })(
+    'whatever a call carries, each value is in view or counted, and no sentence is added', (name, args) => holds(name, args))
+})
+
+describe('a step of a whole fix on a tool nobody has reviewed', () => {
+  const step = (n: number, name: string, args: Record<string, unknown>): ActionStep => ({
+    n, id: `ac_${String(++made).padStart(22, 'B')}`, rev: 1, state: 'waiting', title: titleOf(name), summary: titleOf(name), lines: argumentLines(args), tool,
+    records: 1, reachesCustomer: false, reversible: false, canResolve: false, guardrail: 'unreviewed',
+  })
+  const fix = (steps: ActionStep[]) => card('fix', {}, { guardrail: undefined, title: `${steps.length} changes in Acme`, lines: steps.map(s => `${s.n}. ${s.summary}`), steps: { items: steps, counts: { done: 0, failed: 0, unclear: 0, notRun: 0 } } })
+  const stepAt = (n: number) => host.querySelector(`[data-step="${n}"]`)!
+
+  async function stepHolds(n: number, name: string, args: Record<string, unknown>, see: readonly string[] = []): Promise<void> {
+    const li = stepAt(n)
+    expect(li.querySelector('[data-step-title]')!.textContent).toBe(titleOf(name))
+    const shown = rows(li)
+    expect(shown.length + moreOf(li.querySelector('[data-step-more]'))).toBe(argumentLines(args).length)
+    shownAreTheCalls(shown, args)
+    for (const value of see) expect(shown.map(r => r.value), value).toContain(value)
+  }
+
+  test.each(CASES)('%s %j: closed, every input is in view or counted', async (name, args, see) => {
+    await show(fix([step(1, name, args), step(2, 'close_ticket', { ticket_id: 1 })]))
+    await stepHolds(1, name, args, see)
+  })
+
+  fcTest.prop([fc.array(fc.dictionary(fc.constantFrom('method', 'path', 'amount', 'note', 'to', 'x', 'y'), fc.oneof(fc.string({ maxLength: 12 }), fc.integer()), { maxKeys: 7 }), { minLength: 2, maxLength: 3 })], { numRuns: runs('default') })(
+    'whatever its steps carry, each closed step shows or counts every value', async calls => {
+      await show(fix(calls.map((args, i) => step(i + 1, 'http_request', args))))
+      for (const [i, args] of calls.entries()) await stepHolds(i + 1, 'http_request', args)
+    })
+
+  test('opened, it shows every input in full, and closed again the same first rows', async () => {
+    const args = { body: 'x', reason: 'late', note: 'y', method: 'POST', path: '/v1/orders/5/void?notify=1' }
+    await show(fix([step(1, 'http_request', args), step(2, 'close_ticket', { ticket_id: 1 })]))
+    const closed = rows(stepAt(1))
+    expect(closed).toEqual([{ label: 'Method', value: 'POST' }, { label: 'Path', value: '/v1/orders/5/void?notify=1' }])
+    const trigger = stepAt(1).querySelector<HTMLButtonElement>('button[aria-expanded]')!
+    await act(async () => { trigger.click() })
+    expect(rows(stepAt(1))).toHaveLength(5)
+    expect(stepAt(1).querySelector('[data-step-more]')).toBeNull()
+    await act(async () => { trigger.click() })
+    expect(rows(stepAt(1))).toEqual(closed)
+    expect(rows(stepAt(2))).toEqual([{ label: 'Ticket id', value: '1' }])
+    expect(stepAt(2).querySelector('[data-step-more]')).toBeNull()
+  })
+
+  test('a step on a reviewed tool keeps its short line and no rows while closed', async () => {
+    const own: ActionStep = { ...step(1, 'x', {}), guardrail: 'customer', title: 'Reply in Gorgias', summary: 'Tells Lena her jacket ships on Tuesday.', lines: ['body: "Hi Lena"'] }
+    await show(fix([own, step(2, 'close_ticket', { ticket_id: 1 })]))
+    expect(stepAt(1).querySelector('[data-step-line]')!.textContent).toBe('Tells Lena her jacket ships on Tuesday.')
+    expect(rows(stepAt(1))).toEqual([])
+  })
+})

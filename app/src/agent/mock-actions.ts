@@ -22,7 +22,6 @@ import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { cleanOwnWords, inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
 import { isAlone } from '../../shared/alone'
-import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
 import { chatQuestionReply, isChatAsked, pendingQuestion } from './mock-chat-question'
 import { isSnapshot } from './mock-actions-snapshot'
@@ -177,14 +176,12 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   const c = raw.closeTicket, mine = view === 'member'
   const can = { ...NONE, approve: true, deny: true }
-  const says = callSays(c.tool, c.connection.label, c.arguments)
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
       can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins', plain: plainToolCall(c.tool, { slug: c.connection.accountId.slice(4), label: c.connection.label }),
-      ...(says !== null ? { says } : {}),
     },
   }
 }

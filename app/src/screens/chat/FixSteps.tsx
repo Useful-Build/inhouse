@@ -9,7 +9,7 @@ import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import { Button, Icon } from '../../ui'
 import { refusalOf, riskLine } from './ask-card'
-import { SheetDetails } from './card-rows'
+import { SheetDetails, SingleRows } from './card-rows'
 import { CardLogo } from './card-logo'
 import { goingLine, stepAsks, stepCard, stepLine, stepStatus } from './fix-steps'
 import type { StepMark } from './fix-steps'
@@ -18,7 +18,7 @@ import { ItemOutcome } from './ItemOutcome'
 import { ItemRowView } from './ItemRow'
 import { ResolveAnswers } from './ResolveAnswers'
 import { amountFirst } from './spend-words'
-import { argRows, isUnreviewed } from './unreviewed'
+import { argRows, inputsOf, isUnreviewed } from './unreviewed'
 
 type Resolve = (step: ActionStep, outcome: ActionResolution, item?: number) => void
 
@@ -95,8 +95,12 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
   const asks = onResolve !== undefined && stepAsks(step)
   const open = pressed ?? (asks && step.batch !== undefined)
   const own = stepCard(card, step)
+  const inputs = inputsOf(own)
+  const args = isUnreviewed(own) ? argRows(amountFirst(inputs.card)) : null
+  // One yes runs every step, opened or not, so a closed step on a tool nobody has reviewed shows its card's rows.
+  const hidden = inputs.unknown ? Math.max(0, inputs.card.lines.length - inputs.cap) : 0
   const { mark, word, why } = stepStatus(card, step)
-  const line = stepLine(step)
+  const line = inputs.unknown ? null : stepLine(step)
   const title = cardTitle(own)
   const warns = WARNS.has(mark)
   const risk = riskLine(own)
@@ -121,6 +125,12 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
         {word !== null && <span className={cn('flex-none text-sm leading-5', warns ? 'font-medium text-warning-text' : 'text-muted-foreground')} data-step-word><span className="sr-only">. </span>{word}</span>}
         <Icon name="expand_more" size={18} className={cn('mt-px flex-none text-muted-foreground transition group-hover/step:text-foreground', open && 'rotate-180')} />
       </button>
+      {inputs.unknown && !open && (
+        <div className="pb-3 pl-7">
+          <SingleRows card={inputs.card} args={args} limit={inputs.cap} />
+          {hidden > 0 && <p className="m-0 mt-0.5 text-sm text-muted-foreground" data-step-more>{`and ${fmtCount(hidden, display())} more`}</p>}
+        </div>
+      )}
       {(why !== null || (asks && !step.batch)) && (
         <div className="pb-3 pl-7">
           {why !== null && <p className={cn('m-0 text-sm leading-body text-pretty wrap-anywhere', warns ? 'text-warning-text' : 'text-muted-foreground')} data-step-why>{why}</p>}
@@ -131,7 +141,7 @@ function Step({ card, step, busy, onResolve }: { card: ActionCard; step: ActionS
         <div id={id} className="pb-3 pl-7" data-step-details>
           {step.batch
             ? <><SheetDetails card={{ ...own, lines: [] }} unreviewed={false} args={null} className="-mt-2 mb-1" /><StepItems step={step} busy={busy} onResolve={settle} /></>
-            : <SheetDetails card={own} unreviewed={isUnreviewed(own)} args={isUnreviewed(own) ? argRows(amountFirst(own)) : null} className="-mt-2" />}
+            : <SheetDetails card={inputs.card} unreviewed={isUnreviewed(own)} args={args} className="-mt-2" />}
           {risk && <p className="m-0 mt-2 text-sm text-warning-text">{risk}</p>}
           {step.state === 'done' && step.result && why === null && <p className="m-0 mt-2 text-sm text-foreground-2" data-step-result>{step.result}</p>}
         </div>

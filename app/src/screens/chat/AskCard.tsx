@@ -48,9 +48,9 @@ import { SheetDetails, singleCount, SingleRows, singleTake } from './card-rows'
 import { ORDER_ROWS, OrderLine, OrderRows } from './OrderRows'
 import { FixSteps, StepsLogos } from './FixSteps'
 import { stepsRisk } from './fix-steps'
-import { amountFirst, amountUnread, pricedNow, saysAmount } from './spend-words'
+import { amountFirst, pricedNow } from './spend-words'
 import { SpendRows } from './SpendRows'
-import { argRows, ARGS_SHOWN, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
+import { argRows, ARGS_SHOWN, hasJoiners, inputsOf, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
 import { CardAnswers } from './CardAnswers'
 import { CHANGE, ChangeSlot, focusChange, NO_CHANGE } from './change-slot'
@@ -87,7 +87,8 @@ const NO_PRESS = () => ({})
 export function SettledCardDetails({ card, className }: { card: ActionCard; className?: string }) {
   const [open, setOpen] = useState(false)
   const unreviewed = isUnreviewed(card)
-  const args = unreviewed ? argRows(card.lines) : null
+  const asked = inputsOf(card).card
+  const args = unreviewed ? argRows(amountFirst(asked)) : null
   if (!hasSettledDetails(card)) return null
   return (
     <>
@@ -98,7 +99,7 @@ export function SettledCardDetails({ card, className }: { card: ActionCard; clas
       {open && (
         <Suspense fallback={null}>
           <CardSheet card={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onAnswer={NO_ANSWER} {...NO_CHANGE} buttons={[]} always={null} pressStart={NO_PRESS}>
-            {card.steps ? <FixSteps card={card} className="mt-1 px-5" /> : <SheetDetails card={card} unreviewed={unreviewed} args={args} className="px-5" />}
+            {card.steps ? <FixSteps card={card} className="mt-1 px-5" /> : <SheetDetails card={asked} unreviewed={unreviewed} args={args} className="px-5" />}
           </CardSheet>
         </Suspense>
       )}
@@ -565,28 +566,26 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const title = cardTitle(priced)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
-  const args = unreviewed ? argRows(amountFirst(card)) : null
+  // A tool nobody has reviewed: what a person needs first leads its inputs.
+  const inputs = inputsOf(card)
+  const args = unreviewed ? argRows(amountFirst(inputs.card)) : null
   const { steps } = card
   const risk = gone || unreviewed ? null : steps ? stepsRisk(card) : riskLine(card)
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
-  // A card that says its call in plain sentences (a connected tool's, `says`) keeps every input behind Show more.
-  // So does one whose rows say what a spend makes. Never one that moves real money, a refund too: it shows every row (as many
-  // as the panel opens with), since any of them may be how much, for what or who gets it.
-  const said = !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
-  // On a tool nobody has reviewed, how much stays on the card, whatever the sentence leaves out.
-  const amounts = unreviewed ? Math.min(ARGS_SHOWN, card.lines.filter(saysAmount).length) : 0
-  // A call about money that names no amount we can read: any input may be how much, so none waits behind Show more.
-  const amountLost = unreviewed && !card.spend && amountUnread(card)
-  const folds = said && !amountLost && amounts === 0
-  const rowCap = amountLost ? ARGS_SHOWN : said ? amounts : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : Math.max(CARD_ROWS, amounts)
+  // A card that says its call in plain sentences (`says`) keeps every input behind Show more. So does one whose rows say
+  // what a spend makes. Never one that moves real money, a refund too: it shows every row (as many as the panel opens
+  // with), since any of them may be how much, for what or who gets it. Never one on a tool nobody has reviewed either,
+  // where only the rows say what the call does.
+  const said = !inputs.unknown && !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
+  const rowCap = said ? 0 : inputs.unknown ? inputs.cap : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : CARD_ROWS
   // A purchase order's products are a table while it's open, and one line once it's answered.
   const order = gone ? undefined : card.purchaseOrder
   const singleHidden = batch || steps ? 0 : order ? (phase === 'done' ? 0 : Math.max(0, order.lines.length - ORDER_ROWS)) : Math.max(0, singleCount(card, args) - rowCap)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
   const cardTake = singleTake(card, args, rowCap).takeMain
-  const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
+  const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : inputs.card.lines.slice(0, cardTake))
   const openSingle = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(card) }
   const count = batch ? itemsText(batch) : ''
   // The list loads with its first opening: its trigger is remembered now, so focus comes back to it on close (#581).
@@ -675,13 +674,13 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
           onResolve={(step, outcome, item) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'step' }, card, { step, item })} />
       )}
       {order && (phase === 'done' ? <OrderLine order={order} /> : <OrderRows order={order} limit={ORDER_ROWS} />)}
-      {!batch && !steps && !card.purchaseOrder && <SingleRows card={card} args={args} limit={rowCap} onFolded={setCardFolded} />}
+      {!batch && !steps && !card.purchaseOrder && <SingleRows card={inputs.card} args={args} limit={rowCap} onFolded={setCardFolded} />}
       {cardJoiners && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
-        <MoreLine text={folds ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
+        <MoreLine text={said ? inputsText(singleHidden) : `and ${fmtCount(singleHidden, display())} more`}>
           <button type="button" className={MORE_LINK} onClick={openSingle} aria-haspopup="dialog"
-            aria-label={`${folds ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
-            {folds ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
+            aria-label={`${said ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}: ${title}`}>
+            {said ? 'Show more' : `Show ${fmtCount(singleHidden, display())} more`}
           </button>
         </MoreLine>
       )}
@@ -738,7 +737,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
       {cardSheetProps && (
         <Suspense fallback={null}>
-          <CardSheet {...cardSheetProps} hides={sheetFolded && 'all'}><SheetDetails card={priced} unreviewed={unreviewed} args={args} onFolded={setSheetFolded} className="px-5" /></CardSheet>
+          <CardSheet {...cardSheetProps} hides={sheetFolded && 'all'}><SheetDetails card={inputs.unknown ? inputs.card : priced} unreviewed={unreviewed} args={args} onFolded={setSheetFolded} className="px-5" /></CardSheet>
         </Suspense>
       )}
     </div>

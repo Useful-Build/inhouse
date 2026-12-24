@@ -72,13 +72,14 @@ for (const theme of ['light', 'dark'] as const) {
     await start(page, '#/chats/ticket-refund', theme)
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
-    // The call in plain words first; every input (its names and values as sent) waits behind Show more.
-    await expect(card.locator('[data-card-says]')).toHaveText('Close ticket 5102 in Larkdesk. It notifies the customer.')
+    // No sentence of ours: the first inputs by name and value as sent, and the rest counted behind Show more.
+    await expect(card.locator('[data-card-says]')).toHaveCount(0)
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
-    await expect(card.locator('[data-arg]')).toHaveCount(0)
+    await expect(card.locator('[data-arg]')).toHaveCount(2)
+    await expect(card.locator('[data-card-more]')).toContainText('and 5 more')
     await card.scrollIntoViewIfNeeded()
     await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
-    await card.getByRole('button', { name: /^Show more/ }).click()
+    await card.getByRole('button', { name: /^Show 5 more/ }).click()
     const rows = page.locator('[data-card-sheet] [data-arg]')
     await expect(rows.first()).toBeVisible()
     // In the panel each name sits over its value, not beside it, and the whole note is there.

@@ -8,6 +8,7 @@
 // The joiners are shown as they are, never escaped or stripped, so the card holds exactly what is sent.
 import type { ActionCard } from '../../agent/types'
 import { ALLOWED_INVISIBLE_ALL, JOINER } from '../../../shared/mcp-args-guard'
+import { CARD_ROWS } from './ask-look'
 
 /** The one sentence the card says about the tool. Ours: nothing from the tool's own text reaches a card (N44). */
 export const UNREVIEWED_TEXT = "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."
@@ -22,6 +23,16 @@ export const unreviewedText = (card: Pick<ActionCard, 'approverKind'>): string =
 
 /** A single card for a write on a tool connected by address: the server marks it `unreviewed` (a batch never is, N46). */
 export const isUnreviewed = (card: Pick<ActionCard, 'guardrail' | 'batch'>): boolean => card.guardrail === 'unreviewed' && !card.batch
+
+/**
+ * A card's inputs as it shows them. `unknown`: the tool is one nobody has reviewed and no review says it spends, so the
+ * card's inputs are what it says: what a person needs comes first (`neededFirst`), and `cap` rows keep it in view.
+ */
+export function inputsOf<C extends Pick<ActionCard, 'guardrail' | 'batch' | 'lines' | 'movesMoney' | 'spend'>>(card: C): { card: C; unknown: boolean; cap: number } {
+  if (!isUnreviewed(card) || card.movesMoney || card.spend !== undefined) return { card, unknown: false, cap: CARD_ROWS }
+  const { lines, needed } = neededFirst(card.lines)
+  return { card: { ...card, lines }, unknown: true, cap: Math.min(ARGS_SHOWN, Math.max(CARD_ROWS, needed)) }
+}
 
 /**
  * One argument: its label and its value as a person reads them. `rawLabel` and `rawValue`: shown as the server wrote them (a path,
@@ -96,6 +107,39 @@ export const ARGS_SHOWN = 40
 /** The button under a long list of arguments: its count is every row on the card. */
 export const allArgsLabel = (count: string, open: boolean): string => (open ? 'Show fewer details' : `Show all ${count} details`)
 export const folds = (value: string): boolean => value.length > FOLD.chars || value.split('\n').length > FOLD.lines
+
+/** What a request is made of, by the last word of an input's name: its method, then its address. */
+const METHOD_NAMES = new Set(['method', 'verb'])
+const PATH_NAMES = new Set(['path', 'url', 'uri', 'endpoint', 'route'])
+const MONEY_NAMES = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'budget', 'bid', 'refund', 'payment', 'payout', 'fee', 'charge', 'credit', 'deposit', 'sum', 'due', 'balance', 'value', 'cent', 'paid', 'discount', 'tip', 'tax', 'salary'])
+/** A short value with a currency by it ("500 EUR", "US$5"). */
+const CURRENCY = /[$€£¥₹₩]\s?\d|\d\s?[$€£¥₹₩]|\b(?:USD|EUR|GBP|JPY|CHF|CAD|AUD|INR|SEK|NOK|DKK|NZD|SGD|HKD)\b\s?\d|\d\s?(?:USD|EUR|GBP|JPY|CHF|CAD|AUD|INR|SEK|NOK|DKK|NZD|SGD|HKD)\b/
+
+const wordsOf = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean).map(w => w.replace(/s$/, ''))
+
+/** How early a line is read: a request's method, its address, anything that reads as money, then the rest. */
+function rank(line: string): 0 | 1 | 2 | 3 {
+  const p = readPath(line)
+  if (!p) return 3
+  const name = wordsOf(p.path), value = line.slice(p.end + 2)
+  const own = p.path.includes('[') ? undefined : name.at(-1)
+  if (own !== undefined && METHOD_NAMES.has(own)) return 0
+  if (own !== undefined && PATH_NAMES.has(own)) return 1
+  const money = /\d/.test(value) && (name.some(w => MONEY_NAMES.has(w))
+    || (value.length <= 40 && CURRENCY.test(value))
+    // A body sent as JSON text names its sums inside it.
+    || (/^"[{[]/.test(value) && wordsOf(value).some(w => MONEY_NAMES.has(w))))
+  return money ? 2 : 3
+}
+
+/**
+ * The inputs of a tool nobody has reviewed in the order a person needs them (`rank`, then the tool's own order), and how
+ * many of the first ones a card keeps in view however few rows it shows. It only orders: every line is here.
+ */
+export function neededFirst(lines: readonly string[]): { lines: string[]; needed: number } {
+  const ranked = lines.map(line => ({ line, at: rank(line) })).sort((a, b) => a.at - b.at)
+  return { lines: ranked.map(r => r.line), needed: ranked.filter(r => r.at < 3).length }
+}
 
 /**
  * Text from the tool's side, safe to read in an approval: a control character, a zero-width one or one that turns text around (a
