@@ -940,7 +940,8 @@ Chat: a task in Slack (product; the demo shows one)
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
             instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
-            A job the monthly spending limit ended says so, not the per-job limit.
+            A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
+            no later step saved. A job the monthly spending limit ended says so, not the per-job limit.
   Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,

@@ -103,14 +103,16 @@ async function sayTurn(d: EndDeps, ctx: Pick<TaskContext, 'sql' | 'chats'>, t: T
   if (thread === null || on === null) return
   const job = t.job_id === null ? undefined : ctx.sql.exec<{ outcome: JobOutcome | null; end_cause: JobEndCause | null }>('SELECT outcome, end_cause FROM jobs WHERE job_id = ?', t.job_id).toArray()[0]
   const turns = turnsOf(ctx, t)
+  // The runner names a turn's first 50 refused files and counts the rest.
+  const refusedMore = ctx.sql.exec<{ n: number }>('SELECT COALESCE(SUM(refused_more), 0) AS n FROM turns WHERE turn_id IN (SELECT value FROM json_each(?))', JSON.stringify(turns)).one().n
   if (!thread.deleted && (t.cancel_why === null || !SILENT_CANCELS.includes(t.cancel_why))) {
     const up = await writable(d, channels, thread)
-    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, cause: job?.end_cause ?? null, waits: ctx.chats.status(t.chat_id).waiting })
+    if (up !== null) await sayAnswer(d, up, t, { origin: on.origin, turns, outcome: job?.outcome ?? null, cause: job?.end_cause ?? null, refusedMore, waits: ctx.chats.status(t.chat_id).waiting })
   }
   await takeBackWorking(d, thread, isOver(t, turns))
 }
 
-async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; cause: JobEndCause | null; waits: boolean }): Promise<void> {
+async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: string; turns: string[]; outcome: JobOutcome | null; cause: JobEndCause | null; refusedMore: number; waits: boolean }): Promise<void> {
   const say = (key: string, send: () => Promise<string>) => once(d, { key, chatId: thread.chatId, turnId: t.turn_id }, send)
   // A job that ended while it waited for an answer: this turn has asked its question already, so only the end is new.
   const endedWaiting = t.deferred === 1 && o.outcome !== null
@@ -120,6 +122,14 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
     .map(p => ({ ...p, text: withoutJobDoneLine(p.text) })).filter(p => p.text.trim() !== ''))
   const files = await all<{ id: string; name: string; bytes: number; r2_key: string }>(d.db, stmt(
     "SELECT id, name, bytes, r2_key FROM chat_files WHERE turn_id IN (SELECT value FROM json_each(?)) AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL ORDER BY created_at_ms, id", JSON.stringify(o.turns)))
+  // The files Inhouse refused to save, but for those saved since. A job that stops to ask says nothing of them yet: a later step may still save one.
+  const jobGoesOn = t.job_id !== null && o.outcome === null
+  const notSaved = jobGoesOn ? [] : (await all<{ name: string }>(d.db, stmt(
+    `SELECT json_extract(m.extra_json, '$.refused.name') AS name FROM chat_messages m
+     WHERE m.turn_id IN (SELECT value FROM json_each(?)) AND m.role = 'event' AND json_extract(m.extra_json, '$.refused') IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM chat_files f WHERE f.chat_id = m.chat_id AND f.kind = 'output' AND f.state = 'saved'
+         AND f.path = 'outputs/' || json_extract(m.extra_json, '$.refused.name') AND f.created_at_ms > m.at_ms)
+     GROUP BY name ORDER BY MIN(m.pos)`, JSON.stringify(o.turns)))).map(r => r.name)
   const question = asks ? await first<QuestionRow>(d.db, stmt('SELECT * FROM questions WHERE turn_id = ?', t.turn_id)) : null
   // The task waits on its question, which is still on its way to the table. One it gave up on never gets there.
   if (asks && question === null && o.waits) throw new TryAgain('question')
@@ -129,7 +139,8 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
   const sent = files.filter(f => f.bytes <= SLACK_FILE_MAX).slice(0, FILES_MAX)
   const notes = [
     ...(stopped === null ? [] : [stopped]),
-    ...(texts.length === 0 && files.length === 0 && question === null && stopped === null ? ['Done.'] : []),
+    ...(texts.length === 0 && files.length === 0 && question === null && stopped === null && notSaved.length === 0 ? ['Done.'] : []),
+    ...(notSaved.length > 0 ? [words.notSavedText(notSaved, o.refusedMore)] : []),
     ...(sent.length < files.length ? [`${files.length - sent.length === 1 ? 'One more file is' : `${files.length - sent.length} more files are`} in Inhouse.`] : []),
   ]
   const last = [...notes.map(words.section), ...(question?.state === 'open' ? questionBlocks(question, o.origin, thread.chatId) : []), words.taskLine(o.origin, thread.chatId)]
