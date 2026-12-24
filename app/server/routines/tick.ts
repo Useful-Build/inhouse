@@ -340,7 +340,8 @@ async function listedConnections(connect: Pick<ConnectGateway, 'listConnections'
   try {
     got = await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId })
   } catch (err) {
-    throw new HubListError("routine tick: the hub's connection list couldn't be asked for", { cause: err })
+    console.error({ event: 'routine_hub_unreachable', error: safeError(err) })
+    throw new HubListError("routine tick: the hub's connection list couldn't be asked for")
   }
   const answer = plainAnswer(got)
   if (!answer.ok) throw new HubListError(`routine tick: the hub's connection list failed (${answer.error.code})`)
@@ -498,7 +499,7 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     } catch (err) {
       if (!(err instanceof HubListError)) return failedOnce(db, ctx, k, now, err)
       // Held back as a transient refusal is, until the hub answers or the slot's deadline closes it.
-      console.error({ event: 'routine_hub_list_failed', error: safeError(err), cause: err.cause === undefined ? null : safeError(err.cause) })
+      console.error({ event: 'routine_hub_list_failed', error: safeError(err) })
       await tryLater(db, k.slot_key, now).run()
       return 0
     }
