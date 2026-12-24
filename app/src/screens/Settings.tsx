@@ -88,7 +88,8 @@ function TextField({ row, disabled }: { row: Row; disabled: boolean }) {
 function PlainField({ row, disabled }: { row: Row; disabled: boolean }) {
   const [draft, setDraft] = useState(row.value)
   const [saved, setSaved] = useState(row.value)
-  if (saved !== row.value) { setSaved(row.value); setDraft(row.value) }
+  // The field's own save comes back trimmed: that is no change made elsewhere, so the space being typed after stays.
+  if (saved !== row.value) { setSaved(row.value); if (row.value !== draft.trim()) setDraft(row.value) }
   const error = !draft.trim() ? "This can't be empty." : draft.length > 80 ? 'Use 80 characters or fewer.' : null
   const errorId = `field-error-${row.key}`
   return (

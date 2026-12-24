@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+// The Settings page over the app's real store and the demo's real agent, with writes held or answered as the server answers
+// them. Ways it could fail, written first:
+//  - a name's trailing space goes as its last word is deleted, so the next word joins the one before ("DanaLee");
+//  - a name changed somewhere else doesn't show in the field.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => { store.set(k, v) },
+  removeItem: (k: string) => { store.delete(k) },
+})
+vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+
+const { agent, demo } = await import('../../agent')
+const { useUi } = await import('../../state/store')
+const { Settings } = await import('../Settings')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+let root: ReturnType<typeof createRoot> | null = null
+let host: HTMLDivElement
+beforeEach(() => { store.clear(); demo!.reset() })
+afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); vi.restoreAllMocks() })
+const open = async (setTab: string) => {
+  useUi.setState({ page: 'settings', phone: false, setTab, toasts: [] })
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Settings))))
+}
+
+test("a name keeps the space its last word leaves behind, and still takes a change made elsewhere", async () => {
+  const save = agent.setSetting.bind(agent)
+  // Text is kept trimmed, as the server keeps it.
+  const saved = vi.spyOn(agent, 'setSetting').mockImplementation((key, value) => save(key, typeof value === 'string' ? value.trim() : value))
+  await act(async () => { await save('g:name', 'Dana K') })
+  await open('you-general')
+  const input = () => [...host.querySelectorAll('input')].find(i => i.value.startsWith('Dana') || i.value.startsWith('Ada'))!
+  const type = (text: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), text)
+    input().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await type('Dana ')
+  expect(input().value).toBe('Dana ')
+  await type(`${input().value}Lee`)
+  expect(saved).toHaveBeenLastCalledWith('g:name', 'Dana Lee')
+  await act(async () => { await save('g:name', 'Ada Park') })
+  expect(input().value).toBe('Ada Park')
+})
