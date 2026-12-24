@@ -71,7 +71,7 @@ const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const destinations = (o: Partial<DetectAnswer['destinations']> = {}): DetectAnswer['destinations'] => ({
   mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null, ...o,
 })
-const SIGNIN = destinations({ issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token' })
+const SIGNIN = destinations({ issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token' })
 const found = (o: Partial<DetectAnswer>): DetectAnswer => ({ outcome: 'signin', reason: null, era: null, destinations: SIGNIN, connector: null, ...o })
 const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestreldesk', about: '', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null, destinations: SIGNIN,
@@ -322,7 +322,7 @@ describe('a sign-in', () => {
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     await show()
     await check()
-    expect(step('signin').querySelector('[data-other-hosts]')?.textContent).toBe('You sign in at auth.kestreldesk.com, but tokens.example.net finishes the sign-in and could use that account.I know tokens.example.net and trust it with this account')
+    expect(step('signin').querySelector('[data-other-hosts]')?.textContent).toBe('You sign in at auth.kestreldesk.com, but tokens.example.net gets the sign-in and could use that account.I know tokens.example.net and trust it with this account')
     expect(button('Continue to Kestreldesk')?.disabled).toBe(true)
     await press('Continue to Kestreldesk')
     expect(fake.prepare).not.toHaveBeenCalled()
@@ -1106,6 +1106,14 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(title()).toBe('Connect Kestreldesk')
+  })
+  test('a sign-in again that also goes to another host names it, and waits for the Admin\'s word', async () => {
+    const signin = 'https://login.microsoftonline.com/organizations/oauth2/v2.0'
+    fake.read.mockResolvedValue(conn({ state: 'sign_in_again', destinations: { ...SIGNIN, issuer: 'https://login.microsoftonline.com/organizations/v2.0', authorize: `${signin}/authorize`, token: `${signin}/token` } }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('signin').querySelector('[data-other-hosts]')?.textContent).toContain('You sign in at login.microsoftonline.com, but mcp.kestreldesk.com gets the sign-in and could use that account.')
+    expect([...page().querySelectorAll<HTMLButtonElement>('[data-steps-foot] button')].at(-1)?.disabled).toBe(true)
   })
   test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
     const { rememberReturnRefusal } = await import('./pending')

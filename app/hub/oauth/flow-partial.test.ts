@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { firstAdmin } from '../connections/testing/kit'
 import { fixtures, LOGIN, MODERN } from '../testing/fixtures/kit'
-import { authorize, complete, guardConsole, prep, raw, refusedWith, signinDestinations, start, started, world } from './testing/flow-kit'
+import { authorize, codeOf, complete, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, world } from './testing/flow-kit'
 
 guardConsole()
 
@@ -69,5 +69,22 @@ describe('whose login server a stored connection names', () => {
     sent.length = 0
     expect(refusedWith(await start(w, id))).toBe('metadata_mismatch')
     expect(sent).toEqual([])
+  })
+
+  it('a login set up with such addresses isn\'t renewed: nothing is sent, and the person signs in again', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'renewed', signinDestinations('std'))
+    await signIn(w, fx, id)
+    const r = raw(w, id)
+    if (r.binding.transport !== 'https' || r.binding.destinations === null) throw new Error('binding')
+    const { destinations } = r.binding
+    w.store(id).put('record', { ...r, binding: { ...r.binding, destinations: { ...destinations, authorize: 'https://mcp.notion.com/authorize' } } })
+    w.clock.ms += 2 * 3600_000
+    fx.setClock(w.clock.ms)
+    const before = fx.log.seq
+    expect(codeOf(await w.core(id).connectionCall(id, { kind: 'list' }))).toBe('credentials_rejected')
+    expect(fx.log.entries.filter(e => e.seq > before && e.host === HOSTS.login)).toEqual([])
+    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([])
+    expect(raw(w, id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
   })
 })

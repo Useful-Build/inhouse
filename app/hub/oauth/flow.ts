@@ -472,7 +472,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   // (a connection prepared before the catalog said so is refused here; a new one already at detect).
   if (closedEntryFor(d.mcp) !== null) return refuse('not_approved')
   // As detect holds a new connection to it, for one set up before: refused before anything leaves.
-  if (mixedLoginServer({ issuer, authorize, token })) return refuse('metadata_mismatch')
+  if (mixedLoginServer({ mcp: d.mcp, issuer, authorize, token })) return refuse('metadata_mismatch')
   const manifest = manifestFor(d.mcp, await loadManifests())
   const policies = (await ctx.policies?.()) ?? []
   // E8: a named profile, from the confirmed issuer alone. Null for every other server.
@@ -1094,6 +1094,8 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
 async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: SealedLogin, ring: KeyRing, tracker: RenewalTracker, key: string): Promise<HubResult<string>> {
   const d = r.binding.destinations
   if (d === null || d.token === null || d.authorize === null || r.refresh === null) return err('not_configured')
+  // As a sign-in's start holds it, for a login made before: it ends here, with nothing sent.
+  if (mixedLoginServer({ mcp: d.mcp, issuer: d.issuer ?? login.issuer, authorize: d.authorize, token: d.token })) return endedHere(ctx, r)
   const refresh = await open(ring, r.accountId, 'refresh', r.refresh)
   const clients = await storedClients(ring, r)
   if (!refresh.ok || clients === null) return err('key_unavailable')

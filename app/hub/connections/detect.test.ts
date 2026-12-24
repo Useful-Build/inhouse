@@ -391,6 +391,20 @@ describe('what a server\'s metadata may say', () => {
     expect(value(await detect(rig(world(prm(), doc({ token_endpoint: 'https://tokens.example.net/token' }))).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
   })
 
+  it('a vendor\'s sign-in page is taken only for a tool on that vendor\'s hosts; an account many tools take, for any', async () => {
+    const at = (login: string, body: Record<string, unknown>): Upstream => async req => {
+      const u = new URL(req.url)
+      if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="https://res.example.com/.well-known/oauth-protected-resource"` } })
+      if (u.hostname === 'res.example.com' && u.pathname === '/.well-known/oauth-protected-resource') return Response.json({ resource: 'https://res.example.com/mcp', authorization_servers: [login] })
+      if (u.origin === login && u.pathname === '/.well-known/oauth-authorization-server') return Response.json({ issuer: login, code_challenge_methods_supported: ['S256'], ...body })
+      return new Response(null, { status: 404 })
+    }
+    const notion = at('https://mcp.notion.com', { authorization_endpoint: 'https://mcp.notion.com/authorize', token_endpoint: 'https://mcp.notion.com/token' })
+    expect(refusedWith(await detect(rig(notion).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+    const google = at('https://accounts.google.com', { authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth', token_endpoint: 'https://oauth2.googleapis.com/token' })
+    expect(value(await detect(rig(google).ctx, 'https://res.example.com/mcp')).destinations.authorize).toBe('https://accounts.google.com/o/oauth2/v2/auth')
+  })
+
   it('PKCE S256 must be listed: plain alone, or no list, is refused; plain beside S256 (Canva) is a sign-in', async () => {
     const run = (over: Record<string, unknown>) => detect(rig(world(prm(), doc(over))).ctx, 'https://res.example.com/mcp')
     expect(refusedWith(await run({ code_challenge_methods_supported: ['plain'] }))).toBe('metadata_unreadable')

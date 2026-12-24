@@ -56,7 +56,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
-const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
 const NOW = Date.now()
 const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
 const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({

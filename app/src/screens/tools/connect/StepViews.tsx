@@ -215,13 +215,13 @@ export function FoundFacts({ address, moved, busy, onChangeAddress, name, about,
 /** What a view puts above its step (a refusal, a chat card's warning) and under it (Who uses it, the demo's note). */
 type Around = { notice?: ReactNode; top?: ReactNode; children?: ReactNode }
 
-/** A sign-in that another host finishes (shared/login-server.ts `otherLoginHosts`): which, and the Admin's word that they know it. */
+/** A sign-in that also goes to a host its page doesn't show (shared/login-server.ts `otherLoginHosts`): which, and the Admin's word that they know it. */
 export function OtherHosts({ page, hosts, known, onKnown }: { page: string; hosts: readonly string[]; known: boolean; onKnown: (known: boolean) => void }) {
   const names = hosts.map((h, i) => <span key={h}>{i > 0 && ' and '}<span className={MONO_HOST}>{h}</span></span>)
   const one = hosts.length === 1
   return (
     <div data-other-hosts className="mt-5">
-      <p className="text-sm text-pretty wrap-anywhere text-warning-text">You sign in at <span className={MONO_HOST}>{page}</span>, but {names} {one ? 'finishes' : 'finish'} the sign-in and could use that account.</p>
+      <p className="text-sm text-pretty wrap-anywhere text-warning-text">You sign in at <span className={MONO_HOST}>{page}</span>, but {names} {one ? 'gets' : 'get'} the sign-in and could use that account.</p>
       <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-border px-3.5 py-3">
         <Checkbox checked={known} onCheckedChange={v => onKnown(v === true)} className="mt-0.5" />
         <span className="min-w-0 flex-1 text-base wrap-anywhere text-foreground">I know {names} and trust {one ? 'it' : 'them'} with this account</span>
@@ -233,7 +233,7 @@ export function OtherHosts({ page, hosts, known, onKnown }: { page: string; host
 /** A sign-in: where the person signs in, named before anyone leaves, and what it will ask for when that's known. */
 export function SignInView({ frame, name, host, scopes, busy, hold, waiting, back, alt, onSignIn, notice, top, children }: Around & {
   frame: Frame; name: string; host: string | null; scopes: readonly string[]; busy: boolean
-  /** Another host finishes the sign-in and the Admin hasn't said they know it: only the main button waits. */
+  /** Another host gets the sign-in and the Admin hasn't said they know it: only the main button waits. */
   hold: boolean
   /** The browser is on its way to the sign-in page. */
   waiting: boolean

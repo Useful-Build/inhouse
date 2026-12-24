@@ -425,8 +425,8 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
 
   const authorize = namedAddress(doc.authorization_endpoint, true)!
   const token = namedAddress(doc.token_endpoint, true)!
-  // The person consents at the authorize address: a known vendor's page goes only with that vendor's own addresses.
-  if (mixedLoginServer({ issuer: issuerRaw, authorize, token })) throw new Stop('metadata_mismatch')
+  // The person consents at the authorize address: a known login server's page goes only with the addresses that belong with it.
+  if (mixedLoginServer({ mcp: target.href, issuer: issuerRaw, authorize, token })) throw new Stop('metadata_mismatch')
   const registration = namedAddress(doc.registration_endpoint, false)
   // A reviewed server whose metadata names no revocation endpoint may name its own (Slack's `auth.revoke`, manifests/types.ts).
   const revoke = namedAddress(doc.revocation_endpoint, false) ?? namedAddress(manifest?.bearerRevoke, false)
