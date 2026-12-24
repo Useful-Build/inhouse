@@ -7,7 +7,7 @@ await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
 
 await qa.step("House opens signed in", async () => {
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools", { timeout: 20000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 20000 });
   await qa.check("Still on house, not an Access sign-in page", async () => new URL(pg.url()).origin === ORIGIN);
   await qa.check("The account menu is there", async () => await pg.getByRole("button", { name: /account and settings$/ }).isVisible());
 });

@@ -40,12 +40,26 @@ await qa.step("No estimate of money saved", async () => {
   await qa.check("Nothing says saved, recovered or estimated", async () => !/\b(saved|recovered|estimat\w*)\b/i.test(text));
 });
 
-await qa.step("The month before, and back", async () => {
-  await qa.click(main.getByRole("button", { name: "Earlier month" }), "Earlier month");
+await qa.step("An earlier period, and back", async () => {
+  // The arrows stop at the month of the store's first check: with no month before this one, last week and the one before do.
+  const month = await main.getByRole("button", { name: "Earlier month" }).isEnabled();
+  if (!month) {
+    qa.note("the first check was this month, so there is no month before it: going by week");
+    await qa.click(main.getByRole("radio", { name: "Week", exact: true }), "Week");
+    await qa.waitFor(sentence, "The week's sentence", { timeout: 10000 });
+    qa.note(`week: ${await says(sentence)}`);
+    await prove();
+  }
+  const unit = month ? "month" : "week";
+  if (!(await main.getByRole("button", { name: `Earlier ${unit}` }).isEnabled())) {
+    await qa.check("SKIPPED: the first check was this week, so there is no earlier period to open", async () => false);
+    throw new Error("no earlier period");
+  }
+  await qa.click(main.getByRole("button", { name: `Earlier ${unit}` }), `Earlier ${unit}`);
   await qa.waitFor(sentence, "Its sentence", { timeout: 10000 });
-  qa.note(`earlier month: ${await says(sentence)}`);
+  qa.note(`earlier ${unit}: ${await says(sentence)}`);
   await prove();
-  await qa.click(main.getByRole("button", { name: "Next month" }), "Next month");
+  await qa.click(main.getByRole("button", { name: `Next ${unit}` }), `Next ${unit}`);
 });
 
 await qa.step("A reload keeps the page", async () => {

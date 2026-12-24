@@ -9,10 +9,11 @@ import { RULES_FULL } from '../../../shared/contract/error-codes'
 import { CHECK_RULES_MAX, JUST_THIS_ONCE, KIND_REASONS, RULE_SKUS_MAX, RULE_WORDS_MAX, plainLine, ruleSentence, type KindReason } from '../../../shared/contract/today-reasons'
 import { logFailure } from '../../state/store-helpers'
 import { useUi } from '../../state/store'
+import type { SavedRule } from '../../state/today-day'
 import { Button, Icon } from '../../ui'
 
 /** What the person settled on: `why` when they said, and the rule they saved with it. */
-export interface WhyAnswer { why?: string; rule?: { id: string; added: boolean } }
+export interface WhyAnswer { why?: string; rule?: SavedRule }
 
 /** Why a rule wasn't saved, for the card to say. The card stays, so nothing is lost. */
 const refusal = (e: unknown): { text: string; full: boolean } =>
@@ -72,7 +73,7 @@ export function WhySide({ about, open, onBack, onAnswer }: {
     setRefused(null)
     try {
       const { rule: saved, added } = await agent.checkRules.add(rule)
-      onAnswer({ why: said.label, rule: { id: saved.id, added } })
+      onAnswer({ why: said.label, rule: { id: saved.id, added, said: rule } })
     } catch (e) {
       logFailure('could not save the rule')(e)
       setRefused(refusal(e))
