@@ -352,7 +352,9 @@ Navigation: palette and shortcuts
             "Filter" (All, Pages, Tasks, Settings, Actions), the footer's key hints; shortcuts Cmd+Shift+O, Cmd+\
   Expected: it opens on All with New Task selected and lists Actions (New Task with its key chips, the theme switch,
             Reset demo in the demo), Pages in the sidebar's order, then Recent tasks last (the 3 newest, each with a
-            short age: "2h", "Yesterday"); settings pages and older tasks join All once you type; Tab and Shift+Tab move
+            short age: "2h", "Yesterday"); settings pages and older tasks join All once you type (typing, or the
+            Tasks tab, reads the tasks past the first page: "Loading your older tasks…" while it does, and a row "Couldn't
+            load your older tasks. Try again" when a page fails, never "No tasks match." before all are read); Tab and Shift+Tab move
             between the tabs (wrapping) with focus kept in the field, and a click on a tab works too; Pages, Tasks
             (every task, newest first), Settings and Actions each list only their kind, with their first row selected;
             an empty search names the tab ("No settings match."); rows are 32px and the list is a whole number of rows
@@ -361,6 +363,7 @@ Navigation: palette and shortcuts
             loads the first time it opens or once the browser is idle (not with Today's first load); Cmd+K before it has
             loaded opens it as soon as its chunk is in
   Covered:  e2e/navigation.spec.ts, e2e/palette-tabs.spec.ts, src/overlays/palette-view.test.ts,
+            src/screens/chat/ChatList.paging.test.ts (older tasks, a failed page and its retry),
             src/lib/format.short-ago.test.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code
             Block stay out of the entry)
 
@@ -386,8 +389,8 @@ Sidebar
             row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same
             outline icon, with no edge marker; the other rows and See all wait a step quieter until the
             pointer or the keyboard is in the sidebar; "Pinned" and "Recent tasks" are small mono
-            caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
-            Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
+            caps; Recent tasks lists the 50 newest unpinned chats and the open one (never more, however many All tasks
+            has read); every pinned chat is under Pinned, however old; newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member
             (the saved chat list, once `/api/me` has named them) or, with none saved or the member not yet known, holds six quiet
             rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
@@ -432,7 +435,7 @@ Sidebar
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
             foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
-            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap; a Pinned hold past six rows, and a failed list
+            state change redraw no other row, a rename redraws its own; a longer list adds no rows; the skeleton rows and their swap; a Pinned hold past six rows, and a failed list
             read that keeps the count),
             e2e/navigation-phone.spec.ts (drawer New Task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,

@@ -163,9 +163,12 @@ Settings: Members and approvers
             them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one
             audit line, and the server refuses to demote or remove the last active Admin (409 `last_admin`, nothing
-            written)
+            written), and the person reads "There has to be at least one active Admin. Another Admin has to sign in
+            first."; the page lists everyone, however many people the team has ever had, so the counts and names are
+            whole (a page of the list that can't be read fails the list, with Retry)
   Covered:  e2e/page-details.spec.ts, e2e/edge-cases.spec.ts, e2e/cross-screen.spec.ts, server/api/members.test.ts,
-            server/api/routes-wired.test.ts, e2e/api/members.spec.ts
+            server/api/routes-wired.test.ts, e2e/api/members.spec.ts, src/agent/http/client.test.ts (a team of three
+            pages, the last Admin's words)
 
 Settings: Slack notifications
   Path:     Settings -> Slack notifications
@@ -224,7 +227,8 @@ Settings: Team memory
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
             an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
-            Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off
+            Forget removes a line with an Undo toast (an undone line waits under Pending approval again) and the Inhouse
+            agent page's count follows; the switch turns off
             (when off, rules without contact details from an active admin's chat count at once while rules from members'
             chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
             new task holding "Remember that "
@@ -309,7 +313,8 @@ Settings: Memory
             the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
             demo clears them; Team memory is not touched; Forget works on a phone
   Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
-            e2e/support/memory-scenarios.test.ts
+            e2e/support/memory-scenarios.test.ts, src/agent/http/socket-client.test.ts (Undo after the forget's own live
+            notice has read the list again, for a person's line and a team one)
 
 Settings: Inhouse agent
   Path:     Settings -> Inhouse agent

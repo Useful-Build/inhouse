@@ -123,7 +123,21 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
   // Sideways, the category column is as wide as its longest label up to its share of the width; YLabels cuts the rest.
   const left = horizontal ? Math.min(Math.ceil(Math.max(...words.axis.map(l => l.length)) * CHAR_W) + LABEL_GAP, Math.round(width * MAX_LABEL_SHARE)) : leftFor(tickLabels)
   const wantLabels = barSeries.length <= MAX_DIRECT_LABELS && n <= MAX_LABELLED_CATEGORIES
-  const frame: Frame = frameOf(width, height, left, horizontal && wantLabels ? Math.ceil(longest) + 14 : PAD.right)
+  const right = horizontal && wantLabels ? Math.ceil(longest) + 14 : PAD.right
+  // Where a value label hangs from, on the value axis: its bar's data end, or the far end of its side of the stack.
+  const labelEnd = (v: number, i: number) => (stacked ? bands.reduce((e, b) => (b[i] ? (v < 0 ? Math.min(e, b[i]![1]) : Math.max(e, b[i]![1])) : e), 0) : v)
+  // A negative label runs left from its bar's end. Where that would pass the plot's edge, the plot gives up what's
+  // missing, and since that also moves the bar's end (`f` of the way along the plot), the room solves for both.
+  const [lo, hi] = axis.domain
+  const plotW = width - left - right
+  const labelRoom = horizontal && wantLabels
+    ? Math.ceil(Math.max(0, ...labelValues.flatMap((vs, k) => vs.map((v, i) => {
+      if (v === null || v >= 0) return 0
+      const f = (labelEnd(v, i) - lo) / (hi - lo)
+      return (labelTexts[k][i]!.length * CHAR_W + VALUE_GAP - f * plotW) / (1 - f)
+    }))))
+    : 0
+  const frame: Frame = frameOf(width, height, left + labelRoom, right)
 
   const along = horizontal ? frame.innerW : frame.innerH
   const across = horizontal ? frame.innerH : frame.innerW
@@ -185,17 +199,17 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
           />
         )}
         <ValueGrid frame={frame} scale={value} ticks={axis.ticks} format={model.format} along={horizontal ? 'x' : 'y'} />
-        {horizontal ? <YLabels ys={centres} labels={words.axis} step={band.step()} room={left - LABEL_GAP} /> : <XLabels frame={frame} xs={centres} labels={words.axis} />}
+        {horizontal ? <YLabels ys={centres} labels={words.axis} step={band.step()} room={left - LABEL_GAP} offset={labelRoom} /> : <XLabels frame={frame} xs={centres} labels={words.axis} />}
         {moving
           ? bars.map(bar => <BarMark key={bar.key} bar={bar} zero={zero} horizontal={horizontal} enter={!entered} />)
           : bars.map(bar => <path key={bar.key} d={barPath(bar.base, bar.end, bar.at, bar.w, bar.r, horizontal)} fill={bar.series.color} data-chart-bar={bar.series.name} />)}
         {showLabels && labelValues.flatMap((vs, k) => vs.map((v, i) => {
           if (v === null) return null
           const at = band(i)! + (stacked ? 0 : inner(k)!) + w / 2
-          const end = value(stacked ? (bands.reduce((e, b) => (b[i] ? (v < 0 ? Math.min(e, b[i]![1]) : Math.max(e, b[i]![1])) : e), 0)) : v)
+          const end = value(labelEnd(v, i))
           const out = v < 0 ? -1 : 1
           if (horizontal) {
-            return <text key={`${k}:${i}`} x={end + out * 6} y={at} dy="0.32em" textAnchor={out > 0 ? 'start' : 'end'} className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
+            return <text key={`${k}:${i}`} x={end + out * VALUE_GAP} y={at} dy="0.32em" textAnchor={out > 0 ? 'start' : 'end'} className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
           }
           const placed = uprightLabel(labelTexts[k][i]!, at, end, out, lineSegments, frame.innerH)
           return placed && <text key={`${k}:${i}`} x={at} y={placed.y} dy={placed.dy} textAnchor="middle" className="fill-foreground-2 text-xs tabular-nums" data-chart-label>{labelTexts[k][i]}</text>
