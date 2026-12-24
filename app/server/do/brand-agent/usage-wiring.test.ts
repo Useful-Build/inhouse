@@ -45,6 +45,25 @@ describe("W4's usage tasks on the BrandAgent", () => {
     expect(await turnRow(b.turnId)).toMatchObject({ final: 0 })
   }))
 
+  it('a refused first call and its paid retry are booked in D1, under their model', () => inAgent(async h => {
+    await resetUsage('$100')
+    const a = ok(await h.submit('c1', 'key-wire4'))
+    await settle()
+    await createUsageLedger({ db: env.DB }).reserve(turnIn(a.turnId, { nowMs: T0 }))
+    for (const [id, micro] of [['c1', 0], ['c2', 50_000]] as const) {
+      void h.core.admitModelCall(a.turnId, id, { model: 'claude-haiku-5-5', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 60_000 })
+      await settle()
+      h.core.renewModelCall(a.turnId, id, usage(0))
+      h.core.releaseModelCall(a.turnId, id, { usage: usage(micro), cut: false })
+    }
+    h.push(a.turnId, ...fullAnswer('done', 2))
+    await settle()
+    h.clock.now = T0 + 120 * MIN
+    await taskHandlers['usage-sweep'](SWEEP, { nowMs: h.clock.now, env, sql: h.sql, scheduler: h.sched } as unknown as TaskContext)
+    expect(await turnRow(a.turnId)).toMatchObject({ final: 1, settled_micro: 50_000 })
+    expect(await env.DB.prepare('SELECT model_micro_json FROM usage_turns WHERE turn_id = ?').bind(a.turnId).first('model_micro_json')).toBe('{"claude-haiku-5-5":50000}')
+  }))
+
   it('a turn whose money settles says so once (the spending alert hangs on it), and not before', async () => {
     let settled = 0
     await inAgent(async h => {

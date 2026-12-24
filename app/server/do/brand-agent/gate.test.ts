@@ -590,6 +590,38 @@ describe('waits: money, order, bounds (8.2 rules 1 and 3)', () => {
     expect(sent.args[4]).toEqual({ 'claude-opus-5-6': 10_000, 'claude-sonnet-5-6': 20_000 })
   }))
 
+  it('a refused call at 0 and its retry on the same model: the split keeps what the retry cost, whichever closed first', () => inAgent(async h => {
+    const t = (await liveTurn(h)).turnId
+    const call = async (callId: string, model: string, micro: number) => {
+      void h.core.admitModelCall(t, callId, { ...W(20_000), model })
+      await settle()
+      await h.core.renewModelCall(t, callId, U(0))
+      await h.core.releaseModelCall(t, callId, { usage: U(micro), cut: false })
+      await settle()
+    }
+    await call('c1', 'claude-opus-5-6', 0)
+    await call('c2', 'claude-opus-5-6', 50_000)
+    await call('c3', 'claude-sonnet-5-6', 7_000)
+    await call('c4', 'claude-sonnet-5-6', 0)
+    h.push(t, ...fullAnswer('done', 2))
+    await settle()
+    const sent = h.usage.calls.find(c => c.method === 'settle')!
+    expect(sent.args[1]).toBe(57_000)
+    expect(sent.args[4]).toEqual({ 'claude-opus-5-6': 50_000, 'claude-sonnet-5-6': 7_000 })
+  }))
+
+  it('the sweep\'s reader keeps a model whose first call is still open and unpriced', () => inAgent(async h => {
+    const t = (await liveTurn(h)).turnId
+    ask(h, t, 'c1', 100_000)
+    ask(h, t, 'c2', 50_000)
+    await settle()
+    for (const c of ['c1', 'c2']) await h.core.renewModelCall(t, c, U(0))
+    await h.core.releaseModelCall(t, 'c2', { usage: U(20_000), cut: false })
+    h.push(t, ...fullAnswer('done', 2))
+    await settle()
+    expect(turnCalls(h.sql, t)).toEqual({ micro: 120_000, byModel: { 'claude-sonnet-5-6': 120_000 } })
+  }))
+
   it('a wait past 5 minutes in all (slot, money, a slow extend) answers 503 for that call; the turn goes on', () => inAgent(async h => {
     const t = (await liveTurn(h)).turnId
     ;[1, 2, 3, 4].forEach(i => ask(h, t, `c${i}`, 50_000))

@@ -18,10 +18,13 @@ export function callsMicro(sql: SqlStorage, turnId: string): number {
     `SELECT COALESCE(SUM(${CALL_MICRO_SQL}), 0) AS micro FROM model_calls WHERE turn_id = ?`, turnId).one().micro
 }
 
-/** The same sum by the model each call ran on; a model that cost nothing is left out. */
+/**
+ * The same sum by the model each call ran on; a model that cost nothing is left out. The sum is spelled out in HAVING:
+ * SQLite reads a bare `micro` there as the column, one call's price, not the sum.
+ */
 export function callsByModel(sql: SqlStorage, turnId: string): ModelMicro {
   return Object.fromEntries(sql.exec<{ model: string; micro: number }>(
-    `SELECT model, SUM(${CALL_MICRO_SQL}) AS micro FROM model_calls WHERE turn_id = ? GROUP BY model HAVING micro > 0 ORDER BY model`, turnId,
+    `SELECT model, SUM(${CALL_MICRO_SQL}) AS micro FROM model_calls WHERE turn_id = ? GROUP BY model HAVING SUM(${CALL_MICRO_SQL}) > 0 ORDER BY model`, turnId,
   ).toArray().map(r => [r.model, r.micro]))
 }
 

@@ -81,8 +81,9 @@ const roomOf = (t: RoomRow): number => {
   return Math.floor(room / EXTEND_UNIT_MICRO) * EXTEND_UNIT_MICRO
 }
 
+const isAmount = (v: number) => Number.isSafeInteger(v) && v >= 0
 const amount = (what: string, v: number) => {
-  if (!Number.isSafeInteger(v) || v < 0) throw new Error(`usage: ${what} must be a non-negative integer of micro-USD, got ${v}`)
+  if (!isAmount(v)) throw new Error(`usage: ${what} must be a non-negative integer of micro-USD, got ${v}`)
   return v
 }
 const id = (what: string, v: string) => {
@@ -90,15 +91,26 @@ const id = (what: string, v: string) => {
   return v
 }
 
-/** A split as stored, or null for one that names no model. A split that isn't the settled cost would misstate the bill: refused. */
-const splitJson = (micro: number, byModel: ModelMicro | null): string | null => {
-  if (byModel === null || Object.keys(byModel).length === 0) {
-    if (byModel !== null && micro > 0) throw new Error('usage: the split by model is empty for a settled cost')
+/**
+ * A split as stored: null for none. One that isn't exactly the settled cost is a bug upstream, but never a reason to
+ * refuse the settle (the gate drops a refused one for good, and with it the bill): logged, and the cost is booked whole
+ * under the turn's own model.
+ */
+const splitJson = (turnId: string, micro: number, byModel: ModelMicro | null): string | null => {
+  if (byModel === null) return null
+  const parts = Object.values(byModel)
+  if (!parts.every(isAmount) || parts.reduce((n, v) => n + v, 0) !== micro) {
+    console.error({ event: 'usage_split_dropped', turnId, micro, byModel })
     return null
   }
-  const sum = Object.values(byModel).reduce((n, v) => n + amount('cost by model', v), 0)
-  if (sum !== micro) throw new Error(`usage: the split by model sums to ${sum}, not the settled ${micro}`)
-  return JSON.stringify(byModel)
+  return parts.length === 0 ? null : JSON.stringify(byModel)
+}
+
+/** The runner's own estimate, stored for comparison only: an unusable one is logged and left out, never a refused settle. */
+const runnerCostOf = (turnId: string, runnerCostMicro: number | null): number | null => {
+  if (runnerCostMicro === null || isAmount(runnerCostMicro)) return runnerCostMicro
+  console.error({ event: 'usage_runner_cost_dropped', turnId, runnerCostMicro })
+  return null
 }
 
 export function createUsageLedger(deps: LedgerDeps): UsageLedger {
@@ -295,8 +307,6 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
     async settle(turnIdIn, micro, nowMs, runnerCostMicro = null, byModel = null) {
       const turnId = id('turn id', turnIdIn)
       amount('settled cost', micro)
-      if (runnerCostMicro !== null) amount('runner cost', runnerCostMicro)
-      const modelJson = splitJson(micro, byModel)
       const known = await db.prepare('SELECT 1 AS one FROM usage_turns WHERE turn_id = ?').bind(turnId).first().catch((err: unknown) => {
         throw new StoreUnavailableError('usage ledger', err)
       })
@@ -305,7 +315,7 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
         if (micro > 0) throw new Error('usage: settle with a cost for a turn that holds nothing')
         return
       }
-      await finalize(turnId, '?', [micro], nowMs, runnerCostMicro, modelJson)
+      await finalize(turnId, '?', [micro], nowMs, runnerCostOf(turnId, runnerCostMicro), splitJson(turnId, micro, byModel))
     },
 
     async release(turnIdIn, nowMs) {
