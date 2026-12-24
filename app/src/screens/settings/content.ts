@@ -310,10 +310,14 @@ const SEL = (title: string, desc: string, key: string, value: string, options: s
 const TXT = (title: string, desc: string, key: string, value: string, need = 0): Row =>
   ({ title, desc, kind: 'text', value, need, key })
 
-/** Where a remembered line came from: "Sam told your Inhouse agent in a chat, Nov 4 · used 7 times", "Learned from 6 past orders · used 12 times, last today". */
-export const memorySource = (l: MemoryLine, now: number): string => {
-  const d0 = display()
-  return l.source + (l.at ? `, ${fmtNearDay(l.at, now, d0)}` : '') + (l.used ? ` · ${l.used}` : '') + (l.lastUsed ? `, last ${fmtDayWord(l.lastUsed, now, d0)}` : '')
+/** Where a remembered line came from: "Sam told your Inhouse agent in a chat, Nov 4". */
+export const memorySource = (l: MemoryLine, now: number): string => l.source + (l.at ? `, ${fmtNearDay(l.at, now, display())}` : '')
+
+/** What waits on a team rule, as its row says it: a new rule, new words for one that counts now, or a request to retire one. */
+export function waitingWords(l: MemoryLine): { title: string; detail?: string; about: string; reject: { title: string; text: string } } {
+  if (l.retiring === true) return { title: `Retire: ${l.text}`, about: `Retire: ${l.text}`, reject: { title: 'Keep this rule?', text: 'Your Inhouse agent will go on using it.' } }
+  if (l.proposed !== undefined) return { title: `Now: ${l.text}`, detail: `Change to: ${l.proposed}`, about: `Change to: ${l.proposed}`, reject: { title: 'Reject this change?', text: 'The rule stays as it is now.' } }
+  return { title: l.text, about: l.text, reject: { title: 'Reject this rule?', text: "Your Inhouse agent won't use it." } }
 }
 
 /** Too much data for one download: the person emails support, a step outside the app, so its toast stays. */
@@ -344,13 +348,16 @@ export function settingsPage(tab: string, env: Env): Page {
   const w = env.me?.can.approveMemory ? env.waiting : undefined
   const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
     ? [{ ...R("Couldn't load pending rules.", '', 'button', 'Retry', 0, undefined, undefined, w.retry), can: 'approveMemory' as const, busy: w.state.reading }]
-    : w.state.facts.map(l => ({
-      ...R(l.text, l.note ? `${l.note} · ${memorySource(l, now)}` : memorySource(l, now), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
-      can: 'approveMemory' as const,
-      ariaLabel: `Approve: ${l.text}`,
-      busy: w.state.deciding.has(l.key),
-      also: { label: 'Reject', ariaLabel: `Reject: ${l.text}`, ask: { title: 'Reject this rule?', text: "Your Inhouse agent won't use it.", action: 'Reject' }, go: () => w.decide(l.key, false) },
-    }))
+    : w.state.facts.map(l => {
+      const words = waitingWords(l)
+      return {
+        ...R(words.title, [words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
+        can: 'approveMemory' as const,
+        ariaLabel: `Approve: ${words.about}`,
+        busy: w.state.deciding.has(l.key),
+        also: { label: 'Reject', ariaLabel: `Reject: ${words.about}`, ask: { ...words.reject, action: 'Reject' }, go: () => w.decide(l.key, false) },
+      }
+    })
   const waitingMem = waitingRows.length > 0 ? [{ label: 'Pending approval', rows: waitingRows }] : []
   const memCount = teamMem.reduce((n, g) => n + g.rows.length, 0)
   const teach = R('Add a team rule', 'Describe a rule in a task in your own words. It appears here once saved or approved by an admin.', 'button', 'Add in a task', 0, undefined, undefined, () => env.newChat('Remember that '))
@@ -445,7 +452,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When on, every new or updated rule waits for an admin to approve it. When off, rules from an admin's task save right away; rules from members and routines still wait for approval.", 'toggle', '', 0, 'm:ask', true), teach] },
+      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, what an admin tells the agent in their own task counts right away. Rules from members, routines and shared Slack channels always wait for an admin, and so do rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {

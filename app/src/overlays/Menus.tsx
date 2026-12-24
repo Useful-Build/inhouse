@@ -27,11 +27,11 @@ const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 // oxlint-disable-next-line react/only-export-components -- the sidebar reads the unread count for the bell's name.
 export function useNotices(): Notice[] {
   const list = useSyncExternalStore(agent.subscribe, agent.listNotifications)
-  const { go, openTool, openChat } = useUi.getState()
+  const { go, openTool, openChat, openSettings } = useUi.getState()
   // A routine's "is ready" opens its run's report (#/routines/<id>/runs/<chatId>), with the routine and list under it for Back.
   const goTo = (link: AgentNotification['link']) =>
     link.to === 'tool' ? () => openTool(link.key) : link.to === 'chat' ? () => openChat(link.id)
-      : link.run ? () => goRoutine(link.run!.routineId, link.run!.chatId) : () => go(link.page)
+      : link.run ? () => goRoutine(link.run!.routineId, link.run!.chatId) : link.settings ? () => openSettings(link.settings!) : () => go(link.page)
   return list.map(n => ({ ...n, go: goTo(n.link) }))
 }
 

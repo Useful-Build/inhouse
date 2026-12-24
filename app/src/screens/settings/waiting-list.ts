@@ -54,14 +54,22 @@ export function waitingList(d: WaitingDeps) {
     return read()
   }
 
+  /** What the decision means for the agent from now on. */
+  const doneWords = (f: WaitingMemory | undefined, approved: boolean): string => {
+    if (f?.retiring === true) return approved ? 'Approved. Your Inhouse agent no longer uses this.' : 'Rejected. Your Inhouse agent still uses this rule.'
+    if (f?.proposed !== undefined && !approved) return 'Rejected. The rule stays as it was.'
+    return approved ? 'Approved. Your Inhouse agent will use this.' : "Rejected. Your Inhouse agent won't use this."
+  }
+
   const decide = (key: string, approved: boolean): void => {
     if (state.deciding.has(key)) return
+    const decided = state.facts.find(f => f.key === key)
     set({ deciding: new Set(state.deciding).add(key) })
     const settled = () => { set({ facts: without(key) }) }
     d.reviewMemory(key, approved).then(
       () => {
         settled()
-        d.toast(approved ? 'Approved. Your Inhouse agent will use this.' : "Rejected. Your Inhouse agent won't use this.")
+        d.toast(doneWords(decided, approved))
       },
       (e: unknown) => {
         const current = e instanceof AgentError && e.code === 'conflict' ? e.current : undefined
@@ -72,8 +80,11 @@ export function waitingList(d: WaitingDeps) {
         }
         settled()
         if (current.waiting === true) {
-          d.toast(typeof current.text === 'string' ? `Someone changed this. It's now "${current.text}".` : 'Someone changed this. It has been updated.', { icon: 'info', tier: 'error', key: 'conflict' })
+          const now = typeof current.proposed === 'string' ? current.proposed : current.retiring === true ? undefined : current.text
+          d.toast(typeof now === 'string' ? `Someone changed this. It's now "${now}".` : 'Someone changed this. It has been updated.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else if (current.forgotten === true) {
+          d.toast(decided?.retiring === true ? 'This rule is retired already.' : 'Someone rejected this already.', { icon: 'info', tier: 'error', key: 'conflict' })
+        } else if (decided?.retiring === true || (decided?.proposed !== undefined && current.text !== decided.proposed)) {
           d.toast('Someone rejected this already.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else {
           d.toast('Someone approved this already. Your Inhouse agent uses it.', { icon: 'info', tier: 'error', key: 'conflict' })

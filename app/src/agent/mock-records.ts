@@ -229,7 +229,9 @@ export class MockAgentRecords extends MockAgentCore {
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
-    const facts = this.server.memoryWaiting.map(l => {
+    // A change goes with its line: one the person forgot, or a brand with no such rule yet, has nothing to change.
+    const counts = new Set(this.read().memory.team.flatMap(g => g.lines.map(l => l.key)).filter(k => !this.state.forgot[k]))
+    const facts = this.server.memoryWaiting.filter(l => (l.proposed === undefined && l.retiring !== true) || counts.has(l.key)).map(l => {
       const rec = `memory:${l.key}`
       this.seen[rec] = this.rev(rec, l.rev)
       return { ...l, rev: this.rev(rec, l.rev), scope: 'brand' as const, waiting: true as const, kind: 'memory' as const }
@@ -244,7 +246,9 @@ export class MockAgentRecords extends MockAgentCore {
     const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
     if (stale) return stale
     const memoryWaiting = this.server.memoryWaiting.filter(l => l.key !== key)
-    const memoryApproved = approved ? [...this.server.memoryApproved, line] : this.server.memoryApproved
+    if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting })
+    const { proposed, ...rest } = line
+    const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), { ...rest, text: proposed ?? line.text }] : this.server.memoryApproved
     return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved })
   }
   setSetting(key: string, value: string | null) {

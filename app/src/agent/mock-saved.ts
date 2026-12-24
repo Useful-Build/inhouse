@@ -1,5 +1,5 @@
 // The mock's saved state (only known shapes are read back), what the server would keep, and the run types.
-import { problems } from './data'
+import { memoryWaiting, problems } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
 import type { ChatEvent, MemberRecord, MemberRole, AgentState, ChatSendInput, LiveFrame, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
@@ -116,8 +116,9 @@ export interface Server {
   invited: MemberRecord[]
   revs: Record<string, number>
   /**
-   * Team facts waiting for an OK (the demo has none; the e2e fixtures seed them), and the ones approved since, which
-   * join the team's memory. Each line's rev is its first; `revs` moves it.
+   * What waits for an OK, oldest first: a new team fact (the e2e fixtures seed them), or a change to one of the team's
+   * own lines, under that line's key. And the lines approved since: a new one joins the team's memory, a changed one
+   * takes its line's place. Each line's rev is its first; `revs` moves it.
    */
   memoryWaiting: MemoryLine[]
   memoryApproved: MemoryLine[]
@@ -146,9 +147,11 @@ const isTeamLine = (l: unknown): l is MemoryLine =>
   && typeof l.rev === 'number' && Number.isInteger(l.rev) && l.rev >= 1 && (l.at === undefined || isInstant(l.at))
 /** The saved line with only the fields a team line carries (no forgotten or waiting mark: where it's kept says that). */
 const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
+/** The same for a line that waits, with what is proposed on it. */
+const waitingLineOf = (l: MemoryLine): MemoryLine => ({ ...teamLineOf(l), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -177,7 +180,7 @@ const savedServer = (v: unknown): Server => {
     removed: flagsOf(v.removed),
     invited: (isArr(v.invited) ? v.invited : []).filter(isMemberRecord),
     revs: recOf(v.revs, (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0),
-    memoryWaiting: (isArr(v.memoryWaiting) ? v.memoryWaiting : []).filter(isTeamLine).map(teamLineOf),
+    memoryWaiting: (isArr(v.memoryWaiting) ? v.memoryWaiting : []).filter(isTeamLine).map(waitingLineOf),
     memoryApproved: (isArr(v.memoryApproved) ? v.memoryApproved : []).filter(isTeamLine).map(teamLineOf),
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),

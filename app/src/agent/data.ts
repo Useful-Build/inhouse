@@ -358,21 +358,26 @@ if (new Set((peopleJson.runLimits.jobsAgentMayFinish as { id?: unknown }[]).map(
 const { placeholders: _placeholders, ...runLimits } = peopleJson.runLimits
 export const people = { ...peopleJson, runLimits }
 
-type RawMemoryLine = { text: string; source: string; at?: string; used?: string; lastUsed?: string }
+type RawMemoryLine = { text: string; source: string; at?: string }
 const memLines = (group: string, rows: RawMemoryLine[]): MemoryLine[] =>
   rows.map((r, i) => {
     const what = `the memory "${r.text}"`
     return {
       key: `${group}:${i}`, text: r.text, source: r.source, rev: 1,
       ...(r.at !== undefined ? { at: sampleAt(what, r.at) } : {}),
-      ...(r.used !== undefined ? { used: r.used } : {}),
-      ...(r.lastUsed !== undefined ? { lastUsed: sampleAt(what, r.lastUsed) } : {}),
     }
   })
 export const memory = {
   team: Object.entries(memoryJson.team).map(([group, rows]) => ({ group, lines: memLines(`team:${group}`, rows) })),
   personal: memLines('me', memoryJson.personal.sam),
 }
+/** What waits on the sample's own team rules: new words for one, a request to retire another. Oldest first, as the saved server keeps them. */
+type RawWaiting = { rule: string; proposed?: string; retiring?: boolean; source: string; at: string }
+export const memoryWaiting: MemoryLine[] = (memoryJson.waiting as RawWaiting[]).map(w => {
+  const line = memory.team.flatMap(g => g.lines).find(l => l.text === w.rule)
+  if (!line || (w.proposed === undefined) === (w.retiring !== true)) throw new Error(`Sample data: the waiting change to "${w.rule}" needs its rule and one of proposed or retiring.`)
+  return { ...line, scope: 'brand' as const, source: w.source, at: sampleAt(`the waiting change to "${w.rule}"`, w.at), ...(w.proposed !== undefined ? { proposed: w.proposed } : { retiring: true as const }) }
+}).reverse()
 
 export const auditLog: AuditEntry[] = auditJson.entries.map(e => ({ ...e, at: sampleAt(`the audit line "${e.what}"`, e.at) }))
 /** Activity's fixed lines, each with its instant (a time the app doesn't know stops it). The demo has no stages (A13). */

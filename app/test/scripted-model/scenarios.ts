@@ -621,7 +621,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
-  /** (Named `memory-save-*` and matched on the `memory_save` tool every Inhouse run lists, like the other memory scenarios.) Rewords the seeded team fact `MEMORY_REWORD_TEAM_ID` with memory_update: an approved team fact goes back to waiting (the approvals spec). */
+  /** (Named `memory-save-*` and matched on the `memory_save` tool every Inhouse run lists, like the other memory scenarios.) Rewords the seeded team fact `MEMORY_REWORD_TEAM_ID` with memory_update: the new words wait beside the approved ones (the approvals spec). */
   /** Rewords Dana's seeded person fact with memory_update and says which way it went: `learning_off` is the tool's refusal when her `m:learn` is off. */
   'memory-save-reword-person': (() => {
     const id = 'toolu_scripted_memory_reword_person'
