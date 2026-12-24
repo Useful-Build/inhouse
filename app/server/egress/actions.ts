@@ -618,7 +618,7 @@ async function answerCard(d: ActionsRouteDeps, grant: RunGrant, admitted: Admitt
 /** Nothing more to wait for: a final state, or a part whose outcome is known and only waits for a person to see it. */
 async function settled(db: D1Database, row: OutboxActionRow): Promise<boolean> {
   if (row.state !== 'needs_check') return isFinal(row.state)
-  return row.group_id === null ? partForAgent(row.result_json) !== null : (await stepsOfOne(db, row.group_id)).every(s => s.unclear === 0)
+  return row.group_id === null ? partForAgent(row.state, row.result_json) !== null : (await stepsOfOne(db, row.group_id)).every(s => s.unclear === 0)
 }
 
 /**

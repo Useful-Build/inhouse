@@ -269,7 +269,8 @@ describe('a stop (failures 1, 2 and 6)', () => {
         },
       }, clock)
       const step = (await view(card.id)).steps!.items[1]!
-      expect(step.partDone, said).toBeUndefined()
+      // With no order unclear, what came of it is known: there is only that to say.
+      expect(step.partDone, said).toBe(said.includes('unclear') ? undefined : true)
       await port(db, clock).resolve(ME, step.id, { outcome, ifRev: step.rev })
       const seen = await view(card.id)
       expect(seen.steps!.items[1], said).toMatchObject({ state })

@@ -220,7 +220,8 @@ export const ActionCardSchema = z.object({
   toolError: z.literal(true).optional(),
   /**
    * Only part of the action was done, and `result` says which. While it needs a check the person can only say they've seen
-   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success.
+   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success. A call that also had an
+   * unclear order has it once a person said whether that one went out, `sent` or `failed` as they said.
    */
   partDone: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */

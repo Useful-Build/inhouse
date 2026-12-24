@@ -58,6 +58,14 @@ describe('kickerOf a sent card', () => {
   })
 })
 
+describe('a card a person said didn\'t go out, some of whose orders had', () => {
+  it('reads as partly done, never as not gone out', () => {
+    const card = { ...single({ state: 'failed' }), partDone: true as const }
+    expect(kickerOf(card)).toBe('Partly done')
+    expect(kickerTone(card)).toBe('part')
+  })
+})
+
 const STATES: ActionState[] = ['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
 const NO = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
 const single = (over: Partial<ActionCard> = {}) => ({

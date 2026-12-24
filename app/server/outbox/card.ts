@@ -22,7 +22,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, NO_NAMES, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -108,7 +108,7 @@ function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: st
     return row.state === 'failed' ? ORDER_FAILED_TEXT : row.state === 'needs_check' ? ORDER_NEEDS_CHECK_TEXT : undefined
   }
   if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
-  if (row.state === 'failed') return failedText(row.result_json)
+  if (row.state === 'failed') return failedText(row.result_json, orderNamesOf(detail))
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.
   if (row.state === 'needs_check') return needsCheckText(row.result_json, orderNamesOf(detail))
   return undefined
@@ -211,7 +211,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     serverNow: instant(nowMs),
     ...(result !== undefined ? { result } : {}),
     ...(toolErrorOf(row) ? { toolError: true } : {}),
-    ...((row.state === 'needs_check' || row.state === 'sent') && partText(row.result_json) !== null ? { partDone: true } : {}),
+    ...(partDoneText(row.state, row.result_json, NO_NAMES) !== null || (row.state === 'sent' && batch !== undefined && batch.inPart > 0) ? { partDone: true } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}),
     // The approver's words to the agent, not a fact of the action: only for who may answer the card and who asked for it.
     ...(row.change_note !== null && (own || asker) ? { changeNote: row.change_note } : {}),

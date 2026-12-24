@@ -113,7 +113,7 @@ const stillThere = async (db: D1Database, row: Pick<OutboxActionRow, 'account_id
 /** What the agent reads of a row only part of which was done, or null. A whole fix's row carries step 1's result: its steps say their own. */
 const partly = (row: OutboxActionRow): string | null => {
   if (row.group_id !== null) return null
-  const part = partForAgent(row.result_json)
+  const part = partForAgent(row.state, row.result_json)
   if (part !== null) return TEXT.partly(row.id, part)
   const count = batchShortfall(row)
   return count === null ? null : TEXT.notAll(row.id, count)
@@ -231,7 +231,8 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
             // The request joined one card other calls share. It's answered from its own item: its
             // state, never the card's (other calls' items are on it too).
             const state = itemState(r.item, r.action)
-            const text = r.existing ? TEXT.replay(r.action.id, state) : TEXT.collected(r.action.id, r.item.n)
+            const part = partForAgent(state, r.item.result_json)
+            const text = part !== null ? TEXT.partly(r.action.id, part) : r.existing ? TEXT.replay(r.action.id, state) : TEXT.collected(r.action.id, r.item.n)
             return answer(text, { ...(await view(deps.db, r.action, scope)), status: state, item: r.item.n, created: !r.existing })
           }
         }

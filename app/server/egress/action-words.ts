@@ -131,7 +131,7 @@ export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   if (row.operation === OWN_OPERATION && row.state === 'sent') return ACTION_WORDS.orderMade(refOf(row.result_json) ?? '')
   if (row.operation === OWN_OPERATION && row.state === 'failed') return ACTION_WORDS.orderFailed
-  const part = row.state === 'needs_check' || row.state === 'sent' ? partForAgent(row.result_json) : null
+  const part = partForAgent(row.state, row.result_json)
   if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {
     case 'sent':
@@ -156,7 +156,7 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
 export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: string, laterWait: boolean): string {
   const state = itemState(item, batch)
   if (state === 'waiting') return ACTION_WORDS.collected(name, Math.max(0, batch.items_n - 1))
-  if (state === 'sent' && partForAgent(item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
+  if (state === 'sent' && partForAgent(state, item.result_json) === null) return ACTION_WORDS.sent(refOf(item.result_json))
   return wordsFor({ ...batch, kind: 'single', state, result_json: item.result_json, error_code: item.error_code }, name, laterWait)
 }
 

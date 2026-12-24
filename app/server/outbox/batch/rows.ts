@@ -8,6 +8,7 @@ import type { OperationEntry } from '../operations/types.ts'
 import { all, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import type { ItemReleaseReason } from '../../permissions/policy.ts'
+import { sentInPart } from '../group/sql.ts'
 import type { Exists } from '../sql.ts'
 import { scopeKeyOf } from '../../permissions/resolve.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
@@ -103,7 +104,7 @@ export function releaseItemsStmt(p: {
  * rows (Stage 1 M3, card details: one per line, null where an item has none), and for a title, an item's arguments when
  * every item has the same value at the operation's `titleKey`. The totals and the count are the row's own.
  */
-export interface BatchSummary { firstLines: string[]; firstRows: ActionItemRow[]; firstDetails: (ActionDetail | null)[]; same: unknown; failed: number }
+export interface BatchSummary { firstLines: string[]; firstRows: ActionItemRow[]; firstDetails: (ActionDetail | null)[]; same: unknown; failed: number; inPart: number }
 
 /** A stored `detail_json` as the contract's detail, or null. A stored value that doesn't read is a bug: fail loud. */
 export function storedDetail(json: string | null): ActionDetail | null {
@@ -142,7 +143,7 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
     if (!entry) throw new Error(`outbox: batch ${r.id} names no operation`)
     return [r.id, entry] as const
   }))
-  for (const r of rows) out.set(r.id, { firstLines: [], firstRows: [], firstDetails: [], same: null, failed: 0 })
+  for (const r of rows) out.set(r.id, { firstLines: [], firstRows: [], firstDetails: [], same: null, failed: 0, inPart: 0 })
   const ids = rows.map(r => r.id)
   // At most 50 ids a read: each is a bound parameter.
   for (let at = 0; at < ids.length; at += 50) {
@@ -157,10 +158,11 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
       s.firstRows.push(itemRowOf(entries.get(i.action_id)!, i.args_json, i.line))
       s.firstDetails.push(storedDetail(i.detail_json))
     }
-    const failed = await all<{ action_id: string; n: number }>(db, stmt(
-      `SELECT action_id, COUNT(*) AS n FROM outbox_items WHERE action_id IN (${part.map(() => '?').join(', ')}) AND state = 'failed' GROUP BY action_id`, ...part,
+    const counts = await all<{ action_id: string; failed: number; in_part: number }>(db, stmt(
+      `SELECT i.action_id, SUM(i.state = 'failed') AS failed, SUM(i.state = 'sent' AND ${sentInPart('i')}) AS in_part
+       FROM outbox_items i WHERE i.action_id IN (${part.map(() => '?').join(', ')}) GROUP BY i.action_id`, ...part,
     ))
-    for (const f of failed) out.get(f.action_id)!.failed = f.n
+    for (const c of counts) Object.assign(out.get(c.action_id)!, { failed: c.failed, inPart: c.in_part })
   }
   // A title that names what every item shares (the same tags) reads whether they all do: one read per such batch.
   for (const r of rows) {
@@ -178,7 +180,7 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
 /** One item's outcome in server words, once it has one. */
 function itemResult(i: Pick<OutboxItemRow, 'state' | 'result_json'>, detail: ActionDetail | null): string | undefined {
   if (i.state === 'sent') return sentText(i.result_json, orderNamesOf(detail))
-  if (i.state === 'failed') return failedText(i.result_json)
+  if (i.state === 'failed') return failedText(i.result_json, orderNamesOf(detail))
   if (i.state === 'needs_check') return needsCheckText(i.result_json, orderNamesOf(detail))
   return undefined
 }

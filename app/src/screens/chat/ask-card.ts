@@ -93,7 +93,8 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
     case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : card.partDone || card.batch?.failedCount ? 'Partly done' : 'Done'
-    case 'failed': return card.steps ? stoppedAt(card.steps) : card.purchaseOrder ? 'Not made' : "Didn't go out"
+    // A person said the unclear orders of a call didn't go out; some of the others had.
+    case 'failed': return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : card.purchaseOrder ? 'Not made' : "Didn't go out"
     // What was done is known; it only waits for the person to see it.
     case NEEDS_CHECK: return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : 'Needs a check'
     case 'undone': return 'Taken back'
@@ -112,7 +113,7 @@ export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError
   switch (card.state) {
     case 'sent': return card.toolError ? 'bad' : card.partDone || card.batch?.failedCount ? 'part' : 'good'
     // A fix that stopped after some of it was done is done in part, not failed whole.
-    case 'failed': return card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
+    case 'failed': return card.partDone || card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
     case NEEDS_CHECK: return 'warn'
     default: return 'mute'
   }
