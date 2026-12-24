@@ -32,6 +32,15 @@ export const mayDo = (memberParam: string, memberMay: boolean, orMember?: string
 /** The row's chat isn't in the trash (M2-D, N11): an answer never approves a card of a deleted chat. */
 export const CHAT_NOT_DELETED = 'NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = outbox_actions.chat_id AND c.deleted_at_ms IS NOT NULL)'
 
+/** The task of a fix a person set aside or marked done on Today: that work is over, so nothing in it may wait for an answer again. `chat`: SQL for the chat's id. */
+export const FIX_SET_ASIDE = (chat: string): string => `EXISTS (SELECT 1 FROM today_fixes fx WHERE fx.chat_id = ${chat} AND fx.outcome = 'set_aside')`
+
+/**
+ * The chat takes a new action: it isn't in the trash and isn't a set-aside fix's task. Read in the insert itself, since
+ * either may land after any read. One parameter, the chat's id.
+ */
+export const CHAT_TAKES_ACTIONS = `EXISTS (SELECT 1 FROM (SELECT ? AS id) tc WHERE NOT EXISTS (SELECT 1 FROM chats WHERE id = tc.id AND deleted_at_ms IS NOT NULL) AND NOT ${FIX_SET_ASIDE('tc.id')})`
+
 /** The gate is open: not paused and not held for a restore (N12). */
 export const GATE_OPEN = 'SELECT 1 FROM outbox_gate WHERE id = 1 AND paused = 0 AND restore_hold = 0'
 

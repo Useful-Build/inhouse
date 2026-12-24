@@ -180,7 +180,7 @@ export interface OutboxRequestCtx extends DecideCtx {
 export type OutboxRequestMode = 'tool' | 'ask_only'
 
 /**
- * `decide`'s refusals, plus `chat_deleted` (M2-D: the chat is in the trash) and `invocation_conflict`: a row for the same `(chat_id, tool_use_id)` holds other arguments
+ * `decide`'s refusals, plus `chat_deleted` (M2-D: the chat is in the trash), `fix_set_aside` (its fix was set aside or marked done on Today) and `invocation_conflict`: a row for the same `(chat_id, tool_use_id)` holds other arguments
  * (another `payload_hash`). Nothing is written for either. `busy` (Stage 1 M3-B, N22): a collecting batch's tip moved under
  * the call three times in a row; nothing was written and the call may be made again.
  */
@@ -188,7 +188,7 @@ export type OutboxRequestMode = 'tool' | 'ask_only'
  * `paused`: a connected tool's write on its switch while the agent is paused (decision 0033): it never runs, and never
  * becomes a card to approve after the Resume.
  */
-export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'busy' | 'paused' | StepRefuseReason
+export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'fix_set_aside' | 'busy' | 'paused' | StepRefuseReason
 
 /**
  * Why a change isn't asked for in a fix (`unclear`, a single card's too), or a list of steps isn't asked for as one card

@@ -25,7 +25,8 @@ import type { ActionDetail } from '../../../shared/contract/actions.ts'
 import type { StoredCard } from '../card.ts'
 import { detailJson } from '../detail.ts'
 import type { OperationEntry } from '../operations/types.ts'
-import { actionLine, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse } from '../sql.ts'
+import { chatClosed } from '../exists.ts'
+import { actionLine, CHAT_TAKES_ACTIONS, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
@@ -95,7 +96,7 @@ function insertBatchRow(c: Call, b: {
     b.nowMs + t.expiresMs, b.nowMs, b.nowMs, b.stamp,
     'batch', b.itemsN, b.coalesceKey, ...routineColumns(c.ctx),
   ]
-  const conds = ['NOT EXISTS (SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL)', ...also.map(e => `EXISTS (${e.sql})`)]
+  const conds = [CHAT_TAKES_ACTIONS, ...also.map(e => `EXISTS (${e.sql})`)]
   return stmt(
     `INSERT INTO outbox_actions (${BATCH_COLUMNS.join(', ')}, approved_epoch)
      SELECT ${BATCH_COLUMNS.map(() => '?').join(', ')}, ${approved ? '(SELECT epoch FROM outbox_gate WHERE id = 1)' : 'NULL'}
@@ -239,7 +240,7 @@ export async function collectingItems(db: D1Database, ctx: Pick<OutboxRequestCtx
   return open?.items_n ?? 0
 }
 
-export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcome: 'full' } | { outcome: 'conflict' } | { outcome: 'gone' }
+export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcome: 'full' } | { outcome: 'conflict' } | { outcome: 'gone'; reason: 'chat_deleted' | 'fix_set_aside' }
 
 /** Way 2: the call joins (or opens) the chat's collecting batch for its key, as one item holding the whole call. */
 export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' | 'bulk'): Promise<CollectResult> {
@@ -308,9 +309,9 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
            coalesce_key = CASE WHEN items_n + 1 >= (${BATCH_MAX}) THEN NULL ELSE coalesce_key END
          WHERE id = ? AND items_n = ? AND state = 'waiting' AND kind = 'batch' AND coalesce_key = ? AND asked_by = ? AND expires_at_ms > ?
            AND items_n < (${BATCH_MAX})
-           AND NOT EXISTS (SELECT 1 FROM chats WHERE id = outbox_actions.chat_id AND deleted_at_ms IS NOT NULL)
+           AND ${CHAT_TAKES_ACTIONS}
            AND EXISTS (${unseen.sql})`,
-        c.r.records, c.r.units, d.nowMs, stamp, c.r.operation, id, tip, key, asker.memberId, d.nowMs, c.r.operation, ...unseen.params,
+        c.r.records, c.r.units, d.nowMs, stamp, c.r.operation, id, tip, key, asker.memberId, d.nowMs, c.r.operation, c.ctx.chatId, ...unseen.params,
       ),
       insertItemsStmt(id, c.ctx.chatId, [{
         itemId, n: tip + 1, toolUseId, args: c.r.args, payloadHash: c.r.payloadHash, line: c.entry.itemLine(c.r.args, c.rf),
@@ -324,7 +325,8 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
     await runBatch(db, stmts)
     const item = await first<OutboxItemRow>(db, stmt('SELECT * FROM outbox_items WHERE item_id = ?', itemId))
     if (item) return collected(db, item, false)
-    if (await first(db, stmt('SELECT 1 AS one FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', c.ctx.chatId))) return { outcome: 'gone' }
+    const closed = await chatClosed(db, c.ctx.chatId)
+    if (closed) return { outcome: 'gone', reason: closed }
     // A batch at or past `batch_max` (it may have been lowered meanwhile) stops collecting; the next try reads it full.
     if (open) {
       await runBatch(db, [stmt(

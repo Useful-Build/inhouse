@@ -22,7 +22,7 @@ import { insertItemsStmt } from '../batch/rows.ts'
 import { ADMINS_APPROVER } from '../card.ts'
 import type { StoredCard } from '../card.ts'
 import { callDetail } from '../detail.ts'
-import { existsNow } from '../exists.ts'
+import { chatClosed, existsNow } from '../exists.ts'
 import { accountOf, cardFactsFor } from '../facts.ts'
 import type { OutboxFacts } from '../facts.ts'
 import { insertAction } from '../insert.ts'
@@ -185,7 +185,8 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   if (made) return { outcome: 'waiting', action: made, existing: false }
 
   // Nothing went in: why.
-  if (await existsNow(db, { sql: 'SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', params: [ctx.chatId] })) return refusedStep('chat_deleted')
+  const closed = await chatClosed(db, ctx.chatId)
+  if (closed) return refusedStep(closed)
   for (const [i, s] of steps.entries()) {
     const waiting = await first<{ id: string }>(db, stmt(`SELECT id FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ? LIMIT 1`, ctx.chatId, s.r.payloadHash, nowMs))
     if (waiting) {

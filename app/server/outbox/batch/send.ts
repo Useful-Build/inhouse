@@ -39,6 +39,8 @@ import type { DispatchDeps } from '../dispatch.ts'
 import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { notifyAll } from '../notify.ts'
+import { chatClosed } from '../exists.ts'
+import { withdrawLapsed } from '../fix-set-aside.ts'
 import { APPROVAL_AGE_FROM, cardIdOf, EARLIER_STEPS_DONE } from '../group/sql.ts'
 import { notifyLapsed, stopRestStmts } from '../group/stop.ts'
 import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
@@ -255,9 +257,11 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
  * The items move in two steps: first marked with this stop's stamp, then moved and numbered 1 to k in their order, the
  * numbers taken from a materialised ranking of the marked items.
  */
-export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', reason: LapseReason, nowMs: number): Promise<void> {
+export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', stoppedFor: LapseReason, nowMs: number): Promise<void> {
   const { db } = d
-  const how = batch.group_id === null ? why : 'withdraw'
+  const over = why === 'lapse' && (await chatClosed(db, batch.chat_id)) === 'fix_set_aside'
+  const how = batch.group_id === null && !over ? why : 'withdraw'
+  const reason = over ? 'set_aside' : stoppedFor
   const stamp = writeStamp(d.requestId)
   const mine = stamped(batch.id, stamp)
   const useRev = batch.approved_rev ?? batch.rev
@@ -327,7 +331,7 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
        units = (SELECT COALESCE(SUM(i.units), 0) ${on})
      WHERE id = ? AND stamp = ?`,
     batch.id, stamp,
-  ))
+  ), withdrawLapsed(stamp, nowMs)) // For a set-aside since the read above.
   await runBatch(db, stmts)
   const after = await rowOf(db, batch.id)
   if (after?.stamp !== stamp) return

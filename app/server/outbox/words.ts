@@ -25,6 +25,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   no_one_to_ask: 'There’s no one to ask for an approval here, so nothing was asked or sent.',
   invocation_conflict: 'That call was already made with other details, so nothing new was asked or sent.',
   chat_deleted: 'This task was deleted, so nothing was asked or sent.',
+  fix_set_aside: 'This fix was set aside or marked done on Today, so nothing was asked or sent. Any further change needs a new task.',
   // Stage 1 M3-A (N23, N22, N26): nothing returns these before M3-L, M3-B and M3-C.
   over_limit: 'That’s over the limit set in Settings for this kind of action, so nothing was asked or sent.',
   batch_full: 'The waiting list for this kind of action is full, so nothing was asked or sent. Wait for an answer on it first.',

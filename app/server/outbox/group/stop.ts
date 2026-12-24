@@ -7,6 +7,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { all, first, stmt } from '../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../db/sql.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../../permissions/members-approve.ts'
+import { withdrawLapsed } from '../fix-set-aside.ts'
 import { notifyAll } from '../notify.ts'
 import type { OutboxNotice, OutboxNotifier } from '../notify.ts'
 import { linesForStamped, type LapseReason } from '../sql.ts'
@@ -59,17 +60,20 @@ export function lapseStepsStmts(p: {
     ...move("group_id = ? AND id <> ? AND state IN ('waiting', 'approved') AND EXISTS (SELECT 1 FROM outbox_actions st WHERE st.id = ? AND st.stamp = ?)",
       [p.groupId, p.row.id, p.row.id, p.stamp]),
     lapsedLines(p.reason, who, p.stamp),
+    withdrawLapsed(p.stamp, p.nowMs),
   ]
 }
 
 /** One action a write lapsed, as its approver is told. `to`: its approver before the lapse. */
-export interface Lapsed { id: string; rev: number; group_id: string | null; state: OutboxActionRow['state']; operation: string; verdict: string; to: string }
+export interface Lapsed { id: string; rev: number; group_id: string | null; state: OutboxActionRow['state']; operation: string; verdict: string; to: string; lapsed_reason: string | null }
 
 /** The notices of lapsed actions: one for each card, whichever of a fix's steps lapsed with it. */
-export async function lapseNotices(db: D1Database, lapsed: readonly Lapsed[], reason: LapseReason): Promise<OutboxNotice[]> {
+export async function lapseNotices(db: D1Database, lapsed: readonly Lapsed[], lapsedFor: LapseReason): Promise<OutboxNotice[]> {
   const out: OutboxNotice[] = []
   const told = new Set<string>()
   for (const r of lapsed) {
+    // A set-aside fix's was withdrawn for that, whatever stopped it (`withdrawLapsed`).
+    const reason = r.lapsed_reason === 'set_aside' ? 'set_aside' : lapsedFor
     const actionId = cardIdOf(r)
     if (told.has(actionId)) continue
     told.add(actionId)
@@ -92,7 +96,7 @@ export async function lapseNotices(db: D1Database, lapsed: readonly Lapsed[], re
 
 /** The rows a lapse stamped, for `lapseNotices`. */
 export const lapsedBy = (db: D1Database, stamp: string, reason: LapseReason): Promise<Omit<Lapsed, 'to'>[]> => all(db, stmt(
-  "SELECT id, rev, group_id, state, operation, verdict FROM outbox_actions WHERE stamp = ? AND state IN ('waiting', 'withdrawn') AND lapsed_reason = ? ORDER BY id", stamp, reason))
+  "SELECT id, rev, group_id, state, operation, verdict, lapsed_reason FROM outbox_actions WHERE stamp = ? AND state IN ('waiting', 'withdrawn') AND lapsed_reason IN (?, 'set_aside') ORDER BY id", stamp, reason))
 
 /** Tells a lapsed row's approver, when the lapse stamped `stamp` was this one. A deleted chat's actions are its owner's own doing: no one is told, as its deletion tells no one. */
 export async function notifyLapsed(d: { db: D1Database; notify: OutboxNotifier }, before: OutboxActionRow, stamp: string, reason: LapseReason): Promise<void> {

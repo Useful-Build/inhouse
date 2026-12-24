@@ -20,6 +20,7 @@ import { handedOverLines, markCovers, membersApproveMark, REROUTE_TO_ADMINS_SET 
 import { POLICY_REV } from '../permissions/policy.ts'
 import { APPROVAL_AGE_FROM, EARLIER_STEPS_DONE } from './group/sql.ts'
 import { lapseStepsStmts } from './group/stop.ts'
+import { withdrawLapsed } from './fix-set-aside.ts'
 import { operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
@@ -176,5 +177,6 @@ export function lapseStmts(p: {
     actionLine(line(true), both(mine, unreleasedUse(row.id, useRev))),
     actionLine(line(false), butNot(mine, unreleasedUse(row.id, useRev))),
     releaseUseWhere({ actionId: row.id, actionRev: useRev, reason: 'lapsed', atMs: p.nowMs }, mine),
+    withdrawLapsed(p.stamp, p.nowMs),
   ]
 }

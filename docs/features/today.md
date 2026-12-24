@@ -770,9 +770,12 @@ Today: a problem being fixed (product contract)
             question waits); a fix whose stored item is gone is logged and left out.
             A card with an open fix is always in `items`, over midnight and after a check that no longer finds it; its
             stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays) and withdraws the cards still waiting in it (each says "Its
-            problem was set aside on Today, so this was withdrawn."; one already approved keeps its course), and
+            problem was set aside on Today, so this was withdrawn."; one already approved, or being sent, keeps its course, and is withdrawn too if its
+            approval lapses, never sent back to wait). From then on the task can't ask for a change ("This fix was set
+            aside or marked done on Today, so nothing was asked or sent. Any further change needs a new task."), so
+            Done pressed while the agent works leaves nothing to approve; and
             an Undo doesn't open it again: a card only its fix kept listed stays in `handled` that day, and an Undo lists it
-            again for the rest of the day, with no fix. In a fix's task every change waits for a card, open or closed (Approvals:
+            again for the rest of the day, with no fix. In a fix's task every change waits for a card, open or closed by its result (Approvals:
             "every change in a fix asks first").
             Results are counted from the task's changes, item by item (`server/today/fix-result.ts`), never from the
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a

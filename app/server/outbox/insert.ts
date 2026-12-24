@@ -7,7 +7,7 @@ import type { Resolved } from '../permissions/types.ts'
 import { ADMINS_APPROVER } from './card.ts'
 import type { StoredCard } from './card.ts'
 import { detailJson } from './detail.ts'
-import { routineColumns } from './sql.ts'
+import { CHAT_TAKES_ACTIONS, routineColumns } from './sql.ts'
 import type { Exists } from './sql.ts'
 import { SWITCH_APPROVER } from './switch.ts'
 import { timing } from './timing.ts'
@@ -69,8 +69,7 @@ export function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
   ]
   const conds = [
     `NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)`,
-    // M2-D (N11): never into a chat in the trash, decided in the insert itself (a deletion may land after any read).
-    'NOT EXISTS (SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL)',
+    CHAT_TAKES_ACTIONS,
     ...also.map(e => `EXISTS (${e.sql})`),
   ]
   return stmt(
