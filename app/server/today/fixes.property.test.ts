@@ -215,8 +215,8 @@ describe('a problem and its one fix', () => {
           await check(claimed, now, s.saw, s.failed ? 'sdk_error' : null)
           if (s.failed) break
           const date = dateOf(claimed)
-          // What it couldn't read stays, from the day before too, unless a fix closed on the older card since.
-          const earlier = shown.date === date || shown.date === dateOf(claimed - DAY) ? shown.kinds : new Map<Kind, { at: number; date: string }>()
+          // What it couldn't read stays, from up to a week before too, unless a fix closed on the older card since.
+          const earlier = Date.parse(date) - Date.parse(shown.date) <= 7 * DAY ? shown.kinds : new Map<Kind, { at: number; date: string }>()
           shown = { date, claimed, kinds: new Map(KINDS.flatMap(k => {
             const had = earlier.get(k)
             if (s.saw[k] === 'found') return [[k, { at: claimed, date }] as const]

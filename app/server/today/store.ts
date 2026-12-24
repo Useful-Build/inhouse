@@ -16,7 +16,7 @@ import type { At, Outcome } from '../db/members.ts'
 import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
-import { brandCurrency, brandZone } from './result.ts'
+import { brandCurrency, brandZone, isKept, keptWords } from './result.ts'
 import { askableAdmins, cansOf, stopWasSent } from './can.ts'
 import type { CanCard } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
@@ -114,8 +114,8 @@ interface Shown {
 export interface TodayHub { tools: Pick<ReadGateway, 'listTools'>; connections: Pick<ConnectGateway, 'listConnections'>; accounts?: Pick<ConnectGateway, 'listAccounts'> }
 
 type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
-interface ItemRow { item_json: string; local_date: string; created_at_ms: number; first_slot_key: string | null; found_claimed_at_ms: number | null }
-const ITEM_ROW = 'item_json, local_date, created_at_ms, first_slot_key, found_claimed_at_ms'
+interface ItemRow { item_json: string; local_date: string; created_at_ms: number; first_slot_key: string | null; claimed_at_ms: number; found_claimed_at_ms: number | null }
+const ITEM_ROW = 'item_json, local_date, created_at_ms, first_slot_key, claimed_at_ms, found_claimed_at_ms'
 
 /** `tasks`: the BrandAgent, for what a fix's task is doing; needed as soon as a fix is open. */
 export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; hook?: AuditHook; hub?: TodayHub; tasks?: FixTasks }) {
@@ -218,7 +218,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const chats = await runChats([...items, ...kept].map(i => i.item.routineRun))
     const problems = [...[...items, ...kept].map(i => {
       const chat = chats.get(i.item.routineRun)
-      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs), ...(chat === undefined ? {} : { runChatId: chat }) }
+      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs, isKept(i.row) ? keptWords(i.row.found_claimed_at_ms!, today, zone) : undefined), ...(chat === undefined ? {} : { runChatId: chat }) }
     }), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
     // first slot and carries no mark; neither does yesterday's run, nor a card of an earlier day kept for a tool that

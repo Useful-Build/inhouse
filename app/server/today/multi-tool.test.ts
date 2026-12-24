@@ -322,15 +322,31 @@ describe('cards carried by (tool, area) (failure 4)', () => {
       expect(one.report).toContain(STAY)
       // Found the day before: no later find of today's, and its time stays its own.
       expect([one.today.newAt, one.today.items[0]!.draftedAt.ms]).toEqual([{}, at('2026-06-01T12:03:00Z')])
+      // Its words are the earlier check's, so the card says how old they are.
+      expect(one.today.items[0]!.sub).toBe('Still open from Mon, Jun 1, not checked again. sub')
       const two = await check('17:00', [...STORE_READS], [], EXPIRED)
       expect([titles(two.today), two.today.newAt]).toEqual([['Title of dispute-deadline'], {}])
       // A day later still; once a check reads Stripe the problem is found afresh, as one card, or goes.
       const three = await check('12:00', [...STORE_READS], [], EXPIRED, undefined, '2026-06-03')
       expect(titles(three.today)).toEqual(['Title of dispute-deadline'])
       const four = await check('17:00', [...STORE_READS, 'payments_list_disputes'], [DISPUTE], STRIPE, hubWith([...STORE_TOOLS, DISPUTES]), '2026-06-03')
-      expect(titles(four.today)).toEqual(['Title of dispute-deadline'])
+      expect(four.today.items.map(p => [p.title, p.sub])).toEqual([['Title of dispute-deadline', 'sub']])
       const five = await check('22:00', [...STORE_READS, 'payments_list_disputes'], [], STRIPE, hubWith([...STORE_TOOLS, DISPUTES]), '2026-06-03')
       expect(titles(five.today)).toEqual([])
+    })
+
+    it.each([
+      ['a weekend with no check', '2026-06-04', async () => {}],
+      ['a day whose only check failed', '2026-06-03', async () => {
+        const s = await addSlot(at('2026-06-02T12:00:00Z'), [], [], NEXT)
+        await deliver(s, null, at('2026-06-02T12:03:00Z'), hubWith([...STORE_TOOLS]), listing([EXPIRED]), { outcome: 'failed', failure: 'session_crashed' })
+      }],
+    ])('keeps it across %s, but not past a week', async (_, next, between) => {
+      await yesterday()
+      await between()
+      const { today } = await check('12:00', [...STORE_READS], [], EXPIRED, undefined, next)
+      expect(today.items.map(p => [p.title, p.sub])).toEqual([['Title of dispute-deadline', 'Still open from Mon, Jun 1, not checked again. sub']])
+      expect(titles((await check('12:00', [...STORE_READS], [], EXPIRED, undefined, '2026-06-12')).today)).toEqual([])
     })
 
     it('shows one card of a kind it found itself though part of it went unread', async () => {
@@ -422,6 +438,7 @@ describe('a stopped run and the run behind each card (failure 5)', () => {
     await deliver(second, result([LATE]), at('2026-06-01T13:03:00Z'), hubWith([...STORE_TOOLS]), listing([STRIPE]))
     const today = await read()
     // The second run never read Stripe: Stripe's card is carried, and the run's own card says what it couldn't read.
+    expect(today.items.map(p => p.sub)).toContain('Still open from 8:00 AM, not checked again. sub')
     expect(today.items.map(p => [p.title, p.runChatId])).toEqual([
       ['Title of dispute-deadline', first.chatId], ['Title of late-orders', second.chatId],
       ["The 9:03 AM check couldn't read everything: Stripe disputes, Stripe payouts, Stripe charges, Stripe fraud", undefined],
