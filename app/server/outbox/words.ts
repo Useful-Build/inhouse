@@ -110,6 +110,9 @@ export const NEEDS_CHECK_TEXT = 'It isn’t clear whether this went out. Check i
 /** A purchase order's outcomes on its card: it's kept in Inhouse, so it never "goes out". Made, the card says its stored ref; one a person said was made has none. */
 export const ORDER_MADE_TEXT = 'The order was made. Nothing was sent to the supplier.'
 export const ORDER_FAILED_TEXT = 'The order wasn’t made, and nothing was saved.'
+/** The code a purchase order fails with when the day the person approved had passed; it never reaches a tool, so no tool's refusal has it. */
+export const DAY_PASSED = 'invalid_args'
+export const ORDER_DAY_PASSED_TEXT = 'The order wasn’t made: the day it should arrive had passed. Ask for it again with a new day.'
 export const ORDER_NEEDS_CHECK_TEXT = 'It isn’t clear whether the order was made. Look for its file in this task, then say whether it was.'
 
 /** Stage 1 M3-X (N25): whom an admins card waits for, as its asker's card says it. */

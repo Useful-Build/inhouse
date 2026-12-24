@@ -15,6 +15,7 @@ import { plusDays } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
+import { wordsFor } from '../egress/action-words.ts'
 import { cardOf } from '../outbox/card.ts'
 import { outboxSendWith, sendAction } from '../outbox/dispatch.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
@@ -99,7 +100,7 @@ describe('one approval, one order (failure 1)', () => {
   it('two makers of one approval at once leave one order and one file', async () => {
     const row = (await rowOf(db, (await ask(input(996))).id))!
     const both = await Promise.all([1, 2].map(() => makeOrder({ db, bucket: env.FILES, nowMs: NOW }, row)))
-    expect(both.map(b => b.answer)).toEqual(Array(2).fill({ ok: true, value: { ref: 'PO-1 is ready. Nothing was sent to Kestrel Supply.' } }))
+    expect(both.map(b => b.answer)).toEqual(Array(2).fill({ ok: true, value: { ref: 'PO-1 is ready, expected Nov 30. Nothing was sent to Kestrel Supply.' } }))
     expect([(await orders()).length, (await files()).length, both.filter(b => b.file !== null).length]).toEqual([1, 1, 1])
   })
 })
@@ -122,7 +123,7 @@ it("the send task makes the order and tells the open task about its file, once (
 describe('what is asked and made (failures 2, 3)', () => {
   it('its card carries the order for its table, with no row of its own ids', async () => {
     const card = cardOf(await ask(input(996)), { memberId: ASKER, role: 'member' }, NOW)
-    expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
+    expect(card.purchaseOrder).toEqual({ supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2026-11-30', deliveryDays: 14, lines: [{ sku: 'RIDGE-30', title: 'Ridge 30L Pack', quantity: 996, unitCost: 3850 }] })
     expect(card.can).toMatchObject({ approve: true, deny: true, allowOnce: false, alwaysAllow: false })
   })
   it('an unclear order is settled only as Inhouse has it on record: made if it is there, not made if it is not (failure 6)', async () => {
@@ -155,7 +156,7 @@ describe('what is asked and made (failures 2, 3)', () => {
     expect([a.verdict, a.guardrail, a.approver, a.account_id, a.units, a.grant_id]).toEqual(['exact', 'money', ASKER, 'inhouse', 3_834_600, null])
     expect(JSON.parse(a.card_json)).toEqual({
       title: 'Order 996 units from Kestrel Supply', label: 'Inhouse', nudge: false,
-      lines: ['996 × Ridge 30L Pack (RIDGE-30), $38.50 each, $38,346', 'Total: $38,346', 'Expected: Nov 30', 'Nothing is sent to the supplier. You get the file and a message to send.'],
+      lines: ['996 × Ridge 30L Pack (RIDGE-30), $38.50 each, $38,346', 'Total: $38,346', 'Expected: 14 days after it’s approved', 'Nothing is sent to the supplier. You get the file and a message to send.'],
     })
     for (const choice of ['once', 'always'] as const) expect(await outbox(db, () => NOW).answer({ memberId: ASKER, role: 'member' }, a.id, { choice, ifRev: a.rev })).toHaveProperty('refused')
   })
@@ -191,6 +192,36 @@ describe('what is asked and made (failures 2, 3)', () => {
     expect(await orderArgs(db, input(5), NOW + DAY_MS)).toHaveProperty('args')
     expect(await orderArgs(db, input(5), NOW + 3 * DAY_MS)).toHaveProperty('args')
     for (const days of [4, 10]) expect(await orderArgs(db, input(5), NOW + days * DAY_MS)).toEqual({ why: expect.stringContaining(`last read this store's stock ${days} days ago`) })
+  })
+  it('counts the delivery days from the approval, however late it comes, so its units are on their way until the real day', async () => {
+    await save(variant(1), 'delivery_days', 3)
+    const a = await ask(input(996))
+    const at = NOW + 5 * DAY_MS
+    await outbox(db, () => at).answer({ memberId: ASKER, role: 'member' }, a.id, { choice: 'approve', ifRev: a.rev })
+    await send(a.id, at)
+    expect((await orders())[0]).toMatchObject({ expected_on: '2026-11-24' })
+    expect(onOrder(await openOrders(db, TZ, '2026-11-21', 0), variant(1), '2026-11-21')).toEqual({ ordered: 996, overdue: null })
+    const row = (await rowOf(db, a.id))!
+    expect(cardOf(row, { memberId: ASKER, role: 'member' }, at).result).toBe('PO-1 is ready, expected Nov 24. Nothing was sent to Kestrel Supply.')
+    const [f] = await files()
+    expect(utils.sheet_to_json(readBook(await (await env.FILES.get(f!.r2_key))!.arrayBuffer()).Sheets['PO-1']!, { header: 1, blankrows: false })).toEqual(expect.arrayContaining([['Order date', 'November 21, 2026'], ['Expected', 'November 24, 2026']]))
+  })
+  it('keeps a day the person named, and makes no order once that day has passed, saying why', async () => {
+    const late = async (nowMs: number) => {
+      const a = await ask({ ...input(996), expected_on: '2026-11-18' })
+      expect(JSON.parse(a.card_json)).toMatchObject({ lines: expect.arrayContaining(['Expected: Nov 18']) })
+      await outbox(db, () => nowMs).answer({ memberId: ASKER, role: 'member' }, a.id, { choice: 'approve', ifRev: a.rev })
+      await send(a.id, nowMs)
+      const row = (await rowOf(db, a.id))!
+      return { state: row.state, card: cardOf(row, { memberId: ASKER, role: 'member' }, nowMs).result, agent: wordsFor(row, 'Sam', false) }
+    }
+    expect(await late(NOW + 3 * DAY_MS)).toEqual({
+      state: 'failed', card: 'The order wasn’t made: the day it should arrive had passed. Ask for it again with a new day.',
+      agent: "The order wasn't made, and nothing was saved: the day it should arrive had passed. Ask the person for a new day.",
+    })
+    expect([await orders(), await files()]).toEqual([[], []])
+    expect(await late(NOW + 2 * DAY_MS)).toMatchObject({ state: 'sent', card: 'PO-1 is ready. Nothing was sent to Kestrel Supply.' })
+    expect((await orders())[0]).toMatchObject({ expected_on: '2026-11-18' })
   })
   it('refuses while the stock was never read', async () => {
     await db.prepare('DELETE FROM stock_sales_days').run()
@@ -261,7 +292,7 @@ describe('a write that failed (failure 6)', () => {
       await db.prepare("INSERT OR IGNORE INTO purchase_orders (number, action_id, supplier, currency, expected_on, created_by, created_at_ms) VALUES (1, 'ac_other', 'Fieldhouse Goods', 'USD', '2026-11-30', 'm_system', 1)").run()
       return env.FILES.put(...x)
     }) as KeyedBucket['put'] }
-    expect((await makeOrder({ db, bucket, nowMs: NOW }, row)).answer).toMatchObject({ ok: true, value: { ref: 'PO-2 is ready. Nothing was sent to Kestrel Supply.' } })
+    expect((await makeOrder({ db, bucket, nowMs: NOW }, row)).answer).toMatchObject({ ok: true, value: { ref: 'PO-2 is ready, expected Nov 30. Nothing was sent to Kestrel Supply.' } })
     expect([(await orders()).map(o => o.number), (await files()).map(f => f.name)]).toEqual([[1, 2], ['PO-2 Kestrel Supply.xlsx']])
   })
   it('leaves nothing, says so and can be asked again', async () => {

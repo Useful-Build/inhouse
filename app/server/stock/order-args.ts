@@ -63,10 +63,12 @@ export async function orderArgs(db: D1Database, raw: Record<string, unknown>, no
   if (currencies.length > 1) return { why: `Nothing was asked: these unit costs are in ${currencies.join(' and ')}. Ask the person for them in one currency and save them with supply_save.` }
   const noDays = known.filter(l => l.v.supply.deliveryDays === null)
   if (input.data.expected_on === undefined && noDays.length > 0) return lacking("there's no delivery time", noDays)
-  const expectedOn = input.data.expected_on ?? plusDays(today, Math.max(...known.map(l => l.v.supply.deliveryDays!)))
+  // With no day named, the days count from the approval, which may come days after the ask (orders.ts).
+  const deliveryDays = input.data.expected_on === undefined ? Math.max(...known.map(l => l.v.supply.deliveryDays!)) : undefined
+  const expectedOn = input.data.expected_on ?? plusDays(today, deliveryDays!)
   if (expectedOn < today || expectedOn > plusDays(today, 365)) return { why: `Nothing was asked: ${expectedOn} isn't within the next year. Today is ${today}.` }
   const args = PurchaseOrderArgsSchema.safeParse({
-    supplier: suppliers[0], currency: currencies[0], expectedOn,
+    supplier: suppliers[0], currency: currencies[0], expectedOn, ...(deliveryDays === undefined ? {} : { deliveryDays }),
     lines: known.map(({ quantity, v }) => ({ variantId: v.variantId, sku: v.sku, title: v.title, quantity, unitCost: v.supply.unitCost!.minor })),
   })
   if (!args.success) return { why: invalidArgsText(args.error.issues) ?? 'That order can’t be made as it is, so nothing was asked.' }

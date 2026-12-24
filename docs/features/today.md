@@ -345,7 +345,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
             today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
-            minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale
+            minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale,
             as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
             faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
@@ -400,8 +400,11 @@ Today: the purchase order (made in Inhouse, sent by a person)
             spreadsheet, "PO-7 Kestrel Supply.xlsx", in the task and the Library, all or nothing; a second yes or a retry
             makes nothing more. No connected tool is called and nothing leaves Inhouse. The agent then writes the message
             to the supplier in the task, for the person to copy. While it waits the card is a table (item with its SKU, units,
-            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, 14 days from
-            today"; once answered it's one line ("3 items, $34,470, expected Mon, Nov 30"). It never says it goes out or
+            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, if approved today";
+            once answered it's one line ("3 items, $34,470, expected 14 days after approval") and what came of it ("PO-7 is ready,
+            expected Nov 30."). The delivery days count from the approval, for the order, its file and what is on its way. A day the
+            person named is kept ("Expected Mon, Nov 30, 14 days from today"); approved after that day has passed, no order is made
+            and the card says why. It never says it goes out or
             moves money: "Being made", "Not made", "You said no. No order was made." One that stopped halfway asks what became of
             it and takes only the answer Inhouse's own record of the order bears out. The message is a ` ```message ` block,
             drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
