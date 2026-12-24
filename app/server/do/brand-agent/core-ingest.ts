@@ -26,6 +26,8 @@ import { setShortTitle } from '../../db/chats.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
+const GRACE_EVENTS: ReadonlySet<RunEvent['type']> = new Set(['checkpoint', 'mirror_error', 'released', 'file_refused', 'file_refused_more'])
+
 export class AgentCoreIngest extends AgentCoreStart {
   /** The live frames waiting on the stored lane (live-order.ts). */
   private readonly liveOrder = new LiveOrder()
@@ -223,8 +225,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (ev.type === 'finished' && ev.structuredOutput !== undefined) {
       this.sql.exec('UPDATE turns SET structured_output_json = ? WHERE turn_id = ? AND structured_output_json IS NULL', JSON.stringify(ev.structuredOutput), t.turn_id)
     }
-    // A fenced turn's grace keeps only what the session state needs (4.2.7).
-    if (t.fenced === 1 && ev.type !== 'checkpoint' && ev.type !== 'mirror_error' && ev.type !== 'released') return false
+    // A fenced turn's grace keeps only what the session state needs (4.2.7), and the files its runner then couldn't save
+    // (the fence closed their route), so the chat and the next turn are told of them.
+    if (t.fenced === 1 && !GRACE_EVENTS.has(ev.type)) return false
     switch (ev.type) {
       case 'started': progress(); return false
       case 'heartbeat': return false

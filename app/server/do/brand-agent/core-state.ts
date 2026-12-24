@@ -493,7 +493,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   /**
    * The fence (4.6): `gen++`, the outcome fixed now (terminal once), `model|mcp|files|audit` closed, the runner asked to
-   * stop; its `checkpoint`, `mirror_error` and `released` are still ingested for a 60 s grace, then it's `ended`. A turn
+   * stop; its session's end and its unsaved files (`GRACE_EVENTS`) are still ingested for a 60 s grace, then it's `ended`. A turn
    * that never reached a runner just ends. `by`: as `failUnstarted`'s.
    */
   fence(t: TurnRow, end: TurnOutcome | { cancel: CancelWhy }, by?: WorkerEnd): void {

@@ -23,6 +23,7 @@ import { fc } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core.ts'
 import type { Refusal } from './ports.ts'
+import { lastRefused } from './run-start.ts'
 import { hashRunToken } from './tokens.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { utcTimeLine } from '../../prompt/turn-context.ts'
@@ -705,6 +706,19 @@ describe('handoff, interrupt and stop (4.3, 4.6)', () => {
     expect(h.turn(b.turnId).state).toBe('live')
     expect(h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ refused: { code: 'conflict', reason: 'turn_ended' } })
     expect(h.core.stop(b.turnId, { kind: 'person', memberId: OTHER })).toEqual({ refused: { code: 'not_found' } })
+  }))
+
+  it('a file the runner could not save after a stop is named in the chat, and the next turn is told', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-stf01'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.text('making it'))
+    h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER })
+    h.push(a.turnId, ev.checkpoint(2, null, null), { type: 'file_refused', path: 'outputs/report.xlsx', reason: 'save_failed' }, { type: 'file_refused_more', count: 3 },
+      ev.failed('stopped'), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped' })
+    expect(h.events(a.runId).filter(e => e.type === 'file.refused')).toEqual([expect.objectContaining({ turnId: a.turnId, name: 'report.xlsx', reason: 'save_failed' })])
+    expect(lastRefused(h.sql, 'c1', 't_next')).toEqual({ files: [{ name: 'report.xlsx', reason: 'save_failed' }], more: 3 })
   }))
 
   it('interrupt asks the runner; a success after it is interrupted; now-priority interrupts the live turn', () => inAgent(async h => {
