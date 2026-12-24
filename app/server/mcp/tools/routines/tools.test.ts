@@ -205,27 +205,6 @@ describe('the routine tools (test 9)', () => {
     expect(await db.prepare('SELECT checked_until_ms, days_mask, rev FROM routines WHERE id = ?').bind(id).first()).toEqual({ checked_until_ms: NOW + 1000, days_mask: 127, rev: 2 })
   })
 
-  it("the creator and an Admin read a routine's whole instruction back from any chat; nobody else does, nor does a routine's own run", async () => {
-    const long = `Check the socks. ${'Leave out the samples and tell Dana when under 40 are left. '.repeat(20)}End with the total.`
-    const id = data(await call('routine_create', { name: NAME, instruction: long, days: 'daily', time: '06:00' }, scope(ALEX))).routine_id as string
-    for (const who of [scope(ALEX, { chatId: 'c_tools_another_chat' }), scope(ADMIN)]) {
-      const r = await call('routine_list', { routine_id: id }, who)
-      expect(r.isError, text(r)).toBeUndefined()
-      expect(data(r).routines).toMatchObject([{ routine_id: id, name: NAME, schedule: 'Every day at 06:00', instruction: long }])
-    }
-    for (const [who, error] of [[scope(SAM), 'not_allowed'], [scope('m_system', { chatId: 'rc_routinechat' }), 'forbidden']] as const) {
-      const r = await call('routine_list', { routine_id: id }, who)
-      expect([r.isError, data(r).error]).toEqual([true, error])
-      expect(JSON.stringify(r)).not.toContain('End with the total')
-    }
-    // The whole list never carries it.
-    expect(JSON.stringify(await call('routine_list', {}, scope(ALEX)))).not.toContain('End with the total')
-    expect(data(await call('routine_list', { routine_id: 'rt_AAAAAAAAAAAAAAAAAAAAAA' }, scope(ALEX))).error).toBe('not_found')
-    expect(data(await call('routine_list', { routine_id: id, cursor: 'abc' }, scope(ALEX))).error).toBe('invalid')
-    await call('routine_delete', { routine_id: id }, scope(ALEX))
-    expect(data(await call('routine_list', { routine_id: id }, scope(ALEX))).error).toBe('not_found')
-  })
-
   it('routine_list shows the source chat only to the person who made it, newest first, 20 a page', async () => {
     const ids: string[] = []
     for (let i = 0; i < 21; i++) ids.push(await create(ALEX))

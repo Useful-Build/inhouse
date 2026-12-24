@@ -14,7 +14,7 @@ import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_M
 import type { DayOfMonth, Days } from '../../../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../../../routines/slots.ts'
 import { toolsOffNow } from '../../../routines/render.ts'
-import { createRoutine, deleteRoutine, listRoutines, mayManage, notRunOf, personAsking, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
+import { createRoutine, deleteRoutine, listRoutines, notRunOf, personAsking, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
 import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
@@ -28,7 +28,6 @@ import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } fr
 const PAGE = 20
 
 export const NOT_ALLOWED_TEXT = 'Only the person who set it up or an admin can change it'
-export const READ_NOT_ALLOWED_TEXT = 'Only the person who set it up or an admin can read its whole instruction or change it'
 export const ROUTINE_LIMIT_TEXT = `This brand already has ${MAX_TEAM_ROUTINES} routines, the most it can have. Delete one on the Routines page, then try again.`
 export const SYSTEM_INSTRUCTION_TEXT = "This routine is built in, so its instructions can't be changed. Its schedule and on/off can."
 const IN_ROUTINE = refusal('forbidden', "A routine's own run can list routines but can't create, change, delete or run one. Say what you'd change in your summary instead.")
@@ -172,21 +171,6 @@ function writeRefused(o: Exclude<UpdateOutcome, { ok: RoutineRow }>, id: string)
   return refusal('not_allowed', NOT_ALLOWED_TEXT)
 }
 
-/**
- * One routine with its whole instruction, for whoever may change it: a new instruction replaces the old one, so the agent
- * reads the old one first. The instruction is only in the data, which the model is handed beside the words.
- */
-async function readWhole(id: string, scope: ToolScope, deps: ToolDeps): Promise<ToolResult> {
-  if (scope.memberId === SYSTEM_MEMBER_ID) return IN_ROUTINE
-  const r = await readRoutine(deps.db, id)
-  if (!r || r.deleted_at_ms !== null) return NOT_FOUND(id)
-  if (r.origin === 'system') return refusal('system_instruction', SYSTEM_INSTRUCTION_TEXT)
-  if (!(await mayManage(deps.db, r, { actorId: scope.memberId }))) return refusal('not_allowed', READ_NOT_ALLOWED_TEXT)
-  return answer(`"${r.name}" runs ${words(r)}${r.enabled === 1 ? '' : ', switched off'}. Its whole instruction is in \`instruction\`.`, {
-    routines: [{ routine_id: r.id, name: r.name, schedule: words(r), enabled: r.enabled === 1, instruction: r.instruction }],
-  })
-}
-
 /** The routines area's handlers (composed in ../index.ts). */
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   routine_create: tool({
@@ -216,10 +200,8 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   routine_list: tool({
     input: z.object({
       cursor: z.string().min(1).max(200).optional().describe('The `next_cursor` an earlier call returned, for the next page.'),
-      routine_id: routineId.optional().describe('Only this routine, with its whole `instruction`. Give it without `cursor`.'),
     }).strict(),
-    async call({ cursor, routine_id }, scope, deps) {
-      if (routine_id !== undefined) return cursor === undefined ? readWhole(routine_id, scope, deps) : refusal('invalid', 'Give "routine_id" or "cursor", not both.')
+    async call({ cursor }, scope, deps) {
       let after: { ms: number; id: string } | null = null
       if (cursor !== undefined) {
         const key = decodeCursor(cursor)
@@ -260,7 +242,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   routine_update: tool({
     input: z.object({
       routine_id: routineId,
-      instruction: z.string().trim().min(1).max(4000).optional().describe('The new instruction, written so it works with no chat history. It replaces the old one whole: unless you have the old one in this chat, read it first with `routine_list` and its `routine_id`, and keep what the person didn\'t ask to change.'),
+      instruction: z.string().trim().min(1).max(4000).optional().describe('The new instruction, written so it works with no chat history.'),
       days: days.optional(), day_of_month: dayOfMonth.optional(), time: time.optional(), missed: missed.optional(),
       enabled: z.boolean().optional().describe('false pauses it. Only a person can turn a routine on, so true is refused.'),
       tools_off: checkTools.optional().describe('Only for the built-in store check, in a call of its own: connected tools it should stop reading, such as ["stripe"]. Shopify is always read.'),
