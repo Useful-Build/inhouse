@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import type { AuditEntry, AuditPost, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
-import { proposesWrite } from '../../../shared/protocol/writes.ts'
+import { waitsForRecord } from '../../../shared/protocol/writes.ts'
 import { AUDIT_BACKGROUND_MAX, AUDIT_RETRY_MS, createAuditSender } from '../../src/server/app.ts'
 import { AUDIT_LOST_MESSAGE } from '../../src/server/session-host.ts'
 import { heldRunTimeout, openRun, post, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
@@ -33,8 +33,8 @@ const turns = async (k: number) => {
 const ends = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
 const sdk = (events: RunEvent[], type: string) => events.flatMap((e) => (e.type === 'sdk' && e.message.type === type ? [e.message as Record<string, unknown>] : []))
 
-/** Calls of every kind: the four that can propose a write, and reads (built-in and connected). */
-const TOOLS = ['Bash', 'Read', 'WebFetch', 'mcp__apps__orders_search', 'mcp__actions__shopify_order_tag_add', 'mcp__inhouse__approval_request', 'mcp__inhouse__notification_send', 'mcp__apps__code_run']
+/** Calls of every kind: the four that can propose a write, those that write to memory, and reads (built-in and connected). */
+const TOOLS = ['Bash', 'Read', 'WebFetch', 'mcp__apps__orders_search', 'mcp__actions__shopify_order_tag_add', 'mcp__inhouse__approval_request', 'mcp__inhouse__notification_send', 'mcp__apps__code_run', 'mcp__inhouse__memory_save', 'mcp__inhouse__memory_update', 'mcp__inhouse__memory_forget', 'mcp__inhouse__memory_search']
 
 /**
  * Watches a root's egress as the Worker would: a write proposal (here: the session's `acked` event for a call that can
@@ -62,7 +62,7 @@ function watch(root: TestRoot) {
     for (const e of batch.events) {
       if (e.type !== 'sdk' || e.message.type !== 'acked') continue
       const { toolUseId, toolName, reply } = e.message as { toolUseId: string; toolName: string; reply: { type: string } }
-      if (reply.type === 'audit_ack' && proposesWrite(toolName) && !stored(batch.turnId, toolUseId)) violations.push(`${toolName} (${toolUseId}) acked before it was stored`)
+      if (reply.type === 'audit_ack' && waitsForRecord(toolName) && !stored(batch.turnId, toolUseId)) violations.push(`${toolName} (${toolUseId}) acked before it was stored`)
     }
     return null
   }
@@ -118,7 +118,7 @@ describe('audit entries in the background', () => {
     expect(w.violations).toEqual([])
   })
 
-  it.each(['mcp__actions__shopify_order_tag_add', 'mcp__inhouse__approval_request', 'mcp__inhouse__notification_send', 'mcp__apps__code_run'])(
+  it.each(['mcp__actions__shopify_order_tag_add', 'mcp__inhouse__approval_request', 'mcp__inhouse__notification_send', 'mcp__apps__code_run', 'mcp__inhouse__memory_save', 'mcp__inhouse__memory_update', 'mcp__inhouse__memory_forget'])(
     'a call to %s waits for its own 204, after the entries taken before it',
     async (tool) => {
       const w = watch(root)

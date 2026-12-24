@@ -186,7 +186,7 @@ export const AUDIT_RETRY_MS = [100, 400] as const
 /** The ordered audit sender of one run (`RootDeps.auditBackground` and the start's `auditLate`). */
 export type AuditSender = {
   /**
-   * A call that waits for its entry: one that can propose a write, or any call once `take` says `full`. Its entry is
+   * A call that waits for its entry: one that can propose a write or writes to memory, or any call once `take` says `full`. Its entry is
    * posted after every entry kept before it, and the promise says whether the Worker stored it (its 204) before
    * `expiresAt`. A write is admitted against it at once.
    */
