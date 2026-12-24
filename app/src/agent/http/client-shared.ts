@@ -60,8 +60,10 @@ export interface HttpAgentOptions extends TransportOptions {
 export const SOCKET_VERSION = 2
 /** The first socket version whose server reads `prepare` (the contract's `PREPARE_VERSION`). */
 export const PREPARE_SOCKET_VERSION = 2
-/** The list's page size. */
+/** The list's first page. */
 export const CHAT_PAGE = 50
+/** Each page after it (the most route 22 takes): they are read one after another, until there are none. */
+export const CHAT_MORE_PAGE = 100
 /** A window that gets focus again reads every list at most this often (`catchUp`). */
 export const CATCH_UP_EVERY_MS = 30_000
 
@@ -93,7 +95,7 @@ export const EMPTY_DATA: AgentData = {
   defaultModel: '',
   chat: { chats: [] },
   library: { places: [] },
-  more: { audit: false, members: false },
+  more: { audit: false, members: false, chats: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>,
   help: [],
 }
@@ -160,6 +162,40 @@ export function mergeChat(list: ChatSummary[], confirmed: Map<string, unknown>, 
 }
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+/** What came with a page of chats: `gone` on a refresh (what the server had confirmed when the read began, and whether the page is the whole list), and `pinned`. */
+export interface ChatPageParts { gone?: { before: Map<string, unknown>; complete: boolean }; pinned?: ChatSummary[] }
+/**
+ * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
+ * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
+ * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
+ * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
+ * not yet saved or saved during the read, and one that is only on a later page.
+ *
+ * `pinned`: every pinned chat older than that page. They join the list but never say how far the page reaches; on a
+ * refresh, a chat the server had confirmed as pinned that is in neither was unpinned (or deleted) elsewhere, so its pin goes.
+ */
+export function mergeChatPage(held: ChatSummary[], confirmed: Map<string, unknown>, items: ChatSummary[], { gone, pinned }: ChatPageParts): ChatSummary[] {
+  let list = held
+  for (const c of [...items, ...(pinned ?? [])]) list = mergeChat(list, confirmed, c)
+  if (gone) {
+    const listed = new Set([...items, ...(pinned ?? [])].map(c => c.id))
+    const oldest = items.at(-1)
+    list = list.filter(h => {
+      // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
+      if (listed.has(h.id) || h.deleted) return true
+      const was = gone.before.get(h.id)
+      if (was === undefined || confirmed.get(`chat:${h.id}`) !== was) return true
+      return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
+    })
+    if (pinned) list = list.map(h => {
+      const was = gone.before.get(h.id) as ChatSummary | undefined
+      if (listed.has(h.id) || h.deleted || !was?.pinned || confirmed.get(`chat:${h.id}`) !== was) return h
+      confirmed.set(`chat:${h.id}`, { ...was, pinned: false })
+      return { ...h, pinned: false }
+    })
+  }
+  return [...list].sort(byRecent)
+}
 
 /** The resources with no read yet. */
 export const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOADED.includes(k)).map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>
@@ -168,9 +204,8 @@ export const NOTHING_TO_READ = Object.fromEntries(RESOURCE_KEYS.filter(k => !LOA
 export interface Slices {
   me: Me | null
   members: MemberRecord[]
-  /** Cursor of the next page, or null on the last. */
-  membersNext: string | null
   audit: AuditLine[]
+  /** Cursor of the next page, or null on the last. */
   auditNext: string | null
   /** The Memory and Team memory pages' lines (route 43); a forgotten line stays, marked in `state.forgot`. */
   memory: MemoryData
@@ -303,6 +338,12 @@ export class HttpAgentBase {
   /** Route 54's refusals in the page's words. */
   protected static runRefusal(e: AgentError): AgentError {
     if (e.code === 'conflict' && e.reason === REASON.runOpen) return new AgentError('conflict', 'A run is still going. Try again when it finishes.', { reason: e.reason })
+    return e
+  }
+
+  /** A role change or removal refused for the last active Admin, in the page's words: nobody else changed anything. */
+  protected static lastAdminRefusal(e: unknown): unknown {
+    if (e instanceof AgentError && e.code === 'conflict' && e.reason === REASON.lastAdmin) return new AgentError('conflict', 'There has to be at least one active Admin. Another Admin has to sign in first.', { reason: e.reason })
     return e
   }
 
