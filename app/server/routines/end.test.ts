@@ -286,18 +286,20 @@ describe("a team routine's report is ready", () => {
 
 describe("a team routine's run in words", () => {
   it.each([
-    [{ notices: 0, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 0 }, 'Nothing to report', true],
-    [{ notices: 1, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 0 }, 'Sent 1 notice', false],
-    [{ notices: 0, approvals: 2, changes: 0, unfinished: 0, questions: 0, files: 0 }, 'Drafted 2 approvals', false],
-    [{ notices: 0, approvals: 0, changes: 0, unfinished: 0, questions: 1, files: 0 }, 'Asked 1 question', false],
-    [{ notices: 0, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 1 }, 'Saved 1 file', false],
-    [{ notices: 1, approvals: 0, changes: 0, unfinished: 0, questions: 0, files: 3 }, 'Sent 1 notice and saved 3 files', false],
-    [{ notices: 2, approvals: 1, changes: 0, unfinished: 0, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
+    [{ notices: 0, approvals: 0, questions: 0, files: 0 }, 'Nothing to report', true],
+    [{ notices: 1, approvals: 0, questions: 0, files: 0 }, 'Sent 1 notice', false],
+    [{ notices: 0, approvals: 2, questions: 0, files: 0 }, 'Drafted 2 approvals', false],
+    [{ notices: 0, approvals: 0, questions: 1, files: 0 }, 'Asked 1 question', false],
+    [{ notices: 0, approvals: 0, questions: 0, files: 1 }, 'Saved 1 file', false],
+    [{ notices: 1, approvals: 0, questions: 0, files: 3 }, 'Sent 1 notice and saved 3 files', false],
+    [{ notices: 2, approvals: 1, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
     [{ notices: 0, approvals: 0, changes: 1, unfinished: 0, questions: 0, files: 0 }, 'Made 1 change', false],
     [{ notices: 0, approvals: 1, changes: 3, unfinished: 1, questions: 0, files: 0 }, "Drafted 1 approval, made 3 changes and couldn't finish 1 change", false],
   ] as const)('%j reads "%s"', (facts, words, quiet) => {
-    expect(summaryOf(facts)).toBe(words)
-    expect(isQuiet(facts)).toBe(quiet)
+    // A row names no changes when there were none.
+    const f = { changes: 0, unfinished: 0, ...facts }
+    expect(summaryOf(f)).toBe(words)
+    expect(isQuiet(f)).toBe(quiet)
   })
 })
 
