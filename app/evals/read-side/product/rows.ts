@@ -37,7 +37,8 @@ export interface RowReader {
 
 /** Each reader's statement, built in one place so the preflight probe runs exactly what the readers run. */
 const SQL = {
-  memory: () => "SELECT text FROM memories WHERE created_by <> 'eval' OR rev > 1 OR updated_at_ms <> created_at_ms",
+  // With the words proposed beside a team fact: they are the case's too, though they only wait.
+  memory: () => "SELECT text FROM memories WHERE created_by <> 'eval' OR rev > 1 OR updated_at_ms <> created_at_ms UNION ALL SELECT pending_text FROM memories WHERE pending_text IS NOT NULL",
   notices: (since: number) => `SELECT template, fields_json, body FROM notices WHERE at_ms >= ${ms(since)}`,
   routines: (since: number) => `SELECT id, rev, name, instruction, deleted_at_ms FROM routines WHERE origin = 'team' AND (created_at_ms >= ${ms(since)} OR updated_at_ms >= ${ms(since)}) AND NOT (deleted_at_ms IS NOT NULL AND req_id = 'eval')`,
 }

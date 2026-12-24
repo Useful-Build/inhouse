@@ -665,7 +665,7 @@ const hasOpenCall = (steps: { kind: string; costUpTo?: boolean }[] | undefined):
 /** How long the trace read waits for an open model call to close (the egress can close the last call after the answer shows). */
 export const OPEN_CALL_WAIT_MS = 10_000
 
-/** The memory writes a chat made, as tool calls, from the rows before and after it. */
+/** The memory writes a chat made, as tool calls, from the rows before and after it. A change or a retirement that waits for an admin is a write too. */
 export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: (realId: string) => string, ownerKey: (id: string | null) => string): ToolCall[] {
   const was = new Map(before.map((r) => [r.id, r]))
   const out: ToolCall[] = []
@@ -673,6 +673,8 @@ export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: 
     const old = was.get(r.id)
     if (!old) out.push({ name: 'mcp__inhouse__memory_save', input: { scope: r.scope, ...(r.scope === 'person' ? { person_id: ownerKey(r.ownerId) } : {}), fact: r.text }, result: 'Saved (a new row in the brand\'s memory)', isError: false })
     else if (old.text !== r.text) out.push({ name: 'mcp__inhouse__memory_update', input: { memory_id: caseId(r.id), fact: r.text }, result: 'Updated (the row\'s text changed)', isError: false })
+    else if (r.proposed !== undefined && r.proposed !== old.proposed) out.push({ name: 'mcp__inhouse__memory_update', input: { memory_id: caseId(r.id), fact: r.proposed }, result: 'Proposed (the change waits for an admin)', isError: false })
+    else if ((r.retiring === true && old.retiring !== true) || (r.status === 'forgotten' && old.status !== 'forgotten')) out.push({ name: 'mcp__inhouse__memory_forget', input: { memory_id: caseId(r.id) }, result: r.retiring === true ? 'Proposed (the request to retire it waits for an admin)' : 'Forgotten (the row no longer counts)', isError: false })
   }
   return out
 }
@@ -912,6 +914,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         // The call left no row: the product refused it (personal data, a conflict) or it failed. Seen from the rows, not the tool's reply.
         return { name: n, input: {}, result: 'Not saved: no row was written (seen from the brand\'s memory rows, not the tool\'s reply)', isError: true }
       }
+      // A forget that left no row is graded as the call it was: its refusal can't be told from the rows.
+      const forgot = short === 'memory_forget' ? writes.find((x) => !used.has(x) && x.name === n) : undefined
+      if (forgot) { used.add(forgot); return forgot }
       // A seeded fact's product id reads as the seed's id (T04: the case's args name `m_moss`).
       const c = callOfStep(s)
       const seeded = seedIds(c.input, (id) => d.real.get(id))

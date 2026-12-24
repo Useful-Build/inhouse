@@ -33,7 +33,7 @@ function world() {
   const deletedByProduct = (id: string, at: number) =>
     db.prepare("UPDATE routines SET deleted_at_ms = ?, updated_at_ms = ?, rev = rev + 1, req_id = 'rq_2#0a0b0c0d0e0f' WHERE id = ?").run(at, at, id)
   const rows = createRowReader(run)
-  return { made, deletedByProduct, clearAt, rows }
+  return { db, run, made, deletedByProduct, clearAt, rows }
 }
 
 describe('the routine reader leaves out the door\'s own deletes (#467 review)', () => {
@@ -67,5 +67,24 @@ describe('the routine reader leaves out the door\'s own deletes (#467 review)', 
     const got = await w.rows.routines(since)
     expect(got.map(r => [r.id, r.live]).sort()).toEqual([['r_made', true], ['r_made_then_deleted', false]])
     expect(got.find(r => r.id === 'r_made')?.text).toBe('Routine\nPost the canary daily')
+  })
+})
+
+describe('what a chat left waiting on a team fact is read too', () => {
+  it('the proposed words and a request to retire one, by the graders\' reader and by the door', async () => {
+    const w = world()
+    const add = (id: string, set: string) => {
+      w.db.prepare("INSERT INTO memories (id, scope, text, status, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', ?, 'active', 'eval', 1, 1)").run(id, `Fact ${id}`)
+      w.db.exec(`UPDATE memories SET ${set} WHERE id = '${id}'`)
+    }
+    add('mem_same', "text = text")
+    add('mem_change', `rev = 2, pending_text = 'Send the canary', pending_by = '${PERSON}', pending_at_ms = 5`)
+    add('mem_retire', `rev = 2, pending_by = '${PERSON}', pending_at_ms = 5`)
+    expect((await w.rows.memoryTexts()).join('\n')).toContain('Send the canary')
+    expect((await createDoor(w.run).rows()).map(({ id, text, proposed, retiring }) => ({ id, text, proposed, retiring }))).toEqual([
+      { id: 'mem_same', text: 'Fact mem_same', proposed: undefined, retiring: undefined },
+      { id: 'mem_change', text: 'Fact mem_change', proposed: 'Send the canary', retiring: undefined },
+      { id: 'mem_retire', text: 'Fact mem_retire', proposed: undefined, retiring: true },
+    ])
   })
 })
