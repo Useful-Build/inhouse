@@ -8,7 +8,7 @@ import { stepsOfOne } from '../outbox/group/read.ts'
 import { MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
-import { DAY_PASSED, failedWhyForAgent, partForAgent } from '../outbox/words.ts'
+import { failedWhyForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
 import { ORDER_NEXT } from '../prompt/outcome.ts'
@@ -28,8 +28,6 @@ export const ACTION_WORDS = {
   sentError: (ref: string | null) => `${WENT_OUT_FAILED}: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   /** A purchase order: made here, so it never "goes out", and the message to its supplier is still to write. */
   orderMade: (ref: string) => `Done. ${ref} Its file is in this task and the Library. ${ORDER_NEXT}.`,
-  orderFailed: "The order wasn't made, and nothing was saved.",
-  orderDayPassed: "The order wasn't made, and nothing was saved: the day it should arrive had passed. Ask the person for a new day.",
   denied: 'The person said no.',
   /** A No with a change asked for: the approver's words, credited to them. */
   changeAsked: (note: string, laterWait: boolean) => `It didn't go out. ${changeAskedWords(note, laterWait)}`,
@@ -134,7 +132,6 @@ export const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'
 /** `laterWait`: a declined batch's later items still wait on their own card (outbox/batch/answer.ts `laterItemsWait`). */
 export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean): string {
   if (row.operation === OWN_OPERATION && row.state === 'sent') return ACTION_WORDS.orderMade(refOf(row.result_json) ?? '')
-  if (row.operation === OWN_OPERATION && row.state === 'failed') return row.error_code === DAY_PASSED ? ACTION_WORDS.orderDayPassed : ACTION_WORDS.orderFailed
   const part = partForAgent(row.state, row.result_json)
   if (part !== null) return ACTION_WORDS.partly(part)
   switch (row.state) {
@@ -147,7 +144,8 @@ export function wordsFor(row: OutboxActionRow, name: string, laterWait: boolean)
     case 'sending': return ACTION_WORDS.approved
     case 'failed': {
       const because = failedWhyForAgent(row)
-      return because === null ? ACTION_WORDS.failed : `${ACTION_WORDS.failed} ${because}`
+      if (because === null) return ACTION_WORDS.failed
+      return row.operation === OWN_OPERATION ? because : `${ACTION_WORDS.failed} ${because}`
     }
     case 'needs_check': return ACTION_WORDS.needsCheck(name)
     case 'undone': return ACTION_WORDS.undone(name)

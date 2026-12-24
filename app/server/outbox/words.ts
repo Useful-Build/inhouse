@@ -2,6 +2,7 @@
 // lapse or an outcome. Server words only: never connector output, never the model's text.
 import type { OrderPart } from '../../shared/order-part.ts'
 import { failedWhy } from '../../shared/audit-text.ts'
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { SETTING_REFUSALS } from '../../shared/setting-refusal.ts'
 import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import type { LapseReason } from './sql.ts'
@@ -288,12 +289,17 @@ export function failedForAgent(resultJson: string | null): string | null {
   return because === null ? null : `${because.why} ${because.agent}`
 }
 
+/** A purchase order that wasn't made, as the agent reads it. */
+const orderFailedForAgent = (code: string | null): string =>
+  code === DAY_PASSED ? "The order wasn't made, and nothing was saved: the day it should arrive had passed. Ask the person for a new day." : "The order wasn't made, and nothing was saved."
+
 /**
  * Why a failed action or item didn't go out, as the agent reads it: the stored reason, else its closed code's words. A batch
- * whose changes failed for different reasons has none: its code is only its first one's.
+ * whose changes failed for different reasons has none: its code is only its first one's. A purchase order has its own words:
+ * Inhouse makes it, so a code's words about a tool are never true of it.
  */
-export const failedWhyForAgent = (row: { kind: string; result_json: string | null; error_code: string | null }): string | null =>
-  failedForAgent(row.result_json) ?? (row.kind === 'batch' || row.error_code === null ? null : `Why: ${failedWhy(row.error_code)}.`)
+export const failedWhyForAgent = (row: { operation: string; kind: string; result_json: string | null; error_code: string | null }): string | null =>
+  row.operation === OWN_OPERATION ? orderFailedForAgent(row.error_code) : failedForAgent(row.result_json) ?? (row.kind === 'batch' || row.error_code === null ? null : `Why: ${failedWhy(row.error_code)}.`)
 
 /**
  * Stage 1 M3-B (N22): the title a collecting card (or the rest of a batch moved to a new card) stores, for the words that
