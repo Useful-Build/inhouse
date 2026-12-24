@@ -180,7 +180,7 @@ export interface OutboxRequestCtx extends DecideCtx {
 export type OutboxRequestMode = 'tool' | 'ask_only'
 
 /**
- * `decide`'s refusals, plus `chat_deleted` (M2-D: the chat is in the trash), `fix_set_aside` (its fix was set aside or marked done on Today) and `invocation_conflict`: a row for the same `(chat_id, tool_use_id)` holds other arguments
+ * `decide`'s refusals, plus `chat_deleted` (the chat is in the trash), `fix_set_aside` (its fix was set aside or marked done on Today) and `invocation_conflict`: a row for the same `(chat_id, tool_use_id)` holds other arguments
  * (another `payload_hash`). Nothing is written for either. `busy` (Stage 1 M3-B, N22): a collecting batch's tip moved under
  * the call three times in a row; nothing was written and the call may be made again.
  */
