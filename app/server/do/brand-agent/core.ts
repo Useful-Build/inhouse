@@ -757,13 +757,13 @@ export class AgentCore extends AgentCoreIngest {
 
   /**
    * Re-arms what a reset left: every `starting` turn is past its deadline at once (its awaited start died with the old
-   * instance), every unfinished turn gets its `turn-watch` now, every live run its `run-advance`, every ended turn whose
-   * hold wasn't given back its `call-lease`; the gate frees calls whose caller died with the old instance and gives
-   * every turn with an open call or an unanswered ledger row its `call-lease` now (gate.ts `seeds`).
+   * instance) unless it waits in the placement queue (its place, its retry and its 60 s are all stored), every
+   * unfinished turn gets its `turn-watch` now, every live run its `run-advance`, every ended turn whose hold wasn't
+   * given back its `call-lease`; the gate frees calls whose caller died with the old instance and gives every turn with an open call or an unanswered ledger row its `call-lease` now (gate.ts `seeds`).
    */
   ensureSeeds() {
     const now = this.d.now()
-    this.sql.exec("UPDATE turns SET starting_deadline_ms = ? WHERE state = 'starting' AND starting_deadline_ms > ?", now, now)
+    this.sql.exec("UPDATE turns SET starting_deadline_ms = ? WHERE state = 'starting' AND pool_queued = 0 AND starting_deadline_ms > ?", now, now)
     for (const r of this.sql.exec<{ turn_id: string }>(`SELECT turn_id FROM turns WHERE state IN ${ACTIVE}`).toArray()) {
       this.watchTask(r.turn_id, now)
     }

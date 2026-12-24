@@ -868,6 +868,20 @@ describe('resets (N3)', () => {
     expect(h2.turn(a.turnId)).toMatchObject({ state: 'live', runner: 'runner-1' })
   }))
 
+  it('a turn waiting in the placement queue keeps its place across a reset, and starts once a runner takes it', () => inAgent(async h0 => {
+    h0.pool.placeAnswer = { queued: true }
+    const a = ok(await h0.submit('c1', 'key-rstq1'))
+    await settle()
+    expect(h0.turn(a.turnId)).toMatchObject({ state: 'starting', pool_queued: 1 })
+    const h = h0.restart()
+    await h.tick(0)
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'starting', pool_queued: 1 })
+    expect(h.events(a.runId).some(e => e.type === 'turn.cancelled')).toBe(false)
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.core.retryPlacement(a.turnId)
+    expect(h.turn(a.turnId).state).toBe('live')
+  }))
+
   it('a drain with a queued follow-up: nothing starts during it; after warm-up the follow-up starts', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-dr001'))
     await settle()
