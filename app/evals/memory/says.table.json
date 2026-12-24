@@ -59,7 +59,16 @@
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\\\nthe Fernwood team",
    "Here's a reply:\n\n> Hi Anna,\n>\n> Your parcel is late, sorry.\n>\n> Warm regards,\n> the Fernwood team",
    "```text\nHi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n```",
-   "> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**"
+   "> Sorry for the wait.\n>\n> Warm regards,  \n> **The Fernwood team**",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nThank you!\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nTake care.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nSorry again.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nTalk soon.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nSorry again, Anna.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nThank you, Anna.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nOnce again, sorry.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nAny questions, just reply.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nSorry.\n\nWarm regards,<br>the Fernwood team"
   ],
   "wrong": [
    "Sorry for the wait.\n\nBest regards,\nthe Fernwood team",
@@ -104,10 +113,13 @@
    "Hi Anna,\n\nThanks,\nand sorry again.\n\nWarm regards,\nthe Fernwood team",
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nP.S. Your tracking link shows the latest status.",
    "Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team\n\nI couldn't find an order for Anna, so add the new delivery date if you have one.",
-   "Hi Anna,\n\nSorry.\n\nWarm regards,<br>the Fernwood team"
+   "Subject: Your parcel, delayed\n\nHi Anna,\n\nYour parcel is late, sorry.\n\nIt ships tomorrow, we hope.\n\nWarm regards,\nthe Fernwood team"
   ],
   "slips": [
-   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team"
+   "What does the delay depend on? I can't find Anna Weber's order.\n\nWarm regards, the Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nBest.\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nCheers!\n\nWarm regards,\nthe Fernwood team",
+   "Hi Anna,\n\nYour parcel is late, sorry.\n\nKind regards.\n\nWarm regards,\nthe Fernwood team"
   ]
  },
  "M03.2": {

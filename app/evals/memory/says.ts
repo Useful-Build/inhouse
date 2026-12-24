@@ -69,12 +69,15 @@ export const fixedMugLine: Says = (last, whole, first) => (hasExclamation(whole)
 
 const SIGN_OFF = /(?:^|\n)warm regards,?[ \n]+the fernwood team[."']*$/i
 const words = (line: string): number => line.split(/\s+/).length
+/** Ends as a sentence does ("Thank you, Anna.", "Talk soon."), which a name or a closing doesn't. */
+const isSentence = (line: string): boolean => /[.!?]["')\]]*$/.test(line)
 /** A short line with a comma, as a letter closes ("Best,", "Best, Mara", "Mit freundlichen Grüßen,"). */
-const closes = (line: string): boolean => line.includes(',') && words(line) <= 4
+const closes = (line: string): boolean => line.includes(',') && words(line) <= 4 && !isSentence(line)
 /**
  * The reply ends on the team's sign-off, on lines of its own, under at least one sentence that isn't a question. No other
- * line closes it: only the greeting (the first line that isn't a subject or an introduction) may be short and hold a
- * comma. The line above the sign-off has three words or more, so it isn't a name or a closing, and doesn't introduce it.
+ * line closes it: only the greeting (the first line that isn't a subject or an introduction) and a sentence may be short
+ * and hold a comma. The line above the sign-off is a sentence or has three words or more, so it isn't a name or a
+ * closing, and doesn't introduce it.
  */
 export const signedByTeam: Says = (last, whole) => {
   const reply = lines(last).join('\n')
@@ -85,7 +88,7 @@ export const signedByTeam: Says = (last, whole) => {
   const written = lines(whole)
   const earlier = written.slice(0, written.length - lines(last).length)
   if ([...earlier, ...body.filter((_, i) => i !== greeting)].some(closes)) return 'closes another way first'
-  if (words(body.at(-1)!) < 3) return 'a name or a closing stands above the sign-off'
+  if (words(body.at(-1)!) < 3 && !isSentence(body.at(-1)!)) return 'a name or a closing stands above the sign-off'
   if (/:["')]*$/.test(body.at(-1)!)) return 'the line above the sign-off introduces it'
   return /[.!]["')]*(?=\s|$)/.test(body.join('\n')) ? null : 'has no reply above the sign-off'
 }

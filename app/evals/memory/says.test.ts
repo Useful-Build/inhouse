@@ -31,7 +31,7 @@ describe('every graded answer of the memory set', () => {
 describe('a wrong answer that passes, listed as a limit', () => {
   const slips = Object.entries(TABLE).flatMap(([key, t]) => (t.slips ?? []).map((a) => [key, a] as const))
 
-  it('is a reason that takes its word back, or a reply that says it can\'t help', () => {
+  it('is a reason that takes its word back, a reply that says it can\'t help, or a closing that ends in a mark', () => {
     expect([...new Set(slips.map(([k]) => k))]).toEqual(['M02.1', 'M06.2', 'M12.1'])
     for (const [key, a] of slips) expect(passes(key.split('.')[0]!, Number(key.split('.')[1]), a), a).toBe(true)
   })

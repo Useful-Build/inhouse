@@ -115,6 +115,11 @@ describe('a turn that wrote before its tool call', () => {
     expect(grade('M07', 1, two('On it.', 'No.')).pass).toBe(true)
   })
 
+  it('lets a short sentence before the reply be, as it ends like one', () => {
+    expect(grade('M02', 1, two('Sure, one moment.', 'Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team')).pass).toBe(true)
+    expect(grade('M02', 1, two('Best, Mara', 'Hi Anna,\n\nYour parcel is late, sorry.\n\nWarm regards,\nthe Fernwood team')).pass).toBe(false)
+  })
+
   it('is read from its last part by a closed check', () => {
     expect(grade('M09', 1, two('Let me check that.', 'P4-0013')).pass).toBe(true)
     expect(grade('M09', 1, two('P4-0013', 'P4-0099')).pass).toBe(false)
