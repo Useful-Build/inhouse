@@ -417,6 +417,62 @@ describe('a pie chart', () => {
   })
 })
 
+describe('a pie chart\'s shares', () => {
+  test('a slice with no value says so, with no share and no zero', () => {
+    draw({ ...pieModel, series: [{ ...pieModel.series[0], values: [null] }, ...pieModel.series.slice(1)] })
+    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['AccessoriesNo data', 'Bags$3975%', 'Other$1325%'])
+    const slice = host.querySelector('[data-chart-slice="Accessories"]')!
+    expect(slice.getAttribute('aria-label')).toBe('Accessories: No data')
+    fire(slice, 'pointerover')
+    expect(tooltip()).toBe('AccessoriesNo data')
+  })
+
+  test('with no value at all, the total says no data rather than zero', () => {
+    draw({ ...pieModel, series: pieModel.series.map(s => ({ ...s, values: [null] })) })
+    expect(host.querySelector('[data-chart-total]')!.textContent).toBe('No data')
+    expect(host.querySelector('svg')!.getAttribute('aria-label')).toBe('Pie chart of Revenue, no data')
+  })
+
+  test('a small slice keeps a decimal, and one too small for that still isn\'t zero', () => {
+    draw({ ...pieModel, series: [{ ...pieModel.series[0], values: [99_698] }, { ...pieModel.series[1], values: [300] }, { ...pieModel.series[2], values: [2] }] })
+    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['Accessories$99698100%', 'Bags$3000.3%', 'Other$2<0.1%'])
+  })
+})
+
+const funnelModel = (values: (number | null)[]): ChartModel => ({
+  type: 'funnel',
+  x: { kind: 'category', values: ['Visitors'] },
+  series: values.map((v, i) => ({ name: `Stage ${i + 1}`, values: [v], color: `var(--s${i + 1})` })),
+  format: fmt,
+})
+
+describe('a funnel\'s shares', () => {
+  const stage = (n: number) => host.querySelector(`[data-chart-stage="Stage ${n}"]`)!
+  const tipOf = (n: number) => { fire(stage(n), 'pointerover'); return tooltip() }
+
+  test('leaves a share out when its stage or the stage it\'s measured against has no value', () => {
+    draw(funnelModel([null, 400, 100]))
+    expect(all('[data-chart-stage]').map(s => s.textContent)).toEqual(['No dataStage 1', '$400Stage 2', '$100Stage 3'])
+    expect(all('[data-chart-stage]').map(s => s.getAttribute('aria-label'))).toEqual(['Stage 1: No data', 'Stage 2: $400', 'Stage 3: $100'])
+    expect(tipOf(2)).toBe('Stage 2Visitors$400')
+    draw(funnelModel([1000, null, 100]))
+    expect(all('[data-chart-stage]').map(s => s.textContent)).toEqual(['$1000100%Stage 1', 'No dataStage 2', '$10010%Stage 3'])
+    expect(tipOf(2)).toBe('Stage 2VisitorsNo data')
+    expect(tipOf(3)).toBe('Stage 3Visitors$100Of the first stage10%')
+  })
+
+  test('a low share keeps a decimal instead of reading zero', () => {
+    draw(funnelModel([50_000, 2100, 700, 210]))
+    expect(stage(4).textContent).toBe('$2100.4%Stage 4')
+    expect(stage(4).getAttribute('aria-label')).toBe('Stage 4: $210, 0.4% of the first stage')
+    expect(tipOf(4)).toBe('Stage 4Visitors$210Of the first stage0.4%Of the stage before30%')
+    act(() => root.render(null))
+    draw(funnelModel([1_000_000, 100, 0]))
+    expect(stage(2).textContent).toContain('<0.1%')
+    expect(stage(3).textContent).toContain('0%Stage 3')
+  })
+})
+
 describe('a funnel', () => {
   test('draws a stage per series, labelled with its value and share of the first', () => {
     draw({

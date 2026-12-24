@@ -19,6 +19,18 @@ export function valueFormat(unit: ChartUnit | undefined): (n: number) => string 
   return n => fmtCount(n, d)
 }
 
+/**
+ * `part` as a share of `whole`: "48%", with one decimal under 10% ("0.4%") and "<0.1%" for a share too small for that, so
+ * something never reads as nothing. Null when there's no share to give: either has no value, or `whole` is nothing.
+ */
+export function shareText(part: number | null, whole: number | null): string | null {
+  if (part === null || whole === null || whole <= 0) return null
+  const share = (part / whole) * 100
+  const shown = share < 10 ? Math.round(share * 10) / 10 : Math.round(share)
+  const d = display()
+  return shown === 0 && part > 0 ? `<${fmtCount(0.1, d)}%` : `${fmtCount(shown, d)}%`
+}
+
 /** An x value as the tooltip names it: "Mon, Nov 17", "Nov 2026", or the category as written. */
 export function xText(kind: ChartXKind, x: string): string {
   if (kind === 'category') return x
