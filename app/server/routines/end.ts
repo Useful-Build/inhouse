@@ -22,7 +22,7 @@ import { FIGURES_TASK } from '../today/figures-task.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/store.ts'
 import { SUMMARY_TASK, summaryTaskId } from '../today/summary.ts'
 import { runBellLink } from '../../shared/notify/links.ts'
-import { isQuiet, runFacts, summaryOf } from './summary.ts'
+import { COULD_NOT_READ, isQuiet, runFacts, summaryOf } from './summary.ts'
 
 export type EndContext = Pick<TaskContext, 'nowMs' | 'env' | 'scheduler'> & { agent: Pick<TaskContext['agent'], 'changed'> }
 
@@ -36,10 +36,11 @@ function parsePayload(p: unknown): TurnEndPayload {
   if (!v || typeof v.turnId !== 'string' || typeof v.runId !== 'string' || typeof v.chatId !== 'string'
     || typeof v.outcome !== 'string' || !OUTCOMES.has(v.outcome) || !(v.failure === null || typeof v.failure === 'string')
     || !(v.apiStatus === undefined || typeof v.apiStatus === 'number')
-    || !(v.ownLimit === undefined || OWN_LIMITS.includes(v.ownLimit))) {
+    || !(v.ownLimit === undefined || OWN_LIMITS.includes(v.ownLimit))
+    || !(v.failedReads === undefined || (Number.isSafeInteger(v.failedReads) && v.failedReads >= 0))) {
     throw new Error('routine-end: the payload is not a turn end')
   }
-  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }), ...(v.ownLimit === undefined ? {} : { ownLimit: v.ownLimit }) }
+  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }), ...(v.ownLimit === undefined ? {} : { ownLimit: v.ownLimit }), ...(v.failedReads === undefined ? {} : { failedReads: v.failedReads }) }
 }
 
 export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskResult> {
@@ -75,7 +76,9 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // words go to `summary_text`, never to `result_text`, so only a viewer who may read the run's chat is ever shown them.
   const teamDone = slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID && failure === null && end.outcome === 'done'
   const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId]) : null
-  const quiet = facts !== null && isQuiet(facts)
+  // It did nothing, and a tool it called couldn't be read: that is no all-clear, so it is never quiet and never "ready".
+  const couldNotRead = facts !== null && isQuiet(facts) && (end.failedReads ?? 0) > 0
+  const quiet = facts !== null && isQuiet(facts) && !couldNotRead
 
   const statements: D1PreparedStatement[] = [
     // 1. The slot, matched by key from any state but `ended` (an end that lands on `claimed`, `lost` or `missed` wins).
@@ -86,7 +89,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
           failed_step = ?, read_areas_json = ?, skipped_tools_json = ?, report_text = ?, left_out_json = ?
         WHERE slot_key = ? AND state <> 'ended'`,
     ).bind(
-      end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : summaryOf(facts), quiet ? 1 : 0,
+      end.runId, end.turnId, end.outcome, failure, out.summary, now, now, facts === null ? null : couldNotRead ? COULD_NOT_READ : summaryOf(facts), quiet ? 1 : 0,
       out.meta?.failedStep ?? null, out.meta?.readAreas ? JSON.stringify(out.meta.readAreas) : null, out.meta ? JSON.stringify(out.meta.skippedTools) : null, out.report ?? null, out.leftOut === undefined ? null : JSON.stringify(out.leftOut), slotKey,
     ),
     // 2. The result handler's own statements.
@@ -110,12 +113,13 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
     }
   }
   // A team routine's run that finished with its report: the bell tells the routine's maker, and opens the run (its maker
-  // may always read it). A quiet run (nothing sent, drafted, asked or saved) rings nothing. The store check and the
+  // may always read it). One that did nothing because it couldn't read its tools says that instead. A quiet run (nothing
+  // sent, drafted, asked or saved, and every read worked) rings nothing. The store check and the
   // other system routines send their own notices.
   if (facts !== null && !quiet) {
     statements.push(addNotice(db, {
-      id: await hashId('rr_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id, template: 'routine_ready',
-      fields: { routine: slot.routine_id }, icon: 'event_repeat', link: runBellLink({ kind: 'run', routineId: slot.routine_id, chatId: slot.chat_id }), atMs: now,
+      id: await hashId('rr_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id, template: couldNotRead ? 'routine_incomplete' : 'routine_ready',
+      fields: { routine: slot.routine_id }, icon: couldNotRead ? 'error' : 'event_repeat', link: runBellLink({ kind: 'run', routineId: slot.routine_id, chatId: slot.chat_id }), atMs: now,
     }))
   }
   await db.batch(statements)

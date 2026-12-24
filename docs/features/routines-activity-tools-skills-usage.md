@@ -43,6 +43,24 @@ Routines: the list (Wave 4)
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
 
+Routines: runs that miss their time
+  Path:     a routine's scheduled time while the agent can't take the run (a release drain, a full pool, the hub down)
+  Selector: none of its own (Last runs and the row's last-run line)
+  Expected: a routine that catches up (the store check, or one set to) keeps trying for its whole catch-up window from the
+            scheduled time (the store check's is 2 hours, 6 hours otherwise), whether the slot was made on time or late; a
+            newer scheduled time of the same routine takes the held one's place, which closes as missed, so only the
+            newest runs; a routine that skips gives up after 10 minutes; a team routine's run that was missed, couldn't
+            start or stopped with no end rings its maker's bell once ("<routine> missed its time", "<routine> couldn't
+            start", "<routine> didn't run: the spending limit was reached", "<routine> stopped before it finished", the
+            last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
+            time a late or newer run took the place of, none while the agent is paused, and none for a built-in check;
+            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
+            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends
+  Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
+            server/api/routines.test.ts (`notRun`), src/screens/routine-lines.test.ts (the row)
+  Gaps:     nothing goes to the Slack alerts channel for these; `routine_list` still gives the agent the last run
+            that ended, not a newer missed one; the demo has no routine that missed its time
+
 Routines: details and actions
   Path:     Routines -> a routine
   Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
@@ -73,12 +91,14 @@ Routines: details and actions
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
             card (route 57) and its ids, summary, report, end, duration and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
-            its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
+            its "Made by" and View as); Delete (in More) asks and Undo works; a run of a deleted routine that is still going, or
+            carries on after a question or a card, asks for no change and makes none (Undo gives that back); all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
             src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts, src/screens/routine-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
-            server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
+            server/routines/store.test.ts, server/egress/mcp-writes.test.ts (a deleted routine's run),
+            server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
             more), server/do/brand-agent/script-runs.test.ts (a script run as a plain read), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)
@@ -104,9 +124,9 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             submit the tick reads the hub's connections once and adds every brand connection of those tools (never
             a member's own: the check's turn holds none) as `connectionsOff` (sorted, kept on the slot), so the
             turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
-            says by then; a hub that can't list the connections, or more of them than a turn can be told to leave
-            out, holds the slot back (three tries, then refused) and never starts the turn with the tools
-            readable; the same single list, read before every store check slot's first submit whether or not a
+            says by then; a hub that can't list the connections holds the slot back until it can or the slot's time to
+            start has passed (then it is missed), and more connections than a turn can be told to leave out hold it back
+            for three tries (then it is refused): neither starts the turn with the tools readable; the same single list, read before every store check slot's first submit whether or not a
             tool is switched off, pins the tools the check reads besides the store (`readTools`: each brand
             connection that is live, not paused, offers a read tool and whose address earns a check tool not
             switched off, by our vendor name and its tools' prefix), and the turn's text names them on a line just
@@ -217,8 +237,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
             (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
             `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
-            "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Ask about
-            this", Steps
+            "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Changes" (the same
+            rows, for what went ahead with nobody asked), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
@@ -243,8 +263,13 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
-            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, asked no
-            question and saved no file: no bell at all); its run carries a summary in fixed words from what it did
+            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, made or tried no
+            change, asked no question and saved no file: no bell at all); a change that went ahead with nobody asked (the
+            routine's Always allow, or a tool set to On) is never a drafted approval: the summary and the chips say "made 3
+            changes" ("couldn't finish 1 change" for one that failed or needs a check), and the run lists it under
+            "Changes" with its own status, where "Nothing is sent until someone approves" stays with the cards that ask; a run that did none of those while a connected tool it called
+            stayed unreadable is never quiet: its summary reads "Couldn't read everything it needed" and the bell tells
+            its maker "<routine> couldn't read everything it needed"; its run carries a summary in fixed words from what it did
             ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line
             `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
             result words); route 175 also answers the approval cards the run asked for that the reader sees on
@@ -288,7 +313,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
             server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
             server/migrations/0915.test.ts, server/auth/matrix.test.ts,
-            server/routines/end.test.ts (the ready notice, quiet runs and the summary words), shared/notify/bound.test.ts
+            server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools and the
+            summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
@@ -302,7 +328,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             media viewer on their own layers), e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
-  Gaps:     the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
+  Gaps:     a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
+            tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which; a one-line finding followed by another step
             and a closing line is left out (unless a card comes right after it), and a note just before a card shows; a run that took several turns as a long job can still

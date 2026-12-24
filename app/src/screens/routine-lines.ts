@@ -145,14 +145,19 @@ export function lastRowWords(last: NonNullable<RoutineDef['last']>, now: number)
   return lastRunLine({ at: last.at, result }, now)
 }
 
+/** The row's last-run line: a newer run that never finished comes before the last one that did. None for a routine with neither. */
+export const rowLastRun = (r: Pick<RoutineDef, 'last' | 'notRun'>, now: number): string | undefined =>
+  r.notRun ? lastRunLine(r.notRun, now) : r.last ? lastRowWords(r.last, now) : undefined
+
 /**
  * The routine's last-run line: a Run now from this session until the agent has a later run, else the agent's last run. The
- * server dates a run by its end, so the pressed run's own result takes over from the press as soon as it ends.
+ * server dates a run by its end, and one that never finished by its start (else its press), so what became of the
+ * pressed run takes over from the press.
  */
-export const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: Pick<RoutineDef, 'id' | 'last'>, now: number) => {
+export const lastOf = (runs: { routine: string; at: Instant; result?: string }[], r: Pick<RoutineDef, 'id' | 'last' | 'notRun'>, now: number) => {
   const own = runs.find(x => x.routine === r.id)
-  if (own && !(r.last && r.last.at.ms >= own.at.ms)) return lastRunLine(own, now)
-  return r.last ? lastRowWords(r.last, now) : undefined
+  if (own && ![r.last, r.notRun].some(x => x !== undefined && x.at.ms >= own.at.ms)) return lastRunLine(own, now)
+  return rowLastRun(r, now)
 }
 
 /** The day part of a line's when ("Today", "Thu, Dec 11"), for a folded row's range. */
@@ -199,9 +204,9 @@ export const runMeta = (line: Pick<RunRow, 'when' | 'outcome' | 'durationMs'>): 
 /** A count with its noun: "1 approval", "2 approvals". */
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
-/** The run report's chips: what it drafted and saved. None for a run that did neither. */
-export const runChips = (approvals: number, files: number): string[] =>
-  [...(approvals > 0 ? [`Drafted ${count(approvals, 'approval')}`] : []), ...(files > 0 ? [`Saved ${count(files, 'file')}`] : [])]
+/** The run report's chips: what it drafted, changed with nobody asked and saved. None for a run that did none of it. */
+export const runChips = (approvals: number, changes: number, files: number): string[] =>
+  [...(approvals > 0 ? [`Drafted ${count(approvals, 'approval')}`] : []), ...(changes > 0 ? [`Made ${count(changes, 'change')}`] : []), ...(files > 0 ? [`Saved ${count(files, 'file')}`] : [])]
 
 /** An approval card's routine line: "From Restock planner, today 7:30 AM", "From Restock planner, Mon, Dec 14, 7:30 AM". */
 export function fromRoutineWords(run: { routineName: string; runAt?: Instant }, now: number): string {

@@ -13,7 +13,7 @@ import type { BrandFacts, SubmitSettings } from './brand.ts'
 import { renderSlot, slotPins, submitOf } from './render.ts'
 import type { ReadTool, StoredSubmit } from './render.ts'
 import { RESULT_HANDLERS } from './results.ts'
-import { alertStatement, inState, slotInsert, slotLine } from './rows.ts'
+import { alertStatement, inState, notRunNotice, slotInsert, slotLine } from './rows.ts'
 import type { NewSlot, RoutineRow, SlotRow } from './rows.ts'
 import { decideFirstCheck, isFirstCheck, releaseFirstCheck, storeNow } from './first-check.ts'
 import { pendingRetry, retryGate, retrySlotKey } from './retry.ts'
@@ -105,7 +105,7 @@ async function runPass(ctx: TickContext, now: number): Promise<PassResult> {
     'SELECT * FROM routines WHERE enabled = 1 AND deleted_at_ms IS NULL ORDER BY checked_until_ms ASC, id ASC LIMIT ?',
   ).bind(ROUTINES_READ_MAX).all<RoutineRow>()).results
 
-  const decided = await decideAll(db, brand, routines, now)
+  const decided = await decideAll(db, ctx, brand, routines, now)
   // After the schedule's own slots: one just made takes the place of an older check's second try.
   const retry = await decideRetry(db, routines, now)
   const first = await firstCheck(db, ctx, brand, now)
@@ -132,7 +132,7 @@ async function runPass(ctx: TickContext, now: number): Promise<PassResult> {
 
 // ---------- step 1: decide new slots ----------
 
-async function decideAll(db: D1Database, brand: BrandFacts, routines: RoutineRow[], now: number): Promise<{ moved: number; stoppedEarly: boolean }> {
+async function decideAll(db: D1Database, ctx: TickContext, brand: BrandFacts, routines: RoutineRow[], now: number): Promise<{ moved: number; stoppedEarly: boolean }> {
   const behind = routines.filter(r => r.checked_until_ms < now)
   if (behind.length === 0) return { moved: 0, stoppedEarly: false }
   if (typeof brand.tz !== 'string') {
@@ -151,7 +151,7 @@ async function decideAll(db: D1Database, brand: BrandFacts, routines: RoutineRow
   let moved = 0
   for (const r of behind.slice(0, DECIDE_LIMIT)) {
     try {
-      moved += await decideRoutine(db, r, brand.tz, r.origin === 'system' ? system : team, now)
+      moved += await decideRoutine(db, ctx, r, brand.tz, r.origin === 'system' ? system : team, now)
     } catch (err) {
       console.error({ event: 'routine_decide_failed', routineId: r.id, error: safeError(err) })
     }
@@ -168,13 +168,14 @@ export function decideSlots(r: Pick<RoutineRow, 'missed' | 'catch_up_within_min'
   const newestLate = late[late.length - 1]
   const catchUp = r.missed === 'catch_up' && newestLate && now - newestLate.dueAtMs <= window ? newestLate : undefined
   return slots.map(slot => {
-    if (now - slot.dueAtMs <= ON_TIME_MS) return { slot, state: 'claimed', reason: null, deadline: slot.dueAtMs + ON_TIME_MS }
+    // A slot claimed on time may still be held back (a drain, a full pool): it keeps the window a late one would get.
+    if (now - slot.dueAtMs <= ON_TIME_MS) return { slot, state: 'claimed', reason: null, deadline: slot.dueAtMs + (r.missed === 'catch_up' ? window : ON_TIME_MS) }
     if (slot === catchUp) return { slot, state: 'claimed', reason: null, deadline: slot.dueAtMs + window }
     return { slot, state: 'missed', reason: 'late', deadline: slot.dueAtMs + ON_TIME_MS }
   })
 }
 
-async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings: SubmitSettings, now: number): Promise<number> {
+async function decideRoutine(db: D1Database, ctx: TickContext, r: RoutineRow, tz: string, settings: SubmitSettings, now: number): Promise<number> {
   const all = decideSlots(r, slotsDue(r, tz, r.checked_until_ms, now), now)
   // Keep every claimed row and the newest rows that won't run, at most NOT_RUN_ROWS_MAX of them.
   const notRun = all.filter(d => d.state !== 'claimed')
@@ -196,11 +197,15 @@ async function decideRoutine(db: D1Database, r: RoutineRow, tz: string, settings
   // A missed row's Activity line rides the same batch, guarded on the row this pass just made (state and claim time).
   const lines = rows.filter(s => s.state === 'missed')
     .map(s => slotLine(db, { template: 'routine_missed', key: `${s.slot_key}|missed`, runId: null, atMs: now }, inState(s.slot_key, 'missed', now)))
-  const results = await db.batch([cursor, ...rows.map(s => slotInsert(db, s, gate)), ...lines])
+  // One notice for however many times an outage covered, the newest's; none when this pass catches up with a late run instead.
+  const missed = rows.findLast(s => s.state === 'missed')
+  const notice = missed === undefined || (r.missed === 'catch_up' && rows.some(s => s.state === 'claimed')) ? [] : await notRunNotice(db, missed, 'missed', 'late', now)
+  const results = await db.batch([cursor, ...rows.map(s => slotInsert(db, s, gate)), ...lines, ...notice])
   if (results[0].meta.changes === 0) {
     console.warn({ event: 'routine_decide_raced', routineId: r.id })
     return 0
   }
+  if (notice.length > 0) tellNotRun(ctx)
   return rows.filter((_, i) => results[i + 1].meta.changes > 0).length
 }
 
@@ -254,7 +259,10 @@ async function firstCheck(db: D1Database, ctx: TickContext, brand: BrandFacts, n
 const close = (db: D1Database, slotKey: string, from: 'claimed' | 'started', to: 'lost' | 'missed' | 'skipped' | 'refused', reason: string) =>
   db.prepare('UPDATE routine_slots SET state = ?, reason = ? WHERE slot_key = ? AND state = ?').bind(to, reason, slotKey, from)
 
-type StartedRead = { slot_key: string; chat_id: string; run_id: string | null; started_at_ms: number }
+/** Open pages hear of a run that never finished as they do of an end: the routine's row, its Activity line and the bell. */
+const tellNotRun = (ctx: TickContext): void => ctx.agent.changed(['routines', 'activity', 'notifications'], null)
+
+type StartedRead = Pick<SlotRow, 'slot_key' | 'routine_id' | 'creator_id' | 'chat_id' | 'run_id'> & { started_at_ms: number }
 
 /**
  * Started rows past 45 minutes, oldest first, paged by `(started_at_ms, slot_key)`. A row whose chat waits on a question
@@ -268,7 +276,7 @@ async function sweepStarted(db: D1Database, ctx: TickContext, now: number): Prom
   let after: { ms: number; key: string } | null = null
   for (let page = 0; page < SWEEP_PAGES; page++) {
     const rows: StartedRead[] = (await db.prepare(
-      `SELECT s.slot_key, s.chat_id, s.run_id, s.started_at_ms FROM routine_slots s
+      `SELECT s.slot_key, s.routine_id, s.creator_id, s.chat_id, s.run_id, s.started_at_ms FROM routine_slots s
         WHERE s.state = 'started' AND s.started_at_ms <= ? AND (? IS NULL OR (s.started_at_ms, s.slot_key) > (?, ?))
         ORDER BY s.started_at_ms ASC, s.slot_key ASC LIMIT ?`,
     ).bind(now - LOST_AFTER_MS, after?.ms ?? null, after?.ms ?? 0, after?.key ?? '', SWEEP_LIMIT).all<StartedRead>()).results
@@ -285,11 +293,14 @@ async function sweepStarted(db: D1Database, ctx: TickContext, now: number): Prom
       if (closes === SWEEP_LIMIT) return { moved, stoppedEarly: true }
       closes++
       try {
+        const notice = await notRunNotice(db, s, 'lost', reason, now)
         const [res] = await db.batch([
           close(db, s.slot_key, 'started', 'lost', reason),
+          ...notice,
           slotLine(db, { template: 'routine_lost', key: `${s.slot_key}|lost`, runId: s.run_id, atMs: now }, inState(s.slot_key, 'lost')),
         ])
         moved += res.meta.changes
+        if (res.meta.changes > 0 && notice.length > 0) tellNotRun(ctx)
       } catch (err) {
         console.error({ event: 'routine_sweep_failed', error: safeError(err) })
       }
@@ -305,23 +316,35 @@ interface ClaimedRead extends SlotRow {
   r_enabled: number
   r_deleted_at_ms: number | null
   chat_deleted_at_ms: number | null
+  /** 1: a scheduled slot of a catch-up routine, and a later pass has made a newer one: only the newest is caught up. */
+  overtaken: 0 | 1
 }
 
 /**
  * `unpinned`: the slot leaves tools out and doesn't hold their connections yet, or it is the store check's and doesn't
  * hold the tools it reads yet.
  */
-type ClaimedKey = { slot_key: string; chat_id: string; local_date: string; r_name: string; reads_tools: number; unpinned: number }
+type ClaimedKey = Pick<SlotRow, 'slot_key' | 'routine_id' | 'creator_id' | 'chat_id'> & { local_date: string; r_name: string; reads_tools: number; unpinned: number }
 
 /** The routine kinds told which connected tools to read: those whose handler leaves tools out by the brand's setting. */
 const READS_TOOLS = JSON.stringify(Object.keys(RESULT_HANDLERS).filter(k => RESULT_HANDLERS[k].toolsOff !== undefined))
 
 type Listed = Extract<ReturnType<typeof HubConnectionSchema.safeParse>, { success: true }>['data']
 
-/** The hub's connections, each in the shape this build reads (one it can't read has no logo to match). A failed list throws. */
+/** The hub couldn't be asked, or couldn't say, which connections there are: an outage that passes, never the slot's fault. */
+class HubListError extends Error {}
+
+/** The hub's connections, each in the shape this build reads (one it can't read has no logo to match). A failed list throws (`HubListError`). */
 async function listedConnections(connect: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<Listed[]> {
-  const answer = plainAnswer(await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId }))
-  if (!answer.ok) throw new Error(`routine tick: the hub's connection list failed (${answer.error.code})`)
+  let got: Awaited<ReturnType<typeof connect.listConnections>>
+  try {
+    got = await connect.listConnections({ kind: 'server', job: 'routine-tick', requestId })
+  } catch (err) {
+    console.error({ event: 'routine_hub_unreachable', error: safeError(err) })
+    throw new HubListError("routine tick: the hub's connection list couldn't be asked for")
+  }
+  const answer = plainAnswer(got)
+  if (!answer.ok) throw new HubListError(`routine tick: the hub's connection list failed (${answer.error.code})`)
   return answer.value.flatMap(entry => {
     const c = HubConnectionSchema.safeParse(entry)
     return c.success ? [c.data] : []
@@ -380,7 +403,7 @@ async function pinTools(db: D1Database, connect: Pick<ConnectGateway, 'listConne
 async function workClaimed(db: D1Database, ctx: TickContext, now: number): Promise<{ moved: number; stoppedEarly: boolean }> {
   const keys = (await db.prepare(
     // Closest to expiry first; among equals, the one waiting longest, so a bound can't starve the same rows every pass.
-    `SELECT s.slot_key, s.chat_id, s.local_date, r.name AS r_name, (r.kind IN (SELECT value FROM json_each(?))) AS reads_tools,
+    `SELECT s.slot_key, s.routine_id, s.creator_id, s.chat_id, s.local_date, r.name AS r_name, (r.kind IN (SELECT value FROM json_each(?))) AS reads_tools,
         ((json_extract(s.submit_json, '$.toolsOff') IS NOT NULL AND json_extract(s.submit_json, '$.connectionsOff') IS NULL)
           OR (r.kind IN (SELECT value FROM json_each(?)) AND json_extract(s.submit_json, '$.readTools') IS NULL)) AS unpinned
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id
@@ -398,17 +421,30 @@ async function workClaimed(db: D1Database, ctx: TickContext, now: number): Promi
   return { moved, stoppedEarly: keys.length > SUBMIT_LIMIT }
 }
 
+/** The row stays claimed and is worked again after the delay, with no failure counted. */
+const tryLater = (db: D1Database, slotKey: string, now: number): D1PreparedStatement =>
+  db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, slotKey)
+
 /** A thrown submit (or chat): one more failure, tried again after the delay; the third makes it `refused` (internal). */
-async function failedOnce(db: D1Database, slotKey: string, now: number, err: unknown): Promise<number> {
+async function failedOnce(db: D1Database, ctx: TickContext, s: Pick<SlotRow, 'slot_key' | 'routine_id' | 'creator_id' | 'chat_id'>, now: number, err: unknown): Promise<number> {
   console.error({ event: 'routine_submit_failed', error: safeError(err) })
-  const row = await db.prepare(
+  const { notice, line } = await refusedWords(db, s, 'internal', now)
+  const [row] = await db.batch<{ state: string }>([db.prepare(
     `UPDATE routine_slots SET submit_failures = submit_failures + 1, next_attempt_ms = ?,
         state = CASE WHEN submit_failures + 1 >= ? THEN 'refused' ELSE state END,
         reason = CASE WHEN submit_failures + 1 >= ? THEN 'internal' ELSE reason END
       WHERE slot_key = ? AND state = 'claimed' RETURNING state`,
-  ).bind(now + RETRY_MS, MAX_SUBMIT_FAILURES, MAX_SUBMIT_FAILURES, slotKey).first<{ state: string }>()
-  return row?.state === 'refused' ? 1 : 0
+  ).bind(now + RETRY_MS, MAX_SUBMIT_FAILURES, MAX_SUBMIT_FAILURES, s.slot_key), line, ...notice])
+  if (row.results[0]?.state !== 'refused') return 0
+  if (notice.length > 0) tellNotRun(ctx)
+  return 1
 }
+
+/** What a refused slot's close writes beside it, each only once the row is `refused`: its Activity line and its maker's notice. */
+const refusedWords = async (db: D1Database, s: Pick<SlotRow, 'slot_key' | 'routine_id' | 'creator_id' | 'chat_id'>, reason: string, now: number) => ({
+  line: slotLine(db, { template: 'routine_refused', key: `${s.slot_key}|refused`, runId: null, atMs: now }, inState(s.slot_key, 'refused')),
+  notice: await notRunNotice(db, s, 'refused', reason, now),
+})
 
 /**
  * One claimed row. The chat is ensured first, so the last D1 read (the row with its routine and chat) sits right before the synchronous checks and the submit: no write can land between what decides and the run.
@@ -421,18 +457,22 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
   try {
     await ensureChat(db, { id: k.chat_id, ownerId: SYSTEM_MEMBER_ID, title: `${k.r_name}, ${k.local_date}` }, now)
   } catch (err) {
-    return failedOnce(db, k.slot_key, now, err)
+    return failedOnce(db, ctx, k, now, err)
   }
   const read = () => db.prepare(
     `SELECT s.*, r.name AS r_name, r.enabled AS r_enabled, r.deleted_at_ms AS r_deleted_at_ms,
-        c.deleted_at_ms AS chat_deleted_at_ms
+        c.deleted_at_ms AS chat_deleted_at_ms,
+        (s.kind = 'scheduled' AND r.missed = 'catch_up' AND EXISTS (SELECT 1 FROM routine_slots n
+          WHERE n.routine_id = s.routine_id AND n.kind = 'scheduled' AND n.due_at_ms > s.due_at_ms AND n.claimed_at_ms > s.claimed_at_ms)) AS overtaken
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id LEFT JOIN chats c ON c.id = s.chat_id
       WHERE s.slot_key = ? AND s.state = 'claimed'`,
   ).bind(k.slot_key).first<ClaimedRead>()
-  const closeTo = async (to: 'missed' | 'skipped', reason: string) => {
+  const closeTo = async (to: 'missed' | 'skipped', reason: string, tell = true) => {
     const stmts = [close(db, k.slot_key, 'claimed', to, reason)]
+    const notice = to === 'missed' && tell ? await notRunNotice(db, k, to, reason, now) : []
     if (to === 'missed') stmts.push(slotLine(db, { template: 'routine_missed', key: `${k.slot_key}|missed`, runId: null, atMs: now }, inState(k.slot_key, 'missed')))
-    const [res] = await db.batch(stmts)
+    const [res] = await db.batch([...stmts, ...notice])
+    if (res.meta.changes > 0 && notice.length > 0) tellNotRun(ctx)
     return res.meta.changes
   }
   const release = async () => (await releaseFirstCheck(db, k.slot_key).run()).meta.changes
@@ -441,9 +481,14 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     // Never a submit into a trashed chat: `ensureChat` answers OK for one and the in-object submit reads no D1.
     if (s.chat_deleted_at_ms !== null) return closeTo('skipped', 'chat_deleted')
     // The first check waits for its routine instead of ending unrun.
-    if (isFirstCheck(s.slot_key) && (s.r_deleted_at_ms !== null || s.r_enabled !== 1)) return release()
+    if (isFirstCheck(s.slot_key) && (s.r_deleted_at_ms !== null || s.r_enabled !== 1)) {
+      // Unless a pass that died right after the submit left its turn running: the claim is that turn's, and its end lands on it.
+      return ctx.chats.status(s.chat_id).liveRunId === null ? release() : tryLater(db, k.slot_key, now).run().then(() => 0)
+    }
     if (s.r_deleted_at_ms !== null) return closeTo('skipped', 'deleted')
     if (s.kind === 'scheduled' && s.r_enabled !== 1) return closeTo('skipped', 'disabled')
+    // Its newer slot is the run its maker hears of.
+    if (s.overtaken === 1) return closeTo('missed', 'late', false)
     if (now > s.deadline_ms) return closeTo('missed', 'late')
     return null
   }
@@ -455,7 +500,11 @@ async function workOne(db: D1Database, ctx: TickContext, k: ClaimedKey, now: num
     try {
       await pinTools(db, ctx.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listConnections' | 'listAccounts'>, k.slot_key, k.reads_tools === 1, now)
     } catch (err) {
-      return failedOnce(db, k.slot_key, now, err)
+      if (!(err instanceof HubListError)) return failedOnce(db, ctx, k, now, err)
+      // Held back as a transient refusal is, until the hub answers or the slot's deadline closes it.
+      console.error({ event: 'routine_hub_list_failed', error: safeError(err) })
+      await tryLater(db, k.slot_key, now).run()
+      return 0
     }
     s = await read()
     if (!s) return 0
@@ -470,7 +519,7 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
   try {
     answer = await ctx.runs.submit(submitOf(s))
   } catch (err) {
-    return failedOnce(db, s.slot_key, now, err)
+    return failedOnce(db, ctx, s, now, err)
   }
   if (!('refused' in answer)) {
     // The store's sales and stock are read beside the check's turn, so its end can work out what to reorder. Before the
@@ -491,17 +540,19 @@ async function submit(db: D1Database, ctx: TickContext, s: ClaimedRead, now: num
     console.error({ event: 'routine_key_reused' })
     await db.batch([
       alertStatement(db, 'key_reused', now),
-      db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, s.slot_key),
+      tryLater(db, s.slot_key, now),
     ])
     return 0
   }
   if (TRANSIENT.has(code)) {
-    await db.prepare("UPDATE routine_slots SET next_attempt_ms = ? WHERE slot_key = ? AND state = 'claimed'").bind(now + RETRY_MS, s.slot_key).run()
+    await tryLater(db, s.slot_key, now).run()
     return 0
   }
   // Refused before any turn was made: a paused brand's first check waits for the resume.
   if (reason === 'paused' && isFirstCheck(s.slot_key)) return (await releaseFirstCheck(db, s.slot_key).run()).meta.changes
   // Final: paused, cap_reached, removed and any code not named transient.
-  const res = await close(db, s.slot_key, 'claimed', 'refused', reason ?? code).run()
+  const { notice, line } = await refusedWords(db, s, reason ?? code, now)
+  const [res] = await db.batch([close(db, s.slot_key, 'claimed', 'refused', reason ?? code), line, ...notice])
+  if (res.meta.changes > 0 && notice.length > 0) tellNotRun(ctx)
   return res.meta.changes
 }
