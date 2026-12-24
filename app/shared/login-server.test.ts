@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest'
 import { CATALOG } from './catalog.ts'
 import { KNOWN_ENDPOINTS } from './known-logo.ts'
-import { mixedLoginServer, otherLoginHosts } from './login-server.ts'
+import { mixedLoginServer, otherLoginHosts, toolLoginHost } from './login-server.ts'
 
 const NOTION = { mcp: 'https://mcp.notion.com/mcp', issuer: 'https://mcp.notion.com', authorize: 'https://mcp.notion.com/authorize', token: 'https://mcp.notion.com/token' }
 const OTHER = 'https://login.example.com'
@@ -13,6 +13,10 @@ const GOOGLE = { mcp: 'https://gmailmcp.googleapis.com/mcp/v1', issuer: 'https:/
 const MICROSOFT = { mcp: TOOL, issuer: 'https://login.microsoftonline.com/common/v2.0', authorize: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize', token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token' }
 const SLACK = { mcp: 'https://mcp.slack.com/mcp', issuer: 'https://mcp.slack.com', authorize: 'https://slack.com/oauth/v2_user/authorize', token: 'https://slack.com/api/oauth.v2.user.access' }
 const GITHUB = { mcp: 'https://api.githubcopilot.com/mcp/', issuer: 'https://github.com/login/oauth', authorize: 'https://github.com/login/oauth/authorize', token: 'https://github.com/login/oauth/access_token' }
+
+const signInOf = (key: string) => { const e = CATALOG.find(x => x.key === key)!; return { mcp: e.endpoint, ...e.signIn } }
+/** The catalog's login servers that also sign people in to other makers' tools, by their own docs or for want of any that say otherwise. */
+const SHARED = ['airtable', 'mailchimp', 'higgsfield']
 
 describe('a known login page', () => {
   test('goes with its own token address and issuer: every catalog tool, Google, Microsoft, Slack and GitHub', () => {
@@ -31,19 +35,20 @@ describe('a known login page', () => {
     for (const d of [GOOGLE, MICROSOFT, GITHUB]) expect(mixedLoginServer({ ...d, token: `${OTHER}/token` }), d.authorize).toBe(true)
   })
   test('that serves one vendor\'s own tool goes only with a tool on that vendor\'s hosts', () => {
-    for (const e of CATALOG) {
+    for (const e of CATALOG.filter(x => !SHARED.includes(x.key))) {
       expect(mixedLoginServer({ ...e.signIn, mcp: TOOL }), e.key).toBe(true)
       expect(mixedLoginServer({ ...e.signIn, mcp: `https://${new URL(e.endpoint).hostname}.example.com/mcp` }), e.key).toBe(true)
     }
-    expect(mixedLoginServer({ ...SLACK, mcp: TOOL })).toBe(true)
     // Another of the vendor's own servers: a region, a sandbox.
     expect(mixedLoginServer({ ...NOTION, mcp: 'https://mcp.eu.notion.com/mcp' })).toBe(false)
     expect(mixedLoginServer({ ...NOTION, mcp: 'https://notnotion.com/mcp' })).toBe(true)
   })
   test('of an account many tools take goes with any tool, and names the tool\'s host for the person to confirm', () => {
-    for (const d of [GOOGLE, MICROSOFT, GITHUB]) {
+    for (const d of [GOOGLE, MICROSOFT, GITHUB, SLACK, ...SHARED.map(signInOf)]) {
+      expect(mixedLoginServer({ ...d, token: `${OTHER}/token` }), d.authorize).toBe(true)
       expect(mixedLoginServer({ ...d, mcp: TOOL }), d.authorize).toBe(false)
       expect(otherLoginHosts({ ...d, mcp: TOOL }), d.authorize).toEqual(['tool.example.com'])
+      expect(toolLoginHost({ ...d, mcp: TOOL }), d.authorize).toBeNull()
     }
     // A tool that vouches for the sign-in itself is one host, named once; another issuer is named beside it.
     expect(otherLoginHosts({ ...MICROSOFT, issuer: 'https://tool.example.com' })).toEqual(['tool.example.com'])
@@ -73,5 +78,16 @@ describe('a login page we have no review of', () => {
     expect(otherLoginHosts({ mcp: TOOL, issuer: 'https://auth.vendor.example', authorize: 'https://auth.vendor.example/a', token: 'https://auth.vendor.example/t' })).toEqual([])
     expect(otherLoginHosts({ mcp: TOOL, issuer: 'https://vendor.example', authorize: 'https://vendor.example/a', token: 'https://api.vendor.example/t' })).toEqual([])
     expect(otherLoginHosts({ mcp: TOOL, issuer: null, authorize: null, token: null })).toEqual([])
+  })
+})
+
+describe('the tool\'s own host', () => {
+  test('is said beside a page we have no review of, unless it is that page\'s host or under it', () => {
+    const at = (tool: string) => toolLoginHost({ mcp: `https://${tool}/mcp`, issuer: 'https://vendor.example', authorize: 'https://vendor.example/a', token: 'https://vendor.example/t' })
+    expect(at('tool.example.com')).toBe('tool.example.com')
+    expect(at('vendor.example')).toBeNull()
+    expect(at('mcp.vendor.example')).toBeNull()
+    for (const e of CATALOG) expect(toolLoginHost({ mcp: e.endpoint, ...e.signIn }), e.key).toBeNull()
+    expect(toolLoginHost({ mcp: TOOL, issuer: null, authorize: null, token: null })).toBeNull()
   })
 })

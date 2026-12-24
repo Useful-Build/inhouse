@@ -14,7 +14,7 @@ import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button, Icon } from '../../../ui'
 import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
-import { otherLoginHosts } from '../../../../shared/login-server'
+import { otherLoginHosts, toolLoginHost } from '../../../../shared/login-server'
 import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { LONG_LABEL } from '../long-label'
@@ -36,7 +36,7 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveToSignIn } from './signin'
-import { forgetChatConnect, forgetDialogReturn, forgetPending, rememberChatConnect, rememberDialogReturn, takeNeedsApp, takeReturnRefusal, type ReturnRefusal } from './pending'
+import { forgetChatConnect, forgetDialogReturn, forgetPending, rememberChatConnect, rememberDialogReturn, takeNeedsApp, takeReturnRefusal, takeSignInAgain, type ReturnRefusal } from './pending'
 import { NO_SIGNIN_NOW, adminNames, askAdmins, needsClient, noticeOf, noticeOfReason, type Notice, type Where } from './words'
 import { returnNoticeOf } from './return-words'
 import { lostOf } from '../page/states'
@@ -100,6 +100,7 @@ export function ConnectTool() {
   const [renewed, setRenewed] = useState<{ destinations: DetectAnswer['destinations']; needsApp: boolean } | null>(null)
   // The hosts the Admin said they know, of a sign-in that also goes to another host: kept as named, so a tick never holds for others.
   const [knownHosts, setKnownHosts] = useState('')
+  const [again, setAgain] = useState(false) // Opened to sign in again: the sign-in step shows for a connected tool too.
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
   // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
@@ -138,7 +139,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     app.clear(); trust.reset()
-    setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAddressError(null); setRenewed(null)
+    setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAgain(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -169,7 +170,7 @@ export function ConnectTool() {
   /** The connection is prepared (or read): the page follows its state from here, and its link is the slug's. */
   function enter(c: ConnectionDetail): void {
     connRef.current = c
-    setConn(c); setNotice(null)
+    setConn(c); setNotice(null); setAgain(false)
     go('connect', { connectKey: c.slug })
     const at = stepOfState(c.state)
     if (at !== 'signin') { forgetApp(); app.setKeyInstead(false) }
@@ -181,7 +182,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); app.clear(); setBusy('load'); setNotice(null); trust.reset()
+    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); setAgain(false); app.clear(); setBusy('load'); setNotice(null); trust.reset()
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -189,7 +190,9 @@ export function ConnectTool() {
       setConn(c); setName(c.name); setAbout(c.about)
       // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
       const refused = takeReturnRefusal(slug)
-      const at = stepOfState(c.state)
+      const signs = takeSignInAgain(slug) && c.transport === 'https' && c.path === 'signin'
+      const at = signs ? 'signin' : stepOfState(c.state)
+      setAgain(signs)
       // The team's own app this tab saved for it before the sign-in: the sign-in step can offer to change it.
       const kept = at === 'signin' && c.transport === 'https' && c.path === 'signin' ? readApp(slug) : null
       if (kept !== null) { app.setOwn(true); app.setInfo(kept.info) }
@@ -544,7 +547,7 @@ export function ConnectTool() {
   // Signing in, saving its key or app, setting it up, or telling why that was refused: the view stays Sign in. A try left half-way by an earlier one is prepared
   // as the same connection (the hub's old state: signed in, reading its tools), and must not show for a moment before the browser leaves.
   const settingUp = busy === 'signin' || busy === 'credential' || busy === 'prepare' || notice?.at === 'signin'
-  const step: StepId = conn !== null ? (settingUp ? 'signin' : rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
+  const step: StepId = conn !== null ? (settingUp || again ? 'signin' : rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
   const heading = useStepFocus(step, manage && !(connectKey !== '' && conn === null))
 
   if (me === null) return null
@@ -643,7 +646,7 @@ export function ConnectTool() {
   if (step === 'signin') {
     // A connection that worked and lost its login or its key is renewed here, not found: it says what is asked of the Admin now.
     const lost = conn !== null ? lostOf(conn.state) : null
-    const renew = lost === 'login' ? 'signin' : lost === 'key' && !app.keyInstead ? 'key' : null
+    const renew = lost === 'login' || again ? 'signin' : lost === 'key' && !app.keyInstead ? 'key' : null
     const title = busy === 'signin' && demo === null ? `Waiting for ${nm}` : renew === 'signin' ? `Sign in to ${nm} again` : renew === 'key' ? `Add a new key for ${nm}` : `Connect ${nm}`
     // The address line shows for a pasted address (a catalog tool is named by its row), with Change while nothing is prepared.
     const changeable = conn === null && checked !== null
@@ -666,7 +669,7 @@ export function ConnectTool() {
       // Signs in with the team's own app and still waits for that sign-in: the app can be pasted again (a new one replaces it).
       const changeApp: Link | null = app.own && conn !== null && conn.transport === 'https' && conn.path === 'signin' && stepOfState(conn.state) === 'signin'
         ? { label: 'Change the app', onClick: () => { app.ask('paste'); app.setRefused(readApp(conn.slug)?.id ?? null); setNotice(null) } } : null
-      const otherHosts = loginHost !== null && others.length > 0 && <OtherHosts page={loginHost} hosts={others} known={!hold} onKnown={k => setKnownHosts(k ? others.join(' ') : '')} />
+      const otherHosts = loginHost !== null && destinations !== null && <OtherHosts page={loginHost} hosts={others} tool={toolLoginHost(destinations)} known={!hold} onKnown={k => setKnownHosts(k ? others.join(' ') : '')} />
       return (
         <ConnectWindow steps label={title} onClose={close}>
           <View step="signin" fill>

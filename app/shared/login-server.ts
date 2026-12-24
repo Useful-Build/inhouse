@@ -2,7 +2,7 @@
 // (`authorize`), where Inhouse picks up the sign-in (`token`), and the server that vouches for both (`issuer`). A person
 // sees the page, so every other host a sign-in goes to is either one we know belongs with that page or is named to them
 // before they leave. Read by the hub (connections/detect.ts, oauth/flow.ts) and by every place that starts a sign-in.
-import { CATALOG } from './catalog.ts'
+import { CATALOG, type CatalogKey } from './catalog.ts'
 import { KNOWN_ENDPOINTS } from './known-logo.ts'
 
 /** A sign-in's addresses, as a connection's destinations hold them. */
@@ -14,22 +14,30 @@ const nameOf = (address: string): string => new URL(address).hostname.replace(/\
 const inside = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`)
 
 /**
- * Login servers that serve one vendor's own tool, and the site its tools are on: the catalog's (the endpoint's host
- * without its first label) and Slack's, whose metadata names one of two issuers.
+ * Catalog vendors whose login server signs people in to other makers' tools too: Airtable's OAuth integrations and
+ * Mailchimp's registered apps use the same one (their developer docs), and Higgsfield's is its whole site's, with no doc
+ * that keeps it to one tool.
  */
-const VENDORS: readonly { page: string; token: string; issuer: string; tools: string }[] = [
-  ...CATALOG.map(({ endpoint, signIn: s }) => ({ page: nameOf(s.authorize), token: nameOf(s.token), issuer: nameOf(s.issuer), tools: nameOf(endpoint).split('.').slice(1).join('.') })),
-  ...['mcp.slack.com', 'slack.com'].map(issuer => ({ page: 'slack.com', token: 'slack.com', issuer, tools: 'slack.com' })),
-]
+const SHARED: readonly CatalogKey[] = ['airtable', 'mailchimp', 'higgsfield']
 
 /**
- * Login servers of an account any company's tool may ask a person to sign in with, by their own documents: the page, its
- * token address, and the hosts of the provider's own tools.
+ * Login servers that serve one vendor's own tool, and the site its tools are on (the endpoint's host without its first
+ * label): the rest of the catalog's. Each is the tool's own host, or by the vendor's docs only its MCP server's (Stripe,
+ * ShipBob and Loop sign other makers' apps in elsewhere).
+ */
+const VENDORS: readonly { page: string; token: string; issuer: string; tools: string }[] = CATALOG.filter(e => !SHARED.includes(e.key))
+  .map(({ endpoint, signIn: s }) => ({ page: nameOf(s.authorize), token: nameOf(s.token), issuer: nameOf(s.issuer), tools: nameOf(endpoint).split('.').slice(1).join('.') }))
+
+/**
+ * Login servers of an account any maker's tool may ask a person to sign in with, by their own documents: the page, its
+ * token address, and the hosts of the provider's own tools that aren't under the page's.
  */
 const PROVIDERS: readonly { page: string; token: string; tools: readonly string[] }[] = [
   { page: 'accounts.google.com', token: 'oauth2.googleapis.com', tools: Object.keys(KNOWN_ENDPOINTS).map(nameOf).filter(h => inside(h, 'googleapis.com')) },
   { page: 'login.microsoftonline.com', token: 'login.microsoftonline.com', tools: [] },
   { page: 'github.com', token: 'github.com', tools: ['api.githubcopilot.com'] },
+  { page: 'slack.com', token: 'slack.com', tools: [] },
+  ...CATALOG.filter(e => SHARED.includes(e.key)).map(({ endpoint, signIn: s }) => ({ page: nameOf(s.authorize), token: nameOf(s.token), tools: [nameOf(endpoint)] })),
 ]
 
 /**
@@ -59,4 +67,12 @@ export function otherLoginHosts(d: LoginAddresses): string[] {
   const tool = nameOf(d.mcp)
   const hosts = provider ? [...(provider.tools.includes(tool) ? [] : [tool]), nameOf(d.issuer)] : [nameOf(d.token), nameOf(d.issuer)]
   return [...new Set(hosts)].filter(h => !inside(h, page))
+}
+
+/** The tool's own host, when a page we have no review of is another's: it gets the sign-in, so the dialog says so. */
+export function toolLoginHost(d: LoginAddresses): string | null {
+  if (d.authorize === null) return null
+  const page = nameOf(d.authorize)
+  const tool = nameOf(d.mcp)
+  return VENDORS.some(v => v.page === page) || PROVIDERS.some(p => p.page === page) || inside(tool, page) ? null : tool
 }
