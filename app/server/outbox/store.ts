@@ -24,7 +24,7 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { existsNow, matchesOrderRecord, refusal } from './exists.ts'
+import { chatClosed, existsNow, matchesOrderRecord, refusal } from './exists.ts'
 import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -152,13 +152,16 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   interface CallHashes { ran: string; card: string }
   const sameCall = (prior: OutboxActionRow, h: CallHashes) => prior.payload_hash === h.ran || prior.payload_hash === h.card
 
-  /** After an insert that didn't apply: the same invocation's row, or the waiting card for the same payload. */
+  /** After an insert that didn't apply: the same invocation's row, the waiting card for the same payload, or why its chat takes none. */
   async function existingFor(ctx: OutboxRequestCtx, h: CallHashes): Promise<OutboxRequestResult | null> {
     if (ctx.invocation) {
       const prior = await byInvocation(ctx.chatId, ctx.invocation.toolUseId)
       if (prior) return sameCall(prior, h) ? { outcome: 'existing', action: prior } : refusedRequest('invocation_conflict')
     }
-    return alreadyWaiting(db, ctx, h.card, d.now())
+    const dup = await alreadyWaiting(db, ctx, h.card, d.now())
+    if (dup) return dup
+    const closed = await chatClosed(db, ctx.chatId)
+    return closed && refusedRequest(closed)
   }
 
   /**
@@ -385,8 +388,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if (item === 'conflict') return refusedRequest('invocation_conflict')
         if (item) return item
       }
-      // Nothing new from a deleted chat: its deletion withdrew what it had, and this covers a request that lands before its turns end.
-      if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
+      // Nothing new from a deleted chat or a set-aside fix's: that withdrew what it had, and this covers a request that lands before its turns end.
+      const closed = await chatClosed(db, ctx.chatId)
+      if (closed) return refusedRequest(closed)
       let v = await decide(facts, ctx, r, decideMode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await alreadyWaiting(db, ctx, hashes.card, d.now())
@@ -437,7 +441,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           case 'busy': return refusedRequest('busy')
           case 'full': return refusedRequest('batch_full')
           case 'conflict': return refusedRequest('invocation_conflict')
-          case 'gone': return refusedRequest('chat_deleted')
+          case 'gone': return refusedRequest(c.reason)
           default: return c
         }
       }
@@ -445,7 +449,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const batchLost = async (): Promise<OutboxRequestResult | null> => {
         const existing = await existingFor(ctx, hashes)
         if (existing) return existing
-        if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
         if (await overBatchMax(db, r.operation, r.records)) return refusedRequest('batch_full')
         return null
       }
@@ -484,7 +487,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           }
           const existing = await existingFor(ctx, hashes)
           if (existing) return existing
-          if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
           // Paused: nothing runs on the switch, and it never becomes a card to approve after the Resume.
           if (!(await gateOpen())) return refusedRequest('paused')
           // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
@@ -541,7 +543,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         }
         const existing = await existingFor(ctx, hashes)
         if (existing) return existing
-        if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
         // The reservation lost (the day's units spent, the grant revoked meanwhile) or the gate closed: decide again. A
         // `run` that still can't reserve is an exact approval with guardrail `count`, never `run` and never `ask` (N10);
         // a closed gate leaves an ordinary card for after the Resume.
@@ -588,7 +589,6 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       if (made) return { outcome: 'waiting', action: made, existing: false }
       const existing = await existingFor(ctx, hashes)
       if (existing) return existing
-      if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
       if (!(await holds(roomForOne))) {
         // The 6th waiting card of this kind: collected when the kind collects, refused otherwise (money, destructive).
         return entry.coalesces && !admins ? collectAs('bulk') : refusedRequest('too_many_waiting')

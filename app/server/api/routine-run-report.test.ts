@@ -21,6 +21,7 @@ import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { FakeScheduler, MIN, addPerson, fresh, insertRoutine, insertSlot, routine, setStage, setZone } from '../routines/test-kit.ts'
 import { quietStock } from '../stock/testing/support.ts'
+import { SHOPIFY, STORE_READS, storeCalls } from '../today/test-kit.ts'
 import { HISTORY_PAGE } from './chats.ts'
 
 const db = env.DB
@@ -44,7 +45,7 @@ const prompt = (c: ReturnType<typeof ids>) => db.prepare("INSERT INTO chat_messa
 const note = (c: ReturnType<typeof ids>, pos: number, text: string) => db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms) VALUES (?, ?, ?, ?, ?, 'agent', ?, ?, '{}', 'sonnet', ?)")
   .bind(`${c.turnId}.${pos}`, c.chatId, c.runId, c.turnId, pos, text, JSON.stringify({ type: 'text', text }), NOW + pos)
 
-/** A check's run that started, with its prompt in its chat and one allowed store read. */
+/** A check's run that started, with its prompt in its chat and a read of every store area. */
 async function startedCheck(tag: string, over: Parameters<typeof insertSlot>[0] | Record<string, never> = {}) {
   const c = ids(tag)
   const slot = await insertSlot({
@@ -56,16 +57,16 @@ async function startedCheck(tag: string, over: Parameters<typeof insertSlot>[0] 
     chat(c.chatId), prompt(c),
     db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'PreToolUse', 'mcp__apps__orders_search', 'allow', 1, 'x', ?)").bind(c.turnId, c.chatId, NOW),
   ])
+  await storeCalls(c.turnId, c.chatId, STORE_READS.slice(1), 1)
   return { ...c, key: slot.slot_key }
 }
 
-const HUB = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_search', connector: 'shopify', description: 'x', inputSchema: {} }] }) }
 const CONNECTIONS = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
 const scheduler = new FakeScheduler()
 const end = (s: { key: string; turnId: string; runId: string; chatId: string }, e: Partial<TurnEndPayload>) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: s.chatId, outcome: 'done', failure: null, structuredOutput: null, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: NOW, payload, attempts: 0 }
-  return routineEnd(task, { nowMs: NOW, env: { DB: db, HUB, HUB_CONNECT: CONNECTIONS } as unknown as Env, scheduler, agent: { changed: () => {} } })
+  return routineEnd(task, { nowMs: NOW, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: CONNECTIONS } as unknown as Env, scheduler, agent: { changed: () => {} } })
 }
 
 const item = (key: string, area: string, title: string, sub: string, next: string) => ({

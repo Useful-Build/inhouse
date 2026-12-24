@@ -186,6 +186,26 @@ describe('route 33: the trace', () => {
     ])
   }))
 
+  it('failedTools: a tool whose every call failed; not one that worked once, nor one whose outcome never came', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-failed-tools'))
+    await settle()
+    const use = (id: string, name: string) => ({ type: 'tool_use', id, name, input: {} })
+    const back = (id: string, isError: boolean) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' })
+    h.push(a.turnId,
+      ev.started(),
+      { type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [
+        use('tu_1', 'mcp__apps__returns_search'), use('tu_2', 'mcp__apps__returns_search'), use('tu_3', 'mcp__apps__orders_search'),
+        use('tu_4', 'mcp__apps__orders_search'), use('tu_5', 'mcp__apps__products_search'), use('tu_6', 'mcp__apps__refunds_search'),
+      ] } } },
+      { type: 'sdk', truncated: false, message: { type: 'user', message: { content: [
+        back('tu_1', true), back('tu_2', true), back('tu_3', true), back('tu_4', false), back('tu_5', false),
+      ] } } },
+    )
+    await settle()
+    expect(h.core.failedTools(a.turnId)).toEqual(['mcp__apps__returns_search'])
+    expect(h.core.failedTools('t_other')).toEqual([])
+  }))
+
   it('pairs tool_result outcomes (out of order, late batch, subagent, 2 KiB cap) and ignores unrecorded or truncated results', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-trc-out'))
     await settle()

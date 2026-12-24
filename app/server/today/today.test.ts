@@ -32,7 +32,7 @@ import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
 import { PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 
-import { addSlot, DAY, hubWith, n, ROUTINE, SHOPIFY, tool } from './test-kit.ts'
+import { addSlot, DAY, hubWith, n, ROUTINE, SHOPIFY, STORE_TOOLS, tool } from './test-kit.ts'
 
 const db = env.DB
 const at = (iso: string) => Date.parse(iso)
@@ -217,14 +217,13 @@ describe('what is never saved', () => {
     await deliver(long, result(['a'], { items: [item('a', { title: 'x'.repeat(130) })] }), at('2026-06-01T11:03:00Z'))
     expect(await titles()).toEqual([`${'x'.repeat(119)}…`])
   })
-  it('a currency that is not the brand\'s saves the item with its cost null (zero in the brand\'s currency, no note)', async () => {
+  it.each([['EUR', { minor: 124900, currency: 'EUR' }, 'at risk'], ['JPY', { minor: 124900, currency: 'JPY' }, 'at risk'], ['XXX', { minor: 0, currency: 'USD' }, '']])('a cost in %s: a currency stands though "Display currency" was never set; a code that is none saves the item with no cost and no note', async (currency, cost, note) => {
     const s = await addSlot({ claimed: at('2026-06-01T10:00:00Z') })
-    await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 1, currency: 'GBP' } })] }, at('2026-06-01T10:03:00Z'))
+    await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', { cost: { minor: 124900, currency } })] }, at('2026-06-01T10:03:00Z'))
     expect((await slotRow(s.key))?.failure).toBeNull()
     expect(await titles()).toEqual(['Title of a'])
     const [it] = (await todayStore({ db }).read(NOW)).items
-    expect(it.cost).toEqual({ minor: 0, currency: 'USD' })
-    expect(it.costNote).toBe('')
+    expect([it.cost, it.costNote]).toEqual([cost, note])
   })
 
   it('no store connected (an empty tool list, or not_configured): no statements, a quiet failure and no bell for it', async () => {
@@ -460,7 +459,7 @@ describe("the scenes' data on route 57", () => {
   it("the running check's progress comes from its turn's allowed Shopify reads; none once it ended", async () => {
     const s = await addSlot({ claimed: at('2026-06-01T14:58:00Z'), kind: 'manual' })
     const read = (n: number, tool: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, 'c', 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', 1)").bind(s.turnId, n, tool)
-    await db.batch([read(1, 'mcp__apps__orders_search'), read(2, 'mcp__apps__products_search'), read(3, 'mcp__apps__code_describe')])
+    await db.batch([read(11, 'mcp__apps__orders_search'), read(12, 'mcp__apps__products_search'), read(13, 'mcp__apps__code_describe')])
     const r = await store().read(NOW)
     expect(r.progress).toEqual({
       startedAt: { iso: '2026-06-01T14:58:00.000Z', ms: at('2026-06-01T14:58:00Z') }, found: null, offTools: [],
@@ -735,10 +734,10 @@ describe('more tools than the store', () => {
   const deliverWith = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, connection: object = STRIPE_CONNECTION) => {
     const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
     const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-    const env_ = { DB: db, HUB: hubWith([tool('shopify'), STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [connection] }), listAccounts: async () => ({ ok: true, value: [] }) } }
+    const env_ = { DB: db, HUB: hubWith([...STORE_TOOLS, STRIPE_TOOL]), HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [connection] }), listAccounts: async () => ({ ok: true, value: [] }) } }
     return routineEnd(task, { nowMs, env: env_ as unknown as Env, scheduler, agent: { changed: () => {} } })
   }
-  const stripeCall = (turnId: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 1, 'c', 'm_system', 'pre', 'mcp__apps__payments_list_disputes', 'allow', 1, 'x', 1)").bind(turnId).run()
+  const stripeCall = (turnId: string) => db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 10, 'c', 'm_system', 'pre', 'mcp__apps__payments_list_disputes', 'allow', 1, 'x', 1)").bind(turnId).run()
   const dispute = (sev: string) => item('dispute-deadline', { sev, area: 'Money' })
 
   it("drops a Stripe card from a turn that never called Stripe (counted), and the summary and receipt stay the store's", async () => {

@@ -12,13 +12,13 @@
 import fc from 'fast-check'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ToolInfo } from '../../hub/index/contract.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { quietStock } from '../stock/testing/support.ts'
+import { SHOPIFY, storeCalls } from './test-kit.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
 
@@ -27,7 +27,6 @@ const ROUTINE = 'routine-morning-check'
 const DAY = '2026-06-01' // a Monday: 06:00, 13:00 and 18:00 in New York (the default zone)
 const at = (iso: string) => Date.parse(iso)
 const MEMBER = 'm_checks_member'
-const SHOPIFY = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} } satisfies ToolInfo] }) }
 
 /** The tests' names for the kinds the model reports (low stock is the server's own, server/stock/check.test.ts), and the store areas each is read from (the plan's rule 4 list, written again here). */
 const KIND = {
@@ -59,7 +58,7 @@ async function addSlot(time: string, claimedIso: string, localDate = DAY) {
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
      VALUES (?, ?, 'scheduled', ?, ?, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
   ).bind(key, ROUTINE, localDate, time, claimed, claimed + 600_000, `rc_checks${id}`, `rs_checks${id}`, claimed, turnId).run()
-  await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_checks${id}`).run()
+  await storeCalls(turnId, `rc_checks${id}`)
   await quietStock(claimed)
   return { key, turnId, runId: `r_checks_${id}`, claimed }
 }

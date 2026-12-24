@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
-import { checkedTools, everyGap, keepRead, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import { checkedTools, everyGap, keepRead, skippedTools, toolOwners, toolsRead, unreadAreas } from './coverage.ts'
 import type { BrandConnection } from './coverage.ts'
 import { checkedWords } from './words.ts'
 
@@ -24,6 +24,25 @@ const TOOLS = [
 const CONNECTIONS = [{ accountId: 'mcp:payments', logo: 'stripe' }, { accountId: 'mcp:helpdesk', logo: null }, { accountId: 'mcp:email', logo: 'klaviyo' }]
 const owners = toolOwners(TOOLS, CONNECTIONS)
 const call = (tool: string, decision = 'allow') => ({ tool: `mcp__apps__${tool}`, decision })
+
+describe('unreadAreas: the store area by area', () => {
+  const store = toolOwners(['orders_search', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'order_get', 'code_run'].map(name => ({ name, connector: 'shopify' })), [])
+  const calls = (...tools: string[]) => tools.map(t => call(t))
+  it('names each area with no answered read of its own; products_search reads the stock too', () => {
+    expect(unreadAreas(calls('orders_search', 'products_search', 'refunds_search', 'returns_search'), [], store)).toEqual({ gaps: [], failed: false })
+    expect(unreadAreas(calls('orders_search', 'products_search', 'refunds_search'), [], store)).toEqual({ gaps: ['returns'], failed: false })
+    expect(unreadAreas(calls('inventory_levels_get', 'order_get', 'code_run'), [], store).gaps).toEqual(['orders', 'products', 'refunds', 'returns'])
+  })
+  it('says when an unread area was tried and failed; a denied call, or a failure in an area another read covers, is neither', () => {
+    expect(unreadAreas(calls('orders_search', 'products_search', 'refunds_search'), calls('returns_search'), store)).toEqual({ gaps: ['returns'], failed: true })
+    expect(unreadAreas([...calls('orders_search', 'products_search', 'refunds_search'), call('returns_search', 'deny')], [call('returns_search', 'deny')], store)).toEqual({ gaps: ['returns'], failed: false })
+    expect(unreadAreas(calls('orders_search', 'products_search', 'refunds_search', 'returns_search'), calls('inventory_levels_get'), store)).toEqual({ gaps: [], failed: false })
+  })
+  it("doesn't credit another connection's tool of the same name", () => {
+    const other = toolOwners([{ name: 'returns_search', connector: 'mcp:email' }, { name: 'orders_search', connector: 'shopify' }], CONNECTIONS)
+    expect(unreadAreas(calls('orders_search', 'returns_search'), [], other).gaps).toContain('returns')
+  })
+})
 
 describe('toolOwners and toolsRead (failure 1)', () => {
   it("names each hub tool's check tool: a built-in connector by its id, a connection by its verified logo, else none", () => {
