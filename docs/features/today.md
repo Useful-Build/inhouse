@@ -1042,7 +1042,9 @@ Today: composer logo row
             writes (the hub's `connectionsOff` scope and the actions route), nor has a script propose to it, and the turn's
             prompt names no switched-off tool among the connected apps or as a connection, but on its own line as
             switched off for this message, which the person can switch back on in the tools menu (never "No apps are
-            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off); a built-in
+            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off). A store the team paused, or whose login needs fixing, is on a line of
+            its own too, as set up but not usable now and why, so the agent never says it isn't connected; when the changes
+            it may make couldn't be read, it says that and asks for the message again. A built-in
             tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
             connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's
             resume, a job's next steps, an approval's resume) keep the list. A write to a built-in tool (a Slack
@@ -1061,8 +1063,8 @@ Today: composer logo row
             src/state/derive.chat-tools.test.ts (the empty note agrees with the counts; built-in ids sent), src/state/chat-run.test.ts (Try
             again keeps the list; the switches are per chat), hub/registry/connections.test.ts and
             hub/codemode/proposals.test.ts (a built-in tool switched off, code mode included), server/prompt/connected.test.ts (the
-            prompt names no switched-off app or connection as connected, only as switched off; nothing switched off
-            renders as before), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
+            prompt names no switched-off app or connection as connected, only as switched off; a paused store and why;
+            nothing switched off renders as before; the changes unread), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
             message, its grading and the harness's switch), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
             server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation
