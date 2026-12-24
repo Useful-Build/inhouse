@@ -8,7 +8,7 @@ export const MODELS = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6
 /** Pinned for every model, no override and no fallback. */
 export const EFFORT = 'medium'
 /** A dispatch's budget may not exceed this cap, the eval brand's Spending cap. One literal line: the ops eval-run gate matches it like STORE_DATA_CAP. */
-export const READ_SIDE_CAP = '$200'
+export const READ_SIDE_CAP = '$230'
 export const READ_SIDE_CAP_USD = Number(READ_SIDE_CAP.slice(1))
 
 export interface ReadSideArgs {
