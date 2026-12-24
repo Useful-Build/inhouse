@@ -670,6 +670,29 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     expect(JSON.stringify(seen)).not.toMatch(/supplier|Northfield|Alder/)
   })
 
+  it('a routine whose newest run never finished says so beside its last finished run, until a newer one ends', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const listed = async () => (await list(person(SAM))).routines.find(x => x.id === r.id)!
+    const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+    const last = async (over: Parameters<typeof insertSlot>[0]) => {
+      const s = await insertSlot(over)
+      await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(s.slot_key, r.id).run()
+      return s
+    }
+    const never = { creator_id: ALEX, outcome: null, started_at_ms: null, ended_at_ms: null }
+    await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-28', claimed_at_ms: NOW - 6000 * MIN, state: 'refused', reason: 'cap_reached' })
+    expect((await listed()).notRun).toEqual({ at: instant(NOW - 6000 * MIN), result: 'The spending limit was reached' })
+    const ended = await last({ routine_id: r.id, local_date: '2026-05-29', claimed_at_ms: NOW - 4500 * MIN, creator_id: ALEX })
+    expect((await listed()).notRun).toBeUndefined()
+    // One it skipped because it was off isn't a failure to run.
+    await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-30', claimed_at_ms: NOW - 3000 * MIN, state: 'skipped', reason: 'disabled' })
+    expect((await listed()).notRun).toBeUndefined()
+    await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, state: 'missed', reason: 'late' })
+    expect(await listed()).toMatchObject({ notRun: { at: instant(NOW - 1500 * MIN), result: 'It missed its time' }, last: { at: instant(ended.ended_at_ms!) } })
+    await last({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 60 * MIN, creator_id: ALEX })
+    expect((await listed()).notRun).toBeUndefined()
+  })
+
   it("a team routine's row carries its last finished run's tools and write, only for a viewer who may read it", async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const run = `rc_${r.id.slice(3)}`

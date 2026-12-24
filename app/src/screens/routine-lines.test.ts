@@ -13,7 +13,7 @@ import { runs as propRuns } from '../../shared/testing/prop-runs'
 import type { RoutineHistoryRun } from '../agent/types'
 import { setBrandZone } from '../state/display'
 import {
-  doesWord, fromRoutineWords, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
+  doesWord, fromRoutineWords, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, rowLastRun, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
 } from './routine-lines'
 
 beforeAll(() => setBrandZone(() => 'UTC'))
@@ -58,6 +58,13 @@ describe('the row', () => {
       .toMatch(/^Last run today at .* · Waiting for your answer$/)
     expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'It finished', privateTo: 'Dana Kim' }, NOW)).toMatch(/· Private to Dana$/)
     expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'found 2 things', summary: 'Sent 1 notice' }, NOW)).toMatch(/· Sent 1 notice$/)
+  })
+
+  test('the row leads with a newer run that never finished, over the last one that did', () => {
+    const last = { at: at('2026-12-14T07:15:00Z'), result: 'It finished', summary: 'Sent 1 notice' }
+    expect(rowLastRun({ last, notRun: { at: at('2026-12-15T07:15:00Z'), result: 'It missed its time' } }, NOW)).toMatch(/^Last run today at .* · It missed its time$/)
+    expect(rowLastRun({ last }, NOW)).toMatch(/· Sent 1 notice$/)
+    expect(rowLastRun({}, NOW)).toBeUndefined()
   })
 
   test("the personal sign-in note names the maker's first name, or says your own", () => {

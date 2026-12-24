@@ -145,6 +145,10 @@ export function lastRowWords(last: NonNullable<RoutineDef['last']>, now: number)
   return lastRunLine({ at: last.at, result }, now)
 }
 
+/** The row's last-run line: a newer run that never finished comes before the last one that did. None for a routine with neither. */
+export const rowLastRun = (r: Pick<RoutineDef, 'last' | 'notRun'>, now: number): string | undefined =>
+  r.notRun ? lastRunLine(r.notRun, now) : r.last ? lastRowWords(r.last, now) : undefined
+
 /** The day part of a line's when ("Today", "Thu, Dec 11"), for a folded row's range. */
 const dayOf = (at: Instant, now: number) => (daysBefore(at, now, display()) === 0 ? 'Today' : fmtWeekday(at, display()))
 

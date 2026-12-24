@@ -44,9 +44,17 @@ Routines: runs that miss their time
   Expected: a routine that catches up (the store check, or one set to) keeps trying for its whole catch-up window from the
             scheduled time (the store check's is 2 hours, 6 hours otherwise), whether the slot was made on time or late; a
             newer scheduled time of the same routine takes the held one's place, which closes as missed, so only the
-            newest runs; a routine that skips gives up after 10 minutes
-  Covered:  server/routines/tick.test.ts ("missed rules")
-  Gaps:     none known
+            newest runs; a routine that skips gives up after 10 minutes; a team routine's run that was missed, couldn't
+            start or stopped with no end rings its maker's bell once ("<routine> missed its time", "<routine> couldn't
+            start", "<routine> didn't run: the spending limit was reached", "<routine> stopped before it finished", the
+            last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
+            time a late or newer run took the place of, none while the agent is paused, and none for a built-in check;
+            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
+            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
+            `routine_list` tells the agent the same
+  Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
+            server/api/routines.test.ts (`notRun`), src/screens/routine-lines.test.ts (the row)
+  Gaps:     nothing goes to the Slack alerts channel for these; the demo has no routine that missed its time
 
 Routines: details and actions
   Path:     Routines -> a routine
