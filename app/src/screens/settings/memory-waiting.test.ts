@@ -33,8 +33,8 @@ function page(o: Partial<Env> = {}, approve = true) {
 }
 
 it('an approver sees "Pending approval" first, one row per fact with its text, who and when, Approve and Reject', () => {
-  const decided: [string, boolean][] = []
-  const p = page({ waiting: list(WAITING, { decide: (key, approved) => { decided.push([key, approved]) } }) })
+  const decided: [string, number, boolean][] = []
+  const p = page({ waiting: list(WAITING, { decide: (key, rev, approved) => { decided.push([key, rev, approved]) } }) })
   expect(p.sections[0].label).toBe('Pending approval')
   const rows = p.sections[0].rows
   expect(rows.map(r => [r.title, r.kind, r.value, r.need, r.can])).toEqual([
@@ -52,7 +52,7 @@ it('an approver sees "Pending approval" first, one row per fact with its text, w
   expect(rows.map(r => r.busy)).toEqual([false, false])
   rows[1].onClick!()
   rows[0].also!.go()
-  expect(decided).toEqual([['mem_two', true], ['mem_one', false]])
+  expect(decided).toEqual([['mem_two', 2, true], ['mem_one', 2, false]])
   // The team's own rules and the switches follow.
   expect(p.sections.at(-1)?.label).toBe('How team rules are saved')
 })
@@ -105,6 +105,7 @@ it('the switch is off until an admin turns it on, and its help says what always 
   const row = page().sections.at(-1)!.rows[0]
   expect([row.key, row.def]).toEqual(['m:ask', false])
   expect(row.desc).toMatch(/shared Slack channels always wait/)
+  expect(row.desc).toContain('when you tell it yourself. A rule the agent picks up while reading a file, a page or a tool waits for your OK.')
 })
 
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {

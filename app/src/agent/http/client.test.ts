@@ -1407,7 +1407,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { body: { ...approvedLine, rev: 4 } },
     })
     expect(await agent.waitingMemory()).toEqual(list.facts)
-    await agent.reviewMemory(waiting.key, true)
+    await agent.reviewMemory(waiting.key, 3, true)
     expect(calls.filter(c => c.method === 'PUT').map(c => [c.path, JSON.parse(c.body!)])).toEqual([['/api/memory/brand/mem_WWWWWWWWWWWWWWWWWWWWWW/approved', { approved: true, ifRev: 3 }]])
     expect(agent.read().memory).toEqual(after)
   })
@@ -1416,7 +1416,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list }, [PUT]: { body: { ...approvedLine, rev: 4, forgotten: true } } })
     await agent.waitingMemory()
     const reads0 = calls.filter(c => c.path === '/api/memory').length
-    await agent.reviewMemory(waiting.key, false)
+    await agent.reviewMemory(waiting.key, 3, false)
     expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([{ approved: false, ifRev: 3 }])
     expect(calls.filter(c => c.path === '/api/memory').length).toBe(reads0)
   })
@@ -1428,7 +1428,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { status: 409, body: { error: { code: 'conflict', current: { ...approvedLine, rev: 4 } } } },
     })
     await agent.waitingMemory()
-    await agent.reviewMemory(waiting.key, true)
+    await agent.reviewMemory(waiting.key, 3, true)
     expect(heard.filter(n => n.type === 'error')).toEqual([])
     expect(memoryReads).toBe(2)
     expect(agent.read().memory).toEqual(after)
@@ -1440,7 +1440,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { status: 409, body: { error: { code: 'conflict', current: { ...approvedLine, rev: 4, forgotten: true } } } },
     })
     await agent.waitingMemory()
-    await agent.reviewMemory(waiting.key, false)
+    await agent.reviewMemory(waiting.key, 3, false)
     expect(heard.filter(n => n.type === 'error')).toEqual([])
   })
 
@@ -1451,15 +1451,31 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
         [PUT]: { status: 409, body: { error: { code: 'conflict', current } } },
       })
       await agent.waitingMemory()
-      const e = await errorOf(agent.reviewMemory(waiting.key, true))
+      const e = await errorOf(agent.reviewMemory(waiting.key, 3, true))
       expect(e, JSON.stringify(current)).toMatchObject({ code: 'conflict', current })
       expect(heard.filter(n => n.type === 'error'), JSON.stringify(current)).toHaveLength(1)
     }
   })
 
+  test('a decision goes at the rev it was drawn with, and names what it was shown', async () => {
+    const [change, retire] = [{ ...waiting, proposed: 'Kestrel wants paper' }, { ...waiting, retiring: true }]
+    for (const [shown, body] of [[change, { approved: false, ifRev: 3, proposal: 'change' }], [retire, { approved: false, ifRev: 3, proposal: 'retire' }]] as const) {
+      const newer = { ...shown, rev: 4 }
+      let listReads = 0
+      const { agent, calls } = await loaded({
+        ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': () => ({ body: { facts: [{ ...(listReads++ === 0 ? shown : newer), kind: 'memory' }] } }),
+        [PUT]: { status: 409, body: { error: { code: 'conflict', current: newer } } },
+      })
+      await agent.waitingMemory()
+      await agent.waitingMemory()
+      expect(await errorOf(agent.reviewMemory(waiting.key, 3, false))).toMatchObject({ code: 'conflict', current: newer })
+      expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([body])
+    }
+  })
+
   test('a line the list never showed is refused locally, nothing sent; a member is refused the list', async () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list } })
-    expect(await errorOf(agent.reviewMemory(waiting.key, true))).toMatchObject({ code: 'not_found' })
+    expect(await errorOf(agent.reviewMemory(waiting.key, 3, true))).toMatchObject({ code: 'not_found' })
     expect(calls.filter(c => c.method === 'PUT')).toEqual([])
     const m = await loaded({ ...reads({ me: me({ role: 'member', can: can(false) }) }), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': refusal(403, 'forbidden') })
     expect(await errorOf(m.agent.waitingMemory())).toMatchObject({ code: 'forbidden' })

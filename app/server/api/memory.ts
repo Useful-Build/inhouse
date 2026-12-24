@@ -59,7 +59,10 @@ export async function forgetBrandMemory(c: ApiCtx): Promise<Response> {
   if (!found || found.scope !== 'brand') return apiError('not_found')
   const at = writer(c)
   const r = await memory.setBrandForgotten({ id: id.data, forgotten: body.ok.forgotten, ifRev: body.ok.ifRev }, at)
-  // What waited on it went with it.
-  if ('ok' in r && body.ok.forgotten) await memoryNotices.settleWaiting(at.nowMs)
+  // What waited on it went with it, and whoever proposed that hears so. `found` is the fact as it was: a forget lands only at its rev.
+  if ('ok' in r && body.ok.forgotten) {
+    if (found.status === 'waiting' || found.pending !== null) await memoryNotices.decided(found, { approved: found.pending?.text === null, by: at.actorId, nowMs: at.nowMs, now: r.ok })
+    await memoryNotices.settleWaiting(at.nowMs)
+  }
   return answer(r)
 }

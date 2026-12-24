@@ -164,7 +164,7 @@ export interface Env {
    * The team facts waiting for an OK (waiting-list.ts) and what the page does with them: approve (`true`) or reject one,
    * and read the list again after a failed read. Unset for someone who can't approve.
    */
-  waiting?: { state: WaitingState; decide: (key: string, approved: boolean) => void; retry: () => void }
+  waiting?: { state: WaitingState; decide: (key: string, rev: number, approved: boolean) => void; retry: () => void }
 }
 
 /** The Slack notices page's data and its writes. Every write sends the whole list with the rev it was read at. */
@@ -351,11 +351,11 @@ export function settingsPage(tab: string, env: Env): Page {
     : w.state.facts.map(l => {
       const words = waitingWords(l)
       return {
-        ...R(words.title, [words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, true)),
+        ...R(words.title, [words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, l.rev, true)),
         can: 'approveMemory' as const,
         ariaLabel: `Approve: ${words.about}`,
         busy: w.state.deciding.has(l.key),
-        also: { label: 'Reject', ariaLabel: `Reject: ${words.about}`, ask: { ...words.reject, action: 'Reject' }, go: () => w.decide(l.key, false) },
+        also: { label: 'Reject', ariaLabel: `Reject: ${words.about}`, ask: { ...words.reject, action: 'Reject' }, go: () => w.decide(l.key, l.rev, false) },
       }
     })
   const waitingMem = waitingRows.length > 0 ? [{ label: 'Pending approval', rows: waitingRows }] : []
@@ -452,7 +452,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, what an admin tells the agent in their own task counts right away. Rules from members, routines and shared Slack channels always wait for an admin, and so do rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
+      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, a team rule counts right away when you tell it yourself. A rule the agent picks up while reading a file, a page or a tool waits for your OK. Rules from members, routines and shared Slack channels always wait for an admin, and so do rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {

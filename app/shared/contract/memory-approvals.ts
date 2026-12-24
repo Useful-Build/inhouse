@@ -5,9 +5,14 @@ import { MemoryForgetInputSchema, MemoryLineSchema } from './memory.ts'
 
 /**
  * `PUT /api/memory/brand/:id/approved` (route 78): approve (`true`) or reject (`false`) what waits on a team fact, at the
- * rev last read. A stale rev, or a fact nothing waits on, answers `conflict` with the fact as it is.
+ * rev last read. A stale rev, a fact nothing waits on, or a decision that doesn't name what waits (`proposal`) answers
+ * `conflict` with the fact as it is, so nobody decides on something their page didn't show.
  */
-export const MemoryApproveInputSchema = z.object({ approved: z.boolean(), ifRev: MemoryForgetInputSchema.shape.ifRev }).strict()
+export const MemoryApproveInputSchema = z.object({
+  approved: z.boolean(), ifRev: MemoryForgetInputSchema.shape.ifRev,
+  /** What the admin was shown beside the approved words: new words, or a request to retire them. Left out: a new fact. */
+  proposal: z.enum(['change', 'retire']).optional(),
+}).strict()
 
 /**
  * A team fact something waits on: a new one, or an approved one with `proposed` words or `retiring`. `kind` lets the Approvals list show facts beside actions. `scope` and `waiting` are

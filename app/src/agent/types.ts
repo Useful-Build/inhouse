@@ -351,11 +351,11 @@ export interface AgentClient {
    */
   waitingMemory(): Promise<WaitingMemory[]>
   /**
-   * Approves (`true`) or rejects what waits on a team fact, at the rev the last `waitingMemory()` read. Approved, a new
+   * Approves (`true`) or rejects what waits on a team fact, at the `rev` its line was drawn with. Approved, a new
    * fact joins the team's memory, a change takes its place there and a retired one leaves it; rejected, only what waited goes. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
    * again). A conflict showing this same decision already landed (an earlier send's answer was lost) resolves as done.
    */
-  reviewMemory(key: string, approved: boolean): Promise<void>
+  reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
   /** A settings dropdown or text field. Null puts it back to the default. Rejects with `invalid` for a key or value the settings registry (shared/contract/settings.ts) refuses. */
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */

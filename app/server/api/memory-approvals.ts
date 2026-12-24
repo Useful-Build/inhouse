@@ -34,9 +34,9 @@ export async function listWaitingMemory(c: ApiCtx): Promise<Response> {
 }
 
 /**
- * Route 78, `PUT /api/memory/brand/:id/approved` `{ approved, ifRev }`: approve or reject what waits on a
+ * Route 78, `PUT /api/memory/brand/:id/approved` `{ approved, ifRev, proposal? }`: approve or reject what waits on a
  * team fact, at the rev last read. A person fact or an unknown id is 404; nothing waiting at that rev is a conflict with
- * the fact as it is. Whoever proposed it gets a bell.
+ * the fact as it is, and so is a decision that doesn't name what waits. Whoever proposed it gets a bell.
  */
 export async function approveBrandMemory(c: ApiCtx): Promise<Response> {
   const id = MemoryIdSchema.safeParse(c.params.id)
@@ -47,7 +47,10 @@ export async function approveBrandMemory(c: ApiCtx): Promise<Response> {
   const found = await memory.byId(id.data)
   if (!found || found.scope !== 'brand') return apiError('not_found')
   const at = writer(c)
-  const { approved, ifRev } = body.ok
+  const { approved, ifRev, proposal } = body.ok
+  const waits = found.pending === null ? undefined : found.pending.text === null ? 'retire' : 'change'
+  // At any other rev the store answers the conflict; at this one, `found` is what the decision would land on.
+  if (found.rev === ifRev && proposal !== waits) return answer({ conflict: found })
   const r = await memory.setBrandApproved({ id: id.data, approved, ifRev }, at)
   if ('ok' in r) {
     await memoryNotices.decided(r.was, { approved, by: at.actorId, nowMs: at.nowMs })

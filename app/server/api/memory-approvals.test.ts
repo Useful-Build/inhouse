@@ -125,22 +125,39 @@ describe('a proposal beside the approved words, on both routes', () => {
   })
   it('approved, the new words count; rejected, the old ones still do; whoever proposed it hears which', async () => {
     await propose('We restock on Mondays')
-    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: false, ifRev: 2 })).toMatchObject({ status: 200, body: { text: 'We restock on Fridays', rev: 3 } })
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: false, ifRev: 2, proposal: 'change' })).toMatchObject({ status: 200, body: { text: 'We restock on Fridays', rev: 3 } })
     expect(await team()).toContain('We restock on Fridays')
     expect(await bodies()).toEqual([{ to_id: A, body: 'Not approved: "We restock on Mondays". The team still uses: "We restock on Fridays"' }])
     await propose('We restock on Mondays')
-    const yes = await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2 })
+    const yes = await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2, proposal: 'change' })
     expect(yes).toMatchObject({ status: 200, body: { text: 'We restock on Mondays' } })
     for (const k of ['proposed', 'retiring', 'waiting', 'forgotten']) expect(yes.body).not.toHaveProperty(k)
     expect(await team()).toContain('We restock on Mondays')
   })
   it('a retirement approved takes the fact off the page; a stale decision is a conflict that shows what waits now', async () => {
     await propose(null)
-    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 1 })).toMatchObject({ status: 409, body: { error: { current: { text: 'We restock on Fridays', rev: 2, waiting: true, retiring: true } } } })
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 1, proposal: 'retire' })).toMatchObject({ status: 409, body: { error: { current: { text: 'We restock on Fridays', rev: 2, waiting: true, retiring: true } } } })
     expect(await team()).toContain('We restock on Fridays')
-    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2 })).toMatchObject({ status: 200, body: { forgotten: true } })
+    expect(await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2, proposal: 'retire' })).toMatchObject({ status: 200, body: { forgotten: true } })
     expect(await team()).not.toContain('We restock on Fridays')
     expect(await bodies()).toEqual([{ to_id: A, body: 'Approved. The team no longer uses: "We restock on Fridays"' }])
+  })
+})
+
+describe('a decision names what it was shown', () => {
+  it.each([['new words', 'We restock on Mondays', 'change', 'retire'], ['a retirement', null, 'retire', 'change']] as const)('%s: only a decision on exactly that applies; one that says less or something else is a conflict with what waits', async (_what, text, right, wrong) => {
+    await db.prepare('UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = 5, rev = 2 WHERE id = ?').bind(text, A, F.team).run()
+    const current = { key: F.team, text: 'We restock on Fridays', rev: 2, waiting: true, ...(text === null ? { retiring: true } : { proposed: text }) }
+    for (const approved of [true, false]) for (const body of [{ approved, ifRev: 2 }, { approved, ifRev: 2, proposal: wrong }]) {
+      expect(await decide(person(ADMIN, 'admin'), F.team, body)).toMatchObject({ status: 409, body: { error: { code: 'conflict', current } } })
+    }
+    expect(await db.prepare('SELECT status, text, pending_text, rev FROM memories WHERE id = ?').bind(F.team).first()).toEqual({ status: 'active', text: 'We restock on Fridays', pending_text: text, rev: 2 })
+    expect((await decide(person(ADMIN, 'admin'), F.team, { approved: true, ifRev: 2, proposal: right })).status).toBe(200)
+  })
+  it('a new fact takes the plain decision only; a word it does not know is invalid', async () => {
+    expect(await decide(person(ADMIN, 'admin'), F.waitOld, { approved: true, ifRev: 1, proposal: 'change' })).toMatchObject({ status: 409, body: { error: { current: { key: F.waitOld, waiting: true } } } })
+    expect((await decide(person(ADMIN, 'admin'), F.waitOld, { approved: true, ifRev: 1, proposal: 'new' })).status).toBe(400)
+    expect(await row(F.waitOld)).toEqual({ status: 'waiting', rev: 1 })
   })
 })
 
