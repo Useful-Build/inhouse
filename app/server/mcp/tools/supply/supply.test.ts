@@ -116,7 +116,7 @@ describe('supply_save', () => {
       .bind(key, NOW, JSON.stringify({ ...card, id: 'ti_1', foundAt: { iso: 'x', ms: 7 }, routineRun: 'r' })).run()
     await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14, min_order: 200, pack_size: 12 }] })
     const now = JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<{ item_json: string }>())!.item_json) as Record<string, unknown>
-    expect(now).toMatchObject({ id: 'ti_1', foundAt: { ms: 7 }, sev: '#b23c22', cost: null, found: [['Order by', 'Nov 6'], ['Order', '828 units'], ['Cost', '$31,878']] })
+    expect(now).toMatchObject({ id: 'ti_1', foundAt: { ms: 7 }, sev: '#b23c22', cost: null, found: [['Order by', 'Nov 6, passed'], ['Order', '828 units'], ['Cost', '$31,878']] })
   })
 })
 
