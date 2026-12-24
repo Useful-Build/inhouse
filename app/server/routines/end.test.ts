@@ -212,6 +212,27 @@ describe("a team routine's report is ready", () => {
     expect(await meta(id)).toEqual({ result_text: null, summary_text: 'Nothing to report', quiet: 1, duration_ms: 3 * MIN })
   })
 
+  it("a run that did nothing because it couldn't read its tools isn't quiet: its words say so and its maker is told once", async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await db.prepare("DELETE FROM notices WHERE source = 'routine-slot'").run()
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done', failedReads: 1 })
+    await h.end(turn, SIX + 4 * MIN, { outcome: 'done', failedReads: 1 })
+    expect(await meta(id)).toEqual({ result_text: null, summary_text: "Couldn't read everything it needed", quiet: 0, duration_ms: 3 * MIN })
+    const { rows, names } = await noticeReader({ db }).list({ id: CREATOR, admin: false })
+    expect(rows.filter(r => r.template.startsWith('routine_')).map(r => renderNotice(r, names)).map(n => [n.text, n.link]))
+      .toEqual([["Check stock couldn't read everything it needed", { to: 'page', page: 'routines', run: { routineId: id, chatId: turn.chatId } }]])
+  })
+
+  it('a run that told someone something keeps its own words when one of its reads failed', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await sent(turn, 'sha-a', 'posted')
+    await h.end(turn, SIX + 3 * MIN, { outcome: 'done', failedReads: 1 })
+    expect(await meta(id)).toMatchObject({ summary_text: 'Sent 1 notice', quiet: 0 })
+    expect(await ready()).toHaveLength(1)
+  })
+
   it('a run that did several things: each counted once, in fixed words, never in the shared result_text', async () => {
     const h = harness()
     const { id, turn } = await started(h, 'agent')
@@ -227,6 +248,29 @@ describe("a team routine's report is ready", () => {
     await h.end(turn, SIX + 5 * MIN, { outcome: 'done' })
     expect(await meta(id)).toEqual({ result_text: null, summary_text: 'Sent 2 notices, asked 1 question and saved 2 files', quiet: 0, duration_ms: 5 * MIN })
     expect(await ready()).toHaveLength(1)
+  })
+
+  it('a change that went out without a card is a change, never a drafted approval, and the run is not quiet', async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    const action = (n: number, verdict: string, state: string, approvedBy: string | null, result: string | null = null) => db.prepare(
+      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, approved_by, chat_id, account_id, account_gen, operation,
+         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, result_json, expires_at_ms, created_at_ms, updated_at_ms)
+       VALUES (?, 1, ?, ?, 'routine', 'tool', ?, ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1, '{}', ?, 9, 1, 1)`,
+    ).bind(`ac_RunFacts${String(n).padStart(14, 'A')}`, state, verdict, CREATOR, CREATOR, approvedBy, turn.chatId, `h_facts_${n}`, result)
+    try {
+      await db.batch([
+        action(1, 'run', 'sent', 'grant:pg_1'), action(2, 'run', 'approved', 'switch'),
+        action(3, 'run', 'failed', 'grant:pg_1'), action(4, 'run', 'sent', 'switch', '{"ref":"x","toolError":true}'),
+        // One a pause sent back to wait for the person is a drafted approval again, as is one that always asked.
+        action(5, 'run', 'waiting', null), action(6, 'ask', 'sent', CREATOR),
+      ])
+      await h.end(turn, SIX + 3 * MIN, { outcome: 'done' })
+      expect(await meta(id)).toMatchObject({ summary_text: "Drafted 2 approvals, made 2 changes and couldn't finish 2 changes", quiet: 0 })
+      expect(await ready()).toHaveLength(1)
+    } finally {
+      await db.prepare("DELETE FROM outbox_actions WHERE id LIKE 'ac_RunFacts%'").run()
+    }
   })
 
   it('a failed or stopped team run keeps its fixed words: no summary, never quiet, its duration still kept', async () => {
@@ -249,9 +293,13 @@ describe("a team routine's run in words", () => {
     [{ notices: 0, approvals: 0, questions: 0, files: 1 }, 'Saved 1 file', false],
     [{ notices: 1, approvals: 0, questions: 0, files: 3 }, 'Sent 1 notice and saved 3 files', false],
     [{ notices: 2, approvals: 1, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
+    [{ notices: 0, approvals: 0, changes: 1, unfinished: 0, questions: 0, files: 0 }, 'Made 1 change', false],
+    [{ notices: 0, approvals: 1, changes: 3, unfinished: 1, questions: 0, files: 0 }, "Drafted 1 approval, made 3 changes and couldn't finish 1 change", false],
   ] as const)('%j reads "%s"', (facts, words, quiet) => {
-    expect(summaryOf(facts)).toBe(words)
-    expect(isQuiet(facts)).toBe(quiet)
+    // A row names no changes when there were none.
+    const f = { changes: 0, unfinished: 0, ...facts }
+    expect(summaryOf(f)).toBe(words)
+    expect(isQuiet(f)).toBe(quiet)
   })
 })
 

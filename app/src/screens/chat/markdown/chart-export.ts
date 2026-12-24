@@ -89,6 +89,25 @@ function drawText(ctx: CanvasRenderingContext2D, line: string, x: number, top: n
   ctx.fillText(text, x, top + ctx.measureText(text).fontBoundingBoxAscent)
 }
 
+/**
+ * Draws `el`'s part of the picture. A legend's row shows only its own box, less the "+N more" button over its end, so an
+ * entry there is cut where the page cuts it (`from`: the card's box, which the canvas starts at).
+ */
+function drawCut(ctx: CanvasRenderingContext2D, el: Element, from: DOMRect, draw: () => void) {
+  const row = el.closest('[data-chart-legend]')
+  // Every entry is a toggle; the button isn't.
+  const more = row?.querySelector('button:not([aria-pressed])')
+  if (!row || more?.contains(el)) { draw(); return }
+  const { left, top, right, bottom } = row.getBoundingClientRect()
+  const end = more ? Math.min(right, more.getBoundingClientRect().left) : right
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(left - from.left, top - from.top, end - left, bottom - top)
+  ctx.clip()
+  draw()
+  ctx.restore()
+}
+
 /** The card as a PNG at twice its size. Throws when the browser can't draw it (the card says so). */
 export async function chartPng(card: HTMLElement): Promise<Blob> {
   const box = card.getBoundingClientRect()
@@ -114,12 +133,14 @@ export async function chartPng(card: HTMLElement): Promise<Blob> {
     const style = getComputedStyle(el)
     const r = el.getBoundingClientRect()
     if (r.width === 0 || r.width > 24 || r.height > 24) continue
-    ctx.globalAlpha = Number(style.opacity)
-    ctx.fillStyle = style.backgroundColor
-    ctx.beginPath()
-    ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, Number.parseFloat(style.borderTopLeftRadius) || 0)
-    ctx.fill()
-    ctx.globalAlpha = 1
+    drawCut(ctx, el, box, () => {
+      ctx.globalAlpha = Number(style.opacity)
+      ctx.fillStyle = style.backgroundColor
+      ctx.beginPath()
+      ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, Number.parseFloat(style.borderTopLeftRadius) || 0)
+      ctx.fill()
+      ctx.globalAlpha = 1
+    })
   }
 
   for (const text of card.querySelectorAll('svg text')) {
@@ -135,7 +156,9 @@ export async function chartPng(card: HTMLElement): Promise<Blob> {
     const style = getComputedStyle(parent)
     // A name the page cuts with "…" (a long slice name in a donut's list) is cut the same way at its box's edge.
     const right = style.textOverflow === 'ellipsis' ? parent.getBoundingClientRect().right : Infinity
-    for (const run of lineRuns(node as Text)) drawText(ctx, run.text, run.left - box.left, run.top - box.top, style, style.color, right - run.left)
+    drawCut(ctx, parent, box, () => {
+      for (const run of lineRuns(node as Text)) drawText(ctx, run.text, run.left - box.left, run.top - box.top, style, style.color, right - run.left)
+    })
   }
 
   return new Promise((resolve, reject) => {

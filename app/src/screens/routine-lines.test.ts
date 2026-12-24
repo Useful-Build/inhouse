@@ -13,7 +13,7 @@ import { runs as propRuns } from '../../shared/testing/prop-runs'
 import type { RoutineHistoryRun } from '../agent/types'
 import { setBrandZone } from '../state/display'
 import {
-  doesWord, fromRoutineWords, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
+  doesWord, fromRoutineWords, lastRowWords, listWords, onlyMakerLine, personLabel, personalNote, personalSheetLine, rowLastRun, runChips, runMeta, runRows, scheduleChip, statusWord, tookWords, waitingWords,
 } from './routine-lines'
 
 beforeAll(() => setBrandZone(() => 'UTC'))
@@ -58,6 +58,13 @@ describe('the row', () => {
       .toMatch(/^Last run today at .* · Waiting for your answer$/)
     expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'It finished', privateTo: 'Dana Kim' }, NOW)).toMatch(/· Private to Dana$/)
     expect(lastRowWords({ at: at('2026-12-15T07:15:00Z'), result: 'found 2 things', summary: 'Sent 1 notice' }, NOW)).toMatch(/· Sent 1 notice$/)
+  })
+
+  test('the row leads with a newer run that never finished, over the last one that did', () => {
+    const last = { at: at('2026-12-14T07:15:00Z'), result: 'It finished', summary: 'Sent 1 notice' }
+    expect(rowLastRun({ last, notRun: { at: at('2026-12-15T07:15:00Z'), result: 'It missed its time' } }, NOW)).toMatch(/^Last run today at .* · It missed its time$/)
+    expect(rowLastRun({ last }, NOW)).toMatch(/· Sent 1 notice$/)
+    expect(rowLastRun({}, NOW)).toBeUndefined()
   })
 
   test("the personal sign-in note names the maker's first name, or says your own", () => {
@@ -128,9 +135,9 @@ describe('Last runs', () => {
     expect(runMeta({ when: 'Today, 7:30 AM', outcome: 'done', durationMs: 3 * 60_000 })).toBe('Today, 7:30 AM · Finished · Took 3 min')
     expect(runMeta({ when: 'Today, 7:30 AM', outcome: 'running', durationMs: 60_000 })).toBe('Today, 7:30 AM · Running')
     expect([tookWords(20_000), tookWords(65 * 60_000), tookWords(120 * 60_000)]).toEqual(['Took under a minute', 'Took 1 hr 5 min', 'Took 2 hr'])
-    expect(runChips(2, 1)).toEqual(['Drafted 2 approvals', 'Saved 1 file'])
-    expect(runChips(1, 0)).toEqual(['Drafted 1 approval'])
-    expect(runChips(0, 0)).toEqual([])
+    expect(runChips(2, 3, 1)).toEqual(['Drafted 2 approvals', 'Made 3 changes', 'Saved 1 file'])
+    expect(runChips(1, 0, 0)).toEqual(['Drafted 1 approval'])
+    expect(runChips(0, 0, 0)).toEqual([])
   })
 })
 

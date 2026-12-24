@@ -364,6 +364,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     return { ...(row?.status == null ? {} : { apiStatus: row.status }), ...(row?.own_limit == null ? {} : { ownLimit: row.own_limit }) }
   }
 
+  /** How many of the connected apps' read tools the turn called failed with no later call of the same tool that worked, its helpers' calls included. */
+  private failedReadsOf(t: TurnRow): number {
+    return this.sql.exec<{ n: number }>(
+      `SELECT COUNT(DISTINCT json_extract(f.json, '$.tool')) AS n FROM turn_trace f
+        WHERE f.turn_id = ? AND f.outcome = 'error' AND json_extract(f.json, '$.tool') GLOB 'mcp__apps__*'
+          AND NOT EXISTS (SELECT 1 FROM turn_trace w WHERE w.turn_id = f.turn_id AND w.n > f.n AND w.outcome = 'ok'
+            AND json_extract(w.json, '$.tool') = json_extract(f.json, '$.tool'))`, t.turn_id).one().n
+  }
+
   /**
    * THE one synchronous step that stores a turn as final (`ended` or `cancelled`), on every path: finished, failed,
    * stopped, interrupted, cancelled while queued or starting (pause, stop, removal, delete), fence and watchdog
@@ -394,7 +403,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     const deferredEnd = t.deferred_json !== null && cs?.session === 'waiting' && this.waitingOf(cs)?.turnId === t.turn_id
     if (t.on_end_json !== null && !deferredEnd) {
       const onEnd = JSON.parse(t.on_end_json) as OnEnd
-      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t, this.apiErrorOf(t)) })
+      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t, this.apiErrorOf(t), this.failedReadsOf(t)) })
     }
     // A job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
     if (t.on_end_json !== null && deferredEnd) this.jobs.parked(JSON.parse(t.on_end_json) as OnEnd)

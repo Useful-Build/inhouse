@@ -8,7 +8,9 @@
 //  5. a fix said to hold with no check that looked once its 7 days were over, or when its record was found again; or said to come
 //     back for another record that same day's card names now;
 //  6. a record on the edge of the period counted in both months or in neither, in any zone;
-//  7. a card's title, amount or a task shown to someone who may not open it.
+//  7. a card's title, amount or a task shown to someone who may not open it;
+//  8. the changes a stop moved off an approved batch left out of what that yes covered, or counted twice once the new card
+//     has a yes of its own, or items an answer moved on before (never covered) counted with them.
 // The recount here is the test's own, from the story it wrote, never through results.ts.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -20,6 +22,10 @@ import { runs } from '../../shared/testing/prop-runs.ts'
 import { itemId } from '../today/ids.ts'
 import { itemUpsert } from '../today/result.ts'
 import { addSlot } from '../today/test-kit.ts'
+import { stopBatch } from '../outbox/batch/send.ts'
+import { itemHub, pass } from '../outbox/batch/test-support.ts'
+import { ASKER, fresh, notices, outbox, requestCtx, rowOf, world } from '../outbox/test-support.ts'
+import type { OutboxActionRow } from '../outbox/types.ts'
 import { heldState } from './results.ts'
 import { resultsStore } from './store.ts'
 
@@ -66,11 +72,13 @@ const action: fc.Arbitrary<Action> = fc.record({
   // The first step always keeps its approval: with none sent, a stopped fix goes back to waiting.
   steps: fc.option(fc.tuple(stepped('sent', 'failed', 'needs_check', 'approved'), fc.array(stepped('sent', 'sent', 'failed', 'approved', 'lapsed', 'lapsed'), { minLength: 1, maxLength: 3 })).map(([one, more]) => [one, ...more]), { nil: null }),
 })
-type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind; kept: boolean }
+type Step = { do: 'check'; saw: Record<Kind, Saw>; failed: boolean } | { do: 'action'; a: Action } | { do: 'fix'; kind: Kind; kept: boolean; finished: boolean; outcome: string }
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 6, arbitrary: fc.record({ do: fc.constant('check' as const), saw: fc.record({ 'late-orders': saw, oversold: saw }), failed: fc.integer({ min: 0, max: 7 }).map(n => n === 0) }) },
   { weight: 3, arbitrary: fc.record({ do: fc.constant('action' as const), a: action }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS), kept: fc.integer({ min: 0, max: 5 }).map(i => i > 0) }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('fix' as const), kind: fc.constantFrom(...KINDS), kept: fc.integer({ min: 0, max: 5 }).map(i => i > 0),
+    // Its task may have moved the outcome on since; one that never finished (a reorder, held orders) is no fix.
+    finished: fc.integer({ min: 0, max: 5 }).map(i => i > 0), outcome: fc.constantFrom('done', 'done', 'partly') }) },
 )
 /** Each step with the hours since the one before it: seldom more than a day, so checks run through most fixes' 7 days. */
 const story = fc.array(fc.tuple(fc.integer({ min: 1, max: 40 }), step), { minLength: 5, maxLength: 28 })
@@ -171,9 +179,9 @@ describe('Results', () => {
         const id = `fx_res${++n}`
         const chat = `c_${String(n).padStart(22, '0')}`
         await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Fix', 1, 1)").bind(chat, ANA).run()
-        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'done', '1 change done.', ?)")
-          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.kept ? JSON.stringify(card.records) : null).run()
-        fixes.push({ id, kind: s.kind, at: now, chat, records: s.kept ? card.records : null })
+        await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, fixed_at_ms, outcome, line, records_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '1 change done.', ?)")
+          .bind(id, s.kind, await itemId(s.kind, from.date), chat, ANA, now - 1, now, s.finished ? now : null, s.outcome, s.kept ? JSON.stringify(card.records) : null).run()
+        if (s.finished) fixes.push({ id, kind: s.kind, at: now, chat, records: s.kept ? card.records : null })
       }
     }
     // Recount: the problems of each kind, one per unbroken run. Between two finds of one day the card can't say it was gone.
@@ -260,6 +268,87 @@ describe('Results', () => {
 
   test.each(['2026-13', 'week-2026-06-23', 'week-2026-02-30', '2026'])('%s is no period', async period => {
     expect(await store.read(period, { memberId: ANA, role: 'member' }, START)).toBeNull()
+  })
+})
+
+describe('a batch stopped partway (failure 8)', () => {
+  const ME = { memberId: ASKER, role: 'member' as const }
+  const MIN = 60_000
+  let now = START
+  const changes = async () => {
+    const { rows, ...counts } = (await store.read('2026-06', ME, now))!.changes
+    return { counts, cards: rows.map(r => r.id).sort() }
+  }
+  /** A yes to items 1 to `upTo`; the later ones move to a card of their own. */
+  async function approve(id: string, upTo: number): Promise<void> {
+    const totals = (await db.prepare('SELECT SUM(records) AS records, SUM(units) AS units FROM outbox_items WHERE action_id = ? AND n <= ?').bind(id, upTo).first<{ records: number; units: number }>())!
+    expect(await outbox(db, () => now).answer(ME, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev, upTo, totals })).toMatchObject({ action: { state: 'approved' } })
+    now += MIN
+  }
+  /** A batch of 12 with a yes to 10 of them, 4 sent, then stopped. */
+  async function stopped(): Promise<{ first: string; rest: string }> {
+    now = START
+    await clean('Europe/Berlin')
+    await world(db)
+    let first = ''
+    for (let k = 1; k <= 17; k++) {
+      const r = await outbox(db, () => now).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: { orderIds: [`gid://shopify/Order/${k}`], tags: ['vip'] } }, { mode: 'tool' })
+      if (r.outcome === 'collected') first = r.action.id
+    }
+    expect((await rowOf(db, first))!.items_n).toBe(12)
+    now += MIN
+    await approve(first, 10)
+    await db.batch([
+      db.prepare("UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = 1, claimed_at_ms = ? WHERE id = ?").bind(now, first),
+      db.prepare("UPDATE outbox_items SET state = 'sent', attempt = 1 WHERE action_id = ? AND n <= 4").bind(first),
+    ])
+    await stopBatch({ db, requestId: fresh('stop'), notify: notices().notify }, (await rowOf(db, first))!, 'lapse', 'paused', now)
+    const rest = (await db.prepare("SELECT * FROM outbox_actions WHERE lapsed_reason = 'paused' AND id <> ?").bind(first).first<OutboxActionRow>())!
+    expect(rest).toMatchObject({ state: 'waiting', items_n: 6 })
+    now += MIN
+    return { first, rest: rest.id }
+  }
+  const PARTWAY = { approved: 10, done: 4, notDone: 6, unclear: 0, open: 0 }
+
+  test('its yes still covers the ones that moved, while the new card waits and once it is declined', async () => {
+    const { first, rest } = await stopped()
+    expect(await changes()).toEqual({ counts: PARTWAY, cards: [first] })
+    expect(await outbox(db, () => now).answer(ME, rest, { choice: 'deny', ifRev: 1, upTo: 6, totals: { records: 6, units: 6 } })).toMatchObject({ action: { state: 'denied' } })
+    expect(await changes()).toEqual({ counts: PARTWAY, cards: [first] })
+  })
+
+  test('a yes to the new card counts them there, once', async () => {
+    const { first, rest } = await stopped()
+    await approve(rest, 6)
+    const hub = itemHub(db, () => 'ok')
+    await pass(db, rest, { nowMs: now, hub: hub.gateway })
+    expect(hub.calls).toHaveLength(6)
+    expect(await changes()).toEqual({ counts: { approved: 10, done: 10, notDone: 0, unclear: 0, open: 0 }, cards: [first, rest].sort() })
+  })
+
+  const answer = async (id: string, choice: 'approve' | 'deny', upTo: number) => {
+    if (choice === 'approve') {
+      await approve(id, upTo)
+      await pass(db, id, { nowMs: now, hub: itemHub(db, () => 'ok').gateway })
+    } else expect(await outbox(db, () => now).answer(ME, id, { choice, ifRev: (await rowOf(db, id))!.rev, upTo, totals: { records: upTo, units: upTo } })).toMatchObject({ action: { state: 'denied' } })
+    now += MIN
+  }
+  test.each([['approve', 'approve'], ['approve', 'deny'], ['deny', 'approve'], ['deny', 'deny']] as const)('a new card answered in part (%s 2, then %s the rest) counts every change once', async (part, last) => {
+    const { first, rest } = await stopped()
+    // The changes the first yes left out are declined, so the third card is the one that collects.
+    const leftOut = (await db.prepare('SELECT DISTINCT action_id AS id FROM outbox_items WHERE moved_from = ? AND action_id <> ?').bind(first, rest).first<{ id: string }>())!.id
+    await answer(leftOut, 'deny', 2)
+    await answer(rest, part, 2)
+    const third = (await db.prepare('SELECT DISTINCT action_id AS id FROM outbox_items WHERE moved_from = ?').bind(rest).first<{ id: string }>())!.id
+    // One more change joins the third card: the first yes never covered it.
+    expect(await outbox(db, () => now).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/99'], tags: ['vip'] } }, { mode: 'tool' })).toMatchObject({ outcome: 'collected', action: { id: third, items_n: 5 } })
+    const sent = part === 'approve' ? 2 : 0
+    const yes = part === 'approve' ? [rest] : []
+    expect(await changes()).toEqual({ counts: { approved: 10, done: 4 + sent, notDone: 6 - sent, unclear: 0, open: 0 }, cards: [first, ...yes].sort() })
+    await answer(third, last, 5)
+    expect(await changes()).toEqual(last === 'approve'
+      ? { counts: { approved: 11, done: 9 + sent, notDone: 2 - sent, unclear: 0, open: 0 }, cards: [first, ...yes, third].sort() }
+      : { counts: { approved: 10, done: 4 + sent, notDone: 6 - sent, unclear: 0, open: 0 }, cards: [first, ...yes].sort() })
   })
 })
 const byText = (a: object, b: object) => JSON.stringify(a).localeCompare(JSON.stringify(b))

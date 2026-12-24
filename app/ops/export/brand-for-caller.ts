@@ -194,7 +194,6 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
   stock_levels: { kind: 'whole', why: 'supply_get: brand data' },
   purchase_orders: { kind: 'whole', why: 'supply_get: brand data' },
   purchase_order_lines: { kind: 'whole', why: 'supply_get: brand data' },
-  'deletion-log/': { kind: 'whole', why: 'member ids, keys and counts only, like the audit log' },
   // Route 80: everyone reads requests.
   team_requests: { kind: 'rows', why: 'route 80: every request', where: everyRow },
   // Routes 70 and 73: shared connection and channel metadata. Allowlist fields independently of the stored schema.
