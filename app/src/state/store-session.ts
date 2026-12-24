@@ -406,15 +406,16 @@ const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 't
 const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
 /** The model each question whose send hasn't answered was asked on, by its id: the message in the thread doesn't say. */
 export const unsentModels = new Map<string, string | null>()
-/** The questions of these messages the agent doesn't have, as far as this tab knows: their send hasn't answered, or it failed. */
-const unsentOf = (extras: ChatMessage[]): QueuedMsg[] => extras.flatMap(m => (m.role === 'user' && m.id.startsWith(LOCAL)
+/** The questions of these messages the agent doesn't have, as far as this tab knows: their send hasn't answered, or it failed.
+ *  Not one that is hidden: the person edited it into another question, or deleted it. */
+const unsentOf = ({ extras, hidden }: ChatAdds): QueuedMsg[] => extras.flatMap(m => (m.role === 'user' && m.id.startsWith(LOCAL) && !hidden[m.id]
   ? [{ id: m.id, text: m.text, quote: m.quote, atts: m.atts, model: unsentModels.get(m.id) ?? null }] : []))
-const unsentKey = (extras: ChatMessage[]) => unsentOf(extras).map(m => m.id).join()
+const unsentKey = (s: ChatAdds) => unsentOf(s).map(m => m.id).join()
 /** The product saves no message: the open chat's live parts schedule no save, only a question's send answering does. */
 const PRODUCT_FIELDS = SESSION_FIELDS.filter(k => k !== 'extras')
 /** Whether a store change changes what is saved, so a save is scheduled. */
 export const sessionChanged = (s: UiState, prev: UiState): boolean => (demo === null
-  ? PRODUCT_FIELDS.some(k => s[k] !== prev[k]) || (s.extras !== prev.extras && unsentKey(s.extras) !== unsentKey(prev.extras))
+  ? PRODUCT_FIELDS.some(k => s[k] !== prev[k]) || (s.extras !== prev.extras && unsentKey(s) !== unsentKey(prev))
   : SESSION_FIELDS.some(k => s[k] !== prev[k])) || answeringKey(s) !== answeringKey(prev)
 
 /** What to save: every chat's additions (the open one's from `extras`) and the open composer's draft filed under its key. */
@@ -434,7 +435,7 @@ export function sessionOf(s: UiState): SavedSession {
   // paused, under the id that names its send.
   const queued: Record<string, QueuedMsg[]> = {}
   for (const id of new Set([...Object.keys(s.runs), ...Object.keys(s.queued), ...(product ? Object.keys(chats) : [])])) {
-    const list = [...(product ? unsentOf(own(chats, id)?.extras ?? []) : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
+    const list = [...(product ? unsentOf(own(chats, id) ?? { extras: [], hidden: {} }) : own(s.runs, id)?.sent ?? []), ...(own(s.queued, id) ?? [])]
     if (list.length) queued[id] = list
   }
   const session = { started: s.started, chats, todayDraft: s.todayDraft, todayAbout: s.todayAbout, drafts, modelSel: s.modelSel, feedback: s.feedback, libraryView: s.libraryView, answering: Object.keys(s.runs), queued, questionSteps: s.questionSteps }

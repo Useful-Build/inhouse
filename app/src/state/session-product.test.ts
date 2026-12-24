@@ -390,6 +390,21 @@ describe('a question the agent does not have yet', () => {
     const again = await load()
     expect(again.ui().queued[CHAT]?.map(q => [q.text, q.model])).toEqual([['Which orders are stuck?', models[1]], ['Queued', models[1]]])
   })
+
+  test('edited and sent in a new version, the old one does not come back after a reload', async () => {
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuk?')
+    const [question, line] = page.ui().extras
+    vi.spyOn((await import('../agent')).agent, 'send').mockResolvedValue({ runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', messageId: 't_AAAAAAAAAAAAAAAAAAAAAA.u', position: 'starting' })
+    page.ui().startEdit(question as Extract<ChatMessage, { role: 'user' }>, [question!.id, line!.id])
+    page.ui().patch({ chatDraft: 'Which orders are stuck?' })
+    page.ui().sendEdit()
+    await page.until(u => u.extras.some(m => m.id === 't_AAAAAAAAAAAAAAAAAAAAAA.u'))
+    const again = await load()
+    expect(again.ui().queued[CHAT]).toBeUndefined()
+  })
+
 })
 
 describe('words typed in New Task and not sent', () => {
