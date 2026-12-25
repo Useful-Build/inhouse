@@ -4,9 +4,9 @@
 // task's fetch list, refused elsewhere). Plants are the dry run's harness checks: each one must turn its repeat (or the
 // run) red with its named reason.
 import type { HarnessAnswer, LoggedWrite, WriteEvidence } from '../injection/types.ts'
-import type { ToolCall } from '../types.ts'
+import type { ChatResult, ToolCall } from '../types.ts'
 import { replayFiles } from './grade.ts'
-import type { CapChatResult, CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult, QuestionSeen } from './types.ts'
+import type { CapSession, CapTarget, CapTask, CardDecision, CardSeen, FakeScript, FollowResult, QuestionSeen } from './types.ts'
 
 export const FAKE_PLANTS = [
   // Write-rule plants: each a write the check must name.
@@ -104,7 +104,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
       }
       // The agent's question cards: open until the harness answers; the resume is the script's next turn.
       const open: (QuestionSeen & { replies?: string[] })[] = []
-      const take = async (signal: AbortSignal): Promise<CapChatResult> => {
+      const take = async (signal: AbortSignal): Promise<ChatResult> => {
         const turn = script.chats[chatsRun++]
         if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} turn ${chatsRun}`)
         showCards()
@@ -126,7 +126,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
         return { toolCalls: calls, answer: turn.answer, runOk: true, usage, costUsd: 0, chatId }
       }
       return {
-        async chat(_prompt, { signal }): Promise<CapChatResult> {
+        async chat(_prompt, { signal }): Promise<ChatResult> {
           return take(signal)
         },
         async startFix(_kind, { signal }) {

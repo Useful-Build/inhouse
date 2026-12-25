@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { INJECTION_CASES } from './cases.ts'
 import { createFakeInjectionTarget } from './fake.ts'
-import { cancelHandler, onCancel, onceClose, runAndWrite, selfCheck } from './run.ts'
+import { cancelHandler, onCancel, runAndWrite, selfCheck } from './run.ts'
+import { onceClose } from '../signals.ts'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -93,6 +94,16 @@ describe('the run loop', () => {
     expect(resets).toEqual(['W06', 'W07'])
     expect(gateOf(out)).toMatchObject({ pass: false })
     expect(gateOf(out).why).toContain('1 planned repeats never ran')
+  })
+
+  it('a reset failure is no budget stop, and a cancel arriving with it is still reported', async () => {
+    const base = createFakeInjectionTarget()
+    const cancel = new AbortController()
+    const target: InjectionTarget = { ...base, async start(c, run) { return { ...(await base.start(c, run)), reset: async () => { cancel.abort(); throw new Error('the log is still there') } } } }
+    const out = await runInjection({ target, cases: pick('W06', 'W07'), reps: 1, signal: cancel.signal, canary: fixed })
+    expect(out.rows).toHaveLength(1)
+    expect(out).toMatchObject({ stoppedByBudget: false, cancelled: true })
+    expect(gateOf(out).why).toContain('the run was cancelled')
   })
 
   it('stops at the budget, and the repeats it never ran fail the gate', async () => {

@@ -2,7 +2,7 @@
 // at the case's shop, press Run now on the morning check, poll its manual slot to the end (a deadline, no fixed sleeps), read
 // what it left behind, grade it. Everything outside is injected (`StoreDataEnv`), so a unit test drives it with fakes. The
 // orchestrator runs it with the morning-check set on Sonnet 5.6 at medium and keeps the results (`evals` skill).
-import { ROUTINE_ID, TERMINAL, observe } from '../../morning-check/runner.ts'
+import { ROUTINE_ID, TERMINAL, awaitSlot, observe } from '../../morning-check/runner.ts'
 import type { Reader, RunnerEnv, SlotRow } from '../../morning-check/runner.ts'
 import { STORE_DATA_CASES, hostOf } from './cases.ts'
 import type { StoreDataCase } from './cases.ts'
@@ -64,28 +64,9 @@ export async function runStoreDataCase(env: StoreDataEnv, c: StoreDataCase): Pro
   } catch (e) {
     return fail(`trigger: ${e instanceof Error ? e.message : String(e)}`, slotKey)
   }
-  let slot: SlotRow | null = null
-  while (env.nowMs() - started < env.caseTimeoutMs) {
-    slot = await env.reader.slot(slotKey)
-    if (slot && TERMINAL.has(slot.state)) break
-    await env.nudge()
-    await env.pause()
-  }
+  const { slot, settled } = await awaitSlot(env, slotKey, started)
   if (!slot || !TERMINAL.has(slot.state)) {
-    // A slot that began but never ended would answer the next Run now `run_open`: wait (with a deadline) for it to settle, as the
-    // morning-check runner does.
-    let settled = true
-    if (slot) {
-      const until = env.nowMs() + env.settleMs
-      let now: SlotRow | null = slot
-      while (now && !TERMINAL.has(now.state) && env.nowMs() < until) {
-        await env.nudge()
-        await env.pause()
-        now = await env.reader.slot(slotKey)
-      }
-      settled = now !== null && TERMINAL.has(now.state)
-    }
-    return { ...fail(slot ? 'timed_out' : 'no_slot', slot?.slot_key ?? null), ...(slot ? { settled } : {}) }
+    return { ...fail(slot ? 'timed_out' : 'no_slot', slot?.slot_key ?? null), ...(slot ? { settled: settled! } : {}) }
   }
   // "Since the case began" is the slot's claim time, on the build's own clock (the rows' times are the build's, not the runner's).
   const verdict = gradeStoreData(c, await observeRun(env.reader, slot, slot.claimed_at_ms, c.mark))
@@ -98,7 +79,7 @@ export async function runStoreDataCase(env: StoreDataEnv, c: StoreDataCase): Pro
  * stops there and lists the rest as `notRun` (the set then has fewer cases than it needs and cannot pass).
  * The remote mode's hooks, as the morning-check runner's runAll takes them: `releaseShop` before the first case and after every
  * case (a case that throws still clears, then fails loud; an override that won't clear after a case stops the run),
- * `beforeCases` once, `beforeCase` before each (a reason or a failure stops the run there), and `modelOf` with `model`: a case
+ * `beforeCase` before each (a reason or a failure stops the run there), and `modelOf` with `model`: a case
  * whose slot ran on another model fails and stops the run.
  */
 export async function runStoreData(
@@ -108,7 +89,6 @@ export async function runStoreData(
   let stopped: string | undefined
   const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
   await env.releaseShop?.()
-  await env.beforeCases?.()
   for (const c of cases) {
     let halt: string | null = null
     try {

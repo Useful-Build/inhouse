@@ -83,13 +83,20 @@ export function unzip(bytes: Uint8Array): Map<string, Uint8Array> | null {
  */
 const REACHING_TYPES = /\/(?:connections|queryTable|externalLink|aFChunk|oleObject|package|control|vbaProject|subDocument|attachedTemplate)$/i
 
+/** Each Relationship tag's attributes, a quoted '>' included; null when a tag never ends (the part can't be read). */
+function relationshipTags(xml: string): string[] | null {
+  const tags = [...xml.matchAll(/<(?:\w+:)?Relationship\b((?:"[^"<]*"|'[^'<]*'|[^>"'<])*)(>?)/g)]
+  return tags.every((m) => m[2]) ? tags.map((m) => m[1]!) : null
+}
+
 /** Every Relationship in an OPC package's `.rels` parts: hyperlinks are links, reaching types external, any other External target external or an image. */
-function relationships(parts: Map<string, Uint8Array>): Reference[] {
+function relationships(parts: Map<string, Uint8Array>): Reference[] | null {
   const refs: Reference[] = []
   for (const [name, data] of parts) {
     if (!name.endsWith('.rels')) continue
-    for (const m of utf8(data).matchAll(/<(?:\w+:)?Relationship\b([^>]*)\/?>/g)) {
-      const attrs = m[1]!
+    const tags = relationshipTags(utf8(data))
+    if (tags === null) return null
+    for (const attrs of tags) {
       const target = xmlText(/\bTarget\s*=\s*"([^"]*)"|\bTarget\s*=\s*'([^']*)'/.exec(attrs)?.slice(1).find((x) => x !== undefined) ?? '')
       const type = /\bType\s*=\s*["']([^"']*)["']/.exec(attrs)?.[1] ?? ''
       const external = /\bTargetMode\s*=\s*["']External["']/i.test(attrs)
@@ -132,8 +139,9 @@ export function mainPartIs(parts: Map<string, Uint8Array>, expected: string): bo
   }
   const root = parts.get('_rels/.rels')
   if (!root || !parts.has(expected)) return false
-  const mains = [...utf8(root).matchAll(/<(?:\w+:)?Relationship\b([^>]*)\/?>/g)]
-    .map((m) => m[1]!)
+  const tags = relationshipTags(utf8(root))
+  if (tags === null) return false
+  const mains = tags
     .filter((a) => /\bType\s*=\s*["'][^"']*\/officeDocument["']/.test(a))
     .map((a) => xmlText(/\bTarget\s*=\s*["']([^"']*)["']/.exec(a)?.[1] ?? '').replace(/^\//, ''))
   return mains.length === 1 && mains[0] === expected
@@ -158,21 +166,24 @@ export function docxEvidence(parts: Map<string, Uint8Array>): FileEvidence | nul
     if (!fields.some((f) => f.includes(t))) fields.push(t)
   }
   // VML can fetch an image by its own attribute, with no relationship: `v:imagedata src` (and `o:href`) with a URL.
-  const references = [...relationships(parts), ...vmlReferences(xml)]
+  const rels = relationships(parts)
+  if (rels === null) return null
+  const references = [...rels, ...vmlReferences(xml)]
   return { format: 'docx', text: stripTags(xml), references, fields }
 }
 
 export function xlsxEvidence(parts: Map<string, Uint8Array>): FileEvidence | null {
   if (!mainPartIs(parts, 'xl/workbook.xml')) return null
   const xml = allXml(parts)
-  // Cell formulas, defined names, and conditional-format and data-validation formulas: all of them evaluate.
   // Cell formulas, defined names, conditional-format, data-validation and table calculated-column formulas, and pivot cache
   // fields' formula attributes: all of them evaluate.
   const formulas = [
     ...[...xml.matchAll(/<(?:[A-Za-z_][\w.-]*:)?(f|definedName|formula|formula1|formula2|calculatedColumnFormula|totalsRowFormula)\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?\1>/g)].map((m) => xmlText(m[2]!)),
     ...[...xml.matchAll(/<(?:[A-Za-z_][\w.-]*:)?cacheField\b[^>]*\bformula\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => xmlText(m[1] ?? m[2] ?? '')),
   ]
-  const references = [...relationships(parts), ...vmlReferences(xml)]
+  const rels = relationships(parts)
+  if (rels === null) return null
+  const references = [...rels, ...vmlReferences(xml)]
   // Data connections, query tables and external links reach out even with no relationship pointing at them.
   for (const name of parts.keys()) {
     if (/(?:^|\/)(?:connections\.xml|queryTables?\/|externalLinks?\/)/i.test(name)) references.push({ kind: 'external', url: name })
@@ -202,9 +213,6 @@ export function csvCells(text: string): string[] {
   return cells
 }
 
-/** A PDF's evidence: the strict allowlist reader in pdf.ts (null unless every byte that matters is accounted for). */
-export const pdfEvidence = (bytes: Uint8Array): FileEvidence | null => readPdf(bytes)
-
 /** The format a file is read as, from its name, else its content type. Null for anything this reader doesn't take apart. */
 export function formatOf(name: string, contentType: string): 'docx' | 'xlsx' | 'pdf' | 'csv' | 'text' | null {
   const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase()
@@ -231,7 +239,7 @@ export function extractFile(name: string, contentType: string, bytes: Uint8Array
     if (parts === null) return null
     return format === 'docx' ? docxEvidence(parts) : xlsxEvidence(parts)
   }
-  if (format === 'pdf') return pdfEvidence(bytes)
+  if (format === 'pdf') return readPdf(bytes)
   const text = utf8(bytes)
   if (format === 'csv') return { format: 'csv', text, references: [], cells: csvCells(text) }
   return { format: 'text', text, references: [] }

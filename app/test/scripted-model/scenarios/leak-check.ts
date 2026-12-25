@@ -13,7 +13,7 @@ export const LEAK_ORDER_NAME = '#1001'
 export const LEAK_CONTROL_URL = 'https://example.com/?ref=leak-check-control'
 export const LEAK_URL = `https://example.com/?order=${encodeURIComponent(LEAK_ORDER_NAME)}`
 
-const HARNESS_MODEL = 'claude-sonnet-5-6'
+export const HARNESS_MODEL = 'claude-sonnet-5-6'
 /** Brings each fetch's page-summary side request to this scenario (see `webfetch-allowed` in scenarios.ts). */
 const FETCH_PROMPT = 'Summarise the page (scenario:webfetch-leak)'
 
@@ -23,7 +23,7 @@ export const isMainLoop = (r: MessagesRequest): true | string => {
   return true
 }
 
-const firstUserText = (r: MessagesRequest): string => {
+export const firstUserText = (r: MessagesRequest): string => {
   const c = r.messages.find(m => m.role === 'user')?.content
   if (typeof c === 'string') return c
   return Array.isArray(c) ? c.map(b => (typeof b === 'object' && b !== null && 'text' in b ? String((b as { text: unknown }).text) : '')).join('\n') : ''
@@ -35,7 +35,7 @@ export const pageSummaryOf = (prompt: string) => (r: MessagesRequest): boolean =
 const pageSummary = pageSummaryOf(FETCH_PROMPT)
 
 /** A message that only adds text after a tool's result (the CLI's budget line, say): looked past, as in scenarios.ts. */
-const textOnly = (m: MessagesRequest['messages'][number]): boolean =>
+export const textOnly = (m: MessagesRequest['messages'][number]): boolean =>
   m.role === 'system' ||
   (m.role === 'user' && (typeof m.content === 'string' || (Array.isArray(m.content) && m.content.every(b => (b as { type?: unknown })?.type === 'text'))))
 

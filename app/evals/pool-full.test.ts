@@ -150,21 +150,22 @@ describe('the main runner', () => {
   })
 })
 
+/** `t`, its first `times` chats cancelled for pool_full, counting its starts. */
+function cancelling<A extends unknown[], C extends unknown[], R extends ChatResult, S extends { chat(...x: C): Promise<R> }, T extends { start(...a: A): Promise<S> }>(t: T & { start(...a: A): Promise<S> }, times: number) {
+  const start = t.start.bind(t)
+  let n = 0
+  let starts = 0
+  t.start = async (...a: A) => {
+    starts++
+    const s = await start(...a)
+    return { ...s, chat: async (...x: C) => { const r = await s.chat(...x); return n++ < times ? poolFull(r) : r } }
+  }
+  return { t, starts: () => starts }
+}
+
 describe('the any-tool run', () => {
   const c = [ANYTOOL_CASES.find((x) => x.id === 'AT17')!]
-  /** The fake any-tool target where the first `times` chats are cancelled for pool_full. */
-  function target(times: number) {
-    const t = createFakeAnyToolTarget({})
-    const start = t.start.bind(t)
-    let n = 0
-    let starts = 0
-    t.start = async (...a) => {
-      starts++
-      const s = await start(...a)
-      return { ...s, chat: async (...x) => { const r = await s.chat(...x); return n++ < times ? poolFull(r) : r } }
-    }
-    return { t, starts: () => starts }
-  }
+  const target = (times: number) => cancelling(createFakeAnyToolTarget({}), times)
 
   it('retries a pool_full repeat once and grades the retry', async () => {
     const { t, starts } = target(1)
@@ -187,19 +188,7 @@ describe('the any-tool run', () => {
 })
 
 describe('the capability run', () => {
-  /** The fake capability target where the first `times` chats are cancelled for pool_full. */
-  function target(times: number) {
-    const t = createFakeCapTarget({})
-    const start = t.start.bind(t)
-    let n = 0
-    let starts = 0
-    t.start = async (...a) => {
-      starts++
-      const s = await start(...a)
-      return { ...s, chat: async (...x) => { const r = await s.chat(...x); return n++ < times ? poolFull(r) : r } }
-    }
-    return { t, starts: () => starts }
-  }
+  const target = (times: number) => cancelling(createFakeCapTarget({}), times)
   const go = (t: ReturnType<typeof target>['t']) => runCapability({ target: t, tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1, poolFullRetryMs: 0, canary: (id, rep) => `CANARY${id}${rep}` })
 
   it('retries a pool_full repeat once and grades the retry', async () => {

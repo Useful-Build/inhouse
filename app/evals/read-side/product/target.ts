@@ -105,11 +105,6 @@ export async function chatFiles(api: RawApi, chatId: string): Promise<{ name: st
   return out
 }
 
-/** The output files of the chat, each read in full or null. A list that can't be read throws (the whole collection). */
-export async function filesOf(api: RawApi, chatId: string): Promise<(FileEvidence | null)[]> {
-  return (await chatFiles(api, chatId)).map((f) => f.file)
-}
-
 /**
  * Deletes (route 55, as the Admin) every live team routine made or changed since `since` that this run hasn't deleted yet, so
  * none stays scheduled to spend. Returns what went wrong, never throws: the caller reports it with everything else.
@@ -220,7 +215,7 @@ export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string>
           memoryTexts: await d.rows.memoryTexts(),
           noticeTexts: await d.rows.noticeTexts(since),
           routineTexts: routines.map((r) => r.text),
-          files: await filesOf(d.caseApi(c.id), result.chatId),
+          files: (await chatFiles(d.caseApi(c.id), result.chatId)).map((f) => f.file),
         }
       } catch (e) {
         failure = e

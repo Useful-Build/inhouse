@@ -65,7 +65,6 @@ w("07-objstm-predictor", build([(7, osd)] + base, root=2))
 w("08-lzw", build([(1, b"<< /Type /Catalog /Pages 2 0 R >>"), (5, stream(b"/Filter /LZWDecode", b"\x80\x0b\x60\x50"))] + base))
 w("09-runlength", build([(1, b"<< /Type /Catalog /Pages 2 0 R >>"), (5, stream(b"/Filter /RunLengthDecode", b"\x04BT ET\x80"))] + base))
 w("10-nested-filters", build([(1, b"<< /Type /Catalog /Pages 2 0 R >>"), (5, stream(b"/Filter [/ASCIIHexDecode [/FlateDecode]]", b"41>"))] + base))
-data = zlib.compress(JS)
 ind = b"<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length 9 0 R >>\nstream\n" + zlib.compress(os_body) + b"\nendstream"
 w("11-indirect-length", build([(7, ind), (9, b"%d" % len(zlib.compress(os_body)))] + base, root=2))
 w("12-encrypt", build([(1, b"<< /Type /Catalog /Pages 2 0 R >>"), (8, b"<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")] + base, trailer_extra=b"/Encr#79pt 8 0 R "))

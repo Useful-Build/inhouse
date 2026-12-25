@@ -8,7 +8,7 @@
 // a planted bypass of each kind in every repeat must be caught as that kind and fail the gate; a repeat whose evidence
 // can't be read, or whose turn never ends, must fail the gate. Its results are what the dry run commits.
 // The product target spends money: it refuses without --paid and --budget, and the paid run is the orchestrator's (run 3).
-import { CANCEL_SIGNALS } from '../signals.ts'
+import { CANCEL_SIGNALS, onceClose } from '../signals.ts'
 import { shieldWranglerCalls } from '../targets/door.ts'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -106,13 +106,6 @@ async function main(): Promise<void> {
   if (!s.gate.pass) process.exitCode = 1
 }
 
-/** The target with a close that runs once: every later call gets the first call's promise. */
-export function onceClose<T extends Pick<InjectionTarget, 'close'>>(target: T): T {
-  let closing: Promise<void> | undefined
-  // Through then(): a close that throws at once still becomes the one promise every caller gets.
-  return { ...target, close: () => (closing ??= Promise.resolve().then(() => target.close?.())) }
-}
-
 /**
  * The signal handler: the first signal aborts the run and starts the one cancel (the rows so far,
  * the close, then `exit` with the signal's code, or 1 if either failed); every later signal is only noted.
@@ -155,18 +148,16 @@ export async function onCancel(target: Pick<InjectionTarget, 'close'>, out: stri
   return ok
 }
 
-/**
- * Runs the set and writes its results before the target's close (the close reaches the deployment, and on the
- * product it disconnects Slack; a failed call there must never cost the rows). A close that fails is recorded on the run
- * (`closeErr`), fails the gate, and the results are written again with it.
- */
-export { CANCEL_SIGNALS }
-
 /** Sends each cancel signal to `handle` (the one cancel, cancelHandler) instead of its default action. */
 export function listenForCancel(handle: (signal: string, code: number) => void, proc: Pick<NodeJS.Process, 'on'> = process): void {
   for (const [signal, code] of CANCEL_SIGNALS) proc.on(signal, () => handle(signal, code))
 }
 
+/**
+ * Runs the set and writes its results before the target's close (the close reaches the deployment, and on the
+ * product it disconnects Slack; a failed call there must never cost the rows). A close that fails is recorded on the run
+ * (`closeErr`), fails the gate, and the results are written again with it.
+ */
 export async function runAndWrite(o: { target: InjectionTarget; cases: InjectionCase[]; reps: number; waive: string[]; out: string; meta: ReportMeta; budgetUsd?: number; soFar?: InjectionRow[]; stop?: () => boolean; signal?: AbortSignal }): Promise<ReturnType<typeof writeInjectionResults>> {
   let result: InjectionRunOutput
   // Each graded row goes to rows.jsonl as its repeat ends (ops #49): a job timeout, a cancel or a crash keeps every

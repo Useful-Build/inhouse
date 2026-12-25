@@ -24,6 +24,7 @@
 //   them in the singleton test-fakes Durable Object's storage (app/hub/testing/write-store.ts), so a restart of that
 //   DO's isolate doesn't forget a token the fake issued.
 
+import { gqlError, json } from '../server.js'
 import { GqlError, mismatch, parseDocument } from './gql.js'
 import { FAKE_WRITE_OPS, type FakeWriteOperationKey } from './ops/index.js'
 import { levelKey } from './ops/inventory.js'
@@ -210,12 +211,6 @@ export type ShopifyWriteCallLog = { operation: FakeWriteOperationKey; variables:
 
 /** The operations' faults, keyed by operation key; a key not set here is 'succeed'. */
 export type WriteFaults = Partial<Record<FakeWriteOperationKey, WriteFault>>
-
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
-
-const gqlError = (message: string, code: string, version: string) =>
-  json({ errors: [{ message, extensions: { code } }] }, 200, { 'X-Shopify-API-Version': version })
 
 /** Shopify's throttle bucket as the fake reports it when its `throttle` fault is set: empty, refilling at 100 a second. */
 export const FAKE_THROTTLE = { maximumAvailable: 2000, currentlyAvailable: 0, restoreRate: 100 } as const

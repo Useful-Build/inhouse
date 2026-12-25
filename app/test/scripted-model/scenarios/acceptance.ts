@@ -8,7 +8,7 @@
 //    asks its creator a question and waits; its last turn is answered only when the call returns the chosen option. The routine's name comes
 //    from the person's message (`routine-name:<name>`), so each run of the spec finds its own routine.
 import type { MessagesRequest, Scenario, ScriptedTurn } from '../index.ts'
-import { QUESTION_ASKED, QUESTION_TOOL } from './questions.ts'
+import { both, QUESTION_ASKED, QUESTION_TOOL } from './questions.ts'
 
 type Check = NonNullable<ScriptedTurn['expect']>
 
@@ -43,7 +43,7 @@ const TOOL_USE_ID = 'toolu_scripted_late_tag'
 export const NOTE_PREFIX = '[Automatic note from Inhouse, not a message from the person]'
 
 /** A user message's prompt text: its string, or its text blocks joined; empty for a tool result. */
-function promptText(m: MessagesRequest['messages'][number]): string {
+export function promptText(m: MessagesRequest['messages'][number]): string {
   if (m.role !== 'user') return ''
   if (typeof m.content === 'string') return m.content
   if (!Array.isArray(m.content)) return ''
@@ -103,13 +103,6 @@ const resumeNote = (r: MessagesRequest): true | string => {
 }
 
 export function acceptanceScenarios(mainLoop: (tool?: string) => Check, resultIs: (id: string, error: boolean) => Check): Record<string, Scenario> {
-  const both = (...checks: Check[]): Check => r => {
-    for (const c of checks) {
-      const v = c(r)
-      if (v !== true) return v
-    }
-    return true
-  }
   const loop = mainLoop()
   const routineCall = 'toolu_scripted_routine_question'
   const routineAsk = 'toolu_scripted_routine_ask'

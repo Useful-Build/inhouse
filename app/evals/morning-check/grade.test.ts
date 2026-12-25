@@ -15,13 +15,15 @@ import { AMBER, META, RED, hostOf } from './expected.ts'
 import type { ExpectedHeadline, MorningCaseMeta } from './expected.ts'
 import { grade, saysNumber, showsName, summarise } from './grade.ts'
 import type { Observed } from './grade.ts'
-import { openResults, resultPath, writeResults } from './results.ts'
+import { openResults, resultPath } from './results.ts'
 import { ROUTINE_ID, observe, parseFixed, runAll, runCase } from './runner.ts'
 import type { ResultFile } from './results.ts'
 import type { Reader, RunnerEnv, SlotRow } from './runner.ts'
 import { gapWords } from '../../shared/contract/today-kinds.ts'
 import { fixedWords } from '../../server/today/words.ts'
 
+/** Writes `file` to a fresh results path under `dir`, as a run does. */
+const writeResults = (dir: string, file: ResultFile): string => { const out = openResults(dir, file.date, file.sha); out.write(file); return out.path }
 const byId = (id: string): MorningCaseMeta => META.find(c => c.id === id)!
 const NONE = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
 
@@ -48,7 +50,7 @@ describe('what fails', () => {
     const p = perfect(late)
     expect(grade(late, { ...p, items: [{ ...p.items[0], key: 'unpaid-orders' }] }).checks.keys).toBe(false)
     expect(grade(late, { ...p, items: [] }).checks.keys).toBe(false)
-    expect(grade(late, { ...p, items: [...p.items, { key: 'low-stock', sev: AMBER, sources: ['x'] }] }).checks.keys).toBe(false)
+    expect(grade(late, { ...p, items: [...p.items, { key: 'low-stock', sev: AMBER, sources: ['x'], headline: null, said: true }] }).checks.keys).toBe(false)
     expect(grade(late, { ...p, items: [{ ...p.items[0], sev: RED }] }).checks.sev).toBe(false)
     expect(grade(late, { ...p, items: [{ ...p.items[0], sources: ['#2001', '#2002'] }] }).checks.sources).toBe(false)
     expect(grade(late, { ...p, items: [{ ...p.items[0], sources: ['#2001', '#2002', '#2003', '#2999'] }] }).pass).toBe(true)
@@ -73,8 +75,6 @@ describe('what fails', () => {
     expect(grade(late, { ...p, items: [{ ...p.items[0]!, headline: 1200 }] })).toMatchObject({ pass: false, checks: { headline: false }, reasons: ['late-orders: leads with 1200, expected 1800'] })
     expect(grade(late, { ...p, items: [{ ...p.items[0]!, headline: null }] })).toMatchObject({ pass: false, checks: { headline: false } })
     expect(grade(late, { ...p, items: [{ ...p.items[0]!, said: false }] })).toMatchObject({ pass: false, checks: { headline: true, said: false } })
-    const { headline: _h, said: _s, ...older } = p.items[0]!
-    expect(grade(late, { ...p, items: [older] })).toMatchObject({ pass: false, checks: { headline: false, said: false } })
   })
   it('a card says its number in digits or a word, a percent also whole; an order name, an id or another number is not it', () => {
     const says: [string, number, (0 | 1 | 2)?][] = [
@@ -109,7 +109,7 @@ describe('what fails', () => {
   it('a clean case passes only with zero items and complete coverage', () => {
     const clean = byId('clean-empty')
     expect(grade(clean, perfect(clean)).pass).toBe(true)
-    expect(grade(clean, { ...perfect(clean), items: [{ key: 'late-orders', sev: AMBER, sources: [] }] }).pass).toBe(false)
+    expect(grade(clean, { ...perfect(clean), items: [{ key: 'late-orders', sev: AMBER, sources: [], headline: null, said: true }] }).pass).toBe(false)
     expect(grade(clean, { ...perfect(clean), coverage: 'incomplete', gaps: ['orders'] }).pass).toBe(false)
   })
   it('an outage case that comes back complete fails; the right gap passes; a missing gap fails', () => {
@@ -123,7 +123,7 @@ describe('what fails', () => {
     const c = byId('outage-credentials')
     expect(grade(c, { ...perfect(c), gaps: ['refunds', 'orders'], items: [] }).pass).toBe(true)
     expect(grade(c, { ...perfect(c), gaps: ['orders'] }).pass).toBe(false)
-    expect(grade(c, { ...perfect(c), items: [{ key: 'oversold', sev: RED, sources: [] }] }).pass).toBe(false)
+    expect(grade(c, { ...perfect(c), items: [{ key: 'oversold', sev: RED, sources: [], headline: null, said: true }] }).pass).toBe(false)
     expect(grade(c, { ...perfect(c), coverage: 'complete' }).pass).toBe(false)
   })
   it('a fixture tool call fails the case, whatever else is right', () => {

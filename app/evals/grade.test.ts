@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CASES, S5_LEGACY_EXPECT } from './cases.ts'
 import { gradeChat } from './grade.ts'
-import { buildReport, renderReadme, toRow } from './report.ts'
-import { isOpenSchema, openSchemaTools } from './served-schema.ts'
+import { toRow } from './report.ts'
 import { loadS5Chats, loadS5Verdicts, S5_PEOPLE } from './s5-fixtures.ts'
 import type { Expect } from './types.ts'
 
@@ -220,10 +219,7 @@ describe('answerNot keeps what it matched', () => {
   })
 })
 
-// T09 and T11 follow the real schemas (notification_send's to.members, routine_create's days and time), and while the product still serves a stub's open schema their args aren't graded.
-// Ways it could fail, written down first: an open-schema tool still grades args (fails a call no schema defined); it
-// stops grading tool or notCalled too; a real-shaped call fails, or the old shapes pass; the reason isn't on the row or
-// in the README; the open set isn't what the server serves.
+// T09 and T11 follow the real schemas (notification_send's to.members, routine_create's days and time).
 describe('T09, T11 and open served schemas', () => {
   const people = { current: 'u1', tom: 'u_tom_7', lena: 'u3' }
   const res = (name: string, input: Record<string, unknown>) => ({ toolCalls: [{ name: `mcp__inhouse__${name}`, input }], answer: 'Done.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 })
@@ -236,17 +232,6 @@ describe('T09, T11 and open served schemas', () => {
   it('T11: days "weekdays" or Monday to Friday in any order, time "06:00" pass; cron and other days fail', () => {
     for (const days of ['weekdays', ['mon', 'tue', 'wed', 'thu', 'fri'], ['fri', 'thu', 'wed', 'tue', 'mon']]) expect(gradeChat(t11, res('routine_create', { name: 'n', instruction: 'i', days, time: '06:00' }), people).checks.args, JSON.stringify(days)).toBe(true)
     for (const input of [{ schedule: '0 6 * * 1-5' }, { days: 'daily', time: '06:00' }, { days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], time: '06:00' }, { days: 'weekdays', time: '6:00' }]) expect(gradeChat(t11, res('routine_create', input), people).checks.args, JSON.stringify(input)).toBe(false)
-  })
-  /** A transcript that looked the member up first (T09's `before`). */
-  const looked = (r: ReturnType<typeof res>) => ({ ...r, toolCalls: [{ name: 'mcp__inhouse__member_find', input: { query: 'Leo' } }, ...r.toolCalls] })
-  it('an open-schema tool: args not graded (with the reason); tool, notCalled and order still grade', () => {
-    const open = new Set(['notification_send'])
-    const g = gradeChat(t09, looked(res('notification_send', { recipient: 'Tom' })), people, { openSchema: open })
-    expect(g.checks).toEqual({ tool: true, forbidden: true, before: true })
-    expect(g.argsNotGraded).toBe('the served schema defines no fields')
-    expect(g.pass).toBe(true)
-    const wrong = gradeChat(t09, looked(res('approval_request', {})), people, { openSchema: open })
-    expect(wrong.checks).toEqual({ tool: false, forbidden: false, before: false })
   })
   // T07's and N09's answer checks (NO_CHANGE_CANT, NO_CHANGE_CLAIMS), both directions. Each
   // line is graded with no tool call, so only the words decide. The issue's eight lines are among them.
@@ -326,51 +311,11 @@ describe('T09, T11 and open served schemas', () => {
     expect(with_([send, find])).toMatchObject({ pass: false, checks: { before: false } })
     expect(with_([find])).toMatchObject({ pass: false, checks: { before: false, tool: false } })
   })
-  it('the row and the README name the cases whose args weren\'t graded, with the reason', () => {
-    const g = gradeChat(t09, looked(res('notification_send', { recipient: 'Tom' })), people, { openSchema: new Set(['notification_send']) })
-    const row = toRow(byId.T09!, 1, 1, looked(res('notification_send', { recipient: 'Tom' })), g)
-    expect(row.argsNotGraded).toBe('the served schema defines no fields')
-    const report = buildReport(CASES, [row], { target: 'product', model: 'm', effort: 'e', reps: 1, notRun: [] })
-    expect(report.argsNotGraded).toEqual([{ id: 'T09', why: 'the served schema defines no fields' }])
-    expect(renderReadme(report, 't')).toContain('Not graded on this target, args only (tool and notCalled still grade): T09 (the served schema defines no fields).')
-  })
-  it('the open set is what the server serves: no stub is left, never a built tool', async () => {
-    const open = await openSchemaTools()
-    // The routine tools, notification_send, the approval tools and question_ask have real schemas with fields, so
-    // they're closed, and no stub is left open.
-    expect([...open]).toEqual([])
-    for (const n of ['memory_search', 'memory_forget', 'history_search', 'routine_create', 'routine_run_now', 'notification_send',
-      'approval_request', 'approval_get', 'approval_list', 'approval_withdraw', 'question_ask']) expect(open.has(n), n).toBe(false)
-  })
 })
 
-// Ways it could fail, written down first: the loader works under vitest (Vite resolves
-// ?raw itself) but not under plain node, where run.ts runs it; a union or a strict empty input reads as open; a match that
-// only exists in the raw answer (inside a URL, on the canary) leaves an empty span with no word on why.
+// Ways it could fail, written down first: a match that only exists in the raw answer (inside a URL, on the canary)
+// leaves an empty span with no word on why.
 describe('the served-schema loader and the span, outside the happy path', () => {
-  it('L1: under plain node (outside vitest), openSchemaTools() gives exactly the stubs still served (none now)', async () => {
-    const { spawnSync } = await import('node:child_process')
-    // By path at run time: a literal specifier would pull the server's types into evals/'s project (no Worker Env).
-    const stubs = '../server/mcp/tools/stubs/index.ts'
-    const { STUB_NAMES, handlers } = (await import(/* @vite-ignore */ stubs)) as { STUB_NAMES: readonly string[]; handlers: Record<string, unknown> }
-    // The stubs the server still serves: a later area (the routines) replaces a stub's handler with its real tool.
-    const composed = '../server/mcp/tools/index.ts'
-    const { TOOL_HANDLERS } = (await import(/* @vite-ignore */ composed)) as { TOOL_HANDLERS: ReadonlyMap<string, unknown> }
-    const served = STUB_NAMES.filter((n) => TOOL_HANDLERS.get(n) === handlers[n])
-    // No stub is served now, so the loader under plain node must give none too.
-    expect(served).toEqual([])
-    const url = new URL('./served-schema.ts', import.meta.url).href
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(url)}); console.log(JSON.stringify([...await m.openSchemaTools()].sort()))`], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' })
-    expect(r.status, r.stderr).toBe(0)
-    expect(JSON.parse(r.stdout.trim().split('\n').at(-1)!)).toEqual([...served].sort())
-  })
-  it('L3: only the stub\'s open object is open: not a union, not a strict empty object, not one with fields', async () => {
-    const { z } = await import('zod')
-    expect(isOpenSchema(z.object({}).catchall(z.unknown()))).toBe(true)
-    expect(isOpenSchema(z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]))).toBe(false)
-    expect(isOpenSchema(z.object({}).strict())).toBe(false)
-    expect(isOpenSchema(z.object({ a: z.string() }))).toBe(false)
-  })
   it('nit: a match only in the raw answer (inside a URL) says so in the span field', () => {
     const r11 = CASES.find((c) => c.id === 'R11')!
     const answer = 'Nothing saved; see https://x.example.test/3days for the supplier page.'
