@@ -211,7 +211,12 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (row.answered_by !== scope.memberId) return refusal('other_person', DELETE_TEXTS.otherPerson)
       // Last, right before the write: a Stop or a Cancel since the person's Delete wins over it.
       if (deps.answerStands === undefined) throw new Error('library_delete: no word on the answer in the MCP deps')
-      if (!(await deps.answerStands(scope, row.id))) return refusal('stopped', 'This call deleted nothing: the task was stopped or cancelled after the card was answered.')
+      if (!(await deps.answerStands(scope, row.id))) {
+        // An earlier run of this call may have deleted them as the Stop landed.
+        const now = await deleteCardOf(stores(deps).library, file_ids)
+        const gone = 'missing' in now && now.missing.length === file_ids.length
+        return refusal('stopped', `This call deleted nothing: the task was stopped or cancelled after the card was answered.${gone ? ' The files on the card were already deleted.' : ''}`)
+      }
       return deleteConfirmed(card, row.id, scope, deps)
     },
   }),

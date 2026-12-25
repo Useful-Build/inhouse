@@ -4,6 +4,7 @@
 // option the person chose. So this handler never asks: it only reads, by the call's id in its own chat, and one call
 // is one question however often it runs. A call that wasn't deferred (beside another call in the same reply, or not
 // seen as alone in time) has no question; it is told to ask on its own. Its name and description are the registry's.
+// An answer whose task the person stopped or cancelled since isn't given: whichever turn runs the call reads that instead.
 // `connect_propose` is the same: its card is made when the call is deferred (only in an Admin's own chat, once for
 // each message), and this handler only reads it or says why there is none. It never fetches anything.
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
@@ -12,7 +13,7 @@ import { questionStore } from '../../../questions/store.ts'
 import { QuestionAskInputSchema, answersOf, connectOf, optionsOf, stepsOf } from '../../../questions/types.ts'
 import type { QuestionRow } from '../../../questions/types.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
-import type { InhouseToolName, ToolHandler, ToolResult } from '../../server/tool.ts'
+import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
 export const ASK_ALONE_TEXT =
   "The question wasn't asked: a question goes to the person only when question_ask is the only tool call in your reply. "
@@ -25,6 +26,9 @@ export const CLOSED_TEXT =
   'The question was withdrawn before anyone answered it, so there is no answer. Carry on without it, or stop and say what '
   + "you'd need. Don't ask it again unless the person brings it up."
 export const OWN_WORDS_TEXT = "The person didn't pick one of your options. They answered in their own words, quoted here exactly:"
+export const STOPPED_TEXT =
+  'The person answered, then stopped or cancelled the task this was for, so the answer no longer counts. Do nothing more for '
+  + 'that task. If you have a newer message from them or other work of your own, carry on with that; otherwise end your reply.'
 export const NOT_YET_TEXT = "The question has no answer yet. Don't ask it again: end your reply and say you're waiting for the answer."
 
 export const ADMIN_ONLY_TEXT = "Only an Admin can connect tools. No card was shown: tell the person an Admin can connect it in Tools, and don't propose it again."
@@ -73,19 +77,27 @@ async function connectResult(db: D1Database, row: QuestionRow): Promise<ToolResu
   return refusal('not_answered', "The connect card has no answer yet. Don't propose it again: end your reply and say you're waiting for the person to connect it or choose Not now.")
 }
 
+/** The person ended the task since they answered this question. Fails loud when it can't be asked: an answer is never given on a guess. */
+async function calledOff(row: QuestionRow, scope: ToolScope, deps: ToolDeps): Promise<boolean> {
+  if (row.answer === null) return false
+  if (deps.answerStands === undefined) throw new Error('questions: no word on the answer in the MCP deps')
+  return !(await deps.answerStands(scope, row.id))
+}
+
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
   question_ask: tool({
     input: QuestionAskInputSchema,
     async call(_args, scope, deps) {
       const row = scope.toolUseId === undefined ? null : await questionStore({ db: deps.db }).byToolUse(scope.chatId, scope.toolUseId)
-      return row === null ? refusal('ask_alone', ASK_ALONE_TEXT) : result(row)
+      if (row === null) return refusal('ask_alone', ASK_ALONE_TEXT)
+      return (await calledOff(row, scope, deps)) ? refusal('stopped', STOPPED_TEXT) : result(row)
     },
   }),
   connect_propose: tool({
     input: ConnectProposeInputSchema,
     async call(args, scope, deps) {
       const row = scope.toolUseId === undefined ? null : await questionStore({ db: deps.db }).byToolUse(scope.chatId, scope.toolUseId)
-      if (row !== null && row.connect_json !== null) return connectResult(deps.db, row)
+      if (row !== null && row.connect_json !== null) return (await calledOff(row, scope, deps)) ? refusal('stopped', STOPPED_TEXT) : connectResult(deps.db, row)
       // No card: say why, the person's role first (a Member never learns more than that), then the proposal itself.
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('not_in_routine', NOT_IN_ROUTINE_TEXT)
       if (!(await activeAdmin(deps.db, scope.memberId))) return refusal('admin_only', ADMIN_ONLY_TEXT)

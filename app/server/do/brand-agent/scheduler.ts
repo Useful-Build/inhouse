@@ -121,7 +121,7 @@ export interface TaskContext {
   /** BrandAgent's `pause_gen` (Stage 1, N12): raised by every pause and resume, read from the stored flag at each access. */
   readonly pauseGen: number
   /** `BrandAgentRpc.resumeDeferred` (P6 ask 5), the same in-object path. */
-  resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal>
+  resumeDeferred(chatId: string, decision: DeferDecision, questionId: string, answeredAtMs?: number): Promise<SendTurnResult | Refusal>
   /** Read-only chat state (P4, B2): `{ waiting: false, liveRunId: null }` for a chat the object doesn't know. */
   chats: { status(chatId: string): ChatStatus }
   /**

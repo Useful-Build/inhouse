@@ -22,6 +22,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
+import { answerOff } from './called-off.ts'
 import { ACTIVE, finishedEvent, parkedTurnIdOf, questionIdOf, resumeKeyOf, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Resume, Waiting } from './core-shared.ts'
@@ -84,6 +85,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         this.emit(run.run_id, null, event)
       },
       stop: t => this.fence(t, { outcome: 'stopped' }),
+      drop: t => this.dropWaiting(t),
       askInterrupt: t => this.askInterrupt(t),
       paused: () => this.paused(),
       advanceChat: chatId => { const r = this.liveRun(chatId); if (r !== null) this.advance(r) },
@@ -93,6 +95,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         if (cs?.session === 'waiting') this.abandonWait(cs, failure)
       },
       answeredCall: chatId => this.answeredCall(chatId),
+      gotPast: (chatId, but) => this.gotPast(chatId, but),
       dropAnswered: chatId => this.dropAnswered(chatId, null),
       waitingTurn: chatId => {
         const cs = this.chatState(chatId)
@@ -120,6 +123,10 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   turn(turnId: string): TurnRow | null {
     return this.sql.exec<TurnRow>('SELECT * FROM turns WHERE turn_id = ?', turnId).toArray()[0] ?? null
+  }
+  /** What a submit answers for a turn it finds admitted already. */
+  protected answerOf(t: TurnRow): SendTurnResult {
+    return { runId: t.run_id, turnId: t.turn_id, messageId: `${t.turn_id}.u`, position: t.answer_position }
   }
   /** The turn only while it still has this generation and one of these states. */
   protected current(turnId: string, gen: number, ...states: TurnState[]): TurnRow | null {
@@ -345,7 +352,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
    */
   private outwaits(t: TurnRow, why: CancelWhy): boolean {
     if (t.resume_json === null) return false
-    if (why === 'paused') return t.job_id === null
+    // A pause ends a long job, and with it every answer of the job's task.
+    if (why === 'paused') return !this.jobs.partOfLiveJob(t)
     const now = this.d.now()
     return why === 'pool_full' && now - (t.budget_wait_since_ms ?? now) < TURN_MAX_MS
   }
@@ -370,6 +378,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected failUnstarted(t: TurnRow, o: TurnOutcome, by?: WorkerEnd) {
     this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.endedBy(t, by)))
     this.closeUnstarted(t, 'ended', o.outcome, 'reason' in o ? o.reason : null, null)
+  }
+  /** A waiting turn goes with the Stop of another turn of its task: stored as stopped, and the chat says so once, at that turn. */
+  private dropWaiting(t: TurnRow) {
+    this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: 'stopped' })
+    this.closeUnstarted(t, 'ended', 'stopped', null, 'stopped')
   }
   private closeUnstarted(t: TurnRow, state: 'ended' | 'cancelled', outcome: string | null, failure: string | null, why: string | null) {
     const now = this.d.now()
@@ -690,16 +703,16 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   }
 
   /**
-   * The session starts fresh once a person called its answered call off (`person_stop`: Stop, an interrupt, its job's
-   * Cancel; never a `now` message), in the step that ends the turn (`ending`) or the job, before `advance` claims the next
-   * message: that one would carry the stopped task on first. Not while another turn runs on the session or waits to take
-   * the answer in, nor while a long job lives in the chat: it would carry on in a session it never saw, so its next step
-   * takes the answer in instead. Nor once a turn from this checkpoint got past the call and then crashed: a checkpoint comes
-   * only at a turn's end, and the store holds what it did (the answer stays called off, should the call run again).
+   * The session starts fresh once the task of its answered call was ended (`answerOff`: Stop, an interrupt, its job's Cancel
+   * or a pause that ended the job; never a `now` message), in the step that ends the turn (`ending`) or the job, before
+   * `advance` claims the next message. Not while another turn runs on the session or waits to take the answer in, nor while a
+   * long job lives in the chat: it would carry on in a session it never saw, so its next step runs the call again and is told
+   * the answer is off (`answerStands`). Nor once a turn from this checkpoint got past the call and then crashed: a checkpoint
+   * comes only at a turn's end, and the store holds what it did.
    */
   private dropAnswered(chatId: string, ending: string | null) {
     const answer = this.answeredCall(chatId)
-    if (answer?.person_stop !== 1 || this.jobs.liveJobOf(chatId) !== null || this.gotPast(chatId)) return
+    if (answer === null || !answerOff(this.sql, answer) || this.jobs.liveJobOf(chatId) !== null || this.gotPast(chatId)) return
     const asked = parkedTurnIdOf((JSON.parse(answer.resume_json!) as Resume).questionId)
     const others = this.count(`chat_id = ? AND turn_id NOT IN (?, ?) AND (state IN ${ACTIVE} OR (state = 'queued' AND resume_json IS NOT NULL))`,
       chatId, ending ?? '', asked)
@@ -709,11 +722,14 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.freshSession(chatId)
   }
 
-  /** A turn begun from the chat's checkpoint did something after the call it ends in: the call run again adds no part or step of its own. */
-  private gotPast(chatId: string): boolean {
+  /**
+   * A turn begun from the chat's checkpoint, other than `but`, did something after the call it ends in: the call run again
+   * adds no part or step of its own.
+   */
+  protected gotPast(chatId: string, but = ''): boolean {
     return this.sql.exec(`SELECT 1 FROM turns t JOIN chat_state c ON c.chat_id = t.chat_id AND c.session_id = t.session_id
       WHERE t.chat_id = ? AND t.query_ran = 1 AND t.parts_n + t.steps_n > 0
-        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries LIMIT 1`, chatId).toArray().length > 0
+        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries AND t.turn_id != ? LIMIT 1`, chatId, but).toArray().length > 0
   }
 
   private freshSession(chatId: string) {

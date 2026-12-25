@@ -19,17 +19,25 @@ Chat: ask a question
             line says how many more still wait. "Change something" on such a card starts one turn, for the new draft only,
             never the rest of the task, and a Stop on that turn ends it and what's queued behind it. When that turn can't
             start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
-            time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
-            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. An
-            answered question's task stopped before the agent took the answer in (Stop, or Cancel on its job, also when the turn
-            of that job's settled change had asked; on the answer's own turn, or on a later one that was to take it in after a
-            crash, a settled change's turn or one waiting for money included) stays ended for the next message
-            too, one already queued or one typed later: that message gets its own answer, in a fresh session (the chat
-            keeps its messages, and the agent is told it was restarted and gets the saved notes again). When a
-            turn had already worked on past the answer and then crashed, the session stays, so that work isn't lost. A message sent
+            time. A task is the person's message and all that follows from it (its changes' results, its questions'
+            answers, its check-backs, its long job) until their next message, and Stop on any turn of it, or Cancel on its job, ends the
+            whole task: none of its turns runs on or starts, one that waits included (an answer's turn too, also when the
+            Stop lands before that turn exists, and a check-back's), a change the stopped turn still asks for is refused, "Always
+            allow" or not, and the Stop is said once: a turn that only waited shows nothing. An answer given
+            before the Stop is never given to the agent after it, whichever turn has the session: the next message, one
+            already running, or the next step of a long job the question wasn't part of (that turn reads that the task was
+            stopped, and carries on with its own). A Stop on a later message that took the answer in after a crash, or was to,
+            ends the answer's task too (never a long job still going beside it), and so does a Pause that ends its long job. The next message, one already queued
+            or one typed later, gets its own answer in a fresh session (the chat keeps its messages, and the agent is told
+            it was restarted and gets the saved notes again). The session stays for a long job that lives in the task, and when a
+            turn had already worked on past the answer and then crashed, so that work isn't lost: then a Stop on the next
+            message ends that message only, and a change the crashed turn had asked for still gets its follow-up. A message sent
             meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
             nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
-            card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
+            card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
+            turn stands. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
+            written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
+            second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
@@ -40,16 +48,18 @@ Chat: ask a question
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
             damaged session; a Stop on a turn that carries a task on; the message after a Stop on an answered question's
-            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
+            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), stop-per-task.test.ts beside it (the orders of events a mark on one turn missed: a stored
+            answer kept from a job's next step, a running message and the message after a Pause; an answer's turn that never
+            starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
+            alone), stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/mcp/tools/questions/questions.test.ts (what the
+            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),
             src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
-  Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept; a Stop on the
-            answer to a side question while a long job works in the task keeps the job's session, so the job's next step
-            takes that answer in first (a Delete among them still deletes nothing); the same for a message that was
-            already running when the job was cancelled, and for the next message after a Stop on a settled change's turn that
-            still waits behind the answer to its long job's question
+  Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept; a Stop on
+            the result of a change that two messages asked for ends both messages' tasks, the later one's other changes included; a change drafted
+            again after a Stop and "Change something" starts no turn once it's approved, and goes out all the same (both #2738)
 
 Chat: its title in the top bar
   Path:     Today or New Task -> ask a question -> the chat's top bar
@@ -1938,12 +1948,13 @@ Chat: a job a connected tool started comes back on its own (check-back)
             look again and ends its reply. At that time the server opens a turn in the same chat, the way an action's
             result comes back; the chat shows nothing for that turn itself (no bubble, no queued chip, no "checking
             again" line), only its answer: the result, a plain failure, or the next check-back. Rules, all in the
-            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat (a second call
+            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat, not counting one whose task was stopped (a second call
             is told when the first is due, which covers every job started there); at most 3 in a row, after which the
             agent says plainly the job is still running and that the person can ask again; a person's new message
             starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
-            instead). The person's Stop on the turn that set one cancels it, and so does one on the turn that carried its
-            task on, or Cancel on its long job; a turn that fails keeps it. A turn that only drafts a change again after
+            instead). The person's Stop on the turn that set one cancels it, and so does one on any turn of its
+            task, or Cancel on its long job; one whose turn already waits ends with that Stop, and a Stop on a check-back's
+            own turn ends the rest of the task too (the changes the first message asked for included); a turn that fails keeps it. A turn that only drafts a change again after
             a Stop or a Cancel can't set one, and is told so. Any new
             message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
             agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
