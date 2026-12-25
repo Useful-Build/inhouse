@@ -524,5 +524,8 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
     expect(timingOf(events)?.spare).toBeUndefined()
     expect(spawned).toBe(before + 1)
     expect(spareEnded(root)).toEqual(['another checkpoint'])
+    // A spare was there, so the record must not say `none`, and no code names this refusal.
+    expect(timingOf(events)).toBeDefined()
+    expect(timingOf(events)?.spare_why).toBeUndefined()
   })
 })

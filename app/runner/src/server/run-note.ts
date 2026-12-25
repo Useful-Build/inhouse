@@ -52,15 +52,17 @@ export function createRunNotes(deps: {
     asked: (run, req) => void (of(run).coldAsked = req.headers[COLD_WHY_HEADER] !== undefined),
     take(kept, run, config, protocol, keep, accept) {
       const note = of(run)
+      let unnamed = false
       const taken = kept.take(config, protocol, keep, accept, (why, differs) => {
-        if (why !== null) note.spareWhy = why
+        if (why === undefined) unnamed = true
+        else if (why !== null) note.spareWhy = why
         if (differs !== undefined) note.launchDiffers = differs
       })
       // Read whatever comes of the take: an end from before a process that served is no later run's reason.
       const [ended, setupFailed] = [kept.takeEnded(config.chatId), deps.setupFailed(config.chatId)]
       if (taken === null) {
         note.coldWhy = setupFailed ? 'setup_failed' : coldCode(ended ?? 'none')
-        if (note.spareWhy === undefined && deps.sessionPrestart === true && !config.resume && config.expect === null && config.prompt !== '') note.spareWhy = setupFailed ? 'setup_failed' : 'none'
+        if (note.spareWhy === undefined && !unnamed && deps.sessionPrestart === true && !config.resume && config.expect === null && config.prompt !== '') note.spareWhy = setupFailed ? 'setup_failed' : 'none'
       }
       if (!bootReported && deps.boot !== undefined) {
         bootReported = true

@@ -215,6 +215,7 @@ export function createStoreAdapter(deps: {
       throw res.status >= 500 ? new PassingStoreError(why) : new Error(why)
     }
     const answer: unknown = await res.json().catch((e: unknown) => {
+      deps.onCall?.(kind, null, now() - sentAt)
       throw new PassingStoreError(`store ${op}: the answer was cut short: ${safeError(e)}`)
     })
     deps.onCall?.(kind, res.status, now() - sentAt)
