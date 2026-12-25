@@ -377,6 +377,10 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
 //     (the line must say which wording was decided);
 // 12. the block lands anywhere but after the routine block's, or in another order.
 describe('P6a lines (PR0)', () => {
+  it('memory.forgotten may also name who proposed to retire the fact, by member id only', () => {
+    const line = { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }
+    expect([ok({ ...line, proposedBy: m }), ok({ ...line, proposedBy: 'Priya Shah' }), ok({ ...line, proposedBy: null })]).toEqual([true, false, false])
+  })
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {

@@ -400,12 +400,13 @@ describe('the history property (failure 7)', () => {
           if ((f.status === 'waiting' || f.pending) && ifRev === f.rev) {
             expect(r).toMatchObject({ ok: { id: f.id }, was: { id: f.id, rev: ifRev, pending: f.pending } })
             const retires = o.approved && f.pending?.text === null
+            const proposedBy = f.pending?.by
             const next = f.pending
               ? { status: retires ? 'forgotten' : 'active', text: o.approved ? f.pending.text ?? f.text : f.text }
               : { status: o.approved ? 'active' : 'forgotten' }
             Object.assign(f, next, { rev: f.rev + 1, pending: null })
             expect((await linesSince(db, before)).map(l => [l.action, l.target_id, JSON.parse(l.args_json)]))
-              .toEqual([retires ? ['memory.forgotten', f.id, { memoryId: f.id }] : [o.approved ? 'memory.approved' : 'memory.rejected', f.id, { memoryId: f.id, rev: ifRev }]])
+              .toEqual([retires ? ['memory.forgotten', f.id, { memoryId: f.id, proposedBy }] : [o.approved ? 'memory.approved' : 'memory.rejected', f.id, { memoryId: f.id, rev: ifRev }]])
           } else {
             expect(r).toMatchObject({ conflict: { id: f.id } })
             expect(await linesSince(db, before)).toEqual([])

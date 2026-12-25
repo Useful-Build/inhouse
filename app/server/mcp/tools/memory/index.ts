@@ -47,6 +47,7 @@ const closestWords = (facts: readonly Fact[]) => (facts.length === 0 ? '' : ` Cl
 function refused(r: WriteRefusal, saving = true): ToolResult {
   switch (r.refused) {
     case 'personal_data': return refusal('personal_data', personalDataRefusal(r.kind))
+    case 'hidden_character': return refusal('hidden_character', `Not ${saving ? 'saved' : 'changed'}: the text holds a character people can't see, or one that changes how the rest reads. Remove it and try again.`)
     case 'service_person_fact': return refusal('person_scope_in_routine', 'Not saved: a routine runs for nobody in particular, so it can\'t save a "person" fact. Save it with scope "brand" if the whole team should know it, or leave it.')
     case 'learning_off': return saving
       ? refusal('learning_off', 'Not saved: this person turned off "Learn from my tasks" in Settings, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
@@ -153,7 +154,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('proposed' in r) {
         await bells(deps).somethingWaits(scope.nowMs)
         return answer(
-          `Proposed to the admins (memory_id: ${memory_id}). The fact still counts until one agrees. Tell the person so in a few words. ${await whoApproves(scope, deps)}${replacedBy(r.replaced)}`,
+          `Proposed to the admins (memory_id: ${memory_id}). The fact still counts until one agrees.${scope.memberId === SYSTEM_MEMBER_ID ? '' : ' Tell the person so in a few words.'} ${await whoApproves(scope, deps)}${replacedBy(r.replaced)}`,
           { fact: { ...shown(r.proposed), retiring: true } },
         )
       }
