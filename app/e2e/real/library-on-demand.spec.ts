@@ -5,8 +5,9 @@
 //    page's own code has arrived, and that code must not read it all again;
 //  - a later visit reads nothing (its list goes stale), or reads twice;
 //  - a month picked, left and picked again before its answer is in is asked for twice.
-// A focus also reads every list again (src/agent/http/library-on-demand.test.ts counts that). Whether the browser sends one
-// here depends on the machine, so the pages hear none and each read counted is the visit's own.
+// A focus and a `changed` notice read lists again too, rightly (src/agent/http/library-on-demand.test.ts counts those). The
+// browser may or may not send a focus, and a socket that opens is told what changed in the last 30 seconds, so a file an
+// earlier spec saved would add a read: the pages here hear neither, and each read counted is the visit's own.
 import type { Page, Request } from '@playwright/test'
 import { writeSql } from '../api/db.ts'
 import { needsLocalD1 } from '../api/watch-kit.ts'
@@ -44,7 +45,19 @@ async function hold(page: Page, matches: RegExp | ((url: URL) => boolean)) {
 }
 
 test.beforeEach(async ({ page, context }) => {
-  await page.addInitScript(() => window.addEventListener('focus', e => { if (e.target === window) e.stopImmediatePropagation() }, true))
+  await page.addInitScript(() => {
+    window.addEventListener('focus', e => { if (e.target === window) e.stopImmediatePropagation() }, true)
+    const Native = window.WebSocket
+    window.WebSocket = class extends Native {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols)
+        // Added before the app's own listener, so it hears each message first.
+        this.addEventListener('message', (e: MessageEvent) => {
+          if (typeof e.data === 'string' && e.data.startsWith('{') && (JSON.parse(e.data) as { type?: string }).type === 'changed') e.stopImmediatePropagation()
+        })
+      }
+    }
+  })
   await signInAs(context, 'dana')
 })
 
