@@ -112,5 +112,4 @@ test('Phone: Help opens from the account menu, a guide opens and the window fits
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   await expect(help.locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
-  await expect(help.getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })

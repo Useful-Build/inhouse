@@ -3,6 +3,7 @@
 // Auto-approvals is e2e/real/actions-ui.spec.ts's, and src/agent/mock.asking.test.ts's for the demo. The phone twin is settings-pages-phone.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { main, toast, goTo, resetDemo } from './support/settings.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({})
@@ -10,19 +11,7 @@ async function start(page: Page, fx: Fx, hash: string) {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
 }
 
-const main = (page: Page) => page.getByRole('main')
-const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-const goTo = (page: Page, tab: string) => page.evaluate(t => { location.hash = `#/settings/${t}` }, tab)
 const sw = (page: Page, name: string) => main(page).getByRole('switch', { name, exact: true })
-
-/** Reset demo (Normal comes back, Today opens). */
-async function resetDemo(page: Page) {
-  await page.getByRole('button', { name: /Demo switches/ }).click()
-  const switches = page.getByRole('dialog', { name: 'Demo switches' })
-  await switches.getByRole('button', { name: 'Reset demo' }).click()
-  await expect(page.getByRole('heading', { level: 1 }).first()).toContainText('things need you today')
-  await page.getByRole('button', { name: 'Close demo switches' }).click()
-}
 
 const PERSONAL = [
   'You like numbers in a table, most urgent first.',

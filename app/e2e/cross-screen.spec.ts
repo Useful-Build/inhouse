@@ -4,6 +4,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { askFromToday as askAndOpen } from './support/today-ask.js'
+import { nothingUnderSwitcher } from './support/checks.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -24,24 +25,6 @@ const askInChat = async (page: Page, q: string) => {
 const askFromToday = async (page: Page, q: string) => {
   await askAndOpen(page, q)
   await expect(main(page).locator('[data-chat-msg]').getByText(q, { exact: true })).toBeVisible()
-}
-
-/** No button, link or field overlaps the demo switcher's circle. */
-async function nothingUnderSwitcher(page: Page) {
-  const hits = await page.evaluate(() => {
-    const sw = document.querySelector<HTMLElement>('button[aria-label^="Demo switches"]')
-    if (!sw) return ['the switcher is missing']
-    const r = sw.getBoundingClientRect()
-    const found: string[] = []
-    for (const el of document.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [role="button"]')) {
-      if (el === sw || sw.contains(el)) continue
-      const b = el.getBoundingClientRect()
-      if (!b.width || !b.height) continue
-      if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) found.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 40))
-    }
-    return found
-  })
-  expect(hits, 'controls under the demo switcher').toEqual([])
 }
 
 test('Chats: reopening the open chat keeps what was added, from See all and from the highlighted row', async ({ page }) => {

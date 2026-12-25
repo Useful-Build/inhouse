@@ -597,7 +597,7 @@ Old tab after a deploy
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
   Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
-            e2e/route-title-focus.spec.ts, src/shell/page-chunks.test.ts (which failures count as only read ahead),
+            src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload)
   Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)
 

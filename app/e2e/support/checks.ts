@@ -49,3 +49,21 @@ export async function checkBothThemes(page: Page, name: string, { fullPage = tru
   }
   await page.emulateMedia({ colorScheme: 'light' })
 }
+
+/** No button, link or field overlaps the demo switcher's circle. */
+export async function nothingUnderSwitcher(page: Page) {
+  const hits = await page.evaluate(() => {
+    const sw = document.querySelector<HTMLElement>('button[aria-label^="Demo switches"]')
+    if (!sw) return ['the switcher is missing']
+    const r = sw.getBoundingClientRect()
+    const found: string[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [role="button"]')) {
+      if (el === sw || sw.contains(el)) continue
+      const b = el.getBoundingClientRect()
+      if (!b.width || !b.height) continue
+      if (b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) found.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim().slice(0, 40))
+    }
+    return found
+  })
+  expect(hits, 'controls under the demo switcher').toEqual([])
+}
