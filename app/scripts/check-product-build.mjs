@@ -22,11 +22,9 @@
 //      Its proof is the test build (dist-product-test/), where the canary MUST always be found: with no canary there
 //      the scan proves nothing, and the check fails.
 //      P3 PR0: the same for the scripted model (app/test/scripted-model/, `@scripted-model` in vite.config.ts): its canary
-//      (SCRIPTED_MODEL_CANARY) and its modules never in the deployable Worker. Its proof in the test build is required
-//      as soon as any server source imports `@scripted-model` (W3 wires it into the egress); until then it's a note.
+//      (SCRIPTED_MODEL_CANARY) and its modules never in the deployable Worker, and its canary always in the test build.
 //      P4 wave 4: the same for the test-build controls (server/ops/test-controls.ts, `@test-controls`, route 67): their
-//      canary (TEST_CONTROLS_CANARY) and module never in the deployable Worker; their proof in the test build is required
-//      as soon as any server source imports `@test-controls`.
+//      canary (TEST_CONTROLS_CANARY) and module never in the deployable Worker, and the canary always in the test build.
 //   5. The hub (P4, p4-h1.md OC 4): the connector hub is its own Worker, reached only through the HUB service binding. No
 //      module under hub/ in either Worker's graph, and a server source may name a hub file only as `import type` of
 //      hub/index/contract.ts (plain types, erased at build). The hub's own bundles keep their scan (check-hub-build.mjs).
@@ -37,7 +35,7 @@
 //   7. The test shop override (P4, the morning-check set run remotely): `@test-shop` resolves to server/egress/test-shop.ts
 //      in the test and eval builds only (vite.config.ts). That module, its canary (TEST_SHOP_CANARY) and the hub option's
 //      name (`testShopHost`, hub/index/contract.ts) are nowhere in the deployable Worker; the test and eval builds must carry
-//      the canary and the module as soon as any server source imports `@test-shop`, or the scan proves nothing.
+//      the canary and the module, or the scan proves nothing.
 //   8. The test issuer's header (the eval deployment behind Access): X-Inhouse-Test-Assertion, which test and eval builds'
 //      authenticate.ts reads the test issuer's JWT from, is named nowhere in the deployable Worker (any case), and is in
 //      the test and the eval builds, or the scan proves nothing.
@@ -45,8 +43,7 @@
 //      (vite.config.ts), not in the eval build, which is deployed. That module (which calls notification_send as a named
 //      member and the hub's ReadGateway with a run scope), its canary (TEST_FAKES_CANARY) and that run scope's
 //      synthetic principal (`m_test_fakes`) are in neither the deployable Worker nor the eval build, source maps
-//      included; the test build must carry all three as soon as any server source imports
-//      `@test-fakes`, or the scan proves nothing. (Part 9: P4 holds parts 7, the test shop, and 8, the test issuer's header.)
+//      included; the test build must carry all three, or the scan proves nothing. (Part 9: P4 holds parts 7, the test shop, and 8, the test issuer's header.)
 //  10. The diagram frame's wrapper page (P6, #935 review): the product and the demo client output each hold
 //      diagram-wrapper.html and, in their _headers, the `/diagram-wrapper` block exactly as public/_headers has it (its
 //      own policy, with `frame-src 'none'`, in place of the app's; build-support/diagram-frame.test.ts pins that block to
@@ -58,8 +55,9 @@
 //      must also carry PDF.js, Shiki, the highlighter and the picture popup in some later chunk and SheetJS's worker
 //      file, or the scan proves nothing.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { firstLoadFiles } from './first-load.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -186,10 +184,6 @@ const CONTROLS_CANARY = 'inhouse-test-controls-canary-5d81e0a7'
 const CONTROLS_MODULE = /(^|\/)server\/ops\/test-controls\.ts($|\?)/
 /** The server's own sources (tests aside). */
 const serverSources = () => (existsSync(serverDir) ? walk(serverDir).filter(f => /\.(ts|mts|js|mjs)$/.test(f) && !/\.test\.[a-z]+$/.test(f)) : [])
-/** Whether any server source imports this alias. */
-const serverImports = alias => serverSources().some(f => new RegExp(`(from\\s+|import\\s*\\(\\s*)['"]${alias}['"]`).test(readFileSync(f, 'utf8')))
-/** Whether any server source (tests aside) imports the scripted model through its alias. */
-const serverImportsScripted = () => serverImports('@scripted-model')
 /** The Worker folder of a product build: the one subfolder (not client/) holding a wrangler.json. */
 function workerDir(dir, label) {
   if (!existsSync(dir)) fail(`${label} build folder ${dir} doesn't exist. Run its build first.`)
@@ -199,25 +193,34 @@ function workerDir(dir, label) {
   if (found.length !== 1) fail(`${label}: expected one Worker folder with a wrangler.json in ${relative(root, dir)}, found ${found.length}.`)
   return found[0]
 }
-/** Canary hits in the Worker's files, and test-issuer modules in its graph (<build>/server-modules.json, vite.config.ts). */
-function serverScan(dir) {
-  const hits = []
-  for (const f of walk(dir).filter(f => TEXT.test(f))) {
-    const text = readFileSync(f, 'utf8')
-    if (text.includes(SERVER_CANARY)) hits.push(`"${SERVER_CANARY}" in ${relative(root, f)}`)
-    if (text.includes(SCRIPTED_CANARY)) hits.push(`"${SCRIPTED_CANARY}" in ${relative(root, f)}`)
-    if (text.includes(CONTROLS_CANARY)) hits.push(`"${CONTROLS_CANARY}" in ${relative(root, f)}`)
-  }
+/** The module ids in a Worker's graph (<build>/server-modules.json, vite.config.ts). */
+function serverModules(dir) {
   const list = join(dir, '..', 'server-modules.json')
   if (!existsSync(list)) fail(`${relative(root, list)} is missing. vite.config.ts's writeServerModuleList writes it in product builds.`)
   const modules = JSON.parse(readFileSync(list, 'utf8'))
   if (!Array.isArray(modules) || !modules.some(id => /(^|\/)server\/index\.ts$/.test(id))) fail(`${relative(root, list)} doesn't list server/index.ts: it's not the product Worker's graph.`)
-  for (const id of modules) if (TEST_ISSUER_MODULE.test(id) || SCRIPTED_MODULE.test(id) || CONTROLS_MODULE.test(id)) hits.push(`module ${id}`)
+  return modules
+}
+/** The needles in a Worker's files (its source maps included), and the modules in its graph that match one of `modules`. */
+function scan(dir, needles, modules, { anyCase = false } = {}) {
+  const fold = text => (anyCase ? text.toLowerCase() : text)
+  const hits = []
+  for (const f of walk(dir).filter(f => TEXT.test(f))) {
+    const text = fold(readFileSync(f, 'utf8'))
+    for (const n of needles) if (text.includes(fold(n))) hits.push(`"${n}" in ${relative(root, f)}`)
+  }
+  for (const id of serverModules(dir)) if (modules.some(re => re.test(id))) hits.push(`module ${id}`)
   return hits
 }
+/** What `hits` lack: each needle, and any module when `module` names one. Empty when the scan is proven. */
+const lacks = (hits, needles, module) => [
+  ...needles.filter(n => !hits.some(h => h.startsWith(`"${n}"`))).map(n => `no "${n}"`),
+  ...(module === undefined || hits.some(h => h.startsWith('module ')) ? [] : [`no ${module} module`]),
+]
+const serverScan = dir => scan(dir, [SERVER_CANARY, SCRIPTED_CANARY, CONTROLS_CANARY], [TEST_ISSUER_MODULE, SCRIPTED_MODULE, CONTROLS_MODULE])
 /** Hub modules in a Worker's graph (ids are relative to app/, so the hub's files start with hub/). */
 const HUB_MODULE = /^hub\//
-const hubModules = dir => JSON.parse(readFileSync(join(dir, '..', 'server-modules.json'), 'utf8')).filter(id => HUB_MODULE.test(id)).map(id => `module ${id}`)
+const hubModules = dir => serverModules(dir).filter(id => HUB_MODULE.test(id)).map(id => `module ${id}`)
 /** The only hub file a server source may name, and only as `import type`. */
 const HUB_CONTRACT = /(^|\/)hub\/index\/contract(\.ts)?$/
 /** Every import or re-export of a hub file in the server's sources but `import type` of hub/index/contract.ts. */
@@ -235,7 +238,6 @@ function hubImports() {
   return found
 }
 const productWorker = workerDir(productDir, 'product')
-// serverScan first: it exits with "server-modules.json is missing" before the hub check reads that file.
 const inServer = serverScan(productWorker)
 const hubIn = [...hubImports(), ...hubModules(productWorker)]
 if (hubIn.length) {
@@ -253,23 +255,13 @@ if (hubInTest.length) {
   bad = true
   console.error(`FAIL  hub: the test build's product Worker bundles hub modules (the hub runs as its own Worker):\n${show(hubInTest)}`)
 }
-// The proof is always required: the test build must carry the canary, or the scan proves nothing.
-if (!inTest.some(h => h.includes(SERVER_CANARY))) {
-  bad = true
-  console.error(`FAIL  server bundle: no "${SERVER_CANARY}" in the test build (${relative(root, testWorker)}), so the scan proves nothing.`)
-} else console.log(`ok    server bundle: caught the test build (${inTest.length} hit${inTest.length === 1 ? '' : 's'}).`)
-if (serverImportsScripted()) {
-  if (!inTest.some(h => h.includes(SCRIPTED_CANARY))) {
+// The proof is always required: the test build must carry each canary, or the scan proves nothing.
+for (const [what, canary] of [['test issuer', SERVER_CANARY], ['scripted model', SCRIPTED_CANARY], ['test controls', CONTROLS_CANARY]]) {
+  if (lacks(inTest, [canary]).length) {
     bad = true
-    console.error(`FAIL  server bundle: the server imports @scripted-model but the test build (${relative(root, testWorker)}) has no "${SCRIPTED_CANARY}", so the scan proves nothing.`)
-  } else console.log('ok    server bundle: caught the scripted model in the test build.')
-} else console.log('note  scripted model: no server source imports @scripted-model yet, so the test build need not carry its canary.')
-if (serverImports('@test-controls')) {
-  if (!inTest.some(h => h.includes(CONTROLS_CANARY))) {
-    bad = true
-    console.error(`FAIL  server bundle: the server imports @test-controls but the test build (${relative(root, testWorker)}) has no "${CONTROLS_CANARY}", so the scan proves nothing.`)
-  } else console.log('ok    server bundle: caught the test controls in the test build.')
-} else console.log('note  test controls: no server source imports @test-controls, so the test build need not carry their canary.')
+    console.error(`FAIL  server bundle: no "${canary}" in the test build (${relative(root, testWorker)}), so the scan proves nothing for the ${what}.`)
+  } else console.log(`ok    server bundle: caught the ${what} in the test build.`)
+}
 
 // ---------- 6. the eval trace ----------
 /** app/server/eval-trace/on.ts's EVAL_TRACE_CANARY (check-product-build.test.mjs keeps the two equal). */
@@ -277,45 +269,25 @@ const EVAL_CANARY = 'inhouse-eval-trace-canary-5d1e8a40'
 /** vite.config.ts's `@eval-trace` target in the eval build (check-product-build.test.mjs pins it to the real file and the alias). */
 const EVAL_MODULE_PATH = 'server/eval-trace/on.ts'
 const EVAL_MODULE = new RegExp('(^|/)' + escapeRe(EVAL_MODULE_PATH) + '($|\\?)')
-/** Eval-trace canary hits in a Worker's files, eval-trace modules in its graph, and the same for the scripted model. */
-function evalScan(dir) {
-  const trace = []
-  const scripted = []
-  for (const f of walk(dir).filter(f => TEXT.test(f))) {
-    const text = readFileSync(f, 'utf8')
-    if (text.includes(EVAL_CANARY)) trace.push(`"${EVAL_CANARY}" in ${relative(root, f)}`)
-    if (text.includes(SCRIPTED_CANARY)) scripted.push(`"${SCRIPTED_CANARY}" in ${relative(root, f)}`)
-  }
-  const list = join(dir, '..', 'server-modules.json')
-  if (!existsSync(list)) fail(`${relative(root, list)} is missing. vite.config.ts's writeServerModuleList writes it in product builds.`)
-  const modules = JSON.parse(readFileSync(list, 'utf8'))
-  if (!Array.isArray(modules) || !modules.some(id => /(^|\/)server\/index\.ts$/.test(id))) fail(`${relative(root, list)} doesn't list server/index.ts: it's not the product Worker's graph.`)
-  for (const id of modules) {
-    if (EVAL_MODULE.test(id)) trace.push(`module ${id}`)
-    if (SCRIPTED_MODULE.test(id)) scripted.push(`module ${id}`)
-  }
-  return { trace, scripted }
-}
+const evalTraceScan = dir => scan(dir, [EVAL_CANARY], [EVAL_MODULE])
 for (const [label, dir] of [['the deployable Worker', productWorker], ['the test build', testWorker]]) {
-  const { trace } = evalScan(dir)
+  const trace = evalTraceScan(dir)
   if (trace.length) {
     bad = true
     console.error(`FAIL  eval trace: ${label} (${relative(root, dir)}) has the eval trace:\n${show(trace)}`)
   } else console.log(`ok    eval trace: not in ${label} (${relative(root, dir)}).`)
 }
 const evalWorker = workerDir(productEvalDir, 'product-eval')
-const inEval = evalScan(evalWorker)
-const missing = [
-  ...(inEval.trace.some(h => h.includes(EVAL_CANARY)) ? [] : [`no "${EVAL_CANARY}"`]),
-  ...(inEval.trace.some(h => h.startsWith('module ')) ? [] : ['no server/eval-trace/on.ts module']),
-]
+const inEval = evalTraceScan(evalWorker)
+const missing = lacks(inEval, [EVAL_CANARY], EVAL_MODULE_PATH)
 if (missing.length) {
   bad = true
   console.error(`FAIL  eval trace: the eval build (${relative(root, evalWorker)}) has ${missing.join(' and ')}, so the scan proves nothing.`)
-} else console.log(`ok    eval trace: caught the eval build (${inEval.trace.length} hits).`)
-if (inEval.scripted.length) {
+} else console.log(`ok    eval trace: caught the eval build (${inEval.length} hits).`)
+const scriptedInEval = scan(evalWorker, [SCRIPTED_CANARY], [SCRIPTED_MODULE])
+if (scriptedInEval.length) {
   bad = true
-  console.error(`FAIL  eval trace: the eval build carries the scripted model (${relative(root, evalWorker)}):\n${show(inEval.scripted)}`)
+  console.error(`FAIL  eval trace: the eval build carries the scripted model (${relative(root, evalWorker)}):\n${show(scriptedInEval)}`)
 } else console.log('ok    eval trace: no scripted model in the eval build.')
 
 // ---------- 7. the test shop override ----------
@@ -326,34 +298,19 @@ const TEST_SHOP_OPTION = 'testShopHost'
 /** The real module only: the off stand-in (test-shop-off.ts) is what the deployable Worker bundles. */
 const TEST_SHOP_MODULE = /(^|\/)server\/egress\/test-shop\.ts($|\?)/
 /** The override's canary and option name in a Worker's files, and its module in the Worker's graph. */
-function testShopScan(dir) {
-  const hits = []
-  for (const f of walk(dir).filter(f => TEXT.test(f))) {
-    const text = readFileSync(f, 'utf8')
-    if (text.includes(TEST_SHOP_CANARY)) hits.push(`"${TEST_SHOP_CANARY}" in ${relative(root, f)}`)
-    if (text.includes(TEST_SHOP_OPTION)) hits.push(`"${TEST_SHOP_OPTION}" in ${relative(root, f)}`)
-  }
-  for (const id of JSON.parse(readFileSync(join(dir, '..', 'server-modules.json'), 'utf8'))) if (TEST_SHOP_MODULE.test(id)) hits.push(`module ${id}`)
-  return hits
-}
+const testShopScan = dir => scan(dir, [TEST_SHOP_CANARY, TEST_SHOP_OPTION], [TEST_SHOP_MODULE])
 const testShopInProduct = testShopScan(productWorker)
 if (testShopInProduct.length) {
   bad = true
   console.error(`FAIL  test shop: the deployable Worker (${relative(root, productWorker)}) has the test shop override:\n${show(testShopInProduct)}`)
 } else console.log(`ok    test shop: not in the deployable Worker (${relative(root, productWorker)}).`)
-if (serverImports('@test-shop')) {
-  for (const [label, dir] of [['the test build', testWorker], ['the eval build', evalWorker]]) {
-    const hits = testShopScan(dir)
-    const missing = [
-      ...(hits.some(h => h.includes(TEST_SHOP_CANARY)) ? [] : [`no "${TEST_SHOP_CANARY}"`]),
-      ...(hits.some(h => h.startsWith('module ')) ? [] : ['no server/egress/test-shop.ts module']),
-    ]
-    if (missing.length) {
-      bad = true
-      console.error(`FAIL  test shop: the server imports @test-shop but ${label} (${relative(root, dir)}) has ${missing.join(' and ')}, so the scan proves nothing.`)
-    } else console.log(`ok    test shop: caught ${label}.`)
-  }
-} else console.log('note  test shop: no server source imports @test-shop, so the test and eval builds need not carry it.')
+for (const [label, dir] of [['the test build', testWorker], ['the eval build', evalWorker]]) {
+  const missing = lacks(testShopScan(dir), [TEST_SHOP_CANARY], 'server/egress/test-shop.ts')
+  if (missing.length) {
+    bad = true
+    console.error(`FAIL  test shop: ${label} (${relative(root, dir)}) has ${missing.join(' and ')}, so the scan proves nothing.`)
+  } else console.log(`ok    test shop: caught ${label}.`)
+}
 
 // ---------- 8. the test issuer's header ----------
 /**
@@ -363,10 +320,7 @@ if (serverImports('@test-shop')) {
  */
 const TEST_ASSERTION = 'X-Inhouse-Test-Assertion'
 /** Files of a Worker that name the header, in any case. */
-function assertionScan(dir) {
-  const needle = TEST_ASSERTION.toLowerCase()
-  return walk(dir).filter(f => TEXT.test(f) && readFileSync(f, 'utf8').toLowerCase().includes(needle)).map(f => `"${TEST_ASSERTION}" in ${relative(root, f)}`)
-}
+const assertionScan = dir => scan(dir, [TEST_ASSERTION], [], { anyCase: true })
 const assertionInProduct = assertionScan(productWorker)
 if (assertionInProduct.length) {
   bad = true
@@ -387,15 +341,7 @@ const TEST_FAKES_PRINCIPAL = 'm_test_fakes'
 /** The real module only: the off stand-in (test-fakes-off.ts) is what every other build bundles. */
 const TEST_FAKES_MODULE = /(^|\/)server\/ops\/test-fakes\.ts($|\?)/
 /** The hook's canary and synthetic principal in a Worker's files (its source maps included), and its module in the graph. */
-function testFakesScan(dir) {
-  const hits = []
-  for (const f of walk(dir).filter(f => TEXT.test(f))) {
-    const text = readFileSync(f, 'utf8')
-    for (const needle of [TEST_FAKES_CANARY, TEST_FAKES_PRINCIPAL]) if (text.includes(needle)) hits.push(`"${needle}" in ${relative(root, f)}`)
-  }
-  for (const id of JSON.parse(readFileSync(join(dir, '..', 'server-modules.json'), 'utf8'))) if (TEST_FAKES_MODULE.test(id)) hits.push(`module ${id}`)
-  return hits
-}
+const testFakesScan = dir => scan(dir, [TEST_FAKES_CANARY, TEST_FAKES_PRINCIPAL], [TEST_FAKES_MODULE])
 for (const [label, dir] of [['the deployable Worker', productWorker], ['the eval build', evalWorker]]) {
   const hits = testFakesScan(dir)
   if (hits.length) {
@@ -403,18 +349,11 @@ for (const [label, dir] of [['the deployable Worker', productWorker], ['the eval
     console.error(`FAIL  test fakes: ${label} (${relative(root, dir)}) has the test-fakes hook:\n${show(hits)}`)
   } else console.log(`ok    test fakes: not in ${label} (${relative(root, dir)}).`)
 }
-if (serverImports('@test-fakes')) {
-  const hits = testFakesScan(testWorker)
-  const missing = [
-    ...(hits.some(h => h.includes(TEST_FAKES_CANARY)) ? [] : [`no "${TEST_FAKES_CANARY}"`]),
-    ...(hits.some(h => h.includes(`"${TEST_FAKES_PRINCIPAL}"`)) ? [] : [`no "${TEST_FAKES_PRINCIPAL}"`]),
-    ...(hits.some(h => h.startsWith('module ')) ? [] : ['no server/ops/test-fakes.ts module']),
-  ]
-  if (missing.length) {
-    bad = true
-    console.error(`FAIL  test fakes: the server imports @test-fakes but the test build (${relative(root, testWorker)}) has ${missing.join(' and ')}, so the scan proves nothing.`)
-  } else console.log('ok    test fakes: caught the test build.')
-} else console.log('note  test fakes: no server source imports @test-fakes, so the test build need not carry it.')
+const fakesMissing = lacks(testFakesScan(testWorker), [TEST_FAKES_CANARY, TEST_FAKES_PRINCIPAL], 'server/ops/test-fakes.ts')
+if (fakesMissing.length) {
+  bad = true
+  console.error(`FAIL  test fakes: the test build (${relative(root, testWorker)}) has ${fakesMissing.join(' and ')}, so the scan proves nothing.`)
+} else console.log('ok    test fakes: caught the test build.')
 
 // ---------- 10. the diagram frame's wrapper page ----------
 const WRAPPER_PATH = '/diagram-wrapper'
@@ -454,27 +393,13 @@ for (const [label, build, dir] of [['the product build', product, productDir], [
 const VIEWER_MODULE = /(^|\/)node_modules\/(pdfjs-dist|react-pdf|xlsx|shiki|@shikijs\/[a-z-]+)\//
 const VIEWER_SOURCE = /(^|\/)src\/(screens\/chat\/(panel\/(PdfView|Workbook|TextView|xlsx-read|xlsx\.worker)|ImageWindow)|lib\/(highlight|svg-size))\.tsx?($|\?)/
 const isViewer = id => VIEWER_MODULE.test(id) || VIEWER_SOURCE.test(id)
-// Static imports between built chunks, as check-bundle.mjs reads them. Not `import("./a.js")`.
-const STATIC_IMPORT = /\b(?:import|export)\s*(?:[\w*${},\s]*?\s*from\s*)?["']([^"']+\.js)["']/g
-/** The client output's files (relative, forward slashes) that load before Today shows: index.html's and their static imports. */
+/** The client output's files (relative, forward slashes) that load before Today shows. */
 function firstLoad(clientDir) {
-  const html = readFileSync(join(clientDir, 'index.html'), 'utf8')
-  const queue = [
-    ...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g),
-    ...html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*\bhref="([^"]+)"/g),
-  ].map(m => resolve(clientDir, m[1].replace(/^\//, '')))
-  if (queue.length === 0) fail(`${relative(root, clientDir)}/index.html names no module script. The build output changed shape.`)
-  const seen = new Set()
-  while (queue.length) {
-    const file = queue.pop()
-    if (seen.has(file)) continue
-    if (!existsSync(file)) fail(`${relative(root, file)} is imported but missing from the build.`)
-    seen.add(file)
-    for (const m of readFileSync(file, 'utf8').matchAll(STATIC_IMPORT)) {
-      queue.push(m[1].startsWith('.') ? resolve(dirname(file), m[1]) : resolve(clientDir, m[1].replace(/^\//, '')))
-    }
+  try {
+    return new Set(firstLoadFiles(clientDir).map(f => relative(clientDir, f).split(sep).join('/')))
+  } catch (e) {
+    return fail(e.message)
   }
-  return new Set([...seen].map(f => relative(clientDir, f).split(sep).join('/')))
 }
 function viewerScan({ clientDir, files }) {
   const list = join(clientDir, '..', 'client-chunks.json')

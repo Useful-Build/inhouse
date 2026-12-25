@@ -61,10 +61,23 @@ function build(dir, { html = '<p>ok</p>', clientModules = ['src/main.tsx'], work
   return dir
 }
 
-// The eval build as vite.config.ts makes it: the eval trace's module in its graph and its canary in its Worker.
+// Each canary and module the scans look for, written out here and checked against its source and the script below.
+const SCRIPTED = 'inhouse-scripted-model-canary-7f3c9b21'
+const CONTROLS = 'inhouse-test-controls-canary-5d81e0a7'
 const EVAL = 'inhouse-eval-trace-canary-5d1e8a40'
 const EVAL_MODULE = 'server/eval-trace/on.ts'
-const EVAL_OK = { workerJs: `const f = 'eval (${EVAL})'; const h = '${HEADER}'`, serverModules: ['server/index.ts', EVAL_MODULE, 'server/eval-trace/off.ts'] }
+const SHOP = 'inhouse-test-shop-canary-9c4e17b2'
+const SHOP_MODULE = 'server/egress/test-shop.ts'
+const FAKES = 'inhouse-test-fakes-canary-6b2f90d4'
+const FAKES_MODULE = 'server/ops/test-fakes.ts'
+const PRINCIPAL = 'm_test_fakes'
+
+// The test and eval builds as vite.config.ts makes them: everything each must carry.
+const TEST_OK = { workerJs: `const all = '${CANARY} ${SCRIPTED} ${CONTROLS} ${HEADER} ${SHOP} ${FAKES} ${PRINCIPAL}'; o.testShopHost = h`, serverModules: ['server/index.ts', SHOP_MODULE, FAKES_MODULE] }
+const EVAL_OK = { workerJs: `const f = 'eval (${EVAL}) ${HEADER} ${SHOP}'; o.testShopHost = h`, serverModules: ['server/index.ts', EVAL_MODULE, 'server/eval-trace/off.ts', SHOP_MODULE] }
+const ISSUER_OK = { server: { 'auth/test-issuer.ts': `export const c = '${CANARY}'` }, productTest: TEST_OK }
+/** `build` without one word in its Worker, or without one module in its graph. */
+const without = (build, gone) => ({ workerJs: build.workerJs.replace(gone, ''), serverModules: build.serverModules.filter(id => id !== gone) })
 
 function run({ server = {}, productTest = {}, product: productOpts = {}, productEval = EVAL_OK, demoWrapper = WRAPPER, demoViewers = VIEWERS } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'check-product-build-'))
@@ -95,15 +108,10 @@ test.each([
 })
 
 test('the issuer exists and the test build has the canary: the proof passes', () => {
-  const r = run({ server: { 'auth/test-issuer.ts': `export const c = '${CANARY}'` }, productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'` } })
-  expect(r.stdout).toContain('ok    server bundle: caught the test build')
+  const r = run(ISSUER_OK)
+  expect(r.stdout).toContain('ok    server bundle: caught the test issuer in the test build')
   expect(r.status).toBe(0)
 })
-
-// P3 PR0: the scripted model (app/test/scripted-model/) never ships, and once the server imports it the test build must
-// carry its canary. The canary is written out here, and checked against the module's own constant and the script's.
-const SCRIPTED = 'inhouse-scripted-model-canary-7f3c9b21'
-const ISSUER_OK = { server: { 'auth/test-issuer.ts': `export const c = '${CANARY}'` }, productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'` } }
 
 test('a mock part (any src/agent/mock-*.ts) in the product graph fails like mock.ts itself', () => {
   for (const id of ['src/agent/mock.ts', 'src/agent/mock-core.ts', 'src/agent/mock-check-rules.ts']) {
@@ -123,35 +131,19 @@ test.each([
   ['its module in the deployable Worker\'s graph', { serverModules: ['server/index.ts', 'test/scripted-model/index.ts'] }],
 ])('the scripted model ships: %s fails the check', (_name, product) => {
   const r = run({ ...ISSUER_OK, product })
-  // P4 wave 4: the message names the test controls too (was "has the test issuer or the scripted model").
   expect(r.stderr).toContain('has the test issuer, the scripted model or the test controls')
   expect(r.status).toBe(1)
 })
 
 test('the server imports @scripted-model: the test build must carry its canary', () => {
-  const server = { ...ISSUER_OK.server, 'egress/model.ts': "import { createScriptedModel } from '@scripted-model'" }
-  const without = run({ ...ISSUER_OK, server })
-  expect(without.stderr).toContain(`the server imports @scripted-model but the test build`)
-  expect(without.status).toBe(1)
-  const withIt = run({ server, productTest: { workerJs: `const c = '${CANARY}'; const s = '${SCRIPTED}'; const h = '${HEADER}'` } })
-  expect(withIt.stdout).toContain('ok    server bundle: caught the scripted model in the test build.')
-  expect(withIt.status).toBe(0)
+  const r = run({ ...ISSUER_OK, productTest: without(TEST_OK, SCRIPTED) })
+  expect(r.stderr).toContain(`no "${SCRIPTED}" in the test build`)
+  expect(r.status).toBe(1)
+  expect(run(ISSUER_OK).stdout).toContain('ok    server bundle: caught the scripted model in the test build.')
 })
 
-test('nothing imports @scripted-model yet: a note, and a test build without its canary passes', () => {
-  const r = run(ISSUER_OK)
-  expect(r.stdout).toContain('note  scripted model: no server source imports @scripted-model yet')
-  expect(r.status).toBe(0)
-  // A test file importing it doesn't count: only what the Worker can bundle.
-  const testOnly = run({ ...ISSUER_OK, server: { ...ISSUER_OK.server, 'egress/model.test.ts': "import { x } from '@scripted-model'" } })
-  expect(testOnly.status).toBe(0)
-})
-
-// P4 wave 4 (p4-w6.md OC 2): the test-build controls (server/ops/test-controls.ts, `@test-controls`, route 67) never ship,
-// and once the server imports them the test build must carry their canary. The canary is written out here.
-const CONTROLS = 'inhouse-test-controls-canary-5d81e0a7'
-const IMPORTS_CONTROLS = { ...ISSUER_OK.server, 'ops/alarm-now.ts': "import { runAlarmNow } from '@test-controls'" }
-
+// The test-build controls (server/ops/test-controls.ts, `@test-controls`, route 67) never ship, and the test build must
+// carry their canary.
 test('the controls canary is the module\'s and the script\'s', () => {
   expect(TEST_CONTROLS_CANARY).toBe(CONTROLS)
   expect(readFileSync(script, 'utf8')).toContain(`const CONTROLS_CANARY = '${CONTROLS}'`)
@@ -173,18 +165,10 @@ test('the off stand-in in the deployable Worker\'s graph passes', () => {
 })
 
 test('the server imports @test-controls: the test build must carry their canary', () => {
-  const without = run({ ...ISSUER_OK, server: IMPORTS_CONTROLS })
-  expect(without.stderr).toContain('the server imports @test-controls but the test build')
-  expect(without.status).toBe(1)
-  const withIt = run({ server: IMPORTS_CONTROLS, productTest: { workerJs: `const c = '${CANARY}'; const t = '${CONTROLS}'; const h = '${HEADER}'` } })
-  expect(withIt.stdout).toContain('ok    server bundle: caught the test controls in the test build.')
-  expect(withIt.status).toBe(0)
-})
-
-test('the routine tick\'s hook alone (routines/tick.ts) also makes the test build carry the controls\' canary', () => {
-  const r = run({ ...ISSUER_OK, server: { ...ISSUER_OK.server, 'routines/tick.ts': "import { afterTickBatch } from '@test-controls'" } })
-  expect(r.stderr).toContain('the server imports @test-controls but the test build')
+  const r = run({ ...ISSUER_OK, productTest: without(TEST_OK, CONTROLS) })
+  expect(r.stderr).toContain(`no "${CONTROLS}" in the test build`)
   expect(r.status).toBe(1)
+  expect(run(ISSUER_OK).stdout).toContain('ok    server bundle: caught the test controls in the test build.')
 })
 
 // P4 (p4-h1.md OC 4): the hub is its own Worker. The product Worker names hub/index/contract.ts as types only.
@@ -295,13 +279,8 @@ test('no eval build folder: a usage failure (exit 2), never a pass (failure 3)',
 
 // Part 7: the test shop override (server/egress/test-shop.ts, `@test-shop`). Ways it can fail, written down first: the
 // deployable Worker carries its module, its canary or the hub option's name (the product could then send an override);
-// once the server imports `@test-shop`, the test or the eval build lacks the canary or the module, so the scan proves
+// the test or the eval build lacks the canary or the module, so the scan proves
 // nothing; the script's canary or module path drifts from the module's and vite.config.ts's alias.
-const SHOP = 'inhouse-test-shop-canary-9c4e17b2'
-const SHOP_MODULE = 'server/egress/test-shop.ts'
-const SHOP_IMPORT = { 'egress/index.ts': "import { withTestShop } from '@test-shop'" }
-const shopIn = (opts) => ({ ...opts, workerJs: `${opts.workerJs ?? ''}; const t = '${SHOP}'; o.testShopHost = h`, serverModules: [...(opts.serverModules ?? ['server/index.ts']), SHOP_MODULE] })
-const SHOP_OK = { server: { ...ISSUER_OK.server, ...SHOP_IMPORT }, productTest: shopIn(ISSUER_OK.productTest), productEval: shopIn(EVAL_OK) }
 
 test('the test shop canary and module are the module\'s, the script\'s and the alias\'s (part 7)', () => {
   expect(TEST_SHOP_CANARY).toBe(SHOP)
@@ -314,7 +293,7 @@ test('the test shop canary and module are the module\'s, the script\'s and the a
   expect(readFileSync(join(app, 'hub/index/contract.ts'), 'utf8')).toContain('export type CallToolOptions = { testShopHost?: string }')
 })
 test('the test and eval builds carry the override and the deployable Worker doesn\'t: the check passes (part 7)', () => {
-  const r = run(SHOP_OK)
+  const r = run(ISSUER_OK)
   expect(r.stdout).toContain('ok    test shop: not in the deployable Worker')
   expect(r.stdout).toContain('ok    test shop: caught the test build.')
   expect(r.stdout).toContain('ok    test shop: caught the eval build.')
@@ -325,32 +304,26 @@ test.each([
   ['the option\'s name', { workerJs: 'o.testShopHost = h' }],
   ['its module', { serverModules: ['server/index.ts', SHOP_MODULE] }],
 ])('the deployable Worker carrying %s fails the check (part 7)', (_label, product) => {
-  const r = run({ ...SHOP_OK, product })
+  const r = run({ ...ISSUER_OK, product })
   expect(r.stderr).toContain('FAIL  test shop: the deployable Worker')
   expect(r.status).toBe(1)
 })
 test('the off stand-in in the deployable Worker\'s graph passes (part 7)', () => {
-  const r = run({ ...SHOP_OK, product: { serverModules: ['server/index.ts', 'server/egress/test-shop-off.ts'] } })
+  const r = run({ ...ISSUER_OK, product: { serverModules: ['server/index.ts', 'server/egress/test-shop-off.ts'] } })
   expect(r.stdout).toContain('ok    test shop: not in the deployable Worker')
   expect(r.status).toBe(0)
 })
 test.each([
-  ['the test build', 'no "inhouse-test-shop-canary-9c4e17b2"', { productTest: { ...ISSUER_OK.productTest, serverModules: ['server/index.ts', SHOP_MODULE] } }],
-  ['the test build', 'no server/egress/test-shop.ts module', { productTest: { workerJs: `const c = '${CANARY}'; const t = '${SHOP}'` } }],
-  ['the eval build', 'no "inhouse-test-shop-canary-9c4e17b2"', { productEval: { ...EVAL_OK, serverModules: [...EVAL_OK.serverModules, SHOP_MODULE] } }],
-  ['the eval build', 'no server/egress/test-shop.ts module', { productEval: { ...EVAL_OK, workerJs: `${EVAL_OK.workerJs}; const t = '${SHOP}'` } }],
+  ['the test build', `no "${SHOP}"`, { productTest: without(TEST_OK, SHOP) }],
+  ['the test build', `no ${SHOP_MODULE} module`, { productTest: without(TEST_OK, SHOP_MODULE) }],
+  ['the eval build', `no "${SHOP}"`, { productEval: without(EVAL_OK, SHOP) }],
+  ['the eval build', `no ${SHOP_MODULE} module`, { productEval: without(EVAL_OK, SHOP_MODULE) }],
 ])('the server imports @test-shop and %s has %s: the scan proves nothing (part 7)', (label, missing, opts) => {
-  const r = run({ ...SHOP_OK, ...opts })
-  expect(r.stderr).toContain(`FAIL  test shop: the server imports @test-shop but ${label}`)
+  const r = run({ ...ISSUER_OK, ...opts })
+  expect(r.stderr).toContain(`FAIL  test shop: ${label}`)
   expect(r.stderr).toContain(missing)
   expect(r.status).toBe(1)
 })
-test('nothing imports @test-shop: a note, and builds without it pass (part 7)', () => {
-  const r = run(ISSUER_OK)
-  expect(r.stdout).toContain('note  test shop: no server source imports @test-shop')
-  expect(r.status).toBe(0)
-})
-
 // Part 8: the test issuer's header (eval behind Access). Ways it can fail, written down first: the deployable Worker names
 // it, in any case (its authenticate.ts would read a second token source); the test or the eval build lacks it, so the
 // scan proves nothing and the eval build can't sign its people in behind Access; the script's name drifts from the module's.
@@ -381,13 +354,8 @@ test.each([
 
 // Part 9: the test-fakes hook (server/ops/test-fakes.ts, `@test-fakes`, route 76). Ways it can fail, written down first:
 // the deployable Worker or the eval build (deployed) carries its module or its canary (the impersonating `notify` and
-// run-scoped `hub` ops could then run there); once the server imports `@test-fakes`, the test build lacks the canary
+// run-scoped `hub` ops could then run there); the test build lacks the canary
 // or the module, so the scan proves nothing; the script's canary or module path drifts from the module's and the alias's.
-const FAKES = 'inhouse-test-fakes-canary-6b2f90d4'
-const FAKES_MODULE = 'server/ops/test-fakes.ts'
-const FAKES_IMPORT = { 'ops/fakes-hook.ts': "import { runTestFakesInWorker } from '@test-fakes'" }
-const PRINCIPAL = 'm_test_fakes'
-const FAKES_OK = { server: { ...ISSUER_OK.server, ...FAKES_IMPORT }, productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'; const f = '${FAKES}'; const p = '${PRINCIPAL}'`, serverModules: ['server/index.ts', FAKES_MODULE] } }
 
 test('the test-fakes canary and module are the module\'s, the script\'s and the alias\'s (part 9)', () => {
   expect(TEST_FAKES_CANARY).toBe(FAKES)
@@ -401,7 +369,7 @@ test('the test-fakes canary and module are the module\'s, the script\'s and the 
   expect(readFileSync(join(app, 'vite.config.ts'), 'utf8')).toContain(`'@test-fakes': fileURLToPath(new URL(mode === PRODUCT_TEST ? './${FAKES_MODULE}' : './server/ops/test-fakes-off.ts'`)
 })
 test('the test build carries the hook and the deployable Worker and the eval build don\'t: the check passes (part 9)', () => {
-  const r = run(FAKES_OK)
+  const r = run(ISSUER_OK)
   expect(r.stdout).toContain('ok    test fakes: not in the deployable Worker')
   expect(r.stdout).toContain('ok    test fakes: not in the eval build')
   expect(r.stdout).toContain('ok    test fakes: caught the test build.')
@@ -416,31 +384,25 @@ test.each([
   ['the deployable Worker', 'the synthetic principal in its source map', { product: { extra: { 'inhouse_product/index.js.map': `{"sourcesContent":["memberId: '${PRINCIPAL}'"]}` } } }],
   ['the eval build', 'the synthetic principal in its source map', { productEval: { ...EVAL_OK, extra: { 'inhouse_product/index.js.map': `{"sourcesContent":["${PRINCIPAL}"]}` } } }],
 ])('%s carrying %s fails the check (part 9)', (label, _what, opts) => {
-  const r = run({ ...FAKES_OK, ...opts })
+  const r = run({ ...ISSUER_OK, ...opts })
   expect(r.stderr).toContain(`FAIL  test fakes: ${label}`)
   expect(r.status).toBe(1)
 })
 test('the off stand-in in the deployable Worker\'s graph passes (part 9)', () => {
-  const r = run({ ...FAKES_OK, product: { serverModules: ['server/index.ts', 'server/ops/test-fakes-off.ts'] } })
+  const r = run({ ...ISSUER_OK, product: { serverModules: ['server/index.ts', 'server/ops/test-fakes-off.ts'] } })
   expect(r.stdout).toContain('ok    test fakes: not in the deployable Worker')
   expect(r.status).toBe(0)
 })
 test.each([
-  ['no "inhouse-test-fakes-canary-6b2f90d4"', { productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'; const p = '${PRINCIPAL}'`, serverModules: ['server/index.ts', FAKES_MODULE] } }],
-  ['no "m_test_fakes"', { productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'; const f = '${FAKES}'`, serverModules: ['server/index.ts', FAKES_MODULE] } }],
-  ['no server/ops/test-fakes.ts module', { productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'; const f = '${FAKES}'; const p = '${PRINCIPAL}'` } }],
-])('the server imports @test-fakes and the test build has %s: the scan proves nothing (part 9)', (missing, opts) => {
-  const r = run({ ...FAKES_OK, ...opts })
-  expect(r.stderr).toContain('FAIL  test fakes: the server imports @test-fakes but the test build')
+  [`no "${FAKES}"`, FAKES],
+  [`no "${PRINCIPAL}"`, PRINCIPAL],
+  [`no ${FAKES_MODULE} module`, FAKES_MODULE],
+])('the server imports @test-fakes and the test build has %s: the scan proves nothing (part 9)', (missing, gone) => {
+  const r = run({ ...ISSUER_OK, productTest: without(TEST_OK, gone) })
+  expect(r.stderr).toContain('FAIL  test fakes: the test build')
   expect(r.stderr).toContain(missing)
   expect(r.status).toBe(1)
 })
-test('nothing imports @test-fakes: a note, and builds without it pass (part 9)', () => {
-  const r = run(ISSUER_OK)
-  expect(r.stdout).toContain('note  test fakes: no server source imports @test-fakes')
-  expect(r.status).toBe(0)
-})
-
 // Part 10 (P6, #935 review): a build that would serve the diagram frame's wrapper page without its own `_headers` block
 // (so without its `frame-src 'none'`) fails before it can deploy. The passing fixtures above carry public/_headers as built.
 const WRAPPER_BLOCK = /\n\/diagram-wrapper\n(?:[ \t]+[^\n]*\n)+/
