@@ -605,6 +605,24 @@ describe('review round 1', () => {
     expect(liveTurn(h)).toBeUndefined()
   }))
 
+  it('every turn of a job is in the job\'s own chat: a step sent to another chat of the same person is refused', () => inAgent(async h => {
+    const { rootId, jobId } = await startJob(h)
+    const step = liveTurn(h)!
+    await d1Chat(`${CHAT}_b`, MEMBER)
+    const elsewhere = await h.core.submitTurn({
+      chatId: `${CHAT}_b`, by, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: [],
+      input: { clientTurnKey: `job_${jobId}_2`, text: 'x', priority: 'next', model: 'sonnet', attachments: [] },
+    }, { onEnd: { kind: 'job-step', id: `job-step:${jobId}:3` }, job: { jobId, gen: 0, n: 2 } })
+    expect(elsewhere).toEqual({ refused: { code: 'conflict' } })
+    h.push(step.turn_id, ...deferredEnd(5))
+    await settle()
+    expect(await h.core.resumeDeferred(`${CHAT}_b`, 'allow', questionOf(h))).toEqual({ refused: { code: 'not_found' } })
+    const resume = await h.core.resumeDeferred(CHAT, 'allow', questionOf(h))
+    if (!('turnId' in resume)) throw new Error(`refused ${JSON.stringify(resume)}`)
+    await settle()
+    expect(h.turns().filter(t => t.job_id === jobId).map(t => [t.turn_id, t.chat_id])).toEqual([rootId, step.turn_id, resume.turnId].map(id => [id, CHAT]))
+  }))
+
   it('two quick now messages that cut idle job turns never end the job stuck', () => inAgent(async h => {
     const { jobId } = await startJob(h)
     for (let i = 0; i < 2; i++) {
