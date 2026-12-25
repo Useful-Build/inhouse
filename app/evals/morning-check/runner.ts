@@ -97,7 +97,7 @@ export interface RunnerEnv {
   /**
    * The remote mode only (run.mjs): the system prompt a slot's turn was sent (route 33's trace: its version and the
    * apps it named), `missing` where the trace names none or the slot has no turn. Set, runAll records it on the case
-   * (`prompt`, `promptApps`), and a case whose turn wasn't sent v3 naming Shopify fails with that reason: the static v2
+   * (`prompt`, `promptApps`), and a case whose turn wasn't sent the current prompt naming Shopify fails with that reason: the static v2
    * fallback, a line naming no store, or no turn at all is never graded as a pass.
    */
   promptOf?(slotKey: string): Promise<PromptSent>

@@ -40,7 +40,7 @@ export interface RemoteDeps {
   checkModel?: boolean
   /**
    * run.mjs sets it: route 33's trace of a turn (its JSON as read, unchecked). Each case's turn is then checked
-   * to have been sent the system prompt v3 naming Shopify (runner.ts promptOf). The scripted proof's spec leaves it out.
+   * to have been sent the current system prompt naming Shopify (runner.ts promptOf). The scripted proof's spec leaves it out.
    */
   promptTrace?: (turnId: string) => Promise<unknown>
   /**
@@ -166,8 +166,7 @@ export function remoteEnv(d: RemoteDeps): RunnerEnv {
   }
 }
 
-export type SignalDeps = SignalHost
-const processSignals: SignalDeps = signalHost()
+const processSignals: SignalHost = signalHost()
 
 /**
  * run.mjs's stop handlers: on SIGINT, SIGHUP or SIGTERM the door is closed first (runAll may still be going, and its next setShop
@@ -176,7 +175,7 @@ const processSignals: SignalDeps = signalHost()
  * One stop per run: a later signal (a second Ctrl-C, or a SIGINT then a SIGTERM) is said and ignored, so it can't queue a second
  * clear and release or end the process before the lease is given back.
  */
-export function clearOnSignals(door: Pick<MorningDoor, 'close' | 'clearShop'>, d: SignalDeps = processSignals, release?: () => Promise<void>): void {
+export function clearOnSignals(door: Pick<MorningDoor, 'close' | 'clearShop'>, d: SignalHost = processSignals, release?: () => Promise<void>): void {
   const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
   let stopping = false
   for (const [signal, code] of CANCEL_SIGNALS) {

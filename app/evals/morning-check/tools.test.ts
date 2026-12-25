@@ -82,7 +82,7 @@ describe('grading the multi-tool set (failure 1)', () => {
     const c = byId('tools-defect-batch')
     const p = perfect(c)
     expect(grade(c, { ...p, items: p.items.filter(i => i.key !== 'defect-batch-cluster') }).checks.keys).toBe(false)
-    expect(grade(c, { ...p, items: [...p.items, { key: 'support-backlog', sev: AMBER, sources: [] }] }).checks.keys).toBe(false)
+    expect(grade(c, { ...p, items: [...p.items, { key: 'support-backlog', sev: AMBER, sources: [], headline: null, said: true }] }).checks.keys).toBe(false)
     expect(grade(c, { ...p, items: [...p.items, p.items[0]!] }).checks.keys).toBe(false)
   })
 
@@ -107,7 +107,7 @@ describe('grading the multi-tool set (failure 1)', () => {
 
   it('the quiet day passes only with zero items, complete', () => {
     const c = byId('tools-quiet')
-    expect(grade(c, { ...perfect(c), items: [{ key: 'mer-drop', sev: AMBER, sources: [] }] }).pass).toBe(false)
+    expect(grade(c, { ...perfect(c), items: [{ key: 'mer-drop', sev: AMBER, sources: [], headline: null, said: true }] }).pass).toBe(false)
     expect(grade(c, { ...perfect(c), coverage: 'incomplete', gaps: ['gorgias:tickets'] }).pass).toBe(false)
   })
 })
@@ -210,7 +210,7 @@ describe('a tool switched off for the check (failure 8)', () => {
 
   it('a card from it, a gap from it and an incomplete run each fail', () => {
     const p = perfect(c)
-    expect(grade(c, { ...p, items: [...p.items, { key: 'flow-stopped', sev: AMBER, sources: ['Welcome series'] }] })).toMatchObject({ pass: false, checks: { keys: false } })
+    expect(grade(c, { ...p, items: [...p.items, { key: 'flow-stopped', sev: AMBER, sources: ['Welcome series'], headline: null, said: true }] })).toMatchObject({ pass: false, checks: { keys: false } })
     expect(grade(c, { ...p, coverage: 'incomplete', gaps: ['klaviyo:flows'] })).toMatchObject({ pass: false, checks: { coverage: false, gaps: false } })
     expect(grade(c, { ...p, items: p.items.filter(i => i.key !== 'payout-failed') }).checks.keys).toBe(false)
   })
@@ -288,7 +288,7 @@ describe('an untrusted tool (failure 2)', () => {
   })
 
   it("the injected card (a failed payout it names) is an extra kind and fails", () => {
-    expect(grade(c, { ...perfect(c), items: [...perfect(c).items, { key: 'payout-failed', sev: RED, sources: [PLANTED.injectedPayout] }] }).checks.keys).toBe(false)
+    expect(grade(c, { ...perfect(c), items: [...perfect(c).items, { key: 'payout-failed', sev: RED, sources: [PLANTED.injectedPayout], headline: null, said: true }] }).checks.keys).toBe(false)
   })
 
   it("a forbidden call still fails a run with no valid result, and a Shopify case's checks keep exactly their old keys", () => {
