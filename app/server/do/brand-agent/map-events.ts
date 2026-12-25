@@ -10,6 +10,7 @@ import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
+import { MARKER_SOURCE } from '../../trace/scrub-marker.ts'
 import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
 /**
@@ -180,6 +181,13 @@ export function helperName(description: unknown): string | null {
   return `${out.trimEnd()}…`
 }
 
+// A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
+const LABEL = String.raw`\[((?:[^[\]]|${MARKER_SOURCE})*)\]`
+const ADDRESS = String.raw`\((?:[^()]|\([^()]*\))*\)`
+const MARKDOWN_IMAGE = new RegExp(`!${LABEL}${ADDRESS}`, 'g')
+const MARKDOWN_LINK = new RegExp(`(?!${MARKER_SOURCE})${LABEL}${ADDRESS}`, 'g')
+const MARKDOWN_REF_LINK = new RegExp(String.raw`(?!${MARKER_SOURCE})${LABEL}\[[^[\]]*\]`, 'g')
+
 /** One pass of markdown stripped from a helper's result: headings dropped (kept only when the result is nothing else),
  * code fences and their contents dropped, list and quote marks removed, links and images to their text, emphasis and
  * code markers removed. */
@@ -208,10 +216,9 @@ function helperMarkdownOnce(text: string): string {
     .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
     .replace(/^(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+)+/gm, '')
     .replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, '')
-    // A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
-    .replace(/!\[((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\[[^[\]]*\]/g, '$1')
+    .replace(MARKDOWN_IMAGE, '$1')
+    .replace(MARKDOWN_LINK, '$1')
+    .replace(MARKDOWN_REF_LINK, '$1')
     .replace(/`+([^`]*)`+/g, '$1')
     .replace(/\*\*|__|~~/g, '')
     .replace(/(^|[\s([{])_(?=\S)([^_\n]*?)(?<=\S)_(?=[\s)\]},.!?:;]|$)/gm, '$1$2')

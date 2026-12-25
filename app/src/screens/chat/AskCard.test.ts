@@ -634,24 +634,25 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     kind: 'exact', guardrail: 'unreviewed', reversible: false, title: 'Use kestreldesk_close_ticket in Kestrel Desk', lines: ARGS,
     tool: { accountId: 'mcp:kestreldesk', label: 'Kestrel Desk' }, approverKind: 'admins', can: { ...NONE, approve: true, deny: true }, ...o,
   })
+  /** Inputs past the ones a test is about, so some wait behind Show more. */
+  const extras = (n: number) => Array.from({ length: n }, (_, k) => `extra_${k + 1}: ${k + 1}`)
   const args = () => [...host.querySelectorAll('[data-arg]')].map(r => [r.querySelector('[data-arg-label]')?.textContent, r.querySelector('[data-arg-value]')?.textContent])
   test('it names the tool, says it is unreviewed and lists every argument by name and value, in full', async () => {
     await show({ actionId: AC, initial: write() })
     expect(host.querySelector('h3')?.textContent).toBe('Use kestreldesk_close_ticket in Kestrel Desk')
     expect(meta()).toEqual(['Kestrel Desk', "Needs an admin's approval"])
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so an admin approves each use.")
-    // Two rows on the card, the other two behind "Show 2 more" (the side panel).
-    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved']])
-    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 2 moreShow 2 more')
+    // The message its customer gets is in view with the rest, and nothing waits behind a button.
+    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes']])
+    expect(host.querySelector('[data-card-more]')).toBeNull()
     // The generic risk line gives way to the sentence, and the buttons are an admin's.
     expect(host.querySelector('[data-card-risk]')).toBeNull()
-    expect(buttons()).toEqual(['Show 2 more', 'Approve', 'Change something', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
   })
   test('the asker, a member, reads the same arguments and who it waits for, and may only withdraw', async () => {
     await show({ actionId: AC, initial: write({ waitingFor: 'an admin', can: { ...NONE, withdraw: true } }) })
     expect(text()).toContain('Waiting for an admin')
-    expect(args()).toHaveLength(2)
-    expect(buttons()).toEqual(['Show 2 more', 'Withdraw'])
+    expect([args().length, buttons()]).toEqual([4, ['Withdraw']])
   })
   // Stage 2 S-40: a member's write to the tool an admin marked "members can approve" (and an admin's own write) is a card its
   // asker answers: still exact, every argument, and its sentence says each use needs its own OK, never that an admin approves.
@@ -659,8 +660,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: AC, initial: write({ approverKind: 'person' }) })
     expect(meta()).toEqual(['Kestrel Desk', 'Needs your approval'])
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.")
-    expect(args()).toHaveLength(2)
-    expect(buttons()).toEqual(['Show 2 more', 'Approve', 'Change something', 'No'])
+    expect([args().length, buttons()]).toEqual([4, ['Approve', 'Change something', 'No']])
   })
   test('Approve sends the rev read, and nothing else from the card', async () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
@@ -706,16 +706,16 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(document.querySelectorAll('[data-card-sheet] [data-card-rows] li')).toHaveLength(4)
   })
   test('Show N more opens the side panel with every argument, and Approve and No are there too', async () => {
-    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
-    expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status'])
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`, ...extras(6)] }) })
+    expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status', 'Customer note', 'Notify customer', 'Body', 'Extra 1', 'Extra 2', 'Extra 3'])
     await openPanel('Show 3 more')
-    expect(panelArgs()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG]])
+    expect(panelArgs()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG], ...extras(6).map((_, k) => [`Extra ${k + 1}`, String(k + 1)])])
     const footer = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].map(b => b.textContent)
     expect(footer).toEqual(['Approve', 'Change something', 'No'])
   })
   test('Approve in the panel answers once from the card as it was read, closes the panel and puts focus on the card\'s heading', async () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
-    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`, ...extras(6)] }) })
     await openPanel('Show 3 more')
     const approve = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].find(b => b.textContent === 'Approve') as HTMLButtonElement
     await act(async () => { approve.click(); approve.click() })
@@ -727,7 +727,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(document.activeElement).toBe(host.querySelector('h3'))
   })
   test('a long value in the panel is folded behind Show all, its whole text there; the same button folds it back', async () => {
-    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`, ...extras(6)] }) })
     await openPanel('Show 3 more')
     const folded = [...document.querySelectorAll('[data-card-sheet] [data-arg-folded]')]
     expect(folded.map(v => v.textContent)).toEqual([LONG])
@@ -746,11 +746,11 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   })
   // Up to 5,000 values. Ways it could break: a row past the first is dropped (never reachable), the count is wrong,
   // or the button moves focus away.
-  test('4,000 values: the card shows 2 rows and Show 3,998 more; the panel lists the first 40, then Show all 4,000 details shows every row in order', async () => {
+  test('4,000 values: the card shows 8 rows and Show 3,992 more; the panel lists the first 40, then Show all 4,000 details shows every row in order', async () => {
     const lines = Array.from({ length: 4000 }, (_, k) => `rows[${k}]: ${k}`)
     await show({ actionId: AC, initial: write({ lines }) })
-    expect(args()).toHaveLength(2)
-    await openPanel('Show 3,998 more')
+    expect(args()).toHaveLength(8)
+    await openPanel('Show 3,992 more')
     expect(panelArgs()).toHaveLength(40)
     expect(panelArgs()[39]).toEqual(['rows[39]', '39'])
     const button = document.querySelector('[data-card-sheet] [data-args-show-all]') as HTMLButtonElement
@@ -776,7 +776,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
     expect(host.querySelector('[data-card-joiners]')).toBeNull()
     // A joiner in a row the card doesn't show is noted in the panel, not on the card.
-    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', lines: ['a: 1', 'b: 2', `note: ${JSON.stringify(persian)}`] }) })
+    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', lines: [...extras(8), `note: ${JSON.stringify(persian)}`] }) })
     expect(host.querySelector('[data-card-joiners]')).toBeNull()
   })
 })
