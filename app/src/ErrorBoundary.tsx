@@ -8,12 +8,10 @@ import { hashBar } from './shell/hash-bar'
 import { demoCrash, reportError } from './report-error'
 
 /** Last line of defence: a short message and a way out, instead of a white screen. Reload keeps every change. */
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; message: string }> {
-  state = { failed: false, message: '' }
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
 
-  static getDerivedStateFromError(error: unknown) {
-    return { failed: true, message: error instanceof Error ? error.message : String(error) }
-  }
+  static getDerivedStateFromError() { return { failed: true } }
 
   componentDidCatch(error: unknown) {
     console.error('Inhouse: the app crashed.', error)
@@ -61,8 +59,8 @@ const CHUNK_ERROR = /dynamically imported module|Importing a module script faile
  * Going to another page remounts it; moving to another tool, chat or settings tab (`resetKey`) clears the error
  * without remounting a healthy screen.
  */
-export class RouteBoundary extends Component<{ children: ReactNode; name: string; resetKey: string }, { failed: boolean; message: string; chunk: boolean }> {
-  state = { failed: false, message: '', chunk: false }
+export class RouteBoundary extends Component<{ children: ReactNode; name: string; resetKey: string }, { failed: boolean; chunk: boolean }> {
+  state = { failed: false, chunk: false }
 
   componentDidUpdate(prev: { resetKey: string }) {
     if (prev.resetKey !== this.props.resetKey && this.state.failed) this.retry()
@@ -70,7 +68,7 @@ export class RouteBoundary extends Component<{ children: ReactNode; name: string
 
   static getDerivedStateFromError(error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    return { failed: true, message, chunk: CHUNK_ERROR.test(message) }
+    return { failed: true, chunk: CHUNK_ERROR.test(message) }
   }
 
   componentDidCatch(error: unknown) {
@@ -78,7 +76,7 @@ export class RouteBoundary extends Component<{ children: ReactNode; name: string
     reportError('route', error)
   }
 
-  retry = () => this.setState({ failed: false, message: '', chunk: false })
+  retry = () => this.setState({ failed: false, chunk: false })
 
   render() {
     if (!this.state.failed) return <>{demoCrash() === 'screen' && <DemoCrash />}{this.props.children}</>

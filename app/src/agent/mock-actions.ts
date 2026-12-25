@@ -532,9 +532,6 @@ export class MockActions {
     for (const row of this.rows) this.settled(row)
   }
   /**
-   * A card in its hold goes back to waiting: with the server's words for why, its buttons back, no permission behind
-   * it any more, an `action.updated` and a notice to its approver.
-   *
    * The member's own Larkdesk card follows the mark, as the server's answer and claim read it. Marked, it's
    * theirs to answer (a person card, Approve and No); not marked, it waits for an admin and they may withdraw it. An approval
    * whose mark was removed during the hold isn't sent: it waits again (true when it sent the card back).
@@ -576,6 +573,10 @@ export class MockActions {
     this.memberApproves(row)
   }
 
+  /**
+   * An approved card that didn't go out goes back to waiting: with the server's words for why (`why`), its buttons back, no
+   * permission behind it any more, an `action.updated` and a notice to its approver.
+   */
   private sendBack(row: Row, why: string) {
     const { permissionId: _p, ...card } = row.card
     row.sendAtMs = null

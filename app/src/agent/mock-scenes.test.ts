@@ -59,9 +59,7 @@ describe("the dates written in Today's scenes (failure 6)", () => {
 })
 
 describe("the demo's picks (as the server builds them)", () => {
-  it("Normal: the sample store reads Shopify only (its other tools have no questions yet) and Today has Orders, Stock and Money cards, so the repeat customers lead stands among Shopify's starters, by topic", async () => {
-    // The title predates the other tools' questions: the sample store now reads ShipBob and Gorgias with questions too,
-    // so the repeat customers lead stands in the middle beside each tool's open starter.
+  it("Normal: the repeat customers lead stands in the middle, beside each tool's open starter", async () => {
     const p = await picks('Normal')
     expect(p.sets[0]!.map(c => [c.id, c.kind, c.tag])).toEqual([
       ['starter:shipbob:1', 'lead', 'ShipBob'], ['starter:gorgias:0', 'lead', 'Gorgias'], ['lead:repeat-customers', 'lead', 'Shopify'], ['starter:mcp:larkdesk', 'lead', 'Larkdesk'], ['routine:monday-review', 'routine', 'Routine'],
@@ -73,9 +71,7 @@ describe("the demo's picks (as the server builds them)", () => {
     expect(new Set(p.sets.flat().map(c => c.tool))).toEqual(new Set(['shopify', 'shipbob', 'gorgias', 'mcp:larkdesk', 'higgsfield', null]))
   })
 
-  it('Quiet day: no cards on Today, so the four store leads show by topic, the sales change in the middle', async () => {
-    // The title predates the other tools' questions: the store's two strongest leads stand in the middle, a ShipBob and a
-    // Gorgias starter beside them, and the other three leads come in the next two sets.
+  it('Quiet day: the sales change leads in the middle beside a starter from ShipBob and Gorgias, and the other leads come in the next sets', async () => {
     const p = await picks('Quiet day')
     expect(p.sets[0]!.map(c => [c.id, c.tag])).toEqual([
       ['starter:shipbob:0', 'ShipBob'], ['starter:gorgias:0', 'Gorgias'], ['lead:sales-change', 'Shopify'], ['starter:mcp:larkdesk', 'Larkdesk'], ['routine:monday-review', 'Routine'],
