@@ -1302,7 +1302,7 @@ describe('tokens, count_tokens and the audit row', () => {
     expect(await stored(b.turnId)).toEqual([{ n: 0, tool: 'Bash' }])
   }))
 
-  it("a turn's start says auditLate exactly when its audit route stays open until released", () => inAgent(async h => {
+  it("a person's turn's start says auditLate exactly when its audit route stays open until released", () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-late1'))
     await settle()
     const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(s => s.runId === a.turnId)!

@@ -475,7 +475,9 @@ export class AgentCoreStart extends AgentCoreState {
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
-        actions, context, toolStamp, auditLate: LAST_ROUTES.includes('audit'), storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK,
+        actions, context, toolStamp,
+        // A store check's read budget counts its stored calls (egress/read-budget.ts), so each is stored before it runs.
+        auditLate: LAST_ROUTES.includes('audit') && t.owner_id !== SYSTEM_MEMBER_ID, storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK,
         // Nobody writes next in a routine's task or a store check's: kept, it would only take a waiting person's place.
         keepSession: SPEED_SWITCHES.SESSION_KEEP && t.owner_id !== SYSTEM_MEMBER_ID, live: SPEED_SWITCHES.STREAM_LIVE,
         titleFrom: titleFromOf({

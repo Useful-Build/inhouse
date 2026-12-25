@@ -5,7 +5,8 @@
 // tool's areas as gaps. The brand's own tools (Shopify, code_run) aren't budgeted: the store is the check's main read and
 // pages by design.
 //
-// Counted from `tool_calls` (the turn's own allowed calls, written by the runner's hook before each call reaches here),
+// Counted from `tool_calls` (the turn's own allowed calls, written by the runner's hook before each call reaches here:
+// a system member's turn never sends its audit entries in the background, do/brand-agent/core-start.ts `auditLate`),
 // so every egress isolate sees the same count. A connection's hub tools are named `<slug>_<tool>`, so its calls are the
 // rows under that prefix; a store tool whose name happens to start with the same word counts against it too, which can
 // only end that connection's reads early, never let one run longer. Other turns (a person's chat, a team routine) pay one

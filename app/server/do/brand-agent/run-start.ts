@@ -65,7 +65,7 @@ export interface StartInput {
   titleFrom?: string
   /**
    * The audit route stays open until the run's `released` (`LAST_ROUTES` holds `audit`: the `AUDIT_BACKGROUND` switch),
-   * so the start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   * so a person's start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
    */
   auditLate?: boolean
   /**
