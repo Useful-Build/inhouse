@@ -282,6 +282,10 @@ const LIST_ITEM = /^ *(?:> ?)* *(?:[-*+]|\d+[.)]) /
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
+/** Parts any `[…](…)` still in the text with a space, so it reads as text and no link or image: the strip keeps a
+ *  secret's marker as a label and reads only one level of brackets in an address. */
+const partLinkShapes = (text: string): string => text.replace(/(\[[^\]]*\])(?=\([^)]*\))/g, '$1 ')
+
 /**
  * The text's lines, markdown stripped and blank ones dropped, and which of them were list items. A line that ends with a
  * colon takes the next one, and a wrapped line (it starts lowercase, and is no list item) rejoins its own; a table row
@@ -350,7 +354,7 @@ function helperReport(text: string): string {
 /**
  * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first whole
  * sentence, a list item's only when no other line has one, else the first line, never a table row while there is
- * another; markdown stripped, spaces and control marks made one, known secrets scrubbed, then cut to
+ * another; markdown stripped, spaces and control marks made one, known secrets scrubbed, no link shape left, then cut to
  * `HELPER_SUMMARY_MAX_CHARS`. Null when nothing is left (empty, only whitespace or markdown).
  */
 export function helperSummary(text: string, known: readonly string[] = []): string | null {
@@ -365,7 +369,8 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
   // A secret found only now can run across lines, so only the scrubbed whole is safe to pick from.
-  const units = clean === flat ? lines : [clean]
+  // Parted after the scrub, which can put a marker before a bracket; scrubbed again, as parting must join up no secret.
+  const units = (clean === flat ? lines : [clean]).map(unit => scrubSecrets(partLinkShapes(unit), known))
   const prose = units.filter(line => !line.startsWith('|'))
   // A list item is a detail, so its full stop counts only when no other line holds a sentence.
   const ranked = [...prose.filter(line => !items.has(line)), ...prose.filter(line => items.has(line))]

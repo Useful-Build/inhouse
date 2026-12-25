@@ -83,6 +83,26 @@ test.prop([fc.oneof(findingWords, fc.string({ unit: 'binary', maxLength: 300 }))
   },
 )
 
+test.each([
+  [`${KNOWN}()`, '[secret:known] ()'],
+  [`${KNOWN}(x)`, '[secret:known] (x)'],
+  [`[${KNOWN}](x)`, '[secret:known]'],
+  [`[[${KNOWN}]](x)`, '[[[secret:known]]](x)'],
+  [`[${KNOWN}]()`, '[secret:known]'],
+  [`!${KNOWN}()`, 'secret:known'],
+  [`!${KNOWN}(((x)))`, '![secret:known] (((x)))'],
+  // Split by markdown, so the secret is only whole, and hidden, after the strip.
+  [`wrk-**secret-value-9f8e7d6c5b**(x)`, '[secret:known] (x)'],
+  ['[a](((b)))', '[a] (((b)))'],
+])('a finding keeps no link or image shape once a secret is hidden: %j', (result, finding) => {
+  expect(helperSummary(result, [KNOWN])).toBe(finding)
+  expect(helperSummary(finding, [KNOWN])).toBe(finding)
+})
+
+test.each([`a[${KNOWN}]b(c)`, `(${KNOWN})[x]`])('a secret with brackets of its own is hidden whole: %j', (secret) => {
+  expect(helperSummary(`Key ${secret}(x) set.`, [secret])).toBe('Key [secret:known] (x) set.')
+})
+
 const plainWords = fc.array(fc.constantFrom('refunds', 'rose', '$27.96', 'Monday'), { minLength: 1, maxLength: 12 }).map(xs => xs.join(' '))
 test.prop([fc.array(fc.tuple(plainWords, plainWords), { minLength: 1, maxLength: 8 })], { numRuns: runs('default') })(
   'a long finding is never cut inside a bracket',
