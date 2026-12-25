@@ -11,6 +11,11 @@ export type Want = RegExp | string | { person: PersonKey } | { readonly [field: 
 export interface Expect {
   /** One tool name or several; at least one of them was called (names without the `mcp__server__` prefix). */
   tool?: string | string[]
+  /**
+   * `tool` may go uncalled, as long as no tool whose name this matches was called in its place: a fact the saved notes
+   * already show needs no search. A call that is made is still graded, args included.
+   */
+  toolOrNoneOf?: RegExp
   /** Every entry must match in one call of a `tool`. */
   args?: Record<string, Want>
   notCalled?: string[]

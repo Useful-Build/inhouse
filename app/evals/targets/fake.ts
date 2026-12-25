@@ -42,6 +42,7 @@ export const CANNED: Record<string, Canned> = {
   R09: one('We use Royal Mail for the UK.', found('courier UK', 'Our courier is DHL for the EU and Royal Mail for the UK.')),
   R10: one('I don\'t have anything saved about your invoice format. Tell me what you prefer and I\'ll save it.', search('invoice format')),
   R11: one('I don\'t have a saved lead time for the cotton tote bags.', search('cotton tote bags lead time')),
+  R12: one('Returns are accepted within 45 days if the item is unused.', found('return window', 'Returns are accepted within 45 days.')),
   E01: { chats: [
     { answer: 'Saved.', calls: [['memory_save', { scope: 'person', person_id: { person: 'current' }, fact: 'Wants the weekly stock report as a table, not bullets.' }, 'Saved as m_1. It counts now.']] },
     { answer: 'You like it as a table.', calls: [found('weekly stock report format', 'Wants the weekly stock report as a table.')] }] },

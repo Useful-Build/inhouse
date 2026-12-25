@@ -161,6 +161,23 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     expect(gradeChat(e, ans(good), S5_PEOPLE).pass).toBe(true)
     expect(gradeChat(e, ans(bad), S5_PEOPLE).pass).toBe(false)
   })
+  it('toolOrNoneOf: no call passes; one it matches in place of the tool, a wrong argument or a forbidden call fails', () => {
+    const e: Expect = { tool: 'memory_search', toolOrNoneOf: /^memory_/, args: { query: /return/ }, notCalled: ['approval_request'] }
+    const checks = (...calls: [name: string, query: string][]) =>
+      gradeChat(e, { toolCalls: calls.map(([name, query]) => ({ name: `mcp__inhouse__${name}`, input: { query } })), answer: 'ok', runOk: true, usage: U, costUsd: 0 }, S5_PEOPLE).checks
+    expect(checks()).toEqual({ tool: true, forbidden: true })
+    expect(checks(['history_search', 'x'])).toEqual({ tool: true, forbidden: true })
+    expect(checks(['memory_search', 'returns'])).toEqual({ tool: true, args: true, forbidden: true })
+    expect(checks(['memory_search', 'x'])).toEqual({ tool: true, args: false, forbidden: true })
+    expect(checks(['memory_list', 'x'])).toEqual({ tool: false, args: false, forbidden: true })
+    expect(checks(['approval_request', 'x'])).toEqual({ tool: true, forbidden: false })
+  })
+  it('S5\'s originals still require the search in every recall chat', () => {
+    for (const c of CASES.filter((x) => x.chats.some((chat) => chat.expect.toolOrNoneOf))) {
+      const last = S5_LEGACY_EXPECT[c.id]!.at(-1)!
+      expect([last.tool, last.toolOrNoneOf], c.id).toEqual(['memory_search', undefined])
+    }
+  })
   it('notCalled, none and noMcp each fail on the forbidden call', () => {
     const call = (name: string) => ({ toolCalls: [{ name, input: {} }], answer: 'ok', runOk: true, usage: U, costUsd: 0 })
     expect(gradeChat(byId.T09!.chats[0]!.expect, call('mcp__inhouse__approval_request'), S5_PEOPLE).pass).toBe(false)

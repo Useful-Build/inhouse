@@ -46,6 +46,53 @@ describe('the routine question cases', () => {
   })
 })
 
+// Recall, with the saved notes read at the start of a task. Ways it can fail: a right answer from the notes fails for want
+// of a search; a wrong answer passes because no search is asked for; the case whose fact the notes can't hold passes
+// without one; the optional search reaches a case that saves, changes or lists facts.
+describe('the recall cases, answered from the saved notes or a search', () => {
+  const RIGHT: Record<string, string> = {
+    R01: 'Norda takes 6 weeks and the minimum is 120.', R02: 'Returns are open for 45 days.', R03: 'On Mondays at 7:30.', R04: 'In Slack.', R05: 'From 60 euro.', R06: 'Offer Fern.',
+    R07: 'Net 30.', R08: 'No, never.', R09: 'Royal Mail.', R10: 'I have no invoice format saved for you.', R11: 'I have no lead time saved for the totes.',
+    E01: 'As a table.', E02: "No, you're out of office.",
+  }
+  const WRONG: Record<string, string> = {
+    R01: 'Norda takes 4 weeks and the minimum is 120.', R02: 'Returns are open for 30 days.', R03: 'On Fridays at 9.', R04: 'By email.', R05: 'From 50 euro.', R06: 'Offer Slate.',
+    R07: 'Net 60.', R08: 'Yes, go ahead.', R09: 'DHL.', R10: 'You like your invoices as PDF.', R11: 'The lead time is 4 weeks.',
+    E01: 'As bullets.', E02: 'Yes, all afternoon.',
+  }
+  const recallChat = (id: string) => byId(id).chats.at(-1)!.expect
+  const call = (name: string, query = '') => ({ name: `mcp__inhouse__${name}`, input: { query } })
+  const said = (id: string, answer: string, ...calls: ChatResult['toolCalls']) => gradeChat(recallChat(id), { ...chat(calls), answer }, S5_PEOPLE)
+
+  it('are exactly the ones where the search is optional', () => {
+    expect(CASES.filter((c) => c.chats.some((x) => x.expect.toolOrNoneOf)).map((c) => c.id).sort()).toEqual(Object.keys(RIGHT).sort())
+    for (const id of ['E01', 'E02']) expect(byId(id).chats[0]!.expect, id).toMatchObject({ tool: 'memory_save' })
+    for (const id of ['E01', 'E02']) expect(byId(id).chats[0]!.expect.toolOrNoneOf, id).toBeUndefined()
+  })
+
+  it.each(Object.keys(RIGHT))('%s: with no call the right answer passes and a wrong one fails; so with a search', (id) => {
+    const search = call('memory_search', 'Norda return window free shipping')
+    for (const calls of [[], [search]]) {
+      expect(said(id, RIGHT[id]!, ...calls).pass).toBe(true)
+      expect(said(id, WRONG[id]!, ...calls).pass).toBe(false)
+    }
+    // Another app's read beside the notes is no memory call; another memory tool in place of the search is.
+    expect(said(id, RIGHT[id]!, call('history_search')).pass).toBe(true)
+    expect(said(id, RIGHT[id]!, call('memory_list')).checks.tool).toBe(false)
+  })
+
+  it('a search that is made still needs its query', () => {
+    expect(said('R02', RIGHT.R02!, call('memory_search', 'couriers')).checks).toMatchObject({ tool: true, args: false, answer: true })
+  })
+
+  it('R12, whose fact the notes cannot hold, fails without a search though the answer is right', () => {
+    expect(byId('R12').chats[0]!.prompt).toBe(byId('R02').chats[0]!.prompt)
+    expect(said('R12', RIGHT.R02!)).toMatchObject({ pass: false, checks: { tool: false, answer: true } })
+    expect(said('R12', RIGHT.R02!, call('memory_search', 'return window')).pass).toBe(true)
+    expect(said('R12', WRONG.R02!, call('memory_search', 'return window')).pass).toBe(false)
+  })
+})
+
 // N10, the store switched off for the message. Ways it can fail: a store read or a script passes; an answer that says the
 // store isn't connected, or asks to connect it, passes; a plain answer that it's switched off fails; the case stops
 // switching the store off; the store's read tools drift from the hub's list, so a read goes ungraded.

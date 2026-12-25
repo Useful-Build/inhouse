@@ -48,6 +48,11 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
     expect(report.recallSplit).toEqual(s5.recallSplit)
   })
 
+  it('memory searched counts the searches made, not an answer from the saved notes', () => {
+    const rows = s5Rows(false).map((r) => (r.cat === 'recall' ? { ...r, called: [], checks: { ...r.checks, tool: true } } : r))
+    expect(buildReport(CASES, rows, META).recallSplit).toMatchObject({ searched: 21, n: 42 })
+  })
+
   it('tool choice strict is choice plus connector: 55/60', () => {
     expect(report.toolChoiceStrict).toMatchObject({ pass: 55, n: 60 })
   })
