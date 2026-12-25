@@ -106,6 +106,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   refreshMemory = (): Promise<void> => Promise.resolve()
   refresh = (): Promise<void> => Promise.resolve()
   showLibrary = (): (() => void) => () => undefined
+  libraryVisit = (): Promise<void> => Promise.resolve()
   /** Every month's usage comes with the sample data. */
   loadUsageMonth = (): Promise<void> => Promise.resolve()
   uploadsFiles = (): boolean => false

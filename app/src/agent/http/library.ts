@@ -16,6 +16,8 @@ export const PLACES: LibraryPlace[] = [
 export const LIBRARY_PAGE = 100
 /** Row 63's name header (`LIBRARY_FILE_NAME_HEADER`). */
 const FILE_NAME_HEADER = 'X-File-Name'
+/** Row 62's header for a list without the files' text (`LIBRARY_TEXT_HEADER`): the cards read their own (TextCard.tsx). */
+const NO_TEXT = { 'x-inhouse-library-text': 'none' }
 /** An upload may take longer than a JSON call: a 50 MB file on a slow line. */
 const UPLOAD_TIMEOUT_MS = 5 * 60_000
 
@@ -29,7 +31,7 @@ export function readLibraryPage(http: Transport, cursor?: string, deleted = fals
   const q = new URLSearchParams({ limit: String(LIBRARY_PAGE) })
   if (cursor !== undefined) q.set('cursor', cursor)
   if (deleted) q.set('deleted', '1')
-  return http.call({ method: 'GET', path: `/api/library?${q}`, schema: 'libraryPage' })
+  return http.call({ method: 'GET', path: `/api/library?${q}`, schema: 'libraryPage', headers: NO_TEXT })
 }
 
 /** Every live file (or every deleted one), page by page. */

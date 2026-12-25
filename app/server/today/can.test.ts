@@ -349,6 +349,33 @@ describe('GET /api/today `can`', () => {
     expect(await stopWasSent(db, { kind: 'late-orders', itemId: await itemId('late-orders', DAY) }, NOW)).toBe(false)
   })
 
+  /** Gives the newest action an id that sorts before the others', as a random id may: no read may go by it. */
+  const sortFirst = (id: string) => db.prepare('UPDATE outbox_actions SET id = ? WHERE id = ?').bind(id, `ac_can${n}`).run()
+
+  it('a stop and its undo at one time count in the order they were made (failure 8)', async () => {
+    await listing7()
+    await sent(STOP, { atMs: NOW - 4 * HOUR })
+    await sent(ALLOW, { atMs: NOW - 4 * HOUR })
+    await sortFirst('ac_a2')
+    expect(await label()).toBe('Stop overselling')
+    await sent(ALLOW, { atMs: NOW - 3 * HOUR })
+    await sent(STOP, { atMs: NOW - 3 * HOUR })
+    await sortFirst('ac_a1')
+    expect(await label()).toBe('Handle what’s left')
+    // One in a batch and one alone too.
+    await sent(STOP, { atMs: NOW - 2 * HOUR, item: true })
+    await sent(ALLOW, { atMs: NOW - 2 * HOUR })
+    expect(await label()).toBe('Stop overselling')
+  })
+
+  it('of two permissions refused at one time, the first asked for is named', async () => {
+    await tried('failed', NOW - HOUR, { missingScope: 'write_products' })
+    await tried('failed', NOW - HOUR, { missingScope: 'write_inventory' })
+    await sortFirst('ac_a1')
+    const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![await itemId('oversold', DAY)]!
+    expect('step' in c && c.step.text).toContain('write_products')
+  })
+
   it('a returns card says units were already added by an earlier fix, since the store still lists the return after it', async () => {
     const kind = 'returns-not-restocked'
     const id = await itemId(kind, DAY)

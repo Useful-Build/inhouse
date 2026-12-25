@@ -31,19 +31,20 @@ export function stoppedNames(rows: readonly StopRow[], stop: string, undo: strin
 
 /**
  * The changes `stoppedNames` reads, in this store. A stop counts once it went out; an undo as soon as it may have, and
- * when the store answered that the record was already back.
+ * when the store answered that the record was already back. Two at one time stay in the order they were made (`rowid`):
+ * a stop and its undo swapped would say the opposite.
  */
 export const stopRows = (db: D1Database, stops: readonly { stop: string; undo: string }[], shop: string, nowMs: number): Promise<StopRow[]> => all<StopRow>(db, stmt(
   `SELECT operation, COALESCE(json_extract(args, '$.variantId'), json_extract(args, '$.productId')) AS record, detail FROM (
-     SELECT a.operation, a.args_json AS args, a.detail_json AS detail, a.state, a.result_json AS result, a.scope_json AS scope, a.updated_at_ms, COALESCE(a.claimed_at_ms, a.updated_at_ms) AS at_ms
+     SELECT a.operation, a.args_json AS args, a.detail_json AS detail, a.state, a.result_json AS result, a.scope_json AS scope, a.updated_at_ms, COALESCE(a.claimed_at_ms, a.updated_at_ms) AS at_ms, a.rowid AS made
        FROM outbox_actions a WHERE a.kind = 'single' AND a.updated_at_ms > ?1
      UNION ALL
-     SELECT a.operation, i.args_json, i.detail_json, i.state, i.result_json, a.scope_json, a.updated_at_ms, COALESCE(i.claimed_at_ms, i.updated_at_ms)
+     SELECT a.operation, i.args_json, i.detail_json, i.state, i.result_json, a.scope_json, a.updated_at_ms, COALESCE(i.claimed_at_ms, i.updated_at_ms), a.rowid
        FROM outbox_actions a JOIN outbox_items i ON i.action_id = a.id WHERE a.kind = 'batch' AND a.updated_at_ms > ?1)
    WHERE json_extract(scope, '$.shop') = ?2
      AND ((operation IN (SELECT value FROM json_each(?3)) AND state = 'sent')
        OR (operation IN (SELECT value FROM json_each(?4)) AND (state IN ('sending', 'sent', 'needs_check') OR json_extract(result, '$.already'))))
-   ORDER BY at_ms`, nowMs - STOP_COUNTS_MS, shop, JSON.stringify(stops.map(s => s.stop)), JSON.stringify(stops.map(s => s.undo))))
+   ORDER BY at_ms, made`, nowMs - STOP_COUNTS_MS, shop, JSON.stringify(stops.map(s => s.stop)), JSON.stringify(stops.map(s => s.undo))))
 
 /** One restock a fix of returns sent: the item and place by their Shopify ids. `unclear`: nobody has said whether it went out. */
 export interface Restock { item: string; location: string; units: number; atMs: number; unclear: boolean }
