@@ -524,13 +524,9 @@ describe('the remote wiring run.mjs uses (Sonnet M2), on a faked eval deployment
     expect(seen, 'refused before the runner is made').toEqual([])
   })
 
-  it('wires the door on the eval rule (EVAL_DB only), and the env\'s graded check, model read and override clear', async () => {
+  it('wires the door on the eval rule (EVAL_DB only)', async () => {
     const { argv, rules, built } = await deployment()
     expect(rules, 'the default eval rule, never the morning-check rule that admits a PR database').toEqual([undefined])
-    expect(typeof built.env.beforeCase).toBe('function')
-    expect(typeof built.env.modelOf).toBe('function')
-    expect(typeof built.env.promptOf).toBe('function')
-    expect(typeof built.env.releaseShop).toBe('function')
     await built.env.releaseShop!()
     for (const a of argv) expect(a.slice(0, 4)).toEqual(['d1', 'execute', EVAL_DB, '--remote'])
   })

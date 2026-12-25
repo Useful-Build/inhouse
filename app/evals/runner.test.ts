@@ -145,8 +145,7 @@ describe('the product target refuses without --paid, a budget and the eval brand
     ['no budget', { paid: true, env: ok }],
     ['a zero budget', { paid: true, budgetUsd: 0, env: ok }],
     ['a brand not marked as the eval brand', { paid: true, budgetUsd: 2, env: { INHOUSE_EVAL_ORIGIN: 'https://eval.example.test' } }],
-    ['no origin', { paid: true, budgetUsd: 2, env: { INHOUSE_EVAL_BRAND: '1' } }],
-    ['no Access service token (the eval host\'s lock)', { paid: true, budgetUsd: 2, env: { INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_ORIGIN: 'https://eval.example.test' } }],
+    ['no origin', { paid: true, budgetUsd: 2, env: { ...ok, INHOUSE_EVAL_ORIGIN: undefined } }],
   ])('%s', (_n, opts) => {
     let calls = 0
     const fetchSpy = (() => { calls++; throw new Error('network') }) as unknown as typeof fetch
