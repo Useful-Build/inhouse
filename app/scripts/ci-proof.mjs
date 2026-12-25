@@ -9,7 +9,9 @@
 //   - it's a run of .github/workflows/ci.yml, in this repository, from this repository's code (never a fork's);
 //   - it's completed and passed (its latest attempt: a re-run that failed, or one still going, doesn't count);
 //   - it was a whole-suite run: every job in FULL_JOBS ran and passed in its latest attempt (a fast-set, docs-only,
-//     covered or proven run skipped them), and it has the test-ids artifact later runs read as their base's ids;
+//     covered or proven run skipped them), and it has a test-ids artifact, which the proven run carries as its own for
+//     the scorecard and the flake ledger. A carried list is never read as a base's ids (listRefusal), so a run that
+//     passed on a re-run still proves the suite;
 //   - what it tested has this run's tree and base tree, worked out here:
 //       push, workflow_dispatch: its head commit is what it checked out; its base is that commit's merge base with main.
 //       pull_request: it checked out GitHub's merge of its head into its target branch, and only GitHub can say which
@@ -30,8 +32,17 @@
 // night either way. What reuse gives up is the queue's backstop for an input the derivation misses.
 // Every event may be proven by a PR run, but only REUSE_EVENTS may skip on one: a PR run's e2e shard builds its preview.
 //
-// Writes tree=, base= (the inventory's base commit), proven=true|false, run= and run_url= to $GITHUB_OUTPUT. Fails
-// only when it can't say what this run tests; a lookup that fails is a miss with a ::warning::.
+// On a miss it also asks whether a PR run already listed the base's test ids (`idsRun`): a passed PR run whose merge
+// commit has exactly the base's tree ran the base's own code, its ci.yml and collector included, so its test-ids are the
+// base's. The usual case is a fleet tip: the merge of a PR that was tested on the tip before it. The same record leads
+// there and the same signed token says which commit the run checked out, but the run may be a fleet PR's (visual tests
+// no id) and may target any branch: a tree equal to the base's leaves nothing for the target to change. Its list must
+// be one it made itself on a first attempt (listRefusal). Any doubt is no run, and inventory-lists goes on without it
+// (app/scripts/inventory-base.mjs).
+//
+// Writes tree=, base= (the inventory's base commit), proven=true|false, run=, run_url= and ids_run= (the PR run with the
+// base's ids, or empty) to $GITHUB_OUTPUT. Fails only when it can't say what this run tests; a lookup that fails is a
+// miss with a ::warning::.
 // A dispatch with the full input set never skips (FULL=true).
 // Usage, from the repository root: node app/scripts/ci-proof.mjs
 // Env: EVENT, MQ_BASE (merge_group), FULL, GH_TOKEN (actions: read), GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_API_URL,
@@ -56,6 +67,8 @@ export const OIDC_ISSUER = 'https://token.actions.githubusercontent.com'
 export const OIDC_AUDIENCE = 'ci-proof'
 /** The proof job's step that carries the proving run's test ids: it succeeds only on a proven run (the scorecard reads it). */
 export const CARRY_STEP = "Carry the proving run's test ids"
+/** The job that makes a run's test-ids artifact: its pass means the run listed its own ids. */
+export const LIST_JOB = 'inventory'
 
 export const artifactName = tree => `ci-proof-${tree}`
 
@@ -103,53 +116,104 @@ export function claimsRefusal(c, run, repo) {
   if (c.repository !== repo) return `its OIDC token is for ${c.repository}`
   if (String(c.run_id) !== String(run.id)) return `its OIDC token is run ${c.run_id}'s`
   if (c.event_name !== 'pull_request') return `its OIDC token is a ${c.event_name} run's`
-  if (c.base_ref !== 'main') return `its OIDC token says the PR targets ${c.base_ref}, not main`
   if (!String(c.workflow_ref ?? '').startsWith(`${repo}/${WORKFLOW}@`)) return `its OIDC token is ${c.workflow_ref}'s`
   if (!SHA.test(c.sha ?? '')) return `its OIDC token names no commit (sha '${c.sha}')`
   return null
 }
 
-/** The tree a candidate run tested and its base commit, from GitHub's records of the run and from git. */
-async function tested(run, { repo, read, git, readRecord, jwks }) {
-  if (!git.has(run.head_sha)) throw new Error(`its head ${run.head_sha} isn't in this checkout`)
-  if (run.event !== 'pull_request') return { tree: git.tree(run.head_sha), base: git.mergeBase('origin/main', run.head_sha) }
-  const { token } = await readRecord(run.id)
+/** What a PR run checked out, from the token GitHub signed for it: the merge commit's tree and base, and the PR's target. */
+async function testedByPr(run, tree, { repo, read, readRecord, jwks }) {
+  const { token } = await readRecord(run.id, tree)
   const claims = oidcClaims(token, await jwks())
   const no = claimsRefusal(claims, run, repo)
   if (no) throw new Error(no)
   const merge = await read(`git/commits/${claims.sha}`)
   const parents = (merge.parents ?? []).map(p => p.sha)
   if (parents.length !== 2 || parents[1] !== run.head_sha) throw new Error(`the commit it checked out, ${claims.sha}, isn't a merge of its head ${run.head_sha} (parents ${parents.join(', ')})`)
-  const base = parents[0]
+  return { tree: merge.tree.sha, base: parents[0], target: claims.base_ref }
+}
+
+/** The tree a candidate run tested and its base commit, from GitHub's records of the run and from git. */
+async function tested(run, want, deps) {
+  const { git } = deps
+  if (!git.has(run.head_sha)) throw new Error(`its head ${run.head_sha} isn't in this checkout`)
+  if (run.event !== 'pull_request') return { tree: git.tree(run.head_sha), base: git.mergeBase('origin/main', run.head_sha) }
+  const { tree, base, target } = await testedByPr(run, want.tree, deps)
+  if (target !== 'main') throw new Error(`its OIDC token says the PR targets ${target}, not main`)
   if (!git.has(base) || !git.isAncestor(base, 'origin/main')) throw new Error(`its merge commit's base ${base} isn't on main here`)
-  return { tree: merge.tree.sha, base }
+  return { tree, base }
+}
+
+/** Why `run` isn't a run of ci.yml from this repository's own code, or null when it is. */
+function notOurs(run, repo) {
+  if (run.path !== WORKFLOW) return `it's a run of ${run.path}`
+  const from = run.head_repository?.full_name
+  if (run.repository?.full_name !== repo || from !== repo) return `its code came from ${from ?? 'an unknown repository'}`
+  return null
+}
+
+/** Why `run` hasn't passed (its latest attempt), or null when it has. */
+const notPassed = run => (run.status === 'completed' && run.conclusion === 'success' ? null : `it's ${run.status}${run.conclusion ? `, ${run.conclusion}` : ''}`)
+
+/** `run`'s unexpired test-ids artifacts. */
+const testIds = async (run, read) => (await read(`actions/runs/${run.id}/artifacts?name=test-ids&per_page=10`)).artifacts.filter(a => a.name === 'test-ids' && !a.expired)
+
+/**
+ * Why `run`'s test-ids can't be read as the whole list of the tree it tested, or null when it can. One rule: the run made
+ * the list itself, on a first attempt that passed. Then every unit shard and list behind it passed, and no other
+ * attempt's artifact was there for its inventory job to read.
+ * Never a re-run: artifacts of one name are picked by highest id, which doesn't follow time, so its list can be a failed
+ * attempt's, or one built from a failed attempt's unit shard.
+ * Never a proven run: its list is carried from the run that proved it, and that run may have been re-run.
+ */
+export async function listRefusal(run, read) {
+  const no = notPassed(run)
+  if (no) return no
+  if (run.run_attempt !== 1) return `it's on attempt ${run.run_attempt}, and a re-run's test ids can mix two attempts`
+  const ids = await testIds(run, read)
+  if (ids.length !== 1) return `it has ${ids.length || 'no'} unexpired test-ids artifact${ids.length > 1 ? 's' : ''}`
+  const own = (await read(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs.some(j => j.name === LIST_JOB && j.conclusion === 'success')
+  return own ? null : `its ${LIST_JOB} job didn't pass, so its test ids are another run's (a proven run carries its proof's)`
+}
+
+/** `what()`, or the reason it can't be worked out as a refusal (`{ no }`). */
+async function orRefuse(what) {
+  try {
+    return await what()
+  } catch (e) {
+    // A stall ends the whole lookup (one warned miss): trying the next candidate could run past the job's time limit.
+    if (e.name === 'TimeoutError' || e.code === 'ETIMEDOUT') throw e
+    return { no: `what it tested can't be worked out: ${e.message}` }
+  }
 }
 
 /** Why GitHub's record of a run (`run`) doesn't prove `want` ({ tree, baseTree }) for an `event` run, or null when it does. */
 async function refusal(run, event, want, deps) {
   const { repo, read, git } = deps
-  const { id } = run
-  if (run.path !== WORKFLOW) return `it's a run of ${run.path}`
-  const from = run.head_repository?.full_name
-  if (run.repository?.full_name !== repo || from !== repo) return `its code came from ${from ?? 'an unknown repository'}`
-  if (run.status !== 'completed' || run.conclusion !== 'success') return `it's ${run.status}${run.conclusion ? `, ${run.conclusion}` : ''}`
+  const no = notOurs(run, repo) ?? notPassed(run)
+  if (no) return no
   if (!PROVING_EVENTS.includes(run.event)) return `a ${run.event} run is never a proof`
   if (run.event === 'push' && event !== 'push') return `a push run's visual job passes on changed screenshots, so it proves only another push`
-  const short = notFull((await read(`actions/runs/${id}/jobs?filter=latest&per_page=100`)).jobs)
+  const short = notFull((await read(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs)
   if (short) return short
-  if (!(await read(`actions/runs/${id}/artifacts?name=test-ids&per_page=10`)).artifacts.some(a => a.name === 'test-ids' && !a.expired)) return 'it has no unexpired test-ids artifact'
-  let t
-  try {
-    t = await tested(run, deps)
-  } catch (e) {
-    // A stall ends the whole lookup (one warned miss): trying the next candidate could run past the job's time limit.
-    if (e.name === 'TimeoutError' || e.code === 'ETIMEDOUT') throw e
-    return `what it tested can't be worked out: ${e.message}`
-  }
+  if (!(await testIds(run, read)).length) return 'it has no unexpired test-ids artifact'
+  const t = await orRefuse(() => tested(run, want, deps))
+  if (t.no) return t.no
   if (t.tree !== want.tree) return `it tested tree ${t.tree}`
   const baseTree = git.tree(t.base)
   if (baseTree !== want.baseTree) return `its base ${t.base} has tree ${baseTree}, this run's base tree is ${want.baseTree}`
   return null
+}
+
+/** The runs that recorded a pass on `tree`, the newest first. A pointer each: the caller checks the run itself. */
+async function recorded(tree, read) {
+  const name = artifactName(tree)
+  const listed = (await read(`actions/artifacts?name=${name}&per_page=100`)).artifacts
+  // A fork's PR run stores its artifacts here too: leave them out before taking candidates (past the first 100 listed
+  // they aren't seen at all, and a tree a fork floods is a miss: everything runs).
+  return [...new Set(listed.filter(a => a.name === name && !a.expired && a.workflow_run?.head_repository_id === a.workflow_run?.repository_id).map(a => a.workflow_run.id))]
+    .sort((a, b) => b - a)
+    .slice(0, CANDIDATES)
 }
 
 /** `{ run, why, warn }`: the run that proves this tree and base tree (null: run everything) and the reason, for the log. */
@@ -157,13 +221,7 @@ export async function decide(event, want, deps, { full = false } = {}) {
   if (!REUSE_EVENTS.includes(event)) return { run: null, why: `a ${event} run never skips on a proof` }
   if (full) return { run: null, why: 'this dispatch asked for a full run' }
   try {
-    const name = artifactName(want.tree)
-    const listed = (await deps.read(`actions/artifacts?name=${name}&per_page=100`)).artifacts
-    // A fork's PR run stores its artifacts here too: leave them out before taking candidates (past the first 100 listed
-    // they aren't seen at all, and a tree a fork floods is a miss: everything runs).
-    const ids = [...new Set(listed.filter(a => a.name === name && !a.expired && a.workflow_run?.head_repository_id === a.workflow_run?.repository_id).map(a => a.workflow_run.id))]
-      .sort((a, b) => b - a)
-      .slice(0, CANDIDATES)
+    const ids = await recorded(want.tree, deps.read)
     if (!ids.length) return { run: null, why: `no run has recorded a pass on tree ${want.tree}` }
     const refused = []
     for (const id of ids) {
@@ -178,8 +236,36 @@ export async function decide(event, want, deps, { full = false } = {}) {
   }
 }
 
+/** Why PR run `run` didn't list the test ids of exactly `tree`, or null when it did. */
+async function idsRefusal(run, tree, deps) {
+  const foreign = notOurs(run, deps.repo)
+  if (foreign) return foreign
+  if (run.event !== 'pull_request') return `it's a ${run.event} run (inventory-base.mjs looks those up by commit)`
+  const short = await listRefusal(run, deps.read)
+  if (short) return short
+  const t = await orRefuse(() => testedByPr(run, tree, deps))
+  if (t.no) return t.no
+  return t.tree === tree ? null : `it tested tree ${t.tree}`
+}
+
+/** `{ run, why, warn }`: a passed PR run that tested exactly `tree` (the base's), so its test ids are that tree's (null: none). */
+export async function idsRun(tree, deps) {
+  try {
+    const refused = []
+    for (const id of await recorded(tree, deps.read)) {
+      const run = await deps.read(`actions/runs/${id}`)
+      const why = await idsRefusal(run, tree, deps)
+      if (!why) return { run, why: `pull_request run ${id} (${run.html_url}) tested exactly the base's tree ${tree}` }
+      refused.push(`run ${id}: ${why}`)
+    }
+    return { run: null, why: refused.length ? `no PR run tested the base's tree ${tree} (${refused.join('; ')})` : `no run has recorded a pass on the base's tree ${tree}` }
+  } catch (e) {
+    return { run: null, why: `the lookup failed (${e.message.replace(/\s+/g, ' ')})`, warn: true }
+  }
+}
+
 // A hung connection must end as a miss before the job's own time limit turns the queue red.
-const FETCH_MS = 20_000
+export const FETCH_MS = 20_000
 const DOWNLOAD_MS = 60_000
 
 function sh(cmd, args, cwd, timeout) {
@@ -208,16 +294,35 @@ async function api(route) {
   return res.json()
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { EVENT: event, MQ_BASE: mqBase, GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_OUTPUT: out } = process.env
-  const git = gitAt(process.cwd())
-  const t = underTest(event, mqBase, git)
+/**
+ * The proof job's answers for this run, as $GITHUB_OUTPUT lines (the header lists them); each decision is logged.
+ * Throws only when it can't say what this run tests.
+ */
+export async function answers({ event, mqBase, sha, full = false }, deps, log = console.log) {
+  const t = underTest(event, mqBase, deps.git)
   if (t.head !== sha) throw new Error(`the checkout is at ${t.head}, not this run's commit ${sha}`)
-  console.log(`This ${event} run tests tree ${t.tree} (commit ${t.head}) against base ${t.base} (tree ${t.baseTree}).`)
-  appendFileSync(out, `tree=${t.tree}\nbase=${t.base}\n`)
-  const readRecord = async id => {
+  log(`This ${event} run tests tree ${t.tree} (commit ${t.head}) against base ${t.base} (tree ${t.baseTree}).`)
+  const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, deps, { full })
+  // `why` can quote bytes from another run's record (an unverified token header): one line, so it can't start a workflow
+  // command, and no `##[` (the runner finds that legacy form anywhere in a line).
+  const oneLine = s => s.replace(/\s+/g, ' ').replaceAll('##[', '## [')
+  log(run ? `Proven: ${oneLine(why)}. The app's jobs skip.` : `${warn ? '::warning::' : ''}Not proven, so everything runs: ${oneLine(why)}.`)
+  const out = [`tree=${t.tree}`, `base=${t.base}`, `proven=${run ? 'true' : 'false'}`, `run=${run?.id ?? ''}`, `run_url=${run?.html_url ?? ''}`]
+  if (!run) {
+    // The base's tree, never this run's own: a run that tested this tree lists the tests this change keeps, and read as
+    // the base's list it would hide every test the change deletes.
+    const ids = await idsRun(t.baseTree, deps)
+    log(`${ids.warn ? '::warning::' : ''}The base's test ids from a PR run: ${ids.run ? 'yes' : 'no'}, ${oneLine(ids.why)}.`)
+    out.push(`ids_run=${ids.run?.id ?? ''}`)
+  }
+  return out.map(line => `${line}\n`).join('')
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { EVENT: event, MQ_BASE: mqBase, FULL, GITHUB_REPOSITORY: repo, GITHUB_SHA: sha, GITHUB_OUTPUT: out } = process.env
+  const readRecord = async (id, tree) => {
     const dir = mkdtempSync(join(tmpdir(), 'ci-proof-'))
-    sh('gh', ['run', 'download', String(id), '-R', repo, '-n', artifactName(t.tree), '-D', dir], undefined, DOWNLOAD_MS)
+    sh('gh', ['run', 'download', String(id), '-R', repo, '-n', artifactName(tree), '-D', dir], undefined, DOWNLOAD_MS)
     return { token: readFileSync(join(dir, 'oidc.jwt'), 'utf8') }
   }
   const jwks = async () => {
@@ -225,11 +330,5 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (!res.ok) throw new Error(`GET ${OIDC_ISSUER}/.well-known/jwks: ${res.status}`)
     return res.json()
   }
-  const deps = { repo, read: api, git, readRecord, jwks }
-  const { run, why, warn } = await decide(event, { tree: t.tree, baseTree: t.baseTree }, deps, { full: process.env.FULL === 'true' })
-  // `why` can quote bytes from another run's record (an unverified token header): one line, so it can't start a workflow
-  // command, and no `##[` (the runner finds that legacy form anywhere in a line).
-  const line = why.replace(/\s+/g, ' ').replaceAll('##[', '## [')
-  console.log(run ? `Proven: ${line}. The app's jobs skip.` : `${warn ? '::warning::' : ''}Not proven, so everything runs: ${line}.`)
-  appendFileSync(out, `proven=${run ? 'true' : 'false'}\nrun=${run?.id ?? ''}\nrun_url=${run?.html_url ?? ''}\n`)
+  appendFileSync(out, await answers({ event, mqBase, sha, full: FULL === 'true' }, { repo, read: api, git: gitAt(process.cwd()), readRecord, jwks }))
 }
