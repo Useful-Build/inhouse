@@ -271,6 +271,17 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     expect(stopped.content[0]!.text).toBe('This call deleted nothing: the task was stopped or cancelled after the card was answered.')
     expect(asked).toEqual([`${c.scope.turnId} ${c.id}`])
     await expect(run({ db, bucket })).rejects.toThrow('no word on the answer')
+    // It had deleted them just before the Stop: run again, it says so.
+    const [mine, theirs] = [await files(2), await files(2)]
+    for (const [card2, kept] of [[mine, []], [theirs, theirs]] as const) {
+      const c2 = await card(MEMBER, chat, card2)
+      expect(await questions.answer(c2.id, [DELETE], at(MEMBER))).toBe(true)
+      if (kept.length === 0) expect((await call('library_delete', { file_ids: card2 }, c2.scope, { ...deps, answerStands: async () => true })).isError).toBeFalsy()
+      const again = await call('library_delete', { file_ids: card2 }, c2.scope, { ...deps, answerStands: async () => false })
+      expect(errorOf(again)).toBe('stopped')
+      expect(again.content[0]!.text.endsWith('The files on the card were already deleted.')).toBe(kept.length === 0)
+      expect(await live(card2)).toEqual(kept)
+    }
     await expect(run({ ...deps, answerStands: async () => { throw new Error('agent unreachable') } })).rejects.toThrow('agent unreachable')
     expect(await live(ids)).toEqual(ids)
   })

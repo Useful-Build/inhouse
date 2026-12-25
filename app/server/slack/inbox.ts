@@ -159,8 +159,9 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const agent: QuestionAgent = {
     waits: ids => d.agent.questions.waits(ids),
-    async resume(chatId, questionId, answeredAtMs) {
-      const r = await d.agent.questions.resume(chatId, questionId, answeredAtMs)
+    // They answered when they wrote the message, however often its delivery is tried.
+    async resume(chatId, questionId) {
+      const r = await d.agent.questions.resume(chatId, questionId, Math.floor(Number(ask.ts) * 1000))
       if (!('refused' in r)) await d.store.postIsFor(key, r.turnId)
       return r
     },

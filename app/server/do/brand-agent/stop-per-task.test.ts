@@ -7,9 +7,10 @@
 //  3. a Delete goes through after a Stop because the answer's turn didn't exist yet;
 //  4. the Stop reaches too far: a change that a crashed turn filed isn't followed up, an answer another message still waits
 //     on ends with a job, a long job is told that its answer was stopped or is cancelled with a message beside it, or what an
-//     answer given since the Stop asks for is never followed up;
+//     answer given since the Stop asks for is never followed up, or ends with a second Stop on what was left of that task;
 //  5. the stopped turn itself still acts while its runner lets go: a change goes out under "Always allow";
-//  6. a check-back opens after the Stop, or a Stop on one leaves the rest of the task going;
+//  6. a check-back opens after the Stop, a Stop on one leaves the rest of the task going, or one that won't open keeps a
+//     wanted one from being set;
 //  7. one Stop is said twice.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
@@ -20,7 +21,8 @@ import { MIN, SEC, deferred, ev, inAgent, settle } from '../../testing/brand-age
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { TOOL, asked, asksOf, by, cp, db, finish, jobResultTurn, liveTurn, maxTurns, results, send, settled, stopped } from '../../testing/brand-agent/stop-kit.ts'
-import { STOPPED, aDelete, aQuestion, answered, answers, asks, beganAt, checkBacks, crashes, init, isLive, liveIn, pressesStop, qid, questions, rerun, wireCheckBacks, withCheckBacks } from '../../testing/brand-agent/answer-kit.ts'
+import { openQuestions } from '../../questions/flow.ts'
+import { STOPPED, aDelete, aQuestion, agentOf, answered, answers, asks, beganAt, checkBacks, crashes, init, isLive, liveIn, pressesStop, qid, questions, rerun, wireCheckBacks, withCheckBacks } from '../../testing/brand-agent/answer-kit.ts'
 import { d1Reports } from './asks.ts'
 import { recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
@@ -251,7 +253,7 @@ describe('Delete, then Stop while the saved answer is on its way (failure 3)', (
     const what = await aDelete()
     await asks(h, turnId, what, 2, false)
     const way = deferred()
-    const pressed = answers(h, turnId, what, way.promise)
+    const pressed = answers(h, turnId, what, () => way.promise)
     await expect.poll(async () => (await questions.get(qid(turnId)))?.state).toBe('answered')
     h.clock.now += SEC
     expect(h.core.interrupt(turnId, by)).toEqual({ ok: true })
@@ -273,7 +275,7 @@ describe('Delete, then Stop while the saved answer is on its way (failure 3)', (
     const what = await aDelete()
     await asks(h, result, what, 2)
     const way = deferred()
-    const pressed = answers(h, result, what, way.promise)
+    const pressed = answers(h, result, what, () => way.promise)
     await expect.poll(async () => (await questions.get(qid(result)))?.state).toBe('answered')
     h.clock.now += SEC
     expect(h.core.cancelJob(jobId, by)).toMatchObject({ job: { outcome: 'cancelled' } })
@@ -304,6 +306,27 @@ describe('Delete, then Stop while the saved answer is on its way (failure 3)', (
     await settle()
     expect(h.turns().filter(t => t.chat_id === chat)).toHaveLength(1)
     expect(await isLive(what.file)).toBe(true)
+  }))
+
+  it("Delete that couldn't reach the agent, then Stop: pressed again it goes ahead, and by itself it doesn't", () => inAgent(async h => {
+    for (const again of [true, false]) {
+      const { turnId } = await liveTurn(h)
+      const what = await aDelete()
+      await asks(h, turnId, what, 2, false)
+      expect(await answers(h, turnId, what, () => Promise.reject(new Error('unreachable')))).toHaveProperty('unavailable')
+      h.clock.now += SEC
+      expect(h.core.interrupt(turnId, by)).toEqual({ ok: true })
+      h.push(turnId, ev.success(), ev.released(cp(2)))
+      await settle()
+      h.clock.now += SEC
+      if (again) expect(await rerun(h, await answered(h, turnId, what), what)).toMatchObject({ answer: 'Delete' })
+      else {
+        // The list of open questions hands on an answer that never arrived.
+        await openQuestions(questions, agentOf(h), { memberId: ASKER, role: 'member' }, h.clock.now)
+        expect((await questions.get(qid(turnId)))?.state).toBe('closed')
+      }
+      expect(await isLive(what.file)).toBe(!again)
+    }
   }))
 
   it('Delete chosen after the Stop, however slow to arrive, goes ahead', () => inAgent(async h => {
@@ -398,6 +421,24 @@ describe('check-backs (failure 6)', () => {
     expect(results(h, chat)).toEqual([])
   }, withCheckBacks))
 
+  it("a stopped task's check-back is still to come and its card is answered since: the check-back that answer sets is the one that opens", () => inAgent(async h => {
+    const { chat, card } = await withCheckBack(h)
+    await settles(h, card)
+    const [result, what] = [results(h, chat)[0]!.turn_id, aQuestion()]
+    await asks(h, result, what, 2, false)
+    expect(h.core.interrupt(result, by)).toEqual({ ok: true })
+    h.push(result, ev.success(), ev.released(cp(2)))
+    await settle()
+    h.clock.now += SEC
+    const taking = await answered(h, result, what)
+    expect(checkBacks(h).set(taking, { minutes: 3, note: 'the other job' })).toMatchObject({ set: true, n: 1 })
+    // Its own one is wanted: a second still waits for it.
+    expect(checkBacks(h).set(taking, { minutes: 1, note: 'again' })).toMatchObject({ set: false, why: 'pending' })
+    await finish(h, taking, 4)
+    await h.tick(10 * MIN)
+    expect(h.turns().filter(t => t.source === 'check_back')).toMatchObject([{ state: 'live', client_key: `cb_${taking}.1` }])
+  }, withCheckBacks))
+
   it('Stop on the second check-back in a row: neither the message nor the first check-back has a change followed up', () => inAgent(async h => {
     const { chat, card } = await withCheckBack(h)
     await h.tick(2 * MIN)
@@ -460,6 +501,99 @@ describe('what a Stop leaves alone (failure 4)', () => {
     await pressesStop(h, next, null)
     expect(jobsOf(h)).toMatchObject([{ state: 'running', outcome: null }])
   }))
+
+  describe('a card answered after the Stop begins work of its own', () => {
+    /** A task that filed a change and asked a question, stopped as it asked; its card is answered since, and that answer's turn is live. */
+    async function answeredSince(h: Harness) {
+      const { turnId, chat } = await liveTurn(h)
+      const old = await asked(h, turnId, chat, 1)
+      await d1Reports(db).set(old, 'later', [null])
+      const what = aQuestion()
+      await asks(h, turnId, what, 2, false)
+      expect(h.core.interrupt(turnId, by)).toEqual({ ok: true })
+      h.push(turnId, ev.success(), ev.released(cp(2)))
+      await settle()
+      h.clock.now += SEC
+      return { chat, old, taking: await answered(h, turnId, what) }
+    }
+    /** "Change something" on the stopped task's card: the turn that drafts it again. */
+    async function changes(h: Harness, chat: string, id: string): Promise<string> {
+      h.clock.now += SEC
+      await db.prepare("UPDATE outbox_actions SET state = 'denied', change_note = 'Use wholesale', final_at_ms = ? WHERE id = ?").bind(h.clock.now, id).run()
+      await asksOf(h).deliver(id)
+      await settle()
+      return results(h, chat).at(-1)!.turn_id
+    }
+    /** The answer hits its limit and becomes a long job; their next message is live beside it and asks for the old card again. */
+    async function besideItsJob(h: Harness) {
+      wireJobs(h)
+      const { chat, old, taking } = await answeredSince(h)
+      h.push(taking, ...maxTurns(3))
+      await settle()
+      await h.tick(0)
+      const step = liveIn(h, chat)
+      const mine = await send(h, chat)
+      h.push(step, ...maxTurns(4))
+      await settle()
+      expect(liveIn(h, chat)).toBe(mine)
+      h.clock.now += SEC
+      expect(asksOf(h).noted(mine, old)).toBe(true)
+      return { chat, old, mine }
+    }
+    const settles = async (h: Harness, id: string) => {
+      await settled(id)
+      await asksOf(h).deliver(id)
+      await settle()
+    }
+
+    it('the answer became a long job: "Change something" on the old card, then Stop on that turn, leaves the job running', () => inAgent(async h => {
+      wireJobs(h)
+      const { chat, old, taking } = await answeredSince(h)
+      h.push(taking, ...maxTurns(4))
+      await settle()
+      const draft = await changes(h, chat, old)
+      expect(h.turn(draft)).toMatchObject({ state: 'live', person_stop: 0 })
+      await pressesStop(h, draft, 6)
+      expect(jobsOf(h)).toMatchObject([{ state: 'running', outcome: null, root_turn_id: taking }])
+    }))
+
+    it('the answer filed a change: "Change something" on the old card, then Stop on that turn, leaves that change its follow-up', () => inAgent(async h => {
+      const { chat, old, taking } = await answeredSince(h)
+      const own = await asked(h, taking, chat, 2)
+      await d1Reports(db).set(own, 'later', [null])
+      await finish(h, taking, 4)
+      const draft = await changes(h, chat, old)
+      await pressesStop(h, draft, 6)
+      await settles(h, own)
+      expect(results(h, chat).filter(t => t.turn_id !== draft)).toMatchObject([{ state: 'live' }])
+    }))
+
+    it('the answer became a long job, and a message beside it asked for the old card again: Stop on that card\'s result leaves the job running', () => inAgent(async h => {
+      const { chat, old, mine } = await besideItsJob(h)
+      await finish(h, mine, 5)
+      await settles(h, old)
+      const result = results(h, chat)[0]!
+      expect(result.state).toBe('live')
+      await pressesStop(h, result.turn_id, 8)
+      expect(jobsOf(h)).toMatchObject([{ state: 'running', outcome: null }])
+    }))
+
+    it("the same, Stop on that message with the card's result waiting behind it: the job runs on", () => inAgent(async h => {
+      const { chat, old, mine } = await besideItsJob(h)
+      await settles(h, old)
+      expect(results(h, chat)).toMatchObject([{ state: 'queued' }])
+      await pressesStop(h, mine, 6)
+      expect(jobsOf(h)).toMatchObject([{ state: 'running', outcome: null }])
+    }))
+
+    it('Stop on the answer leaves the turn that drafts the old card again', () => inAgent(async h => {
+      const { chat, old, taking } = await answeredSince(h)
+      const draft = await changes(h, chat, old)
+      expect(h.turn(draft).state).toBe('queued')
+      await pressesStop(h, taking, 4)
+      expect(h.turn(draft)).toMatchObject({ state: 'live', person_stop: 0 })
+    }))
+  })
 
   it('a card answered after the Stop: what the answer asks for is followed up', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)

@@ -35,7 +35,9 @@ Chat: ask a question
             meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
             nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
-            turn stands. A question answered after the Stop has its turn, and what that turn asks for is followed up; Retry on the note keeps those cards; a file the stop kept from
+            turn stands. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
+            written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
+            second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
@@ -50,13 +52,14 @@ Chat: ask a question
             answer kept from a job's next step, a running message and the message after a Pause; an answer's turn that never
             starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
             alone), stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/mcp/tools/questions/questions.test.ts (what the
-            agent reads for a stopped answer), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
+            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),
             src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
   Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept; a Stop on
-            the result of a change that two messages asked for ends both messages' tasks, the later one's other changes included (#2738)
+            the result of a change that two messages asked for ends both messages' tasks, the later one's other changes included; a change drafted
+            again after a Stop and "Change something" starts no turn once it's approved, and goes out all the same (both #2738)
 
 Chat: its title in the top bar
   Path:     Today or New Task -> ask a question -> the chat's top bar
@@ -1945,7 +1948,7 @@ Chat: a job a connected tool started comes back on its own (check-back)
             look again and ends its reply. At that time the server opens a turn in the same chat, the way an action's
             result comes back; the chat shows nothing for that turn itself (no bubble, no queued chip, no "checking
             again" line), only its answer: the result, a plain failure, or the next check-back. Rules, all in the
-            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat (a second call
+            brand's agent object (`server/do/brand-agent/check-back.ts`): one check-back waits per chat, not counting one whose task was stopped (a second call
             is told when the first is due, which covers every job started there); at most 3 in a row, after which the
             agent says plainly the job is still running and that the person can ask again; a person's new message
             starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say

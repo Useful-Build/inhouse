@@ -36,11 +36,12 @@ const waitedOut = (r: Refusal) =>
  * holds the resume back for a pause or a drain and tries it again itself (it may still find the wait
  * given up by then, so the question isn't marked delivered: a later call here, or its expiry task, settles it);
  * `closed` when nothing waits for the answer any more. Throws when the object can't be reached: the question stays
- * answered and undelivered, for a retry.
+ * answered and undelivered, for a retry. `givenAtMs`: when the person gave this answer, later than the stored time when
+ * they press it again.
  */
-export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number): Promise<'delivered' | 'later' | 'closed'> {
-  if (row.answer === null || row.answered_at_ms === null) throw new Error('deliver: the question has no answer')
-  const r = await agent.resume(row.chat_id, row.id, row.answered_at_ms)
+export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number, givenAtMs = row.answered_at_ms): Promise<'delivered' | 'later' | 'closed'> {
+  if (row.answer === null || givenAtMs === null) throw new Error('deliver: the question has no answer')
+  const r = await agent.resume(row.chat_id, row.id, givenAtMs)
   if (!('refused' in r)) {
     await store.delivered(row.id, nowMs)
     return 'delivered'
@@ -94,7 +95,8 @@ export async function answerQuestion(
   if (row.delivered_at_ms === null) {
     let out: 'delivered' | 'later' | 'closed'
     try {
-      out = await deliver(store, agent, row, p.at.nowMs)
+      // This press counts, not the first one: they may have stopped the task in between, and want the answer to go ahead.
+      out = await deliver(store, agent, row, p.at.nowMs, p.at.nowMs)
     } catch (err) {
       console.error({ event: 'question_resume_failed', questionId: row.id, error: err instanceof Error ? err.name : 'unknown' })
       return { unavailable: row }

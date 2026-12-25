@@ -72,21 +72,27 @@ function carriedOn(sql: SqlStorage, t: TaskTurn): TaskTurn[] {
 
 /**
  * The whole task the turns in `of` belong to: the turns they carry on, the turns that carry them on and every turn of its
- * long job. A turn that brings a result another task still waits on is in this one only when it was asked for itself.
+ * long job. A turn that brings a result another task still waits on is in this one only when it was asked for itself. An
+ * answer given after the Stop of the turn that asked begins a task of its own, so neither one's end reaches the other: that
+ * turn is marked and the answer's isn't. Only that same turn stopped once more, as it lets go, takes the answer with it.
  */
 export function taskOf(sql: SqlStorage, chatId: string, of: readonly TaskTurn[]): TaskTurn[] {
   const turns = sql.exec<TaskTurn>(`SELECT ${TASK_TURN} FROM turns WHERE chat_id = ? ORDER BY rowid`, chatId).toArray()
-    .map(t => ({ t, before: carriedOn(sql, t) }))
+    .map(t => {
+      const before = carriedOn(sql, t)
+      const since = t.resume_json !== null && t.person_stop === 0 && before.some(b => b.person_stop === 1 && !of.some(o => o.turn_id === b.turn_id))
+      return { t, before, since }
+    })
   const task = new Map(of.map(t => [t.turn_id, t]))
   const jobs = new Set<string>()
-  const follows = ({ t, before }: (typeof turns)[number]): boolean => (before.length === 0
+  const follows = ({ t, before, since }: (typeof turns)[number]): boolean => !since && (before.length === 0
     ? t.asked_job_id !== null && jobs.has(t.asked_job_id)
     : before.some(b => task.has(b.turn_id)) && before.every(b => task.has(b.turn_id) || turnOff(sql, b)))
   for (let size = -1; size !== task.size + jobs.size;) {
     size = task.size + jobs.size
     for (const u of turns) {
       if (!task.has(u.t.turn_id) && !(u.t.job_id !== null && jobs.has(u.t.job_id)) && !follows(u)) continue
-      for (const x of [u.t, ...u.before]) task.set(x.turn_id, x)
+      for (const x of u.since ? [u.t] : [u.t, ...u.before]) task.set(x.turn_id, x)
       if (u.t.job_id !== null) jobs.add(u.t.job_id)
     }
   }

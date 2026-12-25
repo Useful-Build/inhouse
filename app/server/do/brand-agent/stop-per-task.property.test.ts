@@ -8,6 +8,7 @@
 //     answer they give after the Stop starts its own turn, and what that turn asks for is followed up;
 //  2. a task they didn't end is untouched: no turn of it is marked or stopped, its job isn't cancelled, its answers stand;
 //     and at rest each of its messages and each of its settled changes' results had their turn.
+// "Change something" isn't an event here: the turn that drafts a stopped task's card again is that task's (asks-owed.test.ts).
 // A Library delete isn't an event of its own: it asks the same question of its answer (`answerStands`) as a question does.
 import { fc } from '@fast-check/vitest'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -30,7 +31,7 @@ const WEIGHT: Partial<Record<Op, number>> = { ask: 5, answer: 6, file: 3, settle
 const BEGIN: readonly Op[][] = [
   [], ['ask', 'answer'], ['askHeld', 'answer'], ['askHeld', 'answerHeld'], ['file', 'ask', 'answer', 'crash', 'message'], ['ask', 'answer', 'file', 'crash', 'message'],
   ['limit', 'ask', 'answer'], ['limit', 'message', 'limit', 'ask', 'answer'], ['file', 'limit', 'settle', 'limit', 'ask', 'answer'], ['file', 'file', 'limit', 'settle', 'limit', 'ask', 'answer', 'settle'],
-  ['file', 'checkBack', 'done'], ['askHeld', 'answerSent', 'stop'], ['askHeld', 'stop', 'answer', 'file', 'done'], ['file', 'ask', 'answer', 'crash', 'message', 'work', 'stop'],
+  ['file', 'checkBack', 'done'], ['askHeld', 'answerSent', 'stop'], ['askHeld', 'stop', 'answer', 'file', 'done'], ['file', 'askHeld', 'stop', 'answer', 'limit', 'message', 'limit', 'share', 'settle'], ['file', 'ask', 'answer', 'crash', 'message', 'work', 'stop'],
   ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle'], ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle', 'limit', 'ask', 'answer', 'message', 'crash', 'stop'],
 ]
 const opArb: fc.Arbitrary<Op> = fc.oneof(...OPS.map(op => ({ weight: WEIGHT[op] ?? 2, arbitrary: fc.constant(op) })))
@@ -262,6 +263,9 @@ async function run(h0: Harness, ops: readonly Op[]) {
 describe('a stopped task stays stopped', () => {
   it("a long job's change asked and was answered, their message sent now is stopped, and so is the next one once the job had worked on: the answer stays the job's", () =>
     inAgent(h => run(h, ['file', 'limit', 'settle', 'limit', 'ask', 'answer', 'now', 'stop', 'file', 'stop']), withCheckBacks))
+
+  it("a stopped task's card is answered and becomes a long job, a message beside it asks for that task's change again and is stopped: the job runs on", () =>
+    inAgent(h => run(h, ['file', 'askHeld', 'stop', 'answer', 'limit', 'message', 'limit', 'share', 'settle', 'stop']), withCheckBacks))
 
   it('nothing of it acts or speaks, and the next task is untouched, over random orders of events', () => checkTimeBoxed('stop per task',
     fc.asyncProperty(fc.constantFrom(...BEGIN), fc.array(opArb, { minLength: 1, maxLength: 10 }), (begin, ops) => inAgent(h => run(h, [...begin, ...ops]), withCheckBacks)), { numRuns: 100, floor: 100, budgetMs: 120_000 }), 150_000)

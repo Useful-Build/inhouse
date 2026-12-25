@@ -304,6 +304,18 @@ describe('a question in the thread', () => {
   }
   const answerOf = (id: string) => db.prepare('SELECT state, answer, answered_by FROM questions WHERE id = ?').bind(id).first()
 
+  it('an answer that could not be handed on is tried again as given when they wrote it, not at the retry: a Stop in between still wins', async () => {
+    const { ts, chatId } = await ask()
+    const id = await asked(chatId)
+    w.agent.unreachable = 1
+    const written = newTs()
+    await w.deliver('events', w.message({ ts: written, thread_ts: ts, text: 'small' }))
+    expect(w.agent.resumed).toEqual([])
+    await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 61_000 })
+    expect(w.agent.resumed).toEqual([id])
+    expect(w.agent.answeredAt).toEqual([1, 1].map(() => Math.floor(Number(written) * 1000)))
+  })
+
   it.each([['2', 'Medium'], ['small', 'Small'], ['Extra large please', 'Extra large please']])('the reply %j answers it as %j, with no new turn', async (reply, answer) => {
     const { ts, chatId } = await ask()
     const id = await asked(chatId)

@@ -4,7 +4,7 @@
 // opens a turn in the same chat (`source: 'check_back'`, the way an action's result comes back, asks.ts), and the agent
 // reads the status and shows the result, or sets the next one.
 //  - One waits per chat: the due task `check-back:<chatId>`. A second call is refused with the time of the first, which
-//    covers every job (the turn it opens runs on the chat's own session).
+//    covers every job (the turn it opens runs on the chat's own session). One whose task the person ended gives way.
 //  - At most `CHECK_BACK_CHAIN_MAX` in a row: a check-back turn's key carries its place in the chain (`cb_<turn>.<n>`),
 //    and the last one can't set another. Only a turn a person is behind starts a chain (their message, or the resume
 //    after their answer or their approval), so a chain can't feed itself.
@@ -139,6 +139,11 @@ export class CheckBacks {
     return [from, this.p.core.turn(rootTurnId)].some(t => t !== null && turnOff(this.p.sql, t))
   }
 
+  /** The person ended the task of the check-back that waits, so it is dropped when it comes due. */
+  private wontOpen(p: Payload): boolean {
+    return 'again' in p ? this.ended(this.p.core.turn(p.again), p.again) : this.ended(this.p.core.turn(p.setByTurnId), p.rootTurnId)
+  }
+
   /** Whether one waits for this chat. */
   waits(chatId: string): boolean { return this.pending(chatId) !== null }
 
@@ -159,7 +164,8 @@ export class CheckBacks {
     // It would be dropped when it came due, so the agent is told now and can say so.
     if (this.ended(t, chain.rootTurnId)) return { set: false, why: 'off' }
     const waits = this.pending(t.chat_id)
-    if (waits !== null) return { set: false, why: 'pending', dueAtMs: waits.dueAtMs }
+    // One that won't open is no reason to refuse this one, which takes its place below.
+    if (waits !== null && (waits.payload === null || !this.wontOpen(waits.payload))) return { set: false, why: 'pending', dueAtMs: waits.dueAtMs }
     // Their next message was admitted before this call, so it can't cancel what is set now (`onPersonMessage`).
     const queued = this.p.sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND source = 'person' AND state IN ('queued', 'starting') LIMIT 1", t.chat_id).toArray().length > 0
     if (queued) return { set: false, why: 'message' }

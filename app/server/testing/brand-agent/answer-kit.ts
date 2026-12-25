@@ -11,7 +11,7 @@ import { ASKER } from '../../outbox/test-support.ts'
 import { questionWaits } from '../../questions/agent.ts'
 import { QUESTION_TOOL, questionOnDeferred } from '../../questions/ask.ts'
 import { answerQuestion } from '../../questions/flow.ts'
-import type { AnswerOutcome } from '../../questions/flow.ts'
+import type { AnswerOutcome, QuestionAgent } from '../../questions/flow.ts'
 import { LIBRARY_DELETE_TOOL } from '../../questions/library-delete.ts'
 import { questionStore } from '../../questions/store.ts'
 import { SEC, ev, settle } from './core-harness.ts'
@@ -49,9 +49,12 @@ export async function asks(h: Harness, turnId: string, what: Asked, entries: num
   expect((await questions.get(qid(turnId)))?.state).toBe('open')
 }
 
+/** The agent as the questions flow reaches it, each answer once `onItsWay` is done. */
+export const agentOf = (h: Harness, onItsWay?: () => Promise<void>): QuestionAgent =>
+  ({ waits: async ids => questionWaits(h.sql, ids), resume: async (c, q, at) => { await onItsWay?.(); return h.core.resumeDeferred(c, 'allow', q, at) } })
 /** The person picks the card's first option. `onItsWay`: the answer is saved, and reaches the agent once this is done. */
-export function answers(h: Harness, asking: string, what: Asked, onItsWay?: Promise<void>): Promise<AnswerOutcome> {
-  return answerQuestion(questions, { waits: async ids => questionWaits(h.sql, ids), resume: async (c, q, at) => { await onItsWay; return h.core.resumeDeferred(c, 'allow', q, at) } },
+export function answers(h: Harness, asking: string, what: Asked, onItsWay?: () => Promise<void>): Promise<AnswerOutcome> {
+  return answerQuestion(questions, agentOf(h, onItsWay),
     { id: qid(asking), answer: { choice: what.yes }, viewer: { memberId: ASKER, role: 'member' }, at: { actorId: ASKER, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now } })
 }
 /** The person picks it and the answer has a turn of its own: that turn. */
