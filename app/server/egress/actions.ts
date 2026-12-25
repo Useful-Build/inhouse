@@ -12,7 +12,7 @@
 //     plain words that writes nothing. The asker is the chat's owner; a routine's run asks its creator. The hub's
 //     word on the accounts comes from BrandAgent (`hubAccounts`): the egress holds no hub binding but ReadGateway.
 //  4. BrandAgent adds the turn's `ask` part and the chat's `action.updated`.
-//  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
+//  5. The wait: a poll of the action row in D1 (every 2 s, sooner while the write is on its way out), at most 120 s for an answer and 30 s more once approved. A turn
 //     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
 //     (approved at its insert, so it's over within the hold and the hub's 90 s), never for a person. The answer is server
 //     words: sent (with the safe ref), "The person said no." (or the change the approver asked for), waiting, approved and being sent, or the failure in plain
@@ -624,8 +624,15 @@ async function settled(db: D1Database, row: OutboxActionRow): Promise<boolean> {
 }
 
 /**
- * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
- * the start when one is given (a job's or a routine's switch write). The last row read.
+ * The pause before the next read once the write has been on its way out for `elapsedMs`: most tools answer in under a
+ * second, so 100 ms at first, then a fifth of the time so far. A slow tool costs under 20 reads more than a steady 2 s.
+ */
+const sendingPollMs = (elapsedMs: number): number => Math.min(WAIT_POLL_MS, Math.max(100, Math.round(elapsedMs / 5)))
+
+/**
+ * The poll (N14 step 4): every 2 s while a person decides, sooner while the write is on its way out (`sendingPollMs`); at
+ * most 120 s for an answer, then 30 s more once approved; never past `capMs` from the start when one is given (a job's
+ * or a routine's switch write). The last row read.
  */
 async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | null): Promise<OutboxActionRow> {
   const start = d.now()
@@ -640,7 +647,7 @@ async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | nu
     const open = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
     const deadline = capMs === null ? open : Math.min(open, start + capMs)
     if (now >= deadline) return row
-    await d.sleep(Math.min(WAIT_POLL_MS, Math.max(0, deadline - now)))
+    await d.sleep(Math.min(approvedAt === null ? WAIT_POLL_MS : sendingPollMs(now - approvedAt), Math.max(0, deadline - now)))
   }
 }
 
