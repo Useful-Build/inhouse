@@ -1,0 +1,119 @@
+531 diff 66 err [
+  'ERR Error: D1_ERROR: no such table: audit_log_missing: SQLITE_ERRORINSERT INTO audit_log_missing (at_ms, actor_id, action, targ'
+]
+## 1x
+   - SCAN a | SCAN a | MULTI-INDEX OR | INDEX 1 | SEARCH a USING INDEX outbox_waiting (chat_id=?) | INDEX 2 | SEARCH a USING INDEX outbox_due (state=?) | MULTI-INDEX OR | INDEX 1 | SEARCH a USING INDEX outbox_waiting (chat_id=?) | INDEX 2 | SEARCH a USING INDEX outbox_due (state=?) | SCAN a
+   + SEARCH a USING COVERING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING COVERING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT f.id, f.kind, f.item_id, f.chat_id, f.started_by, f.started_at_ms, CASE WHEN NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id) THEN f.answered_at_ms END AS answered_at_ms, (f.answered_at_ms I
+## 4x
+   - SCAN tc | SCAN o | SEARCH o USING AUTOMATIC PARTIAL COVERING INDEX (origin=?)
+   + SEARCH tc USING INDEX tool_calls_chat (chat_id=?) | SEARCH o USING INDEX outbox_actions_chat (chat_id=?) | SEARCH o USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT r.*, s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text, s.failure AS last_failure, s.outcome AS last_outcome, s.reason AS last_reason, s.summary_text AS last_summary_text,
+## 1x
+   - SCAN tc | SCAN o
+   + SEARCH tc USING INDEX tool_calls_chat (chat_id=?) | SEARCH o USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT s.state AS last_state, s.ended_at_ms AS last_ended_at_ms, s.result_text AS last_result_text, s.failure AS last_failure, s.outcome AS last_outcome, s.reason AS last_reason, s.summary_text AS last_summary_text, s.tu
+## 1x
+   - SCAN o
+   + SEARCH o USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT (SELECT m.name FROM members m WHERE m.id = r.creator_id AND m.pseudonymised_at_ms IS NULL) AS creator_name, CASE WHEN r.creator_id <> 'm_system' AND EXISTS (SELECT 1 FROM tool_connections t WHERE t.owner = r.creat
+## 8x
+   - SCAN outbox_actions
+   + SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT * FROM outbox_actions WHERE chat_id = ? AND origin = 'routine' AND (? = 'admin' OR asked_by = ? OR approver = ?) ORDER BY created_at_ms DESC, id DESC LIMIT 200
+## 1x
+   - SEARCH outbox_actions USING INDEX outbox_due (state=?) | CREATE BLOOM FILTER
+   + SEARCH outbox_actions USING COVERING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, lapsed_reason = 'set_aside', report = 'none', final_at_ms = ?, updated_at_ms = ?, stamp = ? WHERE state = 'waiting' AND chat_id IN (SELECT chat_id FROM today_
+## 6x
+   - SEARCH w USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT * FROM outbox_actions WHERE id IN (SELECT w.id FROM outbox_actions w WHERE w.chat_id IN (?) AND w.state = 'waiting' AND w.expires_at_ms > ? AND (w.payload_hash IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT
+## 1x
+   - SEARCH w USING INDEX outbox_waiting (chat_id=?) | SEARCH outbox_actions USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_
+## 5x
+   - SEARCH outbox_actions USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT 1 AS one WHERE EXISTS (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE (SELECT COUNT(DISTINCT COALESCE(group_id, id)) FROM outbox_actions WHERE chat_id = ? AND operation = w.value AND kind = 'single'
+## 1x
+   - SEARCH w USING INDEX outbox_waiting (chat_id=?) | SEARCH w USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_
+## 3x
+   - SEARCH outbox_actions USING INDEX outbox_due (state=?)
+   + SEARCH outbox_actions USING COVERING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     UPDATE outbox_actions SET state = 'withdrawn', rev = rev + 1, lapsed_reason = 'chat_deleted', final_at_ms = ?, updated_at_ms = ?, stamp = ? WHERE state IN ('waiting', 'approved') AND chat_id IN (?, ?, ?, ?, ?, ?, ?, ?, ?
+## 1x
+   - SEARCH outbox_actions EXISTS USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH outbox_actions EXISTS USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT 1 AS one WHERE EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND kind = 'batch' AND state = 'waiting' AND expires_at_ms > ? AND tool_use_id IS NULL AND operation = ? AND account_id = ? AND account_gen = ?
+## 3x
+   - SEARCH w USING INDEX outbox_due (state=?) | CREATE BLOOM FILTER | CREATE BLOOM FILTER
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT * FROM outbox_actions WHERE id IN (SELECT w.id FROM outbox_actions w WHERE w.chat_id IN (SELECT ? UNION SELECT every.chat_id FROM routine_slots own JOIN routine_slots every ON every.routine_id = own.routine_id WHE
+## 1x
+   - SEARCH w USING INDEX outbox_due (state=?) | CREATE BLOOM FILTER | CREATE BLOOM FILTER | SEARCH outbox_actions USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_
+## 2x
+   - SEARCH outbox_actions USING INDEX outbox_due (state=?)
+   + SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT 1 AS one FROM outbox_actions WHERE chat_id = ? AND state = 'denied' AND change_note IS NOT NULL LIMIT 1
+## 5x
+   - SEARCH w USING INDEX outbox_waiting (chat_id=?) | SEARCH w USING INDEX outbox_waiting (chat_id=?) | SEARCH outbox_actions USING INDEX outbox_due (state=?) | SEARCH outbox_actions USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_
+## 3x
+   - SCAN outbox_actions
+   + SEARCH outbox_actions USING COVERING INDEX outbox_actions_chat (chat_id=?)
+     UPDATE outbox_actions SET state = 'denied' WHERE chat_id = ?
+## 1x
+   - SCAN a | CREATE BLOOM FILTER | SCAN a | CREATE BLOOM FILTER
+   + SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT a.chat_id, a.state, a.expires_at_ms, NULL AS item_state, a.records, a.payload_hash AS same, json_extract(a.result_json, '$.toolError') AS tool_error, json_extract(a.result_json, '$.already') AS already, CASE WHEN
+## 1x
+   - SCAN a | MULTI-INDEX OR | INDEX 1 | SEARCH a USING INDEX outbox_waiting (chat_id=?) | INDEX 2 | SEARCH a USING INDEX outbox_due (state=?) | SCAN a | SEARCH a USING INDEX outbox_due (state=?)
+   + SEARCH a USING COVERING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ?, fixed_at_ms = COALESCE(f.fixed_at_ms, CASE WHEN ? AND NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND a.operation = 'purchas
+## 4x
+   - SCAN a | MULTI-INDEX OR | INDEX 1 | SEARCH a USING INDEX outbox_waiting (chat_id=?) | INDEX 2 | SEARCH a USING INDEX outbox_due (state=?) | SCAN a
+   + SEARCH a USING COVERING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?)
+     UPDATE today_fixes AS f SET answered_at_ms = ? WHERE f.answered_at_ms IS NULL AND f.stopped_at_ms IS NULL AND f.id = ? AND f.closed_at_ms IS NULL AND f.started_at_ms = ? AND (NOT EXISTS (SELECT 1 FROM chats c JOIN member
+## 2x
+   - SEARCH a USING INDEX outbox_due (state=?)
+   + SEARCH a USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     UPDATE today_fixes AS f SET outcome = ?, line = ?, fixed_at_ms = COALESCE(f.fixed_at_ms, CASE WHEN ? AND NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND a.operation = 'purchase_order.create' AN
+## 1x
+   - SCAN a | MULTI-INDEX OR | INDEX 1 | SEARCH a USING INDEX outbox_waiting (chat_id=?) | INDEX 2 | SEARCH a USING INDEX outbox_due (state=?) | SCAN a | SCAN a | SEARCH a USING INDEX outbox_due (state=?)
+   + SEARCH a USING COVERING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=?) | SEARCH a USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     UPDATE today_fixes AS f SET closed_at_ms = ?, outcome = ?, line = ?, fixed_at_ms = COALESCE(f.fixed_at_ms, CASE WHEN ? AND NOT EXISTS (SELECT 1 FROM outbox_actions a WHERE a.chat_id = f.chat_id AND a.operation = 'purchas
+## 1x
+   - SEARCH tool_calls
+   + SEARCH tool_calls USING INDEX tool_calls_chat (chat_id=?)
+     SELECT o.number, l.variant_id FROM purchase_orders o JOIN purchase_order_lines l ON l.order_number = o.number LEFT JOIN outbox_actions a ON a.id = o.action_id WHERE o.closed_at_ms IS NULL AND l.variant_id IN (SELECT valu
+## 2x
+   - SCAN a | CREATE BLOOM FILTER | CREATE BLOOM FILTER
+   + SEARCH a USING INDEX outbox_actions_chat (chat_id=?)
+     SELECT * FROM (SELECT a.*, CASE WHEN a.group_id IS NULL THEN a.state ELSE (SELECT CASE WHEN SUM(s.state = 'sending') > 0 THEN 'sending' WHEN SUM(s.state = 'needs_check') > 0 THEN 'needs_check' WHEN SUM(s.state = 'approve
+## 1x
+   - SEARCH a USING INDEX outbox_due (state=?) | CREATE BLOOM FILTER
+   + SEARCH a USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT json_extract(args, '$.inventoryItemId') AS item, json_extract(args, '$.locationId') AS location, json_extract(args, '$.quantity') AS units, at_ms AS atMs, state = 'needs_check' AS unclear FROM ( SELECT a.args_json
+## 1x
+   - SEARCH w USING INDEX outbox_due (state=?) | SEARCH w USING INDEX outbox_due (state=?) | CREATE BLOOM FILTER | CREATE BLOOM FILTER | CREATE BLOOM FILTER | CREATE BLOOM FILTER
+   + SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?) | SEARCH w USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     INSERT INTO outbox_actions (id, rev, state, verdict, guardrail, origin, via, asked_by, approver, chat_id, run_id, turn_id, tool_use_id, job_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_
+## 1x
+   - SEARCH k USING INDEX outbox_waiting (chat_id=?)
+   + SEARCH k USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT 1 AS one FROM outbox_actions k WHERE k.chat_id = ? AND k.state = 'waiting' AND k.kind = 'batch' AND k.expires_at_ms > ? AND EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = k.id AND i.moved_from = ?) LIMIT
+## 1x
+   - SEARCH outbox_actions USING COVERING INDEX outbox_waiting (chat_id=?)
+   + SEARCH outbox_actions USING COVERING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     UPDATE outbox_actions SET state = 'withdrawn' WHERE chat_id = ? AND state = 'waiting'
+## 3x
+   - SEARCH outbox_actions USING INDEX outbox_due (state=?) | USE TEMP B-TREE FOR ORDER BY
+   + SEARCH outbox_actions USING INDEX outbox_actions_chat (chat_id=? AND state=?)
+     SELECT * FROM outbox_actions WHERE chat_id = ? AND kind = 'batch' AND state = 'waiting' ORDER BY rowid
