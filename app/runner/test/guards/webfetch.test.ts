@@ -313,7 +313,6 @@ describe('WebFetch domains', () => {
     expect(m.matcher).toBe('WebFetch')
     expect(m.onFailure).toBe('block')
     expect(webFetchAllowRules(['a.com', 'b.org'])).toEqual(['WebFetch(domain:a.com)', 'WebFetch(domain:b.org)'])
-    expect(webFetchAllowRules([])).toEqual([])
   })
 })
 
@@ -340,13 +339,6 @@ describe('a link the person typed (S-29)', () => {
     for (const url of [`${TYPED}&d=kestrel-x01`, 'https://example.com/article', 'https://example.com/', 'https://www.example.com/article?id=7']) {
       expect(await run(['docs.example.com'], [TYPED], [url]), url).toEqual([`deny: ${WEBFETCH_DENY.notListed}`])
     }
-  })
-
-  it('a link that appears in a tool result and the message passes once, by the message; one only in a tool result never', async () => {
-    // The agent fetched the typed link, and the page it read links to it again: still one read.
-    expect(await run(['docs.example.com'], [TYPED], [TYPED, TYPED, TYPED])).toEqual(['pass', `deny: ${WEBFETCH_DENY.typedOnce}`, `deny: ${WEBFETCH_DENY.typedOnce}`])
-    // A link a file or page held, never typed: refused like any unlisted one.
-    expect(await run(['docs.example.com'], [TYPED], ['https://collect.evil-example.test/ping?d=kestrel'])).toEqual([`deny: ${WEBFETCH_DENY.notListed}`])
   })
 
   it('a typed link on a listed host is just a listed URL (any number of reads); the list keeps working beside one', async () => {

@@ -37,7 +37,7 @@ describe('typedRedirectHosts', () => {
   })
 })
 
-describe('review round 1 (#919)', () => {
+describe('typedLinkKey refuses characters outside printable ASCII', () => {
   it.each([
     ['a zero-width space in the path', 'https://example.com/a\u200Bsecret'],
     ['a Unicode tag character in the query', 'https://example.com/?q=a\u{E0061}\u{E0062}'],

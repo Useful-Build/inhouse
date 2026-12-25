@@ -207,7 +207,7 @@ describe('the guarded options', () => {
     },
   )
 
-  it.prop([config])('skills and plugins: the other 15 bundled skills and the 3 built-in plugins are off', (c) => {
+  it.prop([config])('every bundled skill and built-in plugin is off', (c) => {
     const s = guards.apply(base(c), c, run).settings as { skillOverrides: Record<string, string>; enabledPlugins: Record<string, boolean> }
     expect(Object.keys(s.skillOverrides).sort()).toEqual([...BUNDLED_SKILLS_OFF].sort())
     expect(new Set(Object.values(s.skillOverrides))).toEqual(new Set(['off']))

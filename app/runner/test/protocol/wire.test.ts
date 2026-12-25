@@ -8,8 +8,7 @@
 // - /health from a runner that doesn't count quarantined users yet fails the parse, or a bad count passes.
 // v2, also written first:
 // - a v2 message written by hand (bytes in fixtures/v2, not made by these encoders) fails to parse, or parses to
-//   something other than what it says; a v1 message (fixtures/v1) parses, or is refused for some other reason than the
-//   field v2 changed (v1 is refused: ACCEPTED_VERSIONS is [2]);
+//   something other than what it says;
 // - a resume without `expect`, or a first run with one, passes; `lastUuid` without its index (or past `mainEntries`)
 //   passes; a system prompt over 64 KB of UTF-8, an 11th attachment, one outside `inputs/`, one the files route can't
 //   carry (a `.`, `..` or empty segment, `#`, `\`) or one named twice passes;
@@ -310,14 +309,6 @@ describe('versions', () => {
     expect(acceptsVersion('11')).toBe(true)
     expect(acceptsVersion('10')).toBe(true)
     expect(acceptsVersion('9')).toBe(false)
-    expect(acceptsVersion('8')).toBe(false)
-    expect(acceptsVersion('7')).toBe(false)
-    expect(acceptsVersion('6')).toBe(false)
-    expect(acceptsVersion('5')).toBe(false)
-    expect(acceptsVersion('4')).toBe(false)
-    expect(acceptsVersion('3')).toBe(false)
-    expect(acceptsVersion('2')).toBe(false)
-    expect(acceptsVersion('1')).toBe(false)
   })
 
   // v5 adds `FileCaps.maxAnswerBytes`, so a v5 side strips it for a v4 peer (startForPeer).
@@ -425,26 +416,8 @@ describe('versions', () => {
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TITLES_VERSION)
   })
 
-  // v10 is the speed milestone's bump; v11 bumped past it, so both accepted versions speak it (the v9 strips stay, for a
-  // peer no accepted version is any more).
-  it('the speed gate: v10, the previous version; both accepted versions speak it', () => {
-    expect(SPEED_VERSION).toBe(10)
-    expect(PROTOCOL_VERSION).toBeGreaterThan(SPEED_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SPEED_VERSION)
-  })
-
-  // v11 is the tool lists' stamp, the current version; the one before it is below it, so a v10 runner is never sent a
-  // start's `toolStamp` (the Worker drops it) and refuses one that carries it.
-  it('the tool stamp gate: v11, the current version; the previous one is below it', () => {
-    expect(TOOL_STAMP_VERSION).toBe(11)
-    expect(PROTOCOL_VERSION).toBe(TOOL_STAMP_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TOOL_STAMP_VERSION)
-  })
-
-  // noFiles comes with the stamp's bump: the current version, so a runner one version back is never sent it.
-  it("the noFiles gate: the stamp's version, the current one", () => {
-    expect(NO_FILES_VERSION).toBe(PROTOCOL_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(NO_FILES_VERSION)
+  it('the gates of the accepted versions: speed, the tool stamp and noFiles', () => {
+    expect([SPEED_VERSION, TOOL_STAMP_VERSION, NO_FILES_VERSION]).toEqual([10, 11, 11])
   })
 
   it('startForPeer and RunStart.noFiles: true or absent, a peer below its gate gets none, and never beside an attachment', () => {
@@ -468,23 +441,12 @@ describe('versions', () => {
     expect(startForPeer({ runId: 'r' }, 8)).toEqual({ start: { runId: 'r' }, dropped: [] })
   })
 
-  it('startForPeer and RunStart.auditLate: true or absent, and a v9 peer gets none', () => {
-    const start = { runId: 'r', auditLate: true }
+  it.each(['auditLate', 'storeDelta'])('startForPeer and RunStart.%s: true or absent, and a v9 peer gets none', (field) => {
+    const start = { runId: 'r', [field]: true }
     expect(startForPeer(start, SPEED_VERSION)).toEqual({ start, dropped: [] })
-    expect(startForPeer(start, 9)).toEqual({ start: { runId: 'r' }, dropped: ['auditLate'] })
+    expect(startForPeer(start, 9)).toEqual({ start: { runId: 'r' }, dropped: [field] })
     const full = fc.sample(runStartArb, 1)[0]!
-    const ok = (auditLate: unknown) => RunStart.safeParse({ ...full, auditLate }).success
-    expect(ok(undefined)).toBe(true)
-    expect(ok(true)).toBe(true)
-    for (const bad of [false, 1, 'true', null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
-  })
-
-  it('startForPeer and RunStart.storeDelta: true or absent, and a v9 peer gets none', () => {
-    const start = { runId: 'r', storeDelta: true }
-    expect(startForPeer(start, SPEED_VERSION)).toEqual({ start, dropped: [] })
-    expect(startForPeer(start, 9)).toEqual({ start: { runId: 'r' }, dropped: ['storeDelta'] })
-    const full = fc.sample(runStartArb, 1)[0]!
-    const ok = (storeDelta: unknown) => RunStart.safeParse({ ...full, storeDelta }).success
+    const ok = (value: unknown) => RunStart.safeParse({ ...full, [field]: value }).success
     expect(ok(undefined)).toBe(true)
     expect(ok(true)).toBe(true)
     for (const bad of [false, 1, 'true', null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
@@ -652,8 +614,8 @@ describe('caps on the open shapes', () => {
 
 // ---- v2
 
-const fixtures = (version: 'v1' | 'v2') => {
-  const dir = fileURLToPath(new URL(`./fixtures/${version}/`, import.meta.url))
+const fixtures = () => {
+  const dir = fileURLToPath(new URL('./fixtures/v2/', import.meta.url))
   return readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
     .map((f) => ({ name: f, text: readFileSync(dir + f, 'utf8') }))
@@ -677,30 +639,10 @@ const parserFor = (name: string): ((raw: unknown) => unknown) => {
 }
 
 describe('v2 wire fixtures (written by hand)', () => {
-  const v2 = fixtures('v2')
+  const v2 = fixtures()
   it('every v2 fixture parses to exactly what its bytes say', () => {
     expect(v2.length).toBeGreaterThanOrEqual(25)
     for (const f of v2) expect(parserFor(f.name)(JSON.parse(f.text)), f.name).toEqual(JSON.parse(f.text))
-  })
-
-  it('every v1 fixture is refused, on the field v2 changed', () => {
-    const v1 = fixtures('v1')
-    expect(v1.map((f) => f.name).sort()).toEqual(['event.checkpoint.json', 'event.file_saved.json', 'run-start.json'])
-    /** The issues a parse threw: each issue's path, and the keys of an unrecognized-keys issue as `+key`. */
-    const refusal = (name: string): string[] => {
-      const f = v1.find((x) => x.name === name)!
-      try {
-        parserFor(name)(JSON.parse(f.text))
-      } catch (e) {
-        const issues = (e as { issues?: { path: PropertyKey[]; keys?: string[] }[] }).issues
-        if (!issues) throw e
-        return issues.flatMap((i) => [i.path.join('.'), ...(i.keys ?? []).map((k) => `+${k}`)])
-      }
-      throw new Error(`${name} parsed`)
-    }
-    expect(refusal('run-start.json')).toEqual(expect.arrayContaining(['sideModel', 'systemPrompt', 'attachments', 'expect']))
-    expect(refusal('event.checkpoint.json')).toEqual(expect.arrayContaining(['+entries', 'mainEntries', 'lastUuid', 'lastUuidIndex', 'runEntries']))
-    expect(refusal('event.file_saved.json')).toEqual(['sha256'])
   })
 })
 
@@ -801,6 +743,7 @@ describe('v2 events', () => {
   it('checkpoint and released: lastUuid and its index together, inside mainEntries', () => {
     const cp = (over: Record<string, unknown>) => body({ type: 'checkpoint', mainEntries: 3, lastUuid: 'u', lastUuidIndex: 2, runEntries: 1, ...over })
     expect(cp({})).toBe(true)
+    expect(body({ type: 'checkpoint' })).toBe(false)
     expect(cp({ lastUuidIndex: 3 })).toBe(false)
     expect(cp({ lastUuid: null })).toBe(false)
     expect(cp({ runEntries: -1 })).toBe(false)

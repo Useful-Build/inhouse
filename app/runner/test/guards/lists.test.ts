@@ -18,10 +18,7 @@ const DECIDED_19 = [
 
 describe('the decided lists', () => {
   it('the built-in tools are exactly the decided 19, without the ask tool nothing answers', () => {
-    expect(BUILT_IN_TOOLS).toHaveLength(19)
-    expect(new Set(BUILT_IN_TOOLS).size).toBe(19)
     expect([...BUILT_IN_TOOLS].sort()).toEqual([...DECIDED_19].sort())
-    expect(BUILT_IN_TOOLS as readonly string[]).not.toContain('AskUserQuestion')
   })
 
   it('our skills are one per file type (slides beside pdf, word and spreadsheet) plus the skill creator', () => {
