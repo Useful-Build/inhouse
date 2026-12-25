@@ -204,6 +204,7 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
     testUpstreams.delete(HOST)
   })
 
+  /** The account's token made due for renewal now (not usable within the expiry margin), with its refresh alarm due too. */
   const renewalDue = (name: string) =>
     runInDurableObject(objectAt(name), (_i, state) => {
       const r = state.storage.kv.get<SignInRecord>('record')!
@@ -337,7 +338,6 @@ describe('a client credentials account, moved (failures 2 to 4)', () => {
     expect(shop.grants).toBe(1)
   })
 
-  /** The account's token made due for renewal now (not usable within the expiry margin), with its refresh alarm due too. */
   it('a renewal running in the old object when the move starts lands before the copy, and the old object never refreshes after (failure 3)', async () => {
     expect(await query(OLD)).toEqual(ok)
     await renewalDue(OLD)

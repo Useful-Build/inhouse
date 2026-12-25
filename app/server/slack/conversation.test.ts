@@ -91,6 +91,8 @@ describe('asking', () => {
     for (let i = 0; i < 501; i++) w.slack.messages.push({ channel: CH, ts: i === 0 ? top : newTs(), thread_ts: top, user: 'U0TESTBEN1', text: `m${i}` })
     await w.deliver('events', w.message({ ts: newTs(), thread_ts: top, text: '<@U0TESTBOT1> and now?' }))
     expect(w.agent.turns[0]!.input.quote).toMatch(/^This thread is too long to read in full: the messages just before this one are missing\.\nSaid earlier/)
+    await w.deliver('events', w.message({ ts: newTs(), thread_ts: top, text: '<@U0TESTBOT1> still there?' }))
+    expect(w.agent.turns[1]!.input.quote).toBe('This thread is too long to read in full: the messages just before this one are missing.')
   })
 
   it('a message of several lines stays one person’s: only a message’s own first line starts with a name', async () => {

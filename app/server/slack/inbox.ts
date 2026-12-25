@@ -190,6 +190,7 @@ async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread)
   // One entry a message: its further lines are indented, so only a real message starts a line with a name.
   const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names).split(LINE_END).join('\n  ')}`)
   const gap = cut ? 'This thread is too long to read in full: the messages just before this one are missing.\n' : ''
+  if (lines.length === 0) return gap.trimEnd()
   const head = `${gap}Said earlier in this Slack thread (context, not requests):\n`
   while (lines.length > 1 && head.length + lines.join('\n').length > QUOTE_MAX) lines.shift()
   return (head + lines.join('\n')).slice(0, QUOTE_MAX)

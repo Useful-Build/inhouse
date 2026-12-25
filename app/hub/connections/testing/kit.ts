@@ -1,7 +1,7 @@
-import { expect } from 'vitest'
 // Test kit for connections (tests only, never imported by hub code, so never bundled). One in-memory
 // SignIn core per account over a MemStore, the `__connections__` index as one more core, and the gateway's deps over
 // them, with a seam (`around`) a test uses to schedule, delay or crash any object call.
+import { expect } from 'vitest'
 import { addressVerdict } from '../../../server/egress/ip'
 import type { CallerScope, ConnectionActor, ConnectionBindingInput, ConnectionDestinations } from '../../index/contract'
 import { parseKeyRing } from '../../crypto/keyring'

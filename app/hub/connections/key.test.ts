@@ -503,7 +503,8 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(none.ok).toBe(false)
 
     const before = raw(x, id)
-    expect(await giveApp(x, id)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
+    // Another Admin than the one who prepared it.
+    expect(await giveApp(x, id, undefined, admin)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
     const after = raw(x, id)
     expect(after.generation).toBe(before.generation + 1)
     expect(after.state).toBe('waiting_signin')
