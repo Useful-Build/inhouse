@@ -4,6 +4,7 @@
 // each model call's time and the tool call's. The trace records a tool call as 0ms today, so then the call's time is
 // bounded by the turn's time outside model calls. Target: under 5 s. The notes carry every number for the report.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const RUN = "__ARG__";
 const LIMIT_MS = 5000;
 let pg = null;
@@ -16,9 +17,7 @@ try {
 
   await qa.step(`Run ${RUN}: ask a Klaviyo read in a new task`, async () => {
     await qa.waitFor(box, "The composer", { timeout: 10000 });
-    await qa.fill(box, `QA check ${RUN}: how many Klaviyo lists do I have? Read only, change nothing.`, { label: "Message" });
-    await qa.click(pg.getByRole("button", { name: "Send" }), "Send");
-    await qa.waitFor(stop, "The agent starts", { timeout: 15000 });
+    await ask(pg, `QA check ${RUN}: how many Klaviyo lists do I have? Read only, change nothing.`);
     await qa.waitFor(stop, "The answer finished", { state: "hidden", timeout: 75000 });
   });
 
@@ -51,7 +50,6 @@ try {
   });
 } finally {
   if (pg) {
-    const no = pg.getByRole("log", { name: "Conversation" }).getByRole("button", { name: "No", exact: true });
-    for (let i = 0; i < 3 && (await no.count()); i++) { await no.first().click(); qa.note("cleanup: answered No on an approval card"); await pg.waitForTimeout(800); }
+    await sayNo(pg);
   }
 }

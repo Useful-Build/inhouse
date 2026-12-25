@@ -1,5 +1,5 @@
 // Remove a connected tool for good, then connect it again (qa/run.mjs: tools-remove-reconnect.js@Klaviyo). On its page
-// Remove asks first ("Remove Klaviyo?"); Remove takes it off Tools altogether (Not connected holds only unfinished entries; #1909). The
+// Remove asks first ("Remove Klaviyo?"); Remove takes it off Tools altogether (no unfinished entry is left, and the catalog row offers Connect again; #1909). The
 // connect again starts clean: the default levels are sent by themselves and the Connected step drafts the "What it's for"
 // line from the tool's own list ("Drafted from Klaviyo's tools.", #1911) with the trust offer ticked (#1186). Done
 // saves, and the tool's page shows the saved line. Only for a vendor that's connected and signs in with the session
@@ -52,7 +52,7 @@ if (ready) {
     await qa.check("Only the removed notice, no \"That page doesn't exist\"", async () => !(await pg.getByText("That page doesn't exist", { exact: false }).count()));
     const offered = await rowsIn("Not connected");
     qa.note(`under Not connected: ${JSON.stringify(offered)}`);
-    await qa.check(`${VENDOR} isn't left under Not connected either`, async () => offered.length === 0);
+    await qa.check(`No unfinished ${VENDOR} entry is left under Not connected`, async () => offered.length === 0);
   });
 }
 

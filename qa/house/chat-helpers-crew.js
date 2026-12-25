@@ -1,5 +1,4 @@
-// UI polish 3's helper crew on a real turn (adapted from qa/house/chat-working-notes.js, whose "2 helpers: <names>" and
-// "Worked for Ns · 2 helpers" checks predate the redesign). While helpers work, the status line says "Inhouse asked
+// UI polish 3's helper crew on a real turn. While helpers work, the status line says "Inhouse asked
 // 2 helpers to look into this" (then "1 of 2 helpers have reported back"), over one row per helper, each with its own
 // character (svg[data-face]). The finished steps row says "2 helpers looked into it" with the crew's still characters
 // and the check; opened, each helper's row says what it found or "Done". Survives a reload. A sampler reads the status
@@ -79,22 +78,16 @@ await qa.step("Opened, each helper says what it found or Done", async () => {
     (await rows.evaluateAll((ls) => ls.every((l) => l.querySelector("svg[data-face]")))));
 });
 
-await qa.step("Reload keeps the crew and its words", async () => {
-  await pg.reload();
-  await qa.waitFor(log.locator("[data-steps]").last(), "The steps row after reload", { timeout: 15000 });
-  const label = (await log.locator("[data-steps]").last().innerText()).replace(/\s+/g, " ").replace(/chevron_right|expand_more/g, "").trim();
-  qa.note(`after reload: ${label}`);
-  await qa.check("Still N helpers looked into it", async () => /^\d+ helpers looked into it/.test(label));
-  await qa.check("Still the crew's characters", async () => (await log.locator("[data-steps]").last().locator("[data-crew] svg[data-face]").count()) >= 2);
-});
-
-await qa.step("A later reload (8 s on): the crew and its words", async () => {
-  await qa.hold(8000);
-  await pg.reload();
-  await qa.waitFor(log.locator("[data-steps]").last(), "The steps row after a later reload", { timeout: 15000 });
-  await qa.hold(1000);
-  const label = (await log.locator("[data-steps]").last().innerText()).replace(/\s+/g, " ").replace(/chevron_right|expand_more/g, "").trim();
-  qa.note(`after a later reload: ${label}`);
-  await qa.check("N helpers looked into it, with the crew", async () =>
-    /^\d+ helpers looked into it/.test(label) && (await log.locator("[data-steps]").last().locator("[data-crew] svg[data-face]").count()) >= 2);
-});
+for (const [when, holdMs] of [["Reload", 0], ["A later reload (8 s on)", 8000]]) {
+  await qa.step(`${when} keeps the crew and its words`, async () => {
+    await qa.hold(holdMs);
+    await pg.reload();
+    const steps = log.locator("[data-steps]").last();
+    await qa.waitFor(steps, "The steps row", { timeout: 15000 });
+    if (holdMs) await qa.hold(1000); // a row that changes once the rest of the task lands
+    const label = (await steps.innerText()).replace(/\s+/g, " ").replace(/chevron_right|expand_more/g, "").trim();
+    qa.note(`${when}: ${label}`);
+    await qa.check("Still N helpers looked into it", async () => /^\d+ helpers looked into it/.test(label));
+    await qa.check("Still the crew's characters", async () => (await steps.locator("[data-crew] svg[data-face]").count()) >= 2);
+  });
+}

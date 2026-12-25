@@ -12,6 +12,7 @@
 // they never touch anyone's real task. What can't be checked is a failed "SKIPPED" check, or a "NOT CHECKED" note where the
 // journey still goes on.
 // qa-interval: 1000
+// qa-include: lib/house.js
 const STAGE = "__ARG__";
 const pg = await qa.open(STAGE === "start" ? "__TARGET__/#/tools/shopify" : "__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
@@ -32,11 +33,6 @@ const UNDO = [/^Remove a tag from order (.+)$/, /^Release the hold on order (.+)
 const CHANGE = `QA check on a test store. Replace the whole plan with these two steps on one order, on one card: add the tag ${TAG}, and put the same order on hold with the reason oversold stock. Pick one order that is paid and hasn't shipped, one this problem names if there is one. Nothing else: no other orders, no messages, no refunds.`;
 const clean = (t) => t.replace(/\s+/g, " ").trim();
 const hash = () => pg.evaluate(() => location.hash);
-/** Fails the named check and ends the flow: the journey can't go on from here. */
-async function skip(why) {
-  await qa.check(`SKIPPED: ${why}`, async () => false);
-  throw new Error(why);
-}
 
 /** Opens this run's task from the sidebar and gives its card's title on Today (its first 60 characters). */
 async function openTask() {
