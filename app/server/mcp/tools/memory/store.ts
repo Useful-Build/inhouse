@@ -287,12 +287,12 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     return same ? { proposed: after, replaced: null } : { conflict: true }
   }
   /** The line of a proposal replaced or taken back, in the same batch: written only when it was. */
-  const endedLine = (f: Fact, w: Writer, stamp: string): Stmt[] => (f.pending === null ? [] : [auditInsert(
-    { atMs: w.nowMs, actorId: w.memberId, args: { action: 'memory.proposal_ended', memoryId: f.id, rev: f.rev }, target: { kind: 'memory', id: f.id }, requestId: w.requestId },
+  const endedLine = (f: Fact, w: Writer, stamp: string, takenBack: boolean): Stmt[] => (f.pending === null ? [] : [auditInsert(
+    { atMs: w.nowMs, actorId: w.memberId, args: { action: 'memory.proposal_ended', memoryId: f.id, rev: f.rev, ...(takenBack ? { takenBack: true as const } : {}) }, target: { kind: 'memory', id: f.id }, requestId: w.requestId },
     { table: 'memories', where: 'id = ?', params: [f.id], stamp },
   )])
-  /** A change to what is proposed on a fact, with the line of the proposal it ended: whether it was made. */
-  const propose = async (f: Fact, w: Writer, stamp: string, change: Stmt) => (await runBatch(db, [change, ...endedLine(f, w, stamp)]))[0].meta.changes > 0
+  /** A change to what is proposed on a fact, with the line of the proposal it ended (`takenBack`: with nothing in its place): whether it was made. */
+  const propose = async (f: Fact, w: Writer, stamp: string, change: Stmt, takenBack = false) => (await runBatch(db, [change, ...endedLine(f, w, stamp, takenBack)]))[0].meta.changes > 0
 
   return {
     async search(memberId, query, limit) {
@@ -385,7 +385,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         // Asking for the approved words again is a second proposal, and leaves nothing to propose.
         const cleared = await propose(current, input, stamp, stmt(
           `UPDATE memories SET ${NOTHING_PENDING}, rev = rev + 1, req_id = ? WHERE id = ? AND rev = ? AND status = 'active'`, stamp, id, current.rev,
-        ))
+        ), true)
         return cleared ? { unchanged: await now(), replaced: current.pending } : { conflict: true }
       }
       if (current.scope === 'person') {
@@ -538,18 +538,19 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       const now = await byId(id)
       if (now === null || now.scope !== 'brand' || rev > now.rev) return null
       if (rev === now.rev) return somethingWaits(now) ? { state: 'waiting', fact: now } : null
-      // Every write moves the rev by one, and a decision's line names the rev it ended. Only the writer's own reword or
-      // withdrawal of a new fact leaves no line.
-      const lines = await all<{ action: string; rev: number; retired: number }>(db, stmt(
-        `SELECT action, json_extract(args_json, '$.rev') AS rev, json_extract(args_json, '$.proposedBy') IS NOT NULL AS retired
-         FROM audit_log WHERE target_kind = 'memory' AND target_id = ? AND json_extract(args_json, '$.rev') >= ?`, id, rev,
+      // Every write moves the rev by one, and the line of what ended a proposal names the rev it ended. Only the writer's own
+      // reword or withdrawal of a new fact leaves no line: nothing they write follows the withdrawal.
+      const ended = await first<{ action: string; retired: number; taken_back: number }>(db, stmt(
+        `SELECT action, json_extract(args_json, '$.proposedBy') IS NOT NULL AS retired, json_extract(args_json, '$.takenBack') IS NOT NULL AS taken_back
+         FROM audit_log WHERE target_kind = 'memory' AND target_id = ? AND json_extract(args_json, '$.rev') = ?`, id, rev,
       ))
-      const ended = lines.find(l => l.rev === rev)
-      if (ended?.action === 'memory.approved' || (ended?.action === 'memory.forgotten' && ended.retired === 1)) return { state: 'approved', fact: now }
-      if (ended?.action === 'memory.rejected') return { state: 'rejected', fact: now }
-      if (ended?.action === 'memory.forgotten') return { state: 'removed', fact: now }
-      const newer = somethingWaits(now) || lines.some(l => l.rev > rev && (l.action !== 'memory.forgotten' || l.retired === 1))
-      return { state: newer ? 'replaced' : 'withdrawn', fact: now }
+      switch (ended?.action) {
+        case 'memory.approved': return { state: 'approved', fact: now }
+        case 'memory.rejected': return { state: 'rejected', fact: now }
+        case 'memory.forgotten': return { state: ended.retired === 1 ? 'approved' : 'removed', fact: now }
+        case 'memory.proposal_ended': return { state: ended.taken_back === 1 ? 'withdrawn' : 'replaced', fact: now }
+        default: return { state: now.status === 'forgotten' && now.rev === rev + 1 ? 'withdrawn' : 'replaced', fact: now }
+      }
     },
 
     async approvedTexts(addresses) {

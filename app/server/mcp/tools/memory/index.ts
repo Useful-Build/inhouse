@@ -72,7 +72,10 @@ const writerOf = (scope: ToolScope) => ({ memberId: scope.memberId, othersRead: 
 const whoApproves = async (scope: ToolScope, deps: ToolDeps) => (scope.othersRead !== true && await storeOf(deps).approves(scope.memberId)
   ? `Tell the person: "You can approve it here: ${TEAM_MEMORY}."`
   : `An admin approves it in ${TEAM_MEMORY}.`)
-/** The proposal's card in the chat that made it. The proposal is written already, so a failed hop is logged and never fails the tool. */
+/**
+ * The proposal's card in the turn that asked for it, in the stored words: also when it waited already, since asking an
+ * answer again hides the card the first one showed. The proposal is written already, so a failed hop is logged and never fails the tool.
+ */
 async function showCard(f: Fact, scope: ToolScope, deps: ToolDeps): Promise<void> {
   if (!deps.ruleCard) return
   const words = f.pending === null ? { text: f.text } : f.pending.text === null ? { text: f.text, retiring: true as const } : { text: f.pending.text, was: f.text }
@@ -113,7 +116,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (scope.othersRead && factScope === 'person') return refusal('others_read_this_chat', "Not saved: others read this chat, so a fact about one person isn't kept from it. They can tell Inhouse in a direct message. Don't save it for the team instead.")
       const r = await storeOf(deps).save({ ...writerOf(scope), scope: factScope, text: t, chatId: scope.chatId })
       if ('refused' in r) return refused(r)
-      if ('duplicate' in r && r.duplicate.status === 'waiting') return answer(await stillWaits(r.duplicate, scope, deps), { fact: shown(r.duplicate), already_saved: true })
+      if ('duplicate' in r && r.duplicate.status === 'waiting') {
+        await showCard(r.duplicate, scope, deps)
+        return answer(await stillWaits(r.duplicate, scope, deps), { fact: shown(r.duplicate), already_saved: true })
+      }
       if ('duplicate' in r) return answer(`Already saved, nothing changed (memory_id: ${r.duplicate.id}).`, { fact: shown(r.duplicate), already_saved: true })
       const f = r.saved
       if (f.status === 'waiting') {
@@ -140,7 +146,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('conflict' in r) return CONFLICT
       if ('waitsForAdmin' in r) return waits(r.waitsForAdmin, scope)
       if ('unchanged' in r) {
-        if (r.unchanged.status === 'waiting') return answer(await stillWaits(r.unchanged, scope, deps), { fact: shown(r.unchanged) })
+        if (r.unchanged.status === 'waiting') {
+          await showCard(r.unchanged, scope, deps)
+          return answer(await stillWaits(r.unchanged, scope, deps), { fact: shown(r.unchanged) })
+        }
         if (r.replaced === null) return answer(`It already says that, nothing changed (memory_id: ${memory_id}).`, { fact: shown(r.unchanged) })
         await bells(deps).settleWaiting(scope.nowMs)
         return answer(`It already says that (memory_id: ${memory_id}), so the earlier proposal is taken back${earlier(r.replaced)}.`, { fact: shown(r.unchanged) })

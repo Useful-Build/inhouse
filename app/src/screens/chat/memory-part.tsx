@@ -21,7 +21,7 @@ export function MemoryPart({ rule }: { rule: ProposedRule }) {
   const [Ready] = useState(() => card.get()?.MemoryCard)
   if (Ready) return <Ready rule={rule} />
   return (
-    <Suspense fallback={<div role="status" className={ACTION_CARD}><p className="m-0 text-base wrap-anywhere">{rule.text}</p></div>}>
+    <Suspense fallback={<div role="status" className={ACTION_CARD}><p className="m-0 text-base whitespace-pre-wrap wrap-anywhere">{rule.text}</p></div>}>
       <Lazy rule={rule} />
     </Suspense>
   )

@@ -496,7 +496,7 @@ describe('whose proposal ends, and what is left behind (failures 16 and 17)', ()
     await call(LEO, 'memory_forget', { memory_id: id })
     await call(LEO, 'memory_update', { memory_id: id, text: 'We close at noon' })
     expect((await linesSince(db, start)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)]))
-      .toEqual([['memory.proposal_ended', LEO, { memoryId: id, rev: 3 }], ['memory.proposal_ended', LEO, { memoryId: id, rev: 4 }]])
+      .toEqual([['memory.proposal_ended', LEO, { memoryId: id, rev: 3 }], ['memory.proposal_ended', LEO, { memoryId: id, rev: 4, takenBack: true }]])
     expect(await notices('memory_decided')).toEqual([])
   })
   it('words changed after Forget and Undo name whoever said them, before and after the approve', async () => {

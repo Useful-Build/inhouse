@@ -14,7 +14,7 @@ import { CardAnswers } from './CardAnswers'
 import { kindOf, RULE_ANSWERS, RULE_CAPTIONS, RULE_TITLE, ruleLook, ruleOf } from './memory-rule'
 
 const LABEL = 'm-0 text-approval-meta text-muted-foreground'
-const WORDS = 'm-0 mt-0.5 text-base leading-prose text-pretty wrap-anywhere'
+const WORDS = 'm-0 mt-0.5 text-base leading-prose text-pretty whitespace-pre-wrap wrap-anywhere'
 
 /** The exact words: a change's old ones first, then the new. */
 function RuleWords({ rule }: { rule: ProposedRule }) {
@@ -54,7 +54,9 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
     })
   }, [key, rev])
   useEffect(() => { void read() }, [read, approves])
-  useEffect(() => agent.onChanged(['memory'], () => { void read() }), [read])
+  // How it ended can't change, so a settled card stops listening. With `now`, an Admin's card shows what waits, which can.
+  const settled = standing !== null && standing.state !== 'waiting' && standing.now === undefined
+  useEffect(() => (settled ? undefined : agent.onChanged(['memory'], () => { void read() })), [read, settled])
 
   const decide = (answer: string) => {
     setPressed(answer)

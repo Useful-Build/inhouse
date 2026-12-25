@@ -1869,15 +1869,18 @@ Chat: a proposed team rule
   Selector: `[data-rule-card]` (`waiting`, `approved`, `rejected`, `replaced`, `changed`, `withdrawn`, `removed`),
             `[data-rule-was]`, `[data-rule-text]`, buttons "Approve: <words>" and "Reject: <words>"
   Expected: the proposal is a card of its own at the turn that made it, in the exact words that would be saved: a change
-            shows the old words, then the new. An Admin has Approve and Reject, the same decision as Settings > Team
+            shows the old words, then the new, line breaks kept. Asked for again while it waits (the answer regenerated,
+            a save retried), that turn shows the card of the proposal that waits, in its stored words. An Admin has Approve and Reject, the same decision as Settings > Team
             memory at the revision the words had; a note about the words (contact details, a character nobody can see)
             shows too. A Member reads that it waits for an admin, with no buttons. Once decided, here, on Team memory or
             by anyone, the card says how it ended and has no buttons, also after a reload. A proposal that newer words
             replaced can't be approved from its old card: an Admin's card says it changed, shows what waits now and opens
-            Team memory for it, a Member's says it was replaced. One taken back, or whose rule an Admin removed, says so.
+            Team memory for it, a Member's says it was replaced. One taken back says so for good, whatever is proposed
+            after it, and so does one whose rule an Admin removed.
             A failed read says so with Try again in the buttons' place. A person's own saved facts never show a card
   Covered:  e2e/memory-approve.spec.ts (an Admin approves and reloads; a Member has no buttons), e2e/visual.spec.ts
-            (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads),
+            (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads,
+            line breaks, no read once settled),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
             sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts

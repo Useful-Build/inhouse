@@ -290,6 +290,29 @@ describe('route 188, GET /api/memory/brand/:id/proposals/:rev (failure 6)', () =
     await send(CY, 'PUT', `/api/memory/brand/${team}/forgotten`, { forgotten: true, ifRev: 4 })
     expect(await standing(ADA, team, 4)).toEqual({ state: 'removed' })
   })
+  it('taken back stays taken back once another change waits, is decided, or the rule goes', async () => {
+    await change()
+    await change('We close on Fridays')
+    await change('We close on Tuesdays')
+    const both = async () => [await standing(ADA, team, 2), await standing(CY, team, 2)]
+    const withdrawn = [{ state: 'withdrawn' }, { state: 'withdrawn' }]
+    expect(await both()).toEqual(withdrawn)
+    await decide(CY, team, { approved: true, ifRev: 4, proposal: 'change' })
+    expect(await both()).toEqual(withdrawn)
+    await send(CY, 'PUT', `/api/memory/brand/${team}/forgotten`, { forgotten: true, ifRev: 5 })
+    expect(await both()).toEqual(withdrawn)
+  })
+  it('replaced stays replaced when what replaced it was reworded, taken back or gone with the rule', async () => {
+    await store.update({ ...by(A), id: waits, text: 'Gifts go in the red box' })
+    await store.update({ ...by(A), id: waits, text: 'Gifts go in the green box' })
+    expect(await standing(ADA, waits, 1)).toEqual({ state: 'replaced' })
+    await store.forget({ ...by(A), id: waits })
+    expect(await Promise.all([1, 2, 3].map(rev => standing(ADA, waits, rev)))).toEqual([{ state: 'replaced' }, { state: 'replaced' }, { state: 'withdrawn' }])
+    await change()
+    await change('We close on Tuesdays')
+    await send(CY, 'PUT', `/api/memory/brand/${team}/forgotten`, { forgotten: true, ifRev: 3 })
+    expect(await Promise.all([2, 3].map(rev => standing(ADA, team, rev)))).toEqual([{ state: 'replaced' }, { state: 'removed' }])
+  })
   it('a person fact, an unknown id, or a revision nothing waited at is 404', async () => {
     for (const [id, rev] of [[F.own, 1], [F.ownWaiting, 1], ['mem_apprRouteNoneaaaaaaaaa', 1], ['nope', 1], [team, 1], [waits, 2], [waits, 0], [waits, '1.0']] as const) {
       expect(await standing(CY, id, rev), `${id} ${rev}`).toBe(404)

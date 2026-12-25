@@ -397,6 +397,12 @@ describe('P6a lines (PR0)', () => {
     }
   })
 
+  it('memory.proposal_ended may also say it was taken back, and nothing else about it', () => {
+    const line = { action: 'memory.proposal_ended', memoryId: mem, rev: 2 }
+    expect(ok({ ...line, takenBack: true })).toBe(true)
+    for (const takenBack of [false, 'We restock on Fridays', null]) expect(ok({ ...line, takenBack }), String(takenBack)).toBe(false)
+  })
+
   it('brand skill lines take the skill id only, never its name or text', () => {
     const bs = 'bs_AAAAAAAAAAAAAAAAAAAAAA'
     for (const action of ['brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared']) {

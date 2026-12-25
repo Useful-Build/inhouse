@@ -337,7 +337,8 @@ const otherLines = [
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
-  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  // `takenBack`: with nothing in its place (absent: a newer proposal replaced it).
+  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema, takenBack: z.literal(true).optional() }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),

@@ -313,7 +313,8 @@ test('the C1 formatters write exactly the golden strings for every time, amount,
     // 917: the Black Friday trace gained its third read, the stock on hand.
     // 926: added the trace of a change that goes out under Always allow (9).
     // 925: the Kestrel answer's steps read ShipBob's receiving log only (its purchase order step, 1, is gone).
-    expect(Object.keys(out).length).toBe(925)
+    // 934: added the trace of the answer that proposes a team rule (9).
+    expect(Object.keys(out).length).toBe(934)
     expect(out).toEqual(golden)
   } finally {
     vi.useRealTimers()

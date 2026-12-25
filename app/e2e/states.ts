@@ -448,6 +448,8 @@ export const STATES: UiState[] = [
   {
     name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
     act: async page => {
+      // The instructions load in their own chunk above the references: clicked before they are in, the page scrolls to another place.
+      await expect(page.getByRole('heading', { name: 'What you get' })).toBeVisible()
       await page.getByRole('button', { name: /Seasonal demand/ }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
     },

@@ -174,6 +174,18 @@ describe('the card of what is proposed for the team (failure 6)', () => {
       .toEqual([{ turnId, rule: { key, rev: 4, text: 'Cards go on team proposals', was: 'Cards go on every proposal' } }])
     expect((await cardsOf('memory_forget', { memory_id: key })).cards).toEqual([{ turnId, rule: { key, rev: 5, text: 'Cards go on every proposal', retiring: true } }])
   })
+  it('asked again while it waits (the answer regenerated, a save retried after a lost answer), each sends one card for the proposal that waits, in its stored words', async () => {
+    const { result } = await cardsOf('memory_save', { scope: 'brand', text: 'Labels go on the left' }, true)
+    const key = result.structuredContent.fact.memory_id
+    const card = [{ turnId, rule: { key, rev: 1, text: 'Labels go on the left' } }]
+    expect((await cardsOf('memory_save', { scope: 'brand', text: '  Labels go on the left ' })).cards).toEqual(card)
+    expect((await cardsOf('memory_update', { memory_id: key, text: 'Labels go on the left' })).cards).toEqual(card)
+    await memoryStore({ db }).setBrandApproved({ id: key, approved: true, ifRev: 1 }, { actorId: ADMIN, requestId: 'r-again', nowMs: 1_800_000_000_000 })
+    // Approved: nothing waits, so asking for it again shows no card. A change asked twice shows its one proposal each time.
+    expect((await cardsOf('memory_save', { scope: 'brand', text: 'Labels go on the left' })).cards).toEqual([])
+    const change = [{ turnId, rule: { key, rev: 3, text: 'Labels go on top', was: 'Labels go on the left' } }]
+    for (let n = 0; n < 2; n++) expect((await cardsOf('memory_update', { memory_id: key, text: 'Labels go on top' })).cards).toEqual(change)
+  })
   it("a person's own fact, saved, changed or forgotten, sends none", async () => {
     const { cards, result } = await cardsOf('memory_save', { scope: 'person', text: 'Ann likes no cards' })
     const memory_id = result.structuredContent.fact.memory_id

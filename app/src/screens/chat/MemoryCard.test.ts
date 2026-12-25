@@ -4,7 +4,8 @@
 //  2. a press sends another revision than the one whose words show, or two presses send two decisions;
 //  3. a decided proposal keeps its buttons: after a press here, a decision elsewhere, or a reload;
 //  4. a proposal that moved is approved by a press on its old words, or the card hides what waits now;
-//  5. an old read answering late brings the buttons back; a failed read leaves buttons nobody checked.
+//  5. a settled card reads its state again on every change of the team's memory; the words lose their line breaks;
+//  6. an old read answering late brings the buttons back; a failed read leaves buttons nobody checked.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -71,6 +72,11 @@ describe('what waits', () => {
     await show({ key: KEY, rev: 3, text: OLD, retiring: true })
     expect([all('h3'), all('[data-rule-text]')]).toEqual([['Retire a team rule'], [OLD]])
   })
+  test('the words keep their line breaks, the old ones and the new', async () => {
+    await show({ ...change, was: 'Reorder:\n- packs', text: 'Reorder:\n- packs\n- tents' })
+    const words = [...host.querySelectorAll('[data-rule-was], [data-rule-text]')]
+    expect(words.map(e => [e.textContent, e.classList.contains('whitespace-pre-wrap')])).toEqual([['Reorder:\n- packs', true], ['Reorder:\n- packs\n- tents', true]])
+  })
   test("the server's note about the words shows beside them", async () => {
     fake.memoryProposal.mockResolvedValue({ state: 'waiting', now: line({ note: 'Has contact details.' }) })
     await show()
@@ -96,6 +102,20 @@ describe('a decision', () => {
     fake.memoryProposal.mockResolvedValue({ state: 'approved' })
     await elsewhere()
     expect([state(), buttons()]).toEqual(['approved', []])
+  })
+  test.each(['approved', 'rejected', 'removed', 'withdrawn', 'replaced'] as const)('%s for good, the card makes no further read when the team memory changes', async end => {
+    fake.memoryProposal.mockResolvedValue({ state: end })
+    await show()
+    await elsewhere()
+    await elsewhere()
+    expect([state(), fake.memoryProposal.mock.calls.length]).toEqual([end, 1])
+  })
+  test("changed since, an Admin's card still follows what waits", async () => {
+    fake.memoryProposal.mockResolvedValue({ state: 'replaced', now: line({ rev: 4, proposed: 'Reorder under 30 days.' }) })
+    await show()
+    fake.memoryProposal.mockResolvedValue({ state: 'replaced' })
+    await elsewhere()
+    expect([state(), fake.memoryProposal.mock.calls.length]).toEqual(['replaced', 2])
   })
   test('a read that left before it and answers after it never brings the buttons back', async () => {
     await show()
