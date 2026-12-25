@@ -68,7 +68,8 @@ export class AgentCoreIngest extends AgentCoreStart {
       // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
       if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
-      else this.damage(t)
+      // Its session is dropped in `storeFinal`: what the store kept of this attempt no longer matters.
+      else if (!this.dropsAnswer(t)) this.damage(t)
     }
     if (t.outcome === null) {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
@@ -108,6 +109,17 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (cs) this.fireParked(cs, 'session_damaged')
     this.sql.exec("UPDATE chat_state SET session = 'damaged', waiting_json = NULL, damaged_at_ms = ? WHERE chat_id = ?", this.d.now(), t.chat_id)
     this.emit(t.run_id, null, { type: 'notice', code: 'session_damaged' })
+  }
+
+  /**
+   * Whether the answer of this turn's chat to `questionId` may still act: the turn that carries it on wasn't ended by the
+   * person. Asked by a tool right before it does what the answer allowed (`library_delete`): an interrupt leaves the
+   * turn's tools reachable, and a call already past its token check goes on after a Stop.
+   */
+  answerStands(turnId: string, questionId: string): boolean {
+    const t = this.turn(turnId)
+    const resume = t === null ? null : this.byKey(t.chat_id, resumeKeyOf(questionId))
+    return resume !== null && !this.endedByPerson(resume)
   }
 
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */

@@ -557,6 +557,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
   }
 
+  /** Whether a question's answer may still act: the person hasn't stopped the turn that carries it on (core-ingest.ts). */
+  async answerStands(turnId: string, questionId: string): Promise<boolean> {
+    return this.core.answerStands(turnId, questionId)
+  }
+
   // ---------- check-backs (check-back.ts) ----------
   private checkBacks(): CheckBacks {
     return new CheckBacks({ sql: this.ctx.storage.sql, scheduler: this.sched, core: this.core, deps: checkBackDeps(this.env), now: () => Date.now() })

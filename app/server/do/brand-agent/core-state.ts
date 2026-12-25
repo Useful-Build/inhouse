@@ -664,20 +664,28 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     if (run !== null) this.advance(run)
   }
 
+  /** A person ended this turn themselves: Stop, an interrupt, its job's Cancel, or a `now` message sent to take its place (not one a job carries on after). */
+  protected endedByPerson(t: TurnRow): boolean {
+    // `person_stop` isn't set by a `now` message: that one interrupts the turn, or ends a held one.
+    return t.person_stop === 1 || (t.cut_cause === null && (t.interrupt_asked === 1 || t.outcome === 'interrupted'))
+  }
+
   /**
-   * A person ended an answered question's turn (Stop, an interrupt, a job's Cancel) before its query ran: the session
-   * still ends in the call that asked, and whatever resumes it runs that call again with the stored answer, so the chat's
-   * next message would carry the stopped task on first. It starts fresh instead, reset in the turn's own last step, before
-   * `advance` claims that message. Kept when the turn's query ran or saved past that call, and for an end nobody asked for
-   * (a failure, our cut) or one a job carries on after: the answer is still owed there.
+   * A person ended an answered question's turn and the session still ends in the call that asked: whatever resumes it runs
+   * that call again with the stored answer, so the chat's next message would carry the stopped task on first. Whether the
+   * query had started says nothing of it: a runner that dies before the call's result is saved leaves the session there
+   * too. Kept once the turn saved past that call (an interrupted call is saved with a result of its own), and for an end
+   * nobody asked for (a failure, our cut) or one a job carries on after: the answer is still owed there.
    */
+  protected dropsAnswer(t: TurnRow): boolean {
+    return t.resume_json !== null && t.held_prompt === 0 && this.endedByPerson(t)
+  }
+
+  /** The session starts fresh when `dropsAnswer`, in the turn's own last step, before `advance` claims the next message. */
   private dropAnswered(t: TurnRow) {
-    if (t.resume_json === null || t.query_ran === 1 || t.held_prompt === 1 || this.chatState(t.chat_id)?.session !== 'resumable') return
-    // `person_stop` isn't set by a `now` message, which interrupts the turn (or ends a held one) to be answered in its place.
-    const byPerson = t.person_stop === 1 || (t.cut_cause === null && (t.interrupt_asked === 1 || t.outcome === 'interrupted'))
-    if (!byPerson) return
+    if (!this.dropsAnswer(t) || this.chatState(t.chat_id)?.session !== 'resumable') return
     // The asking turn may not have let go yet: the checkpoint its `released` brings must not put that session back.
-    const { questionId } = JSON.parse(t.resume_json) as Resume
+    const { questionId } = JSON.parse(t.resume_json!) as Resume
     this.sql.exec("UPDATE turns SET abandoned = 'answer_stopped' WHERE turn_id = ? AND state NOT IN ('ended', 'cancelled')", parkedTurnIdOf(questionId))
     this.freshSession(t.chat_id)
   }

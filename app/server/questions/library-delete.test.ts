@@ -8,7 +8,8 @@
 //  3. a file is deleted before the person's Delete: when the card is made, while it is open, on Keep, on own words, or
 //     at its expiry;
 //  4. the person's Delete doesn't resume the turn, or the resumed call deletes other files than the card's;
-//  5. Delete, then Stop before the call ran again: the chat's next message deletes the files.
+//  5. Delete, then Stop (or an interrupt, or a job's Cancel) before the call's delete: the call, or the chat's next
+//     message, deletes the files all the same.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
@@ -20,6 +21,8 @@ import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import type { ToolResult } from '../mcp/server/tool.ts'
 import { SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
+import { wireJobs } from '../testing/brand-agent/job-kit.ts'
+import { cp, maxTurns } from '../testing/brand-agent/stop-kit.ts'
 import { questionWaits, waitingQuestionOf } from './agent.ts'
 import { questionOnDeferred } from './ask.ts'
 import { answerQuestion } from './flow.ts'
@@ -72,12 +75,12 @@ async function finishResume(h: Harness, id: string) {
   h.push(r.turn_id, ev.started(), ev.text('no card'), ev.checkpoint(3, 'u3', 2), ev.success(), ev.released({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }))
   await settle()
 }
-/** The call the SDK runs again on the resume: the same tool-use id, in the same chat, as the chat's person. */
+/** The call the SDK runs again on the resume: the same tool-use id, in the chat's newest turn, as the chat's person. */
 function rerun(h: Harness, chatId: string, owner: string, fileIds: string[], toolUseId = 'tu_delete'): Promise<ToolResult> {
   const tool = TOOL_HANDLERS.get('library_delete')!
   return tool.call(tool.input.parse({ file_ids: fileIds }), {
-    memberId: owner, chatId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', nowMs: h.clock.now, requestId: `req-${crypto.randomUUID()}`, toolUseId,
-  }, { db, bucket })
+    memberId: owner, chatId, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: h.turns().findLast(t => t.chat_id === chatId)!.turn_id, nowMs: h.clock.now, requestId: `req-${crypto.randomUUID()}`, toolUseId,
+  }, { db, bucket, answerStands: async (scope, questionId) => h.core.answerStands(scope.turnId, questionId) })
 }
 const live = async (ids: string[]) => (await Promise.all(ids.map(id => library.live(id)))).flatMap(r => (r ? [r.id] : []))
 
@@ -197,27 +200,76 @@ describe("the person's answer", () => {
     expect(await live([...ids, other])).toEqual([other])
   }))
 
-  it.each(['queued', 'live'] as const)('Delete, then Stop while its turn is %s and the call has not run: the next message deletes nothing', state => inAgent(async h => {
+  /** A long job's step, or the person's own message, asks to delete one file; the person says Delete. */
+  async function deleteChosen(h: Harness, chat: string, owner: string, o: { job?: boolean; place?: Harness['pool']['placeAnswer'] } = {}) {
     h.core.setOnDeferred(questionOnDeferred)
-    const [chat, owner] = [`c-del-stop-${state}`, 'm_dmember7']
     await d1Chat(chat, owner)
-    const ids = [await upload(owner, `stopped ${state}.csv`, 's,1\n')]
-    const a = await askDelete(h, chat, owner, { file_ids: ids })
-    const id = qid(a.turnId)
-    if (state === 'queued') h.pool.placeAnswer = { refused: 'pool_full' }
+    const ids = [await upload(owner, `${chat}.csv`, 's,1\n')]
+    const input = { file_ids: ids }
+    let asking: string
+    if (o.job === true) {
+      wireJobs(h)
+      const root = ok(await h.submit(chat, `key-${chat}`, { member: owner }))
+      await settle()
+      h.push(root.turnId, ...maxTurns(1))
+      await settle()
+      await h.tick(0)
+      asking = h.turns().find(t => t.chat_id === chat && t.state === 'live')!.turn_id
+      h.push(asking, ev.started(), { type: 'deferred', toolUseId: 'tu_delete', toolName: LIBRARY_DELETE_TOOL, input }, ev.checkpoint(2, 'u2', 1), ev.success(), ev.released(cp(2)))
+      await h.tick(SEC)
+    } else asking = (await askDelete(h, chat, owner, input)).turnId
+    if (o.place !== undefined) h.pool.placeAnswer = o.place
+    const id = qid(asking)
     expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete' }, viewer: { memberId: owner, role: 'member' }, at: at(h, owner) })).toMatchObject({ ok: { state: 'answered', answer: 'Delete' } })
     await settle()
-    const resumed = h.turns().find(t => t.client_key === `resume_${id}`)!
-    expect(resumed.state).toBe(state)
     h.pool.placeAnswer = { admitted: 'runner-0' }
-    expect(h.core.stop(resumed.turn_id, { kind: 'person', memberId: owner })).toEqual({ ok: true })
-    if (state === 'live') h.push(resumed.turn_id, ev.released(null, false))
-    const next = ok(await h.submit(chat, `key-d-after-${state}`, { member: owner }))
+    return { ids, resumed: h.turns().find(t => t.client_key === `resume_${id}`)!, by: { kind: 'person' as const, memberId: owner } }
+  }
+
+  it.each([
+    { how: 'Stop', at: 'queued' }, { how: 'Stop', at: 'live' }, { how: 'Stop', at: 'started' }, { how: 'Cancel', at: 'live' }, { how: 'Cancel', at: 'started' },
+  ] as const)('Delete, then $how with its turn $at and the call not run: the next message deletes nothing', ({ how, at: when }) => inAgent(async h => {
+    const [chat, owner] = [`c-del-${how}-${when}`, 'm_dmember7']
+    const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job: how === 'Cancel', ...(when === 'queued' ? { place: { refused: 'pool_full' as const } } : {}) })
+    expect(resumed.state).toBe(when === 'queued' ? 'queued' : 'live')
+    if (when === 'started') h.push(resumed.turn_id, ev.started(), { type: 'sdk', truncated: false, message: { type: 'system', subtype: 'init' } })
+    if (how === 'Stop') expect(h.core.stop(resumed.turn_id, by)).toEqual({ ok: true })
+    else h.core.cancelJob(resumed.job_id!, by)
+    if (when !== 'queued') h.push(resumed.turn_id, when === 'started' ? ev.released(cp(2)) : ev.released(null, false))
+    const next = ok(await h.submit(chat, `key-d-after-${how}-${when}`, { member: owner }))
     await settle()
     expect(h.turn(next.turnId).state).toBe('live')
     // As the CLI does: a session that ends in a deferred call runs that call again before it reads the message.
-    const { expect: resumes } = JSON.parse(h.turn(next.turnId).start_json!) as { expect: { lastUuid: string } | null }
-    if (resumes?.lastUuid === 'u2') await rerun(h, chat, owner, ids)
+    expect((JSON.parse(h.turn(next.turnId).start_json!) as { expect: unknown }).expect).toBeNull()
+    // And were it run again all the same, the person's Stop still wins.
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    expect(await live(ids)).toEqual(ids)
+  }))
+
+  it.each([
+    { how: 'Stop', job: false, mcp: 'closed' }, { how: 'an interrupt', job: false, mcp: 'open' }, { how: 'Cancel', job: true, mcp: 'closed' },
+  ] as const)('Delete, then $how as the call runs: a call already past its token check deletes nothing', ({ how, job, mcp }) => inAgent(async h => {
+    const [chat, owner] = [`c-del-race-${mcp}-${job}`, 'm_dmember8']
+    const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job })
+    h.push(resumed.turn_id, ev.started())
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resumed.turn_id).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('refused')
+    if (how === 'Stop') h.core.stop(resumed.turn_id, by)
+    else if (how === 'an interrupt') h.core.interrupt(resumed.turn_id, by)
+    else h.core.cancelJob(resumed.job_id!, by)
+    // A new call is refused at its token check after a Stop or a Cancel; an interrupt leaves the route open.
+    if (mcp === 'closed') expect(h.core.checkRunToken(hash, 'mcp')).toEqual({ refused: 'closed' })
+    else expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('refused')
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    expect(await live(ids)).toEqual(ids)
+  }))
+
+  it("a message that interrupts a long job's turn, which carries on after it, leaves the person's Delete standing", () => inAgent(async h => {
+    const [chat, owner] = ['c-del-now', 'm_dmember9']
+    const { ids, resumed } = await deleteChosen(h, chat, owner, { job: true })
+    ok(await h.submit(chat, 'key-d-now', { member: owner, priority: 'now' }))
+    expect(h.turn(resumed.turn_id)).toMatchObject({ interrupt_asked: 1, cut_cause: 'message' })
+    expect(h.core.answerStands(resumed.turn_id, `q_${resumed.client_key.slice('resume_q_'.length)}`)).toBe(true)
     expect(await live(ids)).toEqual(ids)
   }))
 
