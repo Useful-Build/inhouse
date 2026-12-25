@@ -14,7 +14,9 @@ Library: browse and filter
             file isn't available. A first read that fails shows Retry, and the next visit reads again
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
-            with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts
+            with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
+            server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
+            holds, in order with ties by id)
 
 Library: gallery cards
   Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
