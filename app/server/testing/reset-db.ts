@@ -2,7 +2,7 @@
 import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { listAll } from '../../ops/delete/r2.ts'
+import { emptyBucket } from '../../ops/backup/reconcile/test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 
@@ -45,6 +45,5 @@ export async function resetDb(db: D1Database): Promise<void> {
 export async function resetAll(): Promise<void> {
   await resetDb(e.DB)
   await resetDb(e.RESTORE_DB)
-  const keys = (await listAll(e.FILES, '')).map(o => o.key)
-  for (let i = 0; i < keys.length; i += 1000) await e.FILES.delete(keys.slice(i, i + 1000))
+  await emptyBucket(e.FILES)
 }

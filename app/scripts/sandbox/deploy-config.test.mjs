@@ -282,7 +282,7 @@ const HUB_TEST_SOURCE = `/** The connector hub. */
 const HUB = { binding: 'HUB', service: 'inhouse-hub', entrypoint: 'ReadGateway' }
 const withHub = (c = generated()) => ({ ...c, services: [{ ...HUB }] })
 const hubFiles = (config = HUB_TEST_SOURCE) => ({ 'hub/index.js': 'export default {}\n', ...(config === null ? {} : { 'hub/wrangler.jsonc': config }) })
-/** The hub deploy config written for PR 12. */
+/** The hub deploy config a per-PR run writes. */
 const HUB_CONFIG = {
   name: 'inhouse-sbx-pr12-hub',
   account_id: ACCOUNT,
