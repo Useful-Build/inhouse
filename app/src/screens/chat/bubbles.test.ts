@@ -230,6 +230,13 @@ describe('the steps row', () => {
   })
 })
 
+test('a proposed team rule is a card of its own after the answer, and asking a stopped answer again keeps it', () => {
+  const rule = msg(1, { type: 'memory', rule: { key: 'mem_a', rev: 1, text: 'We restock on Fridays' } })
+  const l = turnLayout([text(0), rule])
+  expect([l.answer.map(m => m.id), l.drafts.map(m => m.id)]).toEqual([['t1.0'], ['t1.1']])
+  expect(askedAgain([text(0), rule])).toEqual(['t1.0'])
+})
+
 describe('asking a stopped answer again', () => {
   test('hides its words and note, and keeps the card of a change it already asked for', () => {
     const msgs = [{ id: 'q', role: 'user' as const, text: 'Tag them' }, text(0), ask(1), text(2), { id: 't1.x', role: 'event' as const, text: 'You stopped your Inhouse agent.' }]

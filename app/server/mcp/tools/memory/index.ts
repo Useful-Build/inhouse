@@ -5,6 +5,7 @@ import { MemoryIdSchema } from '../../../../shared/contract/memory.ts'
 import { decodeCursor, encodeCursor } from '../../../db/handler-kit.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
+import { safeError } from '../../../safe-error.ts'
 import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 import { personalDataIn, personalDataRefusal } from './personal-data.ts'
 import { memoryNotices } from './notices.ts'
@@ -71,6 +72,16 @@ const writerOf = (scope: ToolScope) => ({ memberId: scope.memberId, othersRead: 
 const whoApproves = async (scope: ToolScope, deps: ToolDeps) => (scope.othersRead !== true && await storeOf(deps).approves(scope.memberId)
   ? `Tell the person: "You can approve it here: ${TEAM_MEMORY}."`
   : `An admin approves it in ${TEAM_MEMORY}.`)
+/** The proposal's card in the chat that made it. The proposal is written already, so a failed hop is logged and never fails the tool. */
+async function showCard(f: Fact, scope: ToolScope, deps: ToolDeps): Promise<void> {
+  if (!deps.ruleCard) return
+  const words = f.pending === null ? { text: f.text } : f.pending.text === null ? { text: f.text, retiring: true as const } : { text: f.pending.text, was: f.text }
+  try {
+    await deps.ruleCard(scope, { key: f.id, rev: f.rev, ...words })
+  } catch (err) {
+    console.error({ event: 'rule_card_failed', memoryId: f.id, error: safeError(err) })
+  }
+}
 const stillWaits = async (f: Fact, scope: ToolScope, deps: ToolDeps) => `Proposed for the team already (memory_id: ${f.id}). It still waits. ${await whoApproves(scope, deps)} ${untilThen(scope)}`
 
 /** The memory area's handlers (composed in ../index.ts). */
@@ -105,7 +116,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('duplicate' in r && r.duplicate.status === 'waiting') return answer(await stillWaits(r.duplicate, scope, deps), { fact: shown(r.duplicate), already_saved: true })
       if ('duplicate' in r) return answer(`Already saved, nothing changed (memory_id: ${r.duplicate.id}).`, { fact: shown(r.duplicate), already_saved: true })
       const f = r.saved
-      if (f.status === 'waiting') await bells(deps).somethingWaits(scope.nowMs)
+      if (f.status === 'waiting') {
+        await bells(deps).somethingWaits(scope.nowMs)
+        await showCard(f, scope, deps)
+      }
       const close = closestWords(await storeOf(deps).closest(scope.othersRead ? null : scope.memberId, f))
       return answer(
         (f.scope === 'brand'
@@ -133,12 +147,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       }
       if ('proposed' in r) {
         await bells(deps).somethingWaits(scope.nowMs)
+        await showCard(r.proposed, scope, deps)
         return answer(
           `Proposed (memory_id: ${memory_id}). The approved words still count for the team until an admin agrees: "${r.proposed.text}". ${await whoApproves(scope, deps)}${goBy(scope)}${replacedBy(r.replaced)}${hasContact(t)}`,
           { fact: { ...shown(r.proposed), proposed: t } },
         )
       }
       const f = r.updated
+      if (f.scope === 'brand') await showCard(f, scope, deps)
       return answer(f.scope === 'person'
         ? `Changed (memory_id: ${f.id}).`
         : `Proposed for the team with the new words (memory_id: ${f.id}). ${await whoApproves(scope, deps)} ${untilThen(scope)}`, { fact: shown(f) })
@@ -155,6 +171,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('waitsForAdmin' in r) return waits(r.waitsForAdmin, scope)
       if ('proposed' in r) {
         await bells(deps).somethingWaits(scope.nowMs)
+        await showCard(r.proposed, scope, deps)
         return answer(
           `Proposed to the admins (memory_id: ${memory_id}). The fact still counts until one agrees.${scope.memberId === SYSTEM_MEMBER_ID ? '' : ' Tell the person so in a few words.'} ${await whoApproves(scope, deps)}${replacedBy(r.replaced)}`,
           { fact: { ...shown(r.proposed), retiring: true } },

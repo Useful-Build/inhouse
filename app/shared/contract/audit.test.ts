@@ -380,6 +380,8 @@ describe('P6a lines (PR0)', () => {
   it('memory.forgotten may also name who proposed to retire the fact, by member id only', () => {
     const line = { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }
     expect([ok({ ...line, proposedBy: m }), ok({ ...line, proposedBy: 'Priya Shah' }), ok({ ...line, proposedBy: null })]).toEqual([true, false, false])
+    // The revision it had until then: absent on a line written before this was kept.
+    expect([ok(line), ok({ ...line, rev: 2 }), ok({ ...line, rev: 0 })]).toEqual([true, true, false])
   })
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 

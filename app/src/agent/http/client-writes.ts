@@ -3,9 +3,9 @@ import { isSupportedTimeZone } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
-import type { AgentClient, CheckRulesClient, ConnectionsClient, SlackClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
+import type { AgentClient, CheckRulesClient, ConnectionsClient, SlackClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, ProposalStanding, WaitingMemory, RoutineDef } from '../types'
 import { libraryDownloadPath, libraryPreviewPath, uploadLibraryFile } from './library'
-import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
+import { findMemoryLine, forgetMemoryLine, readProposal, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { setRoutineToggle } from './routines'
 import { checkDataExport, dataExportUrl as dataExportPath } from './data-access'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../../shared/contract/notify-slack'
@@ -320,6 +320,13 @@ export class HttpAgentWrites extends HttpAgentReads {
       if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
       throw e
     }
+  }
+
+  /** Route 188. What waits now is kept as the waiting list's own lines are, so a decision from the chat can name it. */
+  memoryProposal = async (key: string, rev: number): Promise<ProposalStanding> => {
+    const standing = await readProposal(this.http, key, rev)
+    if (standing.now) this.waitingLines.set(key, standing.now)
+    return standing
   }
 
   /**

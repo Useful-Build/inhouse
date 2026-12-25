@@ -122,6 +122,8 @@ export interface Server {
    */
   memoryWaiting: MemoryLine[]
   memoryApproved: MemoryLine[]
+  /** Each decision on what waited, by `<key>@<the rev it was made at>`: true when approved. */
+  memoryDecided: Record<string, boolean>
   /** The sample's own skills deleted (by name), and when one was last changed in a chat. */
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
@@ -151,7 +153,7 @@ const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, s
 const waitingLineOf = (l: MemoryLine): MemoryLine => ({ ...teamLineOf(l), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], memoryDecided: {}, skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -182,6 +184,7 @@ const savedServer = (v: unknown): Server => {
     revs: recOf(v.revs, (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0),
     memoryWaiting: (isArr(v.memoryWaiting) ? v.memoryWaiting : []).filter(isTeamLine).map(waitingLineOf),
     memoryApproved: (isArr(v.memoryApproved) ? v.memoryApproved : []).filter(isTeamLine).map(teamLineOf),
+    memoryDecided: recOf(v.memoryDecided, (x): x is boolean => typeof x === 'boolean'),
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),
     filesDeleted: recOf(v.filesDeleted, isInstant),

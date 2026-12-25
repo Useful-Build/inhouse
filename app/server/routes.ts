@@ -23,7 +23,7 @@ import { getFile, getFilePreview, listChatFiles, uploadAttachment } from './api/
 import { transcribeDictation } from './api/dictation.ts'
 import { getUsage } from './usage/api.ts'
 import { forgetBrandMemory, forgetPersonalMemory, listMemory } from './api/memory.ts'
-import { approveBrandMemory, listWaitingMemory } from './api/memory-approvals.ts'
+import { approveBrandMemory, listWaitingMemory, readProposal } from './api/memory-approvals.ts'
 import { drainState, startDrain, undrain } from './ops/drain.ts'
 // P4 W2 (p4-w2.md section 9): the Routines page's routes.
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from './api/skills.ts'
@@ -271,6 +271,8 @@ export const routes: readonly Route[] = [
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
   /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory', 'notifications'] },
+  // How one proposal stands, for its card in the chat that made it.
+  /* 188 */ { method: 'GET', pattern: '/api/memory/brand/:id/proposals/:rev', handler: readProposal },
   // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.

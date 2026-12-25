@@ -35,12 +35,12 @@ export interface TurnLayout {
   cards: FoldedCard[]
 }
 
-/** A draft or an action card: a card of its own, never inside the answer card. */
-export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask'
+/** A draft, an action card or a proposed team rule: a card of its own, never inside the answer card. */
+export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask' || m.part.type === 'memory'
 
-/** What asking a stopped answer again hides of `msgs`: all but the cards of its changes, which may still wait or go out. */
+/** What asking a stopped answer again hides of `msgs`: all but the cards of its changes and proposed rules, which may still wait or go out. */
 export const askedAgain = (msgs: readonly ChatMessage[]): string[] =>
-  msgs.filter(m => !(m.role === 'agent' && m.part.type === 'ask')).map(m => m.id)
+  msgs.filter(m => !(m.role === 'agent' && (m.part.type === 'ask' || m.part.type === 'memory'))).map(m => m.id)
 
 /** Nothing folds: every card stays where it came. */
 const NONE: Folds = () => false

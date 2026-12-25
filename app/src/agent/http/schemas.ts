@@ -11,7 +11,7 @@ import { AuditPageSchema } from '../../../shared/contract/audit'
 import { MeSchema } from '../../../shared/contract/me'
 import { InviteInputSchema, MemberRecordSchema, MemberRoleSchema, PhotoResultSchema, RoleChangeInputSchema } from '../../../shared/contract/members'
 import { MemoryDataSchema, MemoryForgetInputSchema, MemoryLineSchema } from '../../../shared/contract/memory'
-import { MemoryApproveInputSchema, WaitingMemoryListSchema } from '../../../shared/contract/memory-approvals'
+import { MemoryApproveInputSchema, ProposalStandingSchema, WaitingMemoryListSchema } from '../../../shared/contract/memory-approvals'
 import { NotificationsListSchema, NotificationsReadInputSchema } from '../../../shared/contract/notifications'
 import { pageOf } from '../../../shared/contract/paging'
 import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
@@ -129,6 +129,7 @@ export const ANSWERS = {
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
   // The waiting team facts (route 77; route 78 answers `memoryLine`).
   waitingMemory: WaitingMemoryListSchema,
+  proposalStanding: ProposalStandingSchema,
   // Chats (routes 22 to 28 and 49), turns (29 to 33), pause (35 to 37) and the model list (38).
   // `files` defaults to none on the read only: a tab still running this build after a rollback reads the older server's
   // pages, which have no `files`, and must still open its chats.

@@ -232,7 +232,8 @@ Settings: Team memory
             an email, phone or street address carry a "Has contact details" note). A team rule changes only when an admin
             presses Approve on the exact words, whoever proposed it: a save, a change or a retirement from any task (an
             admin's own, a routine's, a shared Slack channel's) waits here, and the agent says who approves it, with a
-            link to this page. A proposed change waits beside the approved words, which count for everyone until an admin
+            link to this page. It can also be decided on its card in the task that proposed it (chats.md, "a proposed team
+            rule"), by the same rules. A proposed change waits beside the approved words, which count for everyone until an admin
             decides: its row reads "Now: ..."
             with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
             the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page

@@ -128,8 +128,8 @@ describe('route 45, PUT /api/memory/brand/:id/forgotten (failures 3 to 5)', () =
     expect(await row(F.team)).toEqual({ status: 'waiting', rev: 3 })
     expect((await page(person(A, 'member'))).team).toEqual([])
     expect((await linesSince(db, before)).map(l => [l.action, l.actor_id, l.target_kind, l.target_id, JSON.parse(l.args_json)])).toEqual([
-      ['memory.forgotten', ADMIN, 'memory', F.team, { memoryId: F.team }],
-      ['memory.forgotten', ADMIN, 'memory', F.waiting, { memoryId: F.waiting }],
+      ['memory.forgotten', ADMIN, 'memory', F.team, { memoryId: F.team, rev: 1 }],
+      ['memory.forgotten', ADMIN, 'memory', F.waiting, { memoryId: F.waiting, rev: 1 }],
       ['memory.restored', ADMIN, 'memory', F.team, { memoryId: F.team }],
     ])
   })

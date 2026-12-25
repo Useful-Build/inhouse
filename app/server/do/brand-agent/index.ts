@@ -8,8 +8,8 @@ import { enabledOperations, promptHubReads, turnPromptDeps, turnSystemPrompt } f
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
-import type { RoutineCard } from '../../../shared/contract/chat.ts'
-import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
+import { ProposedRuleSchema, RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, checkBackDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
@@ -555,6 +555,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
+  }
+  /** A team rule the agent proposed: its card in the asking turn, as a routine's. */
+  async ruleNoted(turnId: string, rule: ProposedRule): Promise<void> {
+    this.core.rulePart(turnId, ProposedRuleSchema.parse(rule))
   }
 
   /** Whether a question's answer may still act: the person hasn't stopped the turn that takes it in, and its job wasn't cancelled (core-ingest.ts). */

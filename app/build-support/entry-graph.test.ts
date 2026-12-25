@@ -95,6 +95,8 @@ describe("what stays out of Today's first load", () => {
   it("the chat's action card and the fold's hold load with the first chat that needs them, not with the entry", () => {
     // The card's stand-in is in the entry; the card, its rows and its words are not (ask-part.tsx).
     expect(files).toContain('src/screens/chat/ask-part.tsx')
+    expect(files).toContain('src/screens/chat/memory-part.tsx')
+    expect(files).not.toContain('src/screens/chat/MemoryCard.tsx')
     for (const f of ['src/screens/chat/AskCard.tsx', 'src/screens/chat/ask-card.ts', 'src/screens/chat/unreviewed.ts', 'src/screens/chat/ItemRow.tsx', 'src/ui/agent/fold-hold.tsx']) expect(files).not.toContain(f)
   })
 

@@ -123,6 +123,8 @@ export const accessMatrix: readonly AccessRow[] = [
   // Team memory approval (W2): admins only. Members are refused here.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', class: 'baseline', allow: ['admin'] },
   /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'baseline', allow: ['admin'] },
+  // How one proposal stands: a Member reads the state only (its handler gives the words that wait to an Admin alone).
+  /* 188 */ { method: 'GET', pattern: '/api/memory/brand/:id/proposals/:rev', class: 'baseline', allow: ['member', 'admin'] },
   // Skills (W3): everyone reads (names and short summaries aren't sensitive), a skill's full text (84) included; people
   // delete a brand skill (85), and who may (its maker or an admin, or admins only after the maker's data is deleted) is
   // the store's, in its statement.

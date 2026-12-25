@@ -1863,6 +1863,28 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
             out, a Pause after an approval)
   Gaps:     no product browser spec (it needs a container turn that proposes an action; see Gaps above)
 
+Chat: a proposed team rule
+  Path:     a task where the agent proposes a team rule, new words for one, or retiring one (the `memory` part); the
+            demo's "What to feature in Friday's email" task
+  Selector: `[data-rule-card]` (`waiting`, `approved`, `rejected`, `replaced`, `changed`, `withdrawn`, `removed`),
+            `[data-rule-was]`, `[data-rule-text]`, buttons "Approve: <words>" and "Reject: <words>"
+  Expected: the proposal is a card of its own at the turn that made it, in the exact words that would be saved: a change
+            shows the old words, then the new. An Admin has Approve and Reject, the same decision as Settings > Team
+            memory at the revision the words had; a note about the words (contact details, a character nobody can see)
+            shows too. A Member reads that it waits for an admin, with no buttons. Once decided, here, on Team memory or
+            by anyone, the card says how it ended and has no buttons, also after a reload. A proposal that newer words
+            replaced can't be approved from its old card: an Admin's card says it changed, shows what waits now and opens
+            Team memory for it, a Member's says it was replaced. One taken back, or whose rule an Admin removed, says so.
+            A failed read says so with Try again in the buttons' place. A person's own saved facts never show a card
+  Covered:  e2e/memory-approve.spec.ts (an Admin approves and reloads; a Member has no buttons), e2e/visual.spec.ts
+            (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads),
+            server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
+            server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
+            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts
+  Gaps:     no product browser spec (it needs a container turn that proposes a rule); proposals made before the card
+            existed show none; how a settled one ended is read from `audit_log`, which has no index on `target_id`, so
+            that read grows with the log; the demo proposes no rule from a typed "Remember that"
+
 Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)
   Path:     a product chat whose question became a long job, or the demo's seeded job chats (`catalog-audit`,
             `seasonal-restock`, `ad-spend-audit`) and typed long tasks; reload it, or open it from another tab

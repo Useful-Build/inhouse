@@ -364,7 +364,7 @@ describe('nothing about a team rule changes without a record (failure 12)', () =
     await call(DANA, 'memory_forget', { memory_id: id })
     await press(id)
     expect((await linesSince(db, start)).map(l => [l.action, l.actor_id, l.target_id, JSON.parse(l.args_json)])).toEqual([
-      ['memory.approved', DANA, id, { memoryId: id, rev: 1 }], ['memory.approved', DANA, id, { memoryId: id, rev: 3 }], ['memory.forgotten', DANA, id, { memoryId: id, proposedBy: DANA }],
+      ['memory.approved', DANA, id, { memoryId: id, rev: 1 }], ['memory.approved', DANA, id, { memoryId: id, rev: 3 }], ['memory.forgotten', DANA, id, { memoryId: id, proposedBy: DANA, rev: 5 }],
     ])
     expect(await row(id)).toMatchObject({ status: 'forgotten', text: 'We close at one' })
   })

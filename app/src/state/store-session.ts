@@ -74,6 +74,7 @@ const PART_OK: Record<MessagePart['type'], (p: Rec) => boolean> = {
   // No screen draws this part yet.
   ask: p => isStr(p.actionId),
   question: p => isStr(p.questionId),
+  memory: p => isRec(p.rule) && isStr(p.rule.key) && Number.isInteger(p.rule.rev) && isStr(p.rule.text) && (p.rule.was === undefined || isStr(p.rule.was)),
 }
 const isPart = (v: unknown): v is MessagePart => isRec(v) && Object.hasOwn(PART_OK, v.type as string) && PART_OK[v.type as MessagePart['type']](v)
 const isMsg = (m: unknown): m is ChatMessage => {

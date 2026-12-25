@@ -15,6 +15,7 @@
 // - Customer personal data is refused on save and update (personal-data.ts), with a reason the agent can read.
 import { argsCharProblem } from '../../../../shared/mcp-args-guard.ts'
 import type { MemoryLine } from '../../../../shared/contract/memory.ts'
+import type { ProposalStanding } from '../../../../shared/contract/memory-approvals.ts'
 import { auditInsert } from '../../../db/audit.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../../../db/ids.ts'
 import type { At } from '../../../db/members.ts'
@@ -147,6 +148,11 @@ export interface MemoryStore {
    */
   waiting(limit: number): Promise<Fact[]>
   /**
+   * Route 188: how the proposal a team fact held at `rev` stands, and the fact as it is now. Null: no such team fact, or
+   * nothing waited on it at that rev.
+   */
+  proposal(id: string, rev: number): Promise<{ state: ProposalStanding['state']; fact: Fact } | null>
+  /**
    * The words of the approved team facts that hold any of `addresses`: active now, with exactly the words an admin
    * pressed Approve on (`memory.approved`).
    */
@@ -202,6 +208,9 @@ const NOTHING_PENDING = 'pending_text = NULL, pending_by = NULL, pending_at_ms =
 
 /** On the `memories` row aliased `m`: a team fact an admin has to decide on. */
 export const SOMETHING_WAITS = "m.scope = 'brand' AND (m.status = 'waiting' OR (m.status = 'active' AND m.pending_at_ms IS NOT NULL))"
+
+/** The same on a fact as read. */
+export const somethingWaits = (f: Fact): boolean => f.scope === 'brand' && (f.status === 'waiting' || (f.status === 'active' && f.pending !== null))
 
 const base64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
@@ -478,7 +487,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         auditInsert({
           atMs: at.nowMs,
           actorId: at.actorId,
-          args: { action: forgotten ? 'memory.forgotten' : 'memory.restored', memoryId: id },
+          args: forgotten ? { action: 'memory.forgotten', memoryId: id, rev: ifRev } : { action: 'memory.restored', memoryId: id },
           target: { kind: 'memory', id },
           requestId: at.requestId,
         }, { table: 'memories', where: 'id = ?', params: [id], stamp }),
@@ -506,7 +515,7 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         auditInsert({
           atMs: at.nowMs,
           actorId: at.actorId,
-          args: retires ? { action: 'memory.forgotten', memoryId: id, proposedBy: was.pending!.by } : { action: approved ? 'memory.approved' : 'memory.rejected', memoryId: id, rev: ifRev },
+          args: retires ? { action: 'memory.forgotten', memoryId: id, proposedBy: was.pending!.by, rev: ifRev } : { action: approved ? 'memory.approved' : 'memory.rejected', memoryId: id, rev: ifRev },
           target: { kind: 'memory', id },
           requestId: at.requestId,
         }, { table: 'memories', where: 'id = ?', params: [id], stamp }),
@@ -523,6 +532,24 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
          ORDER BY COALESCE(m.pending_at_ms, m.created_at_ms) DESC, m.n DESC LIMIT ?`, held,
       ))
       return rows.map(fact)
+    },
+
+    async proposal(id, rev) {
+      const now = await byId(id)
+      if (now === null || now.scope !== 'brand' || rev > now.rev) return null
+      if (rev === now.rev) return somethingWaits(now) ? { state: 'waiting', fact: now } : null
+      // Every write moves the rev by one, and a decision's line names the rev it ended. Only the writer's own reword or
+      // withdrawal of a new fact leaves no line.
+      const lines = await all<{ action: string; rev: number; retired: number }>(db, stmt(
+        `SELECT action, json_extract(args_json, '$.rev') AS rev, json_extract(args_json, '$.proposedBy') IS NOT NULL AS retired
+         FROM audit_log WHERE target_kind = 'memory' AND target_id = ? AND json_extract(args_json, '$.rev') >= ?`, id, rev,
+      ))
+      const ended = lines.find(l => l.rev === rev)
+      if (ended?.action === 'memory.approved' || (ended?.action === 'memory.forgotten' && ended.retired === 1)) return { state: 'approved', fact: now }
+      if (ended?.action === 'memory.rejected') return { state: 'rejected', fact: now }
+      if (ended?.action === 'memory.forgotten') return { state: 'removed', fact: now }
+      const newer = somethingWaits(now) || lines.some(l => l.rev > rev && (l.action !== 'memory.forgotten' || l.retired === 1))
+      return { state: newer ? 'replaced' : 'withdrawn', fact: now }
     },
 
     async approvedTexts(addresses) {

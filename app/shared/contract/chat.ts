@@ -47,6 +47,20 @@ export const RoutineCardSchema = z.object({
 })
 export type RoutineCard = z.infer<typeof RoutineCardSchema>
 
+/**
+ * What the agent proposed for the team's memory in this turn, in the words it had then: a new rule (`text`), new words for
+ * one that counts (`was`: the words they'd replace), or a request to retire one (`text`: its words). The card reads how it
+ * stands by `key` and `rev`, the fact's revision while exactly this waits.
+ */
+export const ProposedRuleSchema = z.object({
+  key: z.string(),
+  rev: z.number().int().min(1),
+  text: z.string(),
+  was: z.string().optional(),
+  retiring: z.literal(true).optional(),
+})
+export type ProposedRule = z.infer<typeof ProposedRuleSchema>
+
 export const SkillCardSchema = z.object({ name: z.string(), desc: z.string(), tools: z.string(), mode: z.string() })
 export type SkillCard = z.infer<typeof SkillCardSchema>
 
@@ -71,6 +85,8 @@ export const MessagePartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ask'), actionId: ActionIdSchema }),
   /** A question the agent asked: the card is the person's to answer here, and reloads on `question.updated`. */
   z.object({ type: z.literal('question'), questionId: QuestionIdSchema }),
+  /** A team rule the agent proposed: an admin approves or rejects it here, and anyone else sees how it stands. */
+  z.object({ type: z.literal('memory'), rule: ProposedRuleSchema }),
 ])
 export type MessagePart = z.infer<typeof MessagePartSchema>
 

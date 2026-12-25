@@ -1,7 +1,7 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
 import { notifications } from './data'
 import { loadRunReports, routineIdOf, sampleAt, sampleRuns } from './data'
-import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
+import type { ResourceKey, AgentErrorCode, AgentNotification, AgentData, AgentState, LibraryFile, RoutineRun, Scenario, ProposalStanding, SetAsideReason, WaitingMemory } from './types'
 import { AgentError, isNoData } from './types'
 import type { AnswerCovers, CheckRulesClient, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
@@ -248,10 +248,20 @@ export class MockAgentRecords extends MockAgentCore {
     const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
     if (stale) return stale
     const memoryWaiting = this.server.memoryWaiting.filter(l => l.key !== key)
-    if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting })
+    const memoryDecided = { ...this.server.memoryDecided, [`${key}@${rev}`]: approved }
+    if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting, memoryDecided })
     const { proposed, ...rest } = line
     const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), { ...rest, text: proposed ?? line.text }] : this.server.memoryApproved
-    return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved })
+    return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved, memoryDecided })
+  }
+  async memoryProposal(key: string, rev: number): Promise<ProposalStanding> {
+    const decided = this.server.memoryDecided[`${key}@${rev}`]
+    if (decided !== undefined) return { state: decided ? 'approved' : 'rejected' }
+    if (this.state.forgot[key]) return { state: 'removed' }
+    const line = this.server.memoryWaiting.find(l => l.key === key)
+    if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', false)
+    const now = this.me()?.can.approveMemory ? (await this.waitingMemory()).find(l => l.key === key) : undefined
+    return { state: this.rev(`memory:${key}`, line.rev) === rev ? 'waiting' : 'replaced', ...(now ? { now } : {}) }
   }
   setSetting(key: string, value: string | null) {
     const row = settingRow(key)

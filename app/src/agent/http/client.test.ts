@@ -1412,6 +1412,18 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
     expect(agent.read().memory).toEqual(after)
   })
 
+  test("a proposal's card reads how it stands, then decides it at its own revision without the waiting list", async () => {
+    const now = { ...waiting, kind: 'memory', proposed: 'Kestrel wants CSVs' }
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/brand/mem_WWWWWWWWWWWWWWWWWWWWWW/proposals/3': { body: { state: 'waiting', now } },
+      [PUT]: { body: { ...approvedLine, text: 'Kestrel wants CSVs', rev: 4 } },
+    })
+    expect(await agent.memoryProposal(waiting.key, 3)).toEqual({ state: 'waiting', now })
+    await agent.reviewMemory(waiting.key, 3, true)
+    expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([{ approved: true, ifRev: 3, proposal: 'change' }])
+    expect(calls.some(c => c.path === '/api/memory/waiting')).toBe(false)
+  })
+
   test('a reject sends approved false and reads nothing else', async () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list }, [PUT]: { body: { ...approvedLine, rev: 4, forgotten: true } } })
     await agent.waitingMemory()

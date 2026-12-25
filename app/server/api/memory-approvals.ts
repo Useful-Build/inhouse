@@ -1,14 +1,14 @@
-// Team memory approval: routes 77 and 78. Who may call each is the matrix's (Admins); the rules on the fact (brand, waiting, its rev) are the
+// Team memory approval: routes 77, 78 and 188. Who may call each is the matrix's (Admins; a Member only 188); the rules on the fact (brand, waiting, its rev) are the
 // store's, in its one guarded statement, with the decision's audit line in the same batch.
 import { argsCharProblem } from '../../shared/mcp-args-guard.ts'
-import { MemoryIdSchema } from '../../shared/contract/memory.ts'
+import { MemoryForgetInputSchema, MemoryIdSchema } from '../../shared/contract/memory.ts'
 import { MemoryApproveInputSchema } from '../../shared/contract/memory-approvals.ts'
-import type { WaitingMemory, WaitingMemoryList } from '../../shared/contract/memory-approvals.ts'
+import type { ProposalStanding, WaitingMemory, WaitingMemoryList } from '../../shared/contract/memory-approvals.ts'
 import { apiError, apiJson } from '../http.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { CONTACT_DETAILS_NOTE, personalDataIn } from '../mcp/tools/memory/personal-data.ts'
-import { decisionLine, WAITING_MAX } from '../mcp/tools/memory/store.ts'
+import { decisionLine, somethingWaits, WAITING_MAX } from '../mcp/tools/memory/store.ts'
 import type { DecidedResult, Fact } from '../mcp/tools/memory/store.ts'
 import { z } from 'zod'
 
@@ -65,4 +65,24 @@ export async function approveBrandMemory(c: ApiCtx): Promise<Response> {
     await memoryNotices.settleWaiting(at.nowMs)
   }
   return answer(r)
+}
+
+/**
+ * Route 188, `GET /api/memory/brand/:id/proposals/:rev`: how the proposal a team fact held at that rev stands, for the
+ * card in the chat that made it. Everyone reads the state; only an Admin gets the words that wait now, since a newer
+ * proposal may come from another person's chat.
+ */
+export async function readProposal(c: ApiCtx): Promise<Response> {
+  const query = readQuery(c.request, z.object({}).strict())
+  if ('error' in query) return query.error
+  const p = c.principal
+  if (p.kind === 'service') throw new Error(`${p.name} has no proposals`)
+  const id = MemoryIdSchema.safeParse(c.params.id)
+  const rev = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(MemoryForgetInputSchema.shape.ifRev).safeParse(c.params.rev)
+  if (!id.success || !rev.success) return apiError('not_found')
+  const found = await storesOf(c).memory.proposal(id.data, rev.data)
+  if (found === null) return apiError('not_found')
+  const shows = p.role === 'admin' && (found.state === 'waiting' || found.state === 'replaced') && somethingWaits(found.fact)
+  const data: ProposalStanding = { state: found.state, ...(shows ? { now: waitingLine(found.fact) } : {}) }
+  return apiJson(data)
 }

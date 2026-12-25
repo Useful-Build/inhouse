@@ -30,3 +30,14 @@ export type WaitingMemory = z.infer<typeof WaitingMemorySchema>
 /** `GET /api/memory/waiting` (route 77): the brand's waiting facts, newest first, at most 200. */
 export const WaitingMemoryListSchema = z.object({ facts: z.array(WaitingMemorySchema) })
 export type WaitingMemoryList = z.infer<typeof WaitingMemoryListSchema>
+
+/**
+ * How a proposal stands, `GET /api/memory/brand/:id/proposals/:rev` (route 188), `rev` the fact's while it waited:
+ * `replaced` by a newer proposal, `withdrawn` by whoever made it, or `removed` with the rule it was about.
+ */
+export const ProposalStandingSchema = z.object({
+  state: z.enum(['waiting', 'approved', 'rejected', 'replaced', 'withdrawn', 'removed']),
+  /** Admins only, while the proposal or a newer one waits: what a decision would land on now, at its own rev. */
+  now: WaitingMemorySchema.optional(),
+})
+export type ProposalStanding = z.infer<typeof ProposalStandingSchema>

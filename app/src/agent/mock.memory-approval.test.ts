@@ -2,7 +2,8 @@
 //  1. someone without `approveMemory` reads the list, or decides a fact (the server refuses both);
 //  2. a saved `server.memoryWaiting` isn't read (so specs can't seed waiting facts through the saved state), or an
 //     unreadable entry is kept;
-//  3. an approved fact doesn't join the team's memory, or a rejected one does.
+//  3. an approved fact doesn't join the team's memory, or a rejected one does;
+//  4. the chat that proposed the change shows no card for it, or its card forgets the decision on a reload.
 import { describe, expect, it, vi } from 'vitest'
 
 const store = new Map<string, string>()
@@ -81,5 +82,20 @@ describe('the mock: team memory approval', () => {
     expect(teamTexts(a)).not.toContain('Kestrel wants PDFs')
     const admin = load({ memoryWaiting: [line(1, 'Kestrel wants PDFs')] })
     expect((await admin.waitingMemory()).map(f => f.text)).toEqual(['Kestrel wants PDFs'])
+  })
+  it('the chat that proposed the change holds its card, and how it stands survives a reload', async () => {
+    const a = fresh()
+    const ruleIn = async (x: InstanceType<typeof MockAgent>) => (await x.getChat('friday')).messages.flatMap(m => (m.role === 'agent' && m.part.type === 'memory' ? [m.part.rule] : []))
+    const [rule] = await ruleIn(a)
+    const [change] = await a.waitingMemory()
+    expect(rule).toEqual({ key: change.key, rev: change.rev, text: change.proposed, was: change.text })
+    expect(await a.memoryProposal(rule.key, rule.rev)).toEqual({ state: 'waiting', now: change })
+    await a.reviewMemory(rule.key, rule.rev, true)
+    expect(await new MockAgent().memoryProposal(rule.key, rule.rev)).toEqual({ state: 'approved' })
+  })
+  it('a Member reads that a proposal waits, never the words that wait; a moved one reads replaced', async () => {
+    const a = load({ roles: { [ME_ID]: 'member' }, memoryWaiting: [{ ...line(1, 'Kestrel wants PDFs'), rev: 2 }] })
+    expect(await a.memoryProposal(line(1, '').key, 2)).toEqual({ state: 'waiting' })
+    expect(await a.memoryProposal(line(1, '').key, 1)).toEqual({ state: 'replaced' })
   })
 })

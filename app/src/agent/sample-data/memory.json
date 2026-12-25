@@ -59,8 +59,8 @@
     {
       "rule": "Reorder when a product has under 21 days of stock.",
       "proposed": "Reorder when a product has under 28 days of stock.",
-      "source": "Leo told your Inhouse agent in a task",
-      "at": "-1d 15:10"
+      "source": "Sam told your Inhouse agent in a task",
+      "at": "-1d 16:40"
     },
     {
       "rule": "The Amazon rate card was last updated on Sep 30.",
