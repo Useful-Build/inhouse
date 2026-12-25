@@ -7,12 +7,11 @@
 // the page now while a waiting process could go instead; a resumed spare is taken by a first start, a resume with no message or one on another checkpoint, or
 // it ends at a new chat's spare's 60 s rather than a kept process's idle wait.
 import { describe, expect, it } from 'vitest'
-import { createKeptTable } from '../../src/server/kept.ts'
 import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES } from '../../src/session/keep.ts'
 import { SPARE_LIFE_MS, SPARE_MAX, SPARE_PER_PERSON } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
 import { runStart } from './support/root-client.ts'
-import { fakeClock, fakeProcess, fakeSpare } from './support/kept-fakes.ts'
+import { fakeProcess, fakeSpare, table } from './support/kept-fakes.ts'
 
 const BOTH = { kept: true, spare: true }
 /** The chat's first start on the spare's launch (`fakeSpare` with the same `over`). */
@@ -22,15 +21,6 @@ const RESUMED = { mainEntries: 4, lastUuid: 'u4', lastUuidIndex: 3 }
 function resumedSpare(chatId: string, uid: number) {
   const s = fakeSpare(chatId, uid)
   return { ...s, spare: { ...s.spare, expect: RESUMED } }
-}
-
-function table(opts: { max?: number; chatBusy?: (chatId: string) => boolean; freeBytes?: () => number | null } = {}) {
-  const clock = fakeClock()
-  const released: string[] = []
-  const log: Record<string, unknown>[] = []
-  const t = createKeptTable({ timers: clock.timers, log: (e) => log.push(e), release: async (chatId) => void released.push(chatId), ...opts })
-  const settle = () => new Promise((r) => setImmediate(r))
-  return { t, clock, released, log, settle }
 }
 
 describe('spares in the kept table', () => {

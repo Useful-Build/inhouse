@@ -5,27 +5,17 @@
 // still being ended; a second park for a chat leaves the first running; a taken process is ended by later parks.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { createKeptTable } from '../../src/server/kept.ts'
 import type { SessionHandle } from '../../src/server/session-host.ts'
 import { KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS } from '../../src/session/keep.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
 import { runStart } from './support/root-client.ts'
-import { fakeClock, fakeProcess } from './support/kept-fakes.ts'
+import { fakeProcess, table } from './support/kept-fakes.ts'
 
 /** Both switches on: a kept process and a spare may each be taken. */
 const BOTH = { kept: true, spare: true }
 
 /** The chat's next start, on the kept process's launch and checkpoint. */
 const nextStart = (chatId: string) => ({ ...runStart({ chatId, resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, keepSession: true }), runId: `next-${chatId}` }) as RunConfig
-
-function table(opts: { max?: number; idleMs?: number } = {}) {
-  const clock = fakeClock()
-  const released: string[] = []
-  const log: Record<string, unknown>[] = []
-  const t = createKeptTable({ timers: clock.timers, log: (e) => log.push(e), release: async (chatId) => void released.push(chatId), ...opts })
-  const settle = () => new Promise((r) => setImmediate(r))
-  return { t, clock, released, log, settle }
-}
 
 describe('the kept table', () => {
   it('ends a kept process exactly KEEP_IDLE_MS (15 minutes) after it went idle, then releases its user', async () => {
@@ -103,7 +93,7 @@ describe('the kept table', () => {
   })
 
   test.prop([fc.integer({ min: 0, max: 40 }), fc.integer({ min: 0, max: 10 })])('at most `max` kept, whatever the parks: the ended are the oldest, each ended once', async (n, max) => {
-    const { t, log, settle } = table({ max })
+    const { t, log, released, settle } = table({ max })
     const ps = Array.from({ length: n }, (_, i) => fakeProcess(`c${i}`, 21000 + i))
     for (const p of ps) t.park(p)
     await settle()
@@ -111,16 +101,7 @@ describe('the kept table', () => {
     expect(t.size()).toBe(kept)
     expect(ps.map((p) => p.killed())).toEqual(ps.map((_, i) => i < n - kept))
     expect(log.filter((l) => l.why === 'full')).toHaveLength(n - kept)
-  })
-
-  it('30 chats parked on a table of 8: 8 kept (the newest), 22 ended `full`', async () => {
-    const { t, log, released, settle } = table({ max: 8 })
-    const ps = Array.from({ length: 30 }, (_, i) => fakeProcess(`c${i}`, 22000 + i))
-    for (const p of ps) t.park(p)
-    await settle()
-    expect(t.size()).toBe(8)
-    expect(log.filter((l) => l.why === 'full')).toHaveLength(22)
-    expect(released.sort()).toEqual(ps.slice(0, 22).map((p) => p.chatId).sort())
+    expect(released.sort()).toEqual(ps.slice(0, n - kept).map((p) => p.chatId).sort())
   })
 
   it('a process that is dying already (it spoke, was killed or exited) is never taken: it is ended as `dead`', async () => {

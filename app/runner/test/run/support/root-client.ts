@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 // Starts a root runner with the test seams on an ephemeral port and talks to it like the Worker does.
 import type { AddressInfo } from 'node:net'
 import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type BootMarks, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
@@ -170,6 +171,18 @@ export async function startTestRoot(
 }
 
 let n = 0
+/** The run's terminal events. */
+export const ends = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
+
+/** A whole stream: numbered from 0, `started` first, and exactly one terminal event, last. */
+export function expectOneEnd(events: RunEvent[]) {
+  expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i))
+  expect(events[0]?.type).toBe('started')
+  const terminal = ends(events)
+  expect(terminal).toHaveLength(1)
+  expect(events.at(-1)).toBe(terminal[0])
+}
+
 export function runStart(over: Partial<RunStart> = {}): RunStart {
   n++
   return {

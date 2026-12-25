@@ -31,7 +31,7 @@ import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
-import { heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
 import { API_MAX_CONNECTIONS } from '../../src/server/app.ts'
@@ -59,14 +59,6 @@ const groupAlive = (pid: number) => {
     if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false
     throw e
   }
-}
-
-function expectOneEnd(events: RunEvent[]) {
-  expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i))
-  expect(events[0]?.type).toBe('started')
-  const ends = events.filter((e) => e.type === 'finished' || e.type === 'failed')
-  expect(ends).toHaveLength(1)
-  expect(events.at(-1)).toBe(ends[0])
 }
 
 async function stillServes() {
