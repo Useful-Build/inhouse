@@ -61,19 +61,38 @@ export async function collect({ dir, root = dir, suite, projects = [], vitestFro
     }
   }
   // No test runs, so a file needs no module graph of its own: each worker imports a module once and every later file
-  // reuses it, where importing the graph anew for each file was nearly all of a collect's time. A file that can't load
-  // beside others (it seeds the database as it loads, say) is loaded again on its own graph, as a run does.
-  const shared = await load([], { isolate: false })
+  // reuses it, where importing the graph anew for each file was nearly all of a collect's time.
+  // A file can list fewer tests that way without failing (an earlier file already ran the import that adds them). Which
+  // file loses depends on the order, so the files load in both orders, and any difference means the shared graph can't
+  // be trusted: every file then loads on its own, as a run does.
+  const inOrder = sign => ({ isolate: false, sequence: { sequencer: class {
+    shard(files) { return files }
+    sort(files) { return [...files].sort((a, b) => sign * (a.moduleId < b.moduleId ? -1 : a.moduleId > b.moduleId ? 1 : 0)) }
+  } } })
+  const forward = await load([], inOrder(1)), back = await load([], inOrder(-1))
   const broken = m => m.errors().length > 0 || m.state() === 'failed'
   const key = m => JSON.stringify([m.project.name, m.moduleId])
-  const again = new Set(shared.testModules.filter(broken).map(key))
-  const alone = again.size ? await load([...new Set(shared.testModules.filter(broken).map(m => m.moduleId))], {}) : { testModules: [], teardownOnly: 0 }
-  const retried = alone.testModules.filter(m => again.has(key(m)))
-  if (retried.length !== again.size) throw new Error(`${again.size} test file(s) failed beside others, but ${retried.length} of them loaded again`)
-  const testModules = [...shared.testModules.filter(m => !broken(m)), ...retried]
+  // A file that fails beside others in either order (it seeds the database as it loads, say) isn't compared: it loads
+  // on its own below.
+  const again = new Set([...forward.testModules, ...back.testModules].filter(broken).map(key))
+  const listed = ({ testModules }) => new Map(testModules.filter(m => !again.has(key(m)))
+    .map(m => [key(m), JSON.stringify([...m.children.allTests()].map(t => [normalTitle(t.fullName), t.options.mode]).sort())]))
+  const other = listed(back)
+  const differ = [...listed(forward)].filter(([k, ids]) => other.get(k) !== ids).map(([k]) => path.relative(root, JSON.parse(k)[1]))
+  let testModules, last
+  if (differ.length) {
+    console.log(`::warning::${differ.length} test file(s) list other tests when the load order changes, so every file is loaded on its own: ${differ.slice(0, 5).join(', ')}`)
+    last = await load([], {})
+    testModules = last.testModules
+  } else {
+    last = again.size ? await load([...new Set([...again].map(k => JSON.parse(k)[1]))], {}) : { testModules: [], teardownOnly: 0 }
+    const retried = last.testModules.filter(m => again.has(key(m)))
+    if (retried.length !== again.size) throw new Error(`${again.size} test file(s) failed beside others, but ${retried.length} of them loaded again`)
+    testModules = [...forward.testModules.filter(m => !again.has(key(m))), ...retried]
+  }
   const { tests, failed } = entriesOf(testModules, { root, suite })
   if (failed.length) throw new Error(`${failed.length} test file(s) failed to load:\n${failed.slice(0, 20).join('\n')}`)
-  return { inventory: { format: FORMAT, errors: [], tests }, files: testModules.length, alone: again.size, teardownOnly: shared.teardownOnly + alone.teardownOnly }
+  return { inventory: { format: FORMAT, errors: [], tests }, files: testModules.length, alone: differ.length ? testModules.length : again.size, teardownOnly: forward.teardownOnly + back.teardownOnly + last.teardownOnly }
 }
 
 function parseArgs(argv) {

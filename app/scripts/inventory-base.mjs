@@ -2,7 +2,7 @@
 // here. A passed run whose head is the base has the base's ids in its test-ids artifact (head/). Two kinds of run check
 // out exactly their head: a merge_group run (main only moves through the merge queue, and the queue puts on main the
 // commit its group tested) and a push run (a fleet branch's tip, the base of every PR into that fleet). A pull_request
-// run tests a merge commit, not its head, so it never counts. Reusing the ids saves about 8 minutes of the job.
+// run tests a merge commit, not its head, so it never counts. Reusing the ids saves a few minutes of the job.
 // Collected here instead when:
 //   - this change edits what decides the ids (COLLECTOR): ids listed by the base's copy could differ from what this
 //     head's copy lists at the base; or ci.yml, which sets the jobs' environment (a test only listed under a new env var
@@ -62,6 +62,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const diff = spawnSync('git', ['diff', '--quiet', base, 'HEAD', '--', ...WATCHED], { stdio: 'inherit' })
   if (diff.status !== 0 && diff.status !== 1) throw new Error(`git diff exited ${diff.status ?? diff.signal}`)
   const { run, why } = await decide(base, { collectorDiffers: diff.status === 1 })
-  console.log(run ? `Base ids: reused. ${why}.` : `::warning::Base ids: collected here (about 8 more minutes), because ${why}.`)
+  console.log(run ? `Base ids: reused. ${why}.` : `::warning::Base ids: collected here (a few more minutes), because ${why}.`)
   appendFileSync(process.env.GITHUB_OUTPUT, `run=${run?.id ?? ''}\n`)
 }

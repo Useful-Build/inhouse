@@ -66,8 +66,18 @@ describe('vitest-collect', () => {
     writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { globals: true, maxWorkers: 1, include: ['**/*.test.js'] } }\n")
     const r = collect(dir)
     expect(r.status, r.stderr).toBe(0)
-    expect(r.stdout).toContain('2 tests in 2 files, 1 loaded again on their own')
+    expect(r.stdout).toContain('2 tests in 2 files, 2 loaded again on their own')
     expect(JSON.parse(readFileSync(path.join(dir, 'ids.json'), 'utf8')).tests.map(t => t.file).sort()).toEqual(['a.test.js', 'b.test.js'])
+  })
+
+  test('files that share a module registering tests as it loads each list them', { timeout: 60_000 }, () => {
+    const cases = "it('one', () => {})\nit('two', () => {})\n"
+    const dir = workspace({ 'cases.js': cases, 'a.test.js': "import './cases.js'\n", 'b.test.js': "import './cases.js'\n" })
+    writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { globals: true, maxWorkers: 1, include: ['**/*.test.js'] } }\n")
+    const r = collect(dir)
+    expect(r.status, r.stderr).toBe(0)
+    const ids = JSON.parse(readFileSync(path.join(dir, 'ids.json'), 'utf8')).tests.map(t => `${t.file} ${t.title}`)
+    expect(ids.sort()).toEqual(['a.test.js one', 'a.test.js two', 'b.test.js one', 'b.test.js two'])
   })
 
   test('only an EnvironmentTeardownError counts as a lazy import that outlived its file', () => {
