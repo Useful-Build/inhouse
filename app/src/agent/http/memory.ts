@@ -4,7 +4,7 @@
 // The client (client.ts, wired by its owner) keeps each line's last `rev` and sends it as `ifRev`; a `conflict` carries
 // the line as it is now in `current`.
 import type { MemoryData, MemoryLine } from '../../../shared/contract/memory'
-import type { WaitingMemoryList } from '../../../shared/contract/memory-approvals'
+import type { ProposalStanding, WaitingMemoryList } from '../../../shared/contract/memory-approvals'
 import type { Contract, Transport } from './transport'
 
 /** Route 43: the team's lines (grouped) and the signed-in person's own. */
@@ -38,6 +38,10 @@ export function forgetMemoryLine(http: Transport, k: Contract, line: { key: stri
 /** Route 77: the team facts waiting for an OK, newest first (Admins). */
 export const readWaitingMemory = (http: Transport): Promise<WaitingMemoryList> =>
   http.call({ method: 'GET', path: '/api/memory/waiting', schema: 'waitingMemory' })
+
+/** Route 188: how the proposal a team fact held at `rev` stands. */
+export const readProposal = (http: Transport, key: string, rev: number): Promise<ProposalStanding> =>
+  http.call({ method: 'GET', path: `/api/memory/brand/${encodeURIComponent(key)}/proposals/${rev}`, schema: 'proposalStanding' })
 
 /**
  * Route 78: approves (`true`) or rejects what waits on a team fact at the rev it was drawn with, naming what that was. Answers the line as the server holds

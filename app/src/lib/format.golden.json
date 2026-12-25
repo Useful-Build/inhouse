@@ -923,5 +923,14 @@
   "usage.normal.November.tool.5": "$4.40",
   "usage.normal.capBanner": "Your Inhouse agent has used $78.40 of $250 this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.",
   "usage.normal.settings.cap": "$250",
-  "usage.normal.settings.spent": "$78.40"
+  "usage.normal.settings.spent": "$78.40",
+  "traces.reorder-rule.cost": "$0.02",
+  "traces.reorder-rule.duration": "4.6s",
+  "traces.reorder-rule.steps.0": "4.6s",
+  "traces.reorder-rule.steps.0.row": "4.6s · $0.02",
+  "traces.reorder-rule.steps.1": "600ms",
+  "traces.reorder-rule.steps.2": "500ms",
+  "traces.reorder-rule.steps.3": "2.9s",
+  "traces.reorder-rule.steps.4": "200ms",
+  "traces.reorder-rule.ticks": "0s | 2s | 4s"
 }

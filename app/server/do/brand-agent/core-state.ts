@@ -1,5 +1,5 @@
 // AgentCore, part 1 of 4: its parts, reads and events, and the fence and endings the later parts call. core.ts is the entry: the class is split in layers, each extending the one before.
-import type { MessagePart } from '../../../shared/contract/chat.ts'
+import type { MessagePart, ProposedRule } from '../../../shared/contract/chat.ts'
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { ChatEvent, SendTurnResult, TurnFile, TurnTiming, WorkerEnd } from '../../../shared/contract/runs.ts'
@@ -200,7 +200,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   }
 
   /**
-   * A part for an open turn (an `ask`, a `question` or a `routine` card), the turn's next part (its parts are fixed
+   * A part for an open turn (an `ask`, a `question`, a `routine` or a `memory` card), the turn's next part (its parts are fixed
    * into D1 when it ends). False for a turn that has ended or never started.
    */
   addPart(turnId: string, part: MessagePart): boolean {
@@ -218,6 +218,14 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   /** The asking turn's `ask` part (`{ type: 'ask', actionId }`). */
   askPart(turnId: string, actionId: string): boolean {
     return this.addPart(turnId, { type: 'ask', actionId })
+  }
+
+  /** A proposed team rule's `memory` part, once per proposal (a tool call retried finds the same one waiting). */
+  rulePart(turnId: string, rule: ProposedRule): boolean {
+    const had = this.sql.exec(
+      "SELECT 1 FROM events WHERE run_id = ? AND json_extract(json, '$.type') = 'part' AND json_extract(json, '$.part.rule.key') = ? AND json_extract(json, '$.part.rule.rev') = ? LIMIT 1",
+      this.turn(turnId)?.run_id ?? null, rule.key, rule.rev).toArray().length > 0
+    return !had && this.addPart(turnId, { type: 'memory', rule })
   }
 
   /**

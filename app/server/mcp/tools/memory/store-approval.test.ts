@@ -406,7 +406,7 @@ describe('the history property (failure 7)', () => {
               : { status: o.approved ? 'active' : 'forgotten' }
             Object.assign(f, next, { rev: f.rev + 1, pending: null })
             expect((await linesSince(db, before)).map(l => [l.action, l.target_id, JSON.parse(l.args_json)]))
-              .toEqual([retires ? ['memory.forgotten', f.id, { memoryId: f.id, proposedBy }] : [o.approved ? 'memory.approved' : 'memory.rejected', f.id, { memoryId: f.id, rev: ifRev }]])
+              .toEqual([retires ? ['memory.forgotten', f.id, { memoryId: f.id, proposedBy, rev: ifRev }] : [o.approved ? 'memory.approved' : 'memory.rejected', f.id, { memoryId: f.id, rev: ifRev }]])
           } else {
             expect(r).toMatchObject({ conflict: { id: f.id } })
             expect(await linesSince(db, before)).toEqual([])

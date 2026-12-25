@@ -448,6 +448,8 @@ export const STATES: UiState[] = [
   {
     name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
     act: async page => {
+      // The instructions load in their own chunk above the references: clicked before they are in, the page scrolls to another place.
+      await expect(page.getByRole('heading', { name: 'What you get' })).toBeVisible()
       await page.getByRole('button', { name: /Seasonal demand/ }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
     },
@@ -476,6 +478,8 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
+  // A change to a team rule, proposed in a task and waiting for the Admin there.
+  page_('act-chat-team-rule', 'Normal', '#/chats/friday', 'Waiting for your approval', true),
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out. 3 didn’t go out.', true),
   // Both cards were sent, so they are steps of their turns now: each state opens the row to show its card there.
   { ...page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'nothing is sent or charged', true), act: openFolded('Create a draft order of 12 items') },

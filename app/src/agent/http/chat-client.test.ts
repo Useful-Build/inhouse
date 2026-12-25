@@ -72,6 +72,14 @@ describe('the chat list', () => {
     expect(await errorOf(agent.getChat('c1', 'noType'))).toMatchObject({ code: 'unknown' })
   })
 
+  test('a proposed team rule is a known part: read whole, and refused with a bad shape', async () => {
+    const page = (rule: unknown) => ({ body: { chat: chatRow('c1'), messages: [{ id: `${TURN}.0`, role: 'agent', part: { type: 'memory', rule }, trace: TURN, turnId: TURN, runId: RUN, pos: 0, at: iso(3000) }], files: [], nextCursor: null, runs: [] } })
+    const rule = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, text: 'We restock on Fridays' }
+    const { agent } = await loaded({ ...reads(), 'GET /api/chats/c1': page(rule), 'GET /api/chats/c1?cursor=bad': page({ ...rule, rev: 'one' }) })
+    expect((await agent.getChat('c1')).messages.map(m => m.role === 'agent' && m.part)).toEqual([{ type: 'memory', rule }])
+    expect(await errorOf(agent.getChat('c1', 'bad'))).toMatchObject({ code: 'unknown' })
+  })
+
   test('a page from an older server, with no files (a tab left open across a rollback), still reads, with none', async () => {
     const { files: _, ...old } = { chat: chatRow('c1'), messages: [], files: [], nextCursor: null, runs: [] }
     const { agent } = await loaded({ ...reads(), 'GET /api/chats/c1': { body: old } })

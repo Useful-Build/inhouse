@@ -1,5 +1,5 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
-import { activityFixed, auditLog, chatList, seedChat, helpGuides, defaultModel, libraryPlaces, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { activityFixed, auditLog, chatList, seedChat, helpGuides, defaultModel, libraryPlaces, memory, memoryWaiting, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { CHECK_RUN, draftTimes, foundByRoutine, routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ProblemSeed, RunReport, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, LibraryFile, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
@@ -159,6 +159,12 @@ const chatPart = (a: Record<string, unknown>): MessagePart => {
     case 'table': return { type: 'table', table: a.table as TablePart }
     // One of the demo's agent actions (sample-data/actions.json), as its card.
     case 'ask': return { type: 'ask', actionId: a.actionId as string }
+    // The change to a team rule this chat proposed, one of those waiting (sample-data/memory.json), as its card.
+    case 'memory': {
+      const line = memoryWaiting.find(l => l.proposed === a.proposed)
+      if (line?.proposed === undefined) throw new Error(`Sample data: no change to a team rule waits with the words "${String(a.proposed)}".`)
+      return { type: 'memory', rule: { key: line.key, rev: line.rev, text: line.proposed, was: line.text } }
+    }
     default: throw new Error(`Unknown chat part type: ${String(a.type)}`)
   }
 }

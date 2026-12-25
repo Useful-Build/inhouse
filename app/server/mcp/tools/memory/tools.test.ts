@@ -5,9 +5,12 @@
 //  3. `memory_forget` forgets a team fact or another member's fact;
 //  4. a write applies over a change made between its read and its write (a barrier at that await), or a save whose
 //     answer was lost, sent again, saves twice;
-//  5. `memory_list` pages skip or repeat a fact.
+//  5. `memory_list` pages skip or repeat a fact;
+//  6. a team proposal reaches the chat without its card, with other words or another revision than an admin would decide,
+//     or a person's own fact gets one; a card that can't be sent fails the save.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
+import type { ProposedRule } from '../../../../shared/contract/chat.ts'
 import { handleMcp } from '../../server/index.ts'
 import { memoryStore } from './store.ts'
 import { dataOf } from '../../server/test-support.ts'
@@ -148,5 +151,49 @@ describe('listing (failure 5)', () => {
     expect(seen).toEqual([...texts].reverse())
     expect(dataOf((await call(C, 'memory_list', { cursor: 'not-ours!' })))).toEqual({ error: 'invalid_cursor' })
     expect(dataOf((await call(C, 'memory_list', { cursor: 'Zm9v' })))).toEqual({ error: 'invalid_cursor' })
+  })
+})
+
+describe('the card of what is proposed for the team (failure 6)', () => {
+  async function cardsOf(name: string, args: Record<string, unknown>, fail = false) {
+    const cards: { turnId: string; rule: ProposedRule }[] = []
+    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }) }),
+      { memberId: A, chatId: 'c_tools', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' },
+      { db, now: () => 1_800_000_000_000, ruleCard: async (scope, rule) => { if (fail) throw new Error('unreachable'); cards.push({ turnId: scope.turnId, rule }) } })
+    return { cards, result: ((await res.json()) as { result: { structuredContent: { fact: { memory_id: string } }; isError?: true } }).result }
+  }
+  const turnId = 't_AAAAAAAAAAAAAAAAAAAAAA'
+
+  it('a new rule, its rewording, a change and a retirement each send the words and the revision an admin decides', async () => {
+    const { cards, result } = await cardsOf('memory_save', { scope: 'brand', text: 'Cards go on proposals' })
+    const key = result.structuredContent.fact.memory_id
+    expect(cards).toEqual([{ turnId, rule: { key, rev: 1, text: 'Cards go on proposals' } }])
+    expect((await cardsOf('memory_update', { memory_id: key, text: 'Cards go on every proposal' })).cards).toEqual([{ turnId, rule: { key, rev: 2, text: 'Cards go on every proposal' } }])
+    await memoryStore({ db }).setBrandApproved({ id: key, approved: true, ifRev: 2 }, { actorId: ADMIN, requestId: 'r-card', nowMs: 1_800_000_000_000 })
+    expect((await cardsOf('memory_update', { memory_id: key, text: 'Cards go on team proposals' })).cards)
+      .toEqual([{ turnId, rule: { key, rev: 4, text: 'Cards go on team proposals', was: 'Cards go on every proposal' } }])
+    expect((await cardsOf('memory_forget', { memory_id: key })).cards).toEqual([{ turnId, rule: { key, rev: 5, text: 'Cards go on every proposal', retiring: true } }])
+  })
+  it('asked again while it waits (the answer regenerated, a save retried after a lost answer), each sends one card for the proposal that waits, in its stored words', async () => {
+    const { result } = await cardsOf('memory_save', { scope: 'brand', text: 'Labels go on the left' }, true)
+    const key = result.structuredContent.fact.memory_id
+    const card = [{ turnId, rule: { key, rev: 1, text: 'Labels go on the left' } }]
+    expect((await cardsOf('memory_save', { scope: 'brand', text: '  Labels go on the left ' })).cards).toEqual(card)
+    expect((await cardsOf('memory_update', { memory_id: key, text: 'Labels go on the left' })).cards).toEqual(card)
+    await memoryStore({ db }).setBrandApproved({ id: key, approved: true, ifRev: 1 }, { actorId: ADMIN, requestId: 'r-again', nowMs: 1_800_000_000_000 })
+    // Approved: nothing waits, so asking for it again shows no card. A change asked twice shows its one proposal each time.
+    expect((await cardsOf('memory_save', { scope: 'brand', text: 'Labels go on the left' })).cards).toEqual([])
+    const change = [{ turnId, rule: { key, rev: 3, text: 'Labels go on top', was: 'Labels go on the left' } }]
+    for (let n = 0; n < 2; n++) expect((await cardsOf('memory_update', { memory_id: key, text: 'Labels go on top' })).cards).toEqual(change)
+  })
+  it("a person's own fact, saved, changed or forgotten, sends none", async () => {
+    const { cards, result } = await cardsOf('memory_save', { scope: 'person', text: 'Ann likes no cards' })
+    const memory_id = result.structuredContent.fact.memory_id
+    expect([cards, (await cardsOf('memory_update', { memory_id, text: 'Ann likes few cards' })).cards, (await cardsOf('memory_forget', { memory_id })).cards]).toEqual([[], [], []])
+  })
+  it("a card that can't be sent leaves the proposal made", async () => {
+    const { result } = await cardsOf('memory_save', { scope: 'brand', text: 'The hop may fail' }, true)
+    expect(result.isError).toBeUndefined()
+    expect(await status(result.structuredContent.fact.memory_id)).toMatchObject({ status: 'waiting' })
   })
 })

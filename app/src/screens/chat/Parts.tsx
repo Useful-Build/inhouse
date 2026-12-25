@@ -22,6 +22,7 @@ import { CONFIRMATION_SHEET, Confirmation, ConfirmationButtons, ConfirmationResu
 import { AskPart } from './ask-part'
 import { QuestionPart } from './question-part'
 import { RoutinePart } from './RoutinePart'
+import { MemoryPart } from './memory-part'
 
 const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground-3 hover:text-foreground'
 /** A routine or skill inside the answer's card: an inset block a step off the card. */
@@ -233,6 +234,10 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
     // The question the agent asked: the person answers it here, or on Approvals.
     case 'question':
       return <QuestionPart questionId={part.questionId} />
+
+    // A team rule the agent proposed: an admin decides on it here.
+    case 'memory':
+      return <MemoryPart rule={part.rule} />
 
     // A newer server's part (agent/read-parts.ts): this tab's code can't draw it, the code a reload brings can.
     case 'unknown':

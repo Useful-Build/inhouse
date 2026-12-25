@@ -256,8 +256,8 @@ const otherLines = [
   line('photo.removed', {}),
   line('agent.paused', {}),
   line('agent.resumed', {}),
-  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. */
-  line('memory.forgotten', { memoryId: MemoryIdArgSchema, proposedBy: MemberIdSchema.optional() }),
+  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. `rev`: the revision it had until then (older lines have none). */
+  line('memory.forgotten', { memoryId: MemoryIdArgSchema, proposedBy: MemberIdSchema.optional(), rev: MemoryRevSchema.optional() }),
   line('memory.restored', { memoryId: MemoryIdArgSchema }),
   /**
    * Route 51: one due task revived (or found not quarantined, or not there). `by` names the service that asked: the
@@ -337,7 +337,8 @@ const otherLines = [
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
-  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  // `takenBack`: with nothing in its place (absent: a newer proposal replaced it).
+  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema, takenBack: z.literal(true).optional() }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),

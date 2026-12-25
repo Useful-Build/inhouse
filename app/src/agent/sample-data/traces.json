@@ -593,6 +593,57 @@
         }
       ]
     },
+    "reorder-rule": {
+      "title": "We keep running low on the popular ones. Can the whole team reorder at 28 days of stock, not 21?",
+      "durationSeconds": 4.6,
+      "cost": {
+        "minor": 2,
+        "currency": "USD"
+      },
+      "tokens": "6.2k",
+      "steps": [
+        {
+          "label": "Inhouse agent",
+          "kind": "root",
+          "startSeconds": 0,
+          "endSeconds": 4.6,
+          "depth": 0,
+          "detail": "Question in the task"
+        },
+        {
+          "label": "Memory · reorder rule",
+          "kind": "tool",
+          "startSeconds": 0.2,
+          "endSeconds": 0.8,
+          "depth": 1,
+          "detail": "Output: under 21 days of stock"
+        },
+        {
+          "label": "Memory · propose 28 days",
+          "kind": "tool",
+          "startSeconds": 0.9,
+          "endSeconds": 1.4,
+          "depth": 1,
+          "detail": "Output: proposed to the admins"
+        },
+        {
+          "label": "Wrote the answer",
+          "kind": "model",
+          "startSeconds": 1.5,
+          "endSeconds": 4.4,
+          "depth": 1,
+          "detail": "Sonnet 5.6"
+        },
+        {
+          "label": "Answer",
+          "kind": "answer",
+          "startSeconds": 4.4,
+          "endSeconds": 4.6,
+          "depth": 1,
+          "detail": "Sent to the task"
+        }
+      ]
+    },
     "bottle-colors": {
       "title": "Which bottle color sells best?",
       "durationSeconds": 5.4,

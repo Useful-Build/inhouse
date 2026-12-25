@@ -181,6 +181,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   // Rows 77 to 79. Team memory approval: admins only. Skills: everyone reads (names only, no instructions).
   { method: 'GET', pattern: '/api/memory/waiting', class: 'baseline', allow: ['admin'] },
   { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'baseline', allow: ['admin'] },
+  // Row 188: how one proposal stands, its state to everyone.
+  { method: 'GET', pattern: '/api/memory/brand/:id/proposals/:rev', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/skills', class: 'baseline', allow: ['member', 'admin'] },
   // Brand skills (rows 84 and 85): everyone reads a skill's full text; people delete one, the store decides whose.
   { method: 'GET', pattern: '/api/skills/:name', class: 'baseline', allow: ['member', 'admin'] },

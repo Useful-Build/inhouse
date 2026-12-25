@@ -14,7 +14,7 @@ import type { AuditEntry, OutputFormat, OwnLimit, PushAck, RunEvent, RunStart } 
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
-import type { RoutineCard } from '../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
@@ -519,6 +519,8 @@ export interface BrandAgentRpc {
   askNoted(turnId: string, actionId: string): Promise<void>
   /** A routine the agent made or changed in this turn: its `routine` part, while the turn is open. */
   routineNoted(turnId: string, card: RoutineCard): Promise<void>
+  /** A team rule the agent proposed in this turn: its `memory` part (once per proposal), while the turn is open. */
+  ruleNoted(turnId: string, rule: ProposedRule): Promise<void>
   /** Whether the answer to this question of the turn's chat may still act: false once the person stopped its task, or the turn that takes it in. */
   answerStands(turnId: string, questionId: string): Promise<boolean>
   /**

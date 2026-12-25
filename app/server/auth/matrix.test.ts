@@ -228,6 +228,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   // everyone reads (the text is route 84). Rows 80 to 83 (team requests) are gone.
   'GET /api/memory/waiting': ['no', 'ok', 'no', 'no', 'no'],
   'PUT /api/memory/brand/:id/approved': ['no', 'ok', 'no', 'no', 'no'],
+  // Row 188: how one proposal stands. Everyone reads the state (its handler gives the waiting words to an Admin alone).
+  'GET /api/memory/brand/:id/proposals/:rev': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/skills': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 84 and 85 (P6a brand skills): everyone reads a skill's text; people delete a brand skill, and its maker or an
   // admin is the store's rule.

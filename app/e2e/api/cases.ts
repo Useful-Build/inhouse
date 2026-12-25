@@ -195,6 +195,8 @@ export const CASES: Record<string, RouteCase> = {
   // Rows 77 to 79: lists return 200, and a write to an unknown id returns 404.
   'GET /api/memory/waiting': { design: d('baseline', ['admin']), path: '/api/memory/waiting', passes: 200 },
   'PUT /api/memory/brand/:id/approved': { design: d('baseline', ['admin']), path: `/api/memory/brand/${NO_MEMORY}/approved`, json: { approved: true, ifRev: 1 }, passes: 404 },
+  // Route 188: how one proposal stands. An id that names nothing is 404 to whoever the matrix lets in.
+  'GET /api/memory/brand/:id/proposals/:rev': { design: d('baseline', PEOPLE), path: `/api/memory/brand/${NO_MEMORY}/proposals/1`, passes: 404 },
   'GET /api/skills': { design: d('baseline', PEOPLE), path: '/api/skills', passes: 200 },
   // Rows 84 and 85 (P6a brand skills): a name and an id that name nothing, so a caller the matrix lets in gets 404.
   'GET /api/skills/:name': { design: d('baseline', PEOPLE), path: '/api/skills/no-such-skill', passes: 404 },

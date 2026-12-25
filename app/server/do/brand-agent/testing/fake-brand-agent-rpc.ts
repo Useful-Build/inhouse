@@ -17,7 +17,7 @@ import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
-import type { RoutineCard } from '../../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
 
 const ok = { ok: true } as const
@@ -160,6 +160,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   answersStand = true
   async answerStands(turnId: string, questionId: string): Promise<boolean> { this.log('answerStands', turnId, questionId); return this.answersStand }
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> { this.log('routineNoted', turnId, card) }
+  async ruleNoted(turnId: string, rule: ProposedRule): Promise<void> { this.log('ruleNoted', turnId, rule) }
   async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {
     this.log('emitTurnFile', turnId, path, sha256)
     return true

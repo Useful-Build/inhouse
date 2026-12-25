@@ -364,7 +364,7 @@ describe('nothing about a team rule changes without a record (failure 12)', () =
     await call(DANA, 'memory_forget', { memory_id: id })
     await press(id)
     expect((await linesSince(db, start)).map(l => [l.action, l.actor_id, l.target_id, JSON.parse(l.args_json)])).toEqual([
-      ['memory.approved', DANA, id, { memoryId: id, rev: 1 }], ['memory.approved', DANA, id, { memoryId: id, rev: 3 }], ['memory.forgotten', DANA, id, { memoryId: id, proposedBy: DANA }],
+      ['memory.approved', DANA, id, { memoryId: id, rev: 1 }], ['memory.approved', DANA, id, { memoryId: id, rev: 3 }], ['memory.forgotten', DANA, id, { memoryId: id, proposedBy: DANA, rev: 5 }],
     ])
     expect(await row(id)).toMatchObject({ status: 'forgotten', text: 'We close at one' })
   })
@@ -496,7 +496,7 @@ describe('whose proposal ends, and what is left behind (failures 16 and 17)', ()
     await call(LEO, 'memory_forget', { memory_id: id })
     await call(LEO, 'memory_update', { memory_id: id, text: 'We close at noon' })
     expect((await linesSince(db, start)).map(l => [l.action, l.actor_id, JSON.parse(l.args_json)]))
-      .toEqual([['memory.proposal_ended', LEO, { memoryId: id, rev: 3 }], ['memory.proposal_ended', LEO, { memoryId: id, rev: 4 }]])
+      .toEqual([['memory.proposal_ended', LEO, { memoryId: id, rev: 3 }], ['memory.proposal_ended', LEO, { memoryId: id, rev: 4, takenBack: true }]])
     expect(await notices('memory_decided')).toEqual([])
   })
   it('words changed after Forget and Undo name whoever said them, before and after the approve', async () => {

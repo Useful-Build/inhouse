@@ -12,7 +12,7 @@ import type { LibraryFile } from '../../shared/contract/library'
 import type { ApproveResult, SetAsideReason, AgentState } from '../../shared/contract/state'
 import type { AgentNotice, AgentNotification } from '../../shared/contract/notice'
 import type { AgentData } from '../../shared/contract/data'
-import type { WaitingMemory } from '../../shared/contract/memory-approvals'
+import type { ProposalStanding, WaitingMemory } from '../../shared/contract/memory-approvals'
 import type { ErrorReason, ResourceKey } from '../../shared/contract/common'
 import type { LiveList } from '../../shared/contract/keys'
 import type { Me } from '../../shared/contract/me'
@@ -63,7 +63,7 @@ import type { BrandSkillVisibility } from '../../shared/contract/skill'
 export type { StepOutcome, StepsSummary, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
 export type { ModelMode } from '../../shared/contract/model'
 export type { MemoryLine, MemoryData } from '../../shared/contract/memory'
-export type { WaitingMemory } from '../../shared/contract/memory-approvals'
+export type { ProposalStanding, WaitingMemory } from '../../shared/contract/memory-approvals'
 export type { UsageRow, UsageData } from '../../shared/contract/usage'
 export type { PeopleData, ApprovalRule, Approver } from '../../shared/contract/people'
 export type { MemberRecord, MemberRole, MemberId, InviteInput } from '../../shared/contract/members'
@@ -74,7 +74,7 @@ export type { ChatSummary, ChatList } from '../../shared/contract/chats'
 export type { AttachmentRef } from '../../shared/contract/attachments'
 export type { ActivityLine } from '../../shared/contract/activity'
 export type { AuditEntry, AuditLine } from '../../shared/contract/audit'
-export type { Attachment, TablePart, RoutineCard, SkillCard, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
+export type { Attachment, TablePart, ProposedRule, RoutineCard, SkillCard, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
 export type { ChatEvent, ChatMessage, ChatPage, MessagePart, RoutineRunChat, RunEvent, RunFrame, StoredMessage } from './read-parts'
 import type { ChatPage, RoutineRunChat, RunFrame } from './read-parts'
 export type { LiveFrame } from '../../shared/contract/runs'
@@ -358,6 +358,11 @@ export interface AgentClient {
    * again). A conflict showing this same decision already landed (an earlier send's answer was lost) resolves as done.
    */
   reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
+  /**
+   * How the proposal a team fact held at `rev` stands (its card in the chat that made it). `now`, for someone with
+   * `me().can.approveMemory` only: what waits there now, which `reviewMemory` may then decide.
+   */
+  memoryProposal(key: string, rev: number): Promise<ProposalStanding>
   /** A settings dropdown or text field. Null puts it back to the default. Rejects with `invalid` for a key or value the settings registry (shared/contract/settings.ts) refuses. */
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */

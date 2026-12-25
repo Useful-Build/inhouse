@@ -380,6 +380,8 @@ describe('P6a lines (PR0)', () => {
   it('memory.forgotten may also name who proposed to retire the fact, by member id only', () => {
     const line = { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }
     expect([ok({ ...line, proposedBy: m }), ok({ ...line, proposedBy: 'Priya Shah' }), ok({ ...line, proposedBy: null })]).toEqual([true, false, false])
+    // The revision it had until then: absent on a line written before this was kept.
+    expect([ok(line), ok({ ...line, rev: 2 }), ok({ ...line, rev: 0 })]).toEqual([true, true, false])
   })
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 
@@ -393,6 +395,12 @@ describe('P6a lines (PR0)', () => {
       expect(ok({ action, memoryId: mem, rev: 1, text: 'We restock on Fridays' })).toBe(false)
       expect(ok({ action, memoryId: mem, rev: 1, memberId: m })).toBe(false)
     }
+  })
+
+  it('memory.proposal_ended may also say it was taken back, and nothing else about it', () => {
+    const line = { action: 'memory.proposal_ended', memoryId: mem, rev: 2 }
+    expect(ok({ ...line, takenBack: true })).toBe(true)
+    for (const takenBack of [false, 'We restock on Fridays', null]) expect(ok({ ...line, takenBack }), String(takenBack)).toBe(false)
   })
 
   it('brand skill lines take the skill id only, never its name or text', () => {
