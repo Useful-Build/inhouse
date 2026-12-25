@@ -3,19 +3,10 @@
 // shared schema refuses passed on, a refusal's reason or current list lost.
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
-import { Transport } from './transport'
+import { server } from './testing/fake-transport'
 import { putNotifyChannels, readAvailableChannels, readNotifyChannels } from './notifications'
 
 const LIST = { rev: 3, channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }], posting: { on: false } }
-
-function server(status: number, body: unknown) {
-  const calls: { method: string; path: string; body: unknown }[] = []
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    calls.push({ method: init?.method ?? 'GET', path: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-  }
-  return { transport: new Transport({ fetch }), calls }
-}
 
 describe('notice channel calls', () => {
   test('route 73 reads the list through the shared schema', async () => {

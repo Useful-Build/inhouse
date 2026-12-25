@@ -1,4 +1,4 @@
-// A run's frames, as the browser takes them (p3-design section 2, "Version-first decode"). One `RunFeed` per attached run:
+// A run's frames, as the browser takes them. One `RunFeed` per attached run:
 //  - the envelope is read first: a version this build doesn't accept asks for a reload, nothing else changes;
 //  - an accepted version whose event doesn't parse advances `seq`, is skipped and logged once (never a re-attach loop);
 //  - a `(runId, seq)` already seen is dropped, a frame ahead of the next seq waits and asks for a re-attach from the last

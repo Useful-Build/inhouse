@@ -7,8 +7,6 @@ import type { Transport } from './transport'
 import { OLD_OFFICE, keptTypesText } from '../../../shared/files/kept-types'
 import { badNameWhy } from '../../lib/file-name-words'
 
-export { UploadCancelled } from './transport'
-
 /** Route 39's name header: `FILE_NAME_HEADER` in shared/contract/attachments.ts, which can't be imported here (it pulls zod into the entry; the upload test pins the value). */
 const FILE_NAME_HEADER = 'X-File-Name'
 

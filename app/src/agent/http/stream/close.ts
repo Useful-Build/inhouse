@@ -1,4 +1,4 @@
-// What a closed chat socket means (p3-design 4.10). Plain code, one table, tested against literal rows.
+// What a closed chat socket means. Plain code, one table, tested against literal rows.
 /** What the app does after a close: sign in again, reload, wait and reconnect, or just reconnect. */
 export type CloseOutcome =
   /** 4401: the session or the lease ended. Reconnect after a fresh sign-in (or show the signed-out screen when there is none). */

@@ -10,8 +10,8 @@
 import { describe, expect, test } from 'vitest'
 import { AgentError } from '../types'
 import type { ErrorReason } from '../types'
-import { UploadCancelled, uploadFile, uploadRefusalText } from './files'
-import { Transport } from './transport'
+import { uploadFile, uploadRefusalText } from './files'
+import { Transport, UploadCancelled } from './transport'
 import { postTurn } from './runs'
 
 const CHAT = 'c_abcdefghijklmnopqrstuv'

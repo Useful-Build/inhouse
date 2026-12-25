@@ -357,7 +357,6 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(parts.some(p => p.type === 'table'), 'a table').toBe(true)
     })
 
-    // The demo has no stages: the Watch refusal this test also checked is gone with them.
     test('a request that needs an approval: an approval part', async () => {
       const act = checkRun(await drain(fx.questions.approval))
       const part = act.flatMap(e => (e.type === 'part' ? [e.part] : [])).find(p => p.type === 'approval')

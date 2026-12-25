@@ -10,7 +10,7 @@ import { MemoryIdSchema } from '../../../../../shared/contract/memory'
 import { WaitingMemoryListSchema } from '../../../../../shared/contract/memory-approvals'
 import type { ResourceKey } from '../../../types'
 import type { Signer } from './me'
-import { persistDir } from './watch'
+import { localDbs, persistDir } from './watch'
 
 /** The team memory methods the real client serves over HTTP (the Team memory page's two). */
 export const MS_SERVED = ['waitingMemory', 'reviewMemory'] as const
@@ -43,11 +43,6 @@ export async function resetWaitingMemory(s: Signer): Promise<void> {
   for (const f of await waitingList(s)) need(`reject waiting fact ${f.key}`, await s.api('admin', 'PUT', `/api/memory/brand/${enc(f.key)}/approved`, { approved: false, ifRev: f.rev, ...(f.proposal && { proposal: f.proposal }) }))
 }
 
-/** The slice of node:sqlite the seeding uses (this program has no Node types; the module is loaded by name at run time). */
-interface Sqlite { DatabaseSync: new (file: string, options?: { readOnly?: boolean }) => { prepare(sql: string): { get(...p: unknown[]): unknown; run(...p: unknown[]): unknown }; close(): void } }
-interface Fs { readdirSync(dir: string, o: { recursive: true; withFileTypes: true }): { isFile(): boolean; name: string; parentPath: string }[] }
-const node = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ name)) as T
-
 /** A fact id as the server makes it: `mem_` and 128 random bits, base64url (22 characters), checked against the shared schema. */
 const newKey = (): string => MemoryIdSchema.parse(`mem_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')}`)
 
@@ -59,12 +54,10 @@ const newKey = (): string => MemoryIdSchema.parse(`mem_${btoa(String.fromCharCod
  */
 export async function seedWaitingMemory(s: Signer, createdBy: string, texts: string[], o: { dir?: string; now?: number } = {}): Promise<string[]> {
   await resetWaitingMemory(s)
-  const { DatabaseSync } = await node<Sqlite>('node:sqlite')
-  const { readdirSync } = await node<Fs>('node:fs')
   const dir = o.dir ?? persistDir()
-  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter(d => d.isFile() && d.name.endsWith('.sqlite')).map(d => `${d.parentPath}/${d.name}`)
+  const { DatabaseSync, files } = await localDbs(dir)
   const start = o.now ?? Date.now()
-  for (const file of files) {
+  for (const file of files()) {
     const probe = new DatabaseSync(file, { readOnly: true })
     let hasTable = false
     try {
