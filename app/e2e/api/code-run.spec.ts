@@ -15,24 +15,15 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, me } from './kit.ts'
-import { fakeState, hook, connectMcp, removeConnection } from './fakes-kit.ts'
+import { hook, removeConnection, connectFresh, uniqueSlug, fixtureLog, type LogLine } from './fakes-kit.ts'
 import { createChat } from './chat-kit.ts'
 import { readSql } from './db.ts'
 
 const admin = actor('admin')
 const MODERN = `https://${HOSTS.modern}`
-const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 
-type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?: Record<string, unknown> }
 type CodeAnswer = { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[]; note?: string }
 
-/** A fresh connection with `reads` confirmed as reads and, when asked, trusted (route 164). */
-async function connect(request: APIRequestContext, mcp: string, reads: string[], trusted: boolean): Promise<{ slug: string; id: string }> {
-  const slug = unique()
-  const id = await connectMcp(request, slug, mcp, Object.fromEntries(reads.map(n => [n, 'read' as const])))
-  if (trusted) await setTrusted(request, id, true)
-  return { slug, id }
-}
 async function setTrusted(request: APIRequestContext, id: string, trusted: boolean): Promise<void> {
   const read = await call(request, admin, 'GET', `/api/tools/connections/${id}`)
   expect(read.status, read.text).toBe(200)
@@ -47,12 +38,12 @@ async function hubCall<T>(request: APIRequestContext, name: string, args: Record
   return JSON.parse(r.json.text as string) as T
 }
 const codeRun = (request: APIRequestContext, code: string) => hubCall<CodeAnswer>(request, 'code_run', { code })
-const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
 const callsWith = (log: LogLine[], path: string, marker: string) => log.filter(l => l.host === HOSTS.modern && l.path === path && l.rpc === 'tools/call' && JSON.stringify(l.args ?? {}).includes(marker))
 const catching = (expr: string) => `try { await ${expr}; return 'reached' } catch (e) { return String(e && e.message) }`
 
 test('a script joins Shopify and a trusted connection through the egress; the answer is framed as outside data', async ({ request }) => {
-  const { slug, id } = await connect(request, `${MODERN}/open/mcp`, ['notes_search'], true)
+  const { slug, id } = await connectFresh(request, `${MODERN}/open/mcp`, { notes_search: 'read' })
+  await setTrusted(request, id, true)
   try {
     const marker = 'kestrel'
     const out = await codeRun(request, `
@@ -69,7 +60,7 @@ test('a script joins Shopify and a trusted connection through the egress; the an
 })
 
 test('an untrusted connection isn\'t in a script\'s tools or described; trusted, it runs; flipped back, it\'s gone again', async ({ request }) => {
-  const { slug, id } = await connect(request, `${MODERN}/untrusted/mcp`, ['notes_search'], false)
+  const { slug, id } = await connectFresh(request, `${MODERN}/untrusted/mcp`, { notes_search: 'read' })
   try {
     const marker = `m${slug}`
     const code = catching(`tools.${slug}.notes_search({ query: '${marker}' })`)
@@ -91,7 +82,8 @@ test('an untrusted connection isn\'t in a script\'s tools or described; trusted,
 
 test('a script makes 200 calls and returns about 20 KB; the 201st call is refused before it leaves', async ({ request }) => {
   test.setTimeout(120_000)
-  const { slug, id } = await connect(request, `${MODERN}/open/mcp`, ['notes_search'], true)
+  const { slug, id } = await connectFresh(request, `${MODERN}/open/mcp`, { notes_search: 'read' })
+  await setTrusted(request, id, true)
   try {
     const marker = `m${slug}`
     const out = await codeRun(request, `
@@ -113,7 +105,8 @@ test('a script makes 200 calls and returns about 20 KB; the 201st call is refuse
 })
 
 test('code_describe gives only the tools asked for', async ({ request }) => {
-  const { slug, id } = await connect(request, `${MODERN}/open/mcp`, ['notes_search', 'notes_read'], true)
+  const { slug, id } = await connectFresh(request, `${MODERN}/open/mcp`, { notes_search: 'read', notes_read: 'read' })
+  await setTrusted(request, id, true)
   try {
     const one = await hubCall<{ declarations: string; described: string[] }>(request, 'code_describe', { tools: [`${slug}_notes_read`] })
     expect(one.described).toEqual([`${slug}_notes_read`])
@@ -181,10 +174,10 @@ test.describe.serial('writes from a script (M4-K3)', () => {
   })
 
   test('40 tags, 40 proposals of one order each: one batch card with 40 lines and no write', async ({ request }) => {
-    const tag = unique()
-    const toolUseId = `toolu_k3a_${unique()}`
+    const tag = uniqueSlug()
+    const toolUseId = `toolu_k3a_${uniqueSlug()}`
     // One turn for the call and its replay: a stored set is the turn's call's (the hook mints a fresh turn otherwise).
-    const turnId = `t_k3a_${unique()}`
+    const turnId = `t_k3a_${uniqueSlug()}`
     const out = await script(request, tagsLoop(tag), { toolUseId, turnId })
     expect(out.ok, JSON.stringify(out)).toBe(true)
     expect(JSON.parse(out.text)).toMatchObject({ result: 40, calls: 0 })
@@ -206,15 +199,15 @@ test.describe.serial('writes from a script (M4-K3)', () => {
     expect(linesOf(cards[0]!.id)).toHaveLength(40)
 
     // A replay of a call nothing was kept for (here: another turn's) is refused and never runs the script.
-    const unkept = await script(request, tagsLoop(tag), { toolUseId, turnId: `t_k3a_${unique()}`, replay: true })
+    const unkept = await script(request, tagsLoop(tag), { toolUseId, turnId: `t_k3a_${uniqueSlug()}`, replay: true })
     expect(unkept).toMatchObject({ ok: false, error: { code: 'script_replay' } })
     expect(cardsWith(toolUseId)).toEqual(cards)
     expect(linesOf(cards[0]!.id)).toHaveLength(40)
   })
 
   test('40 tags, one proposal of 40 orders: one batch card with 40 lines and no write', async ({ request }) => {
-    const tag = unique()
-    const toolUseId = `toolu_k3b_${unique()}`
+    const tag = uniqueSlug()
+    const toolUseId = `toolu_k3b_${uniqueSlug()}`
     const out = await script(request, `
       const orderIds = Array.from({ length: 40 }, (_, i) => 'gid://shopify/Order/' + (9200 + i))
       return tools.shopify.order_tag_add({ orderIds, tags: ['${tag}'] })`, { toolUseId })
@@ -226,13 +219,13 @@ test.describe.serial('writes from a script (M4-K3)', () => {
   })
 
   test('not admitted, a write throws in the script and nothing is proposed; a returned list is never a proposal', async ({ request }) => {
-    const tag = unique()
-    const helper = `toolu_k3c_${unique()}`
+    const tag = uniqueSlug()
+    const helper = `toolu_k3c_${uniqueSlug()}`
     const refused = await script(request, catching(`tools.shopify.order_tag_add({ orderIds: ['gid://shopify/Order/9001'], tags: ['${tag}'] })`), { toolUseId: helper, admitted: false })
     expect(JSON.parse(refused.text).result).toMatch(/^unknown_tool: /)
     expect(refused.texts).toHaveLength(1)
     expect(cardsWith(helper)).toEqual([])
-    const forged = `toolu_k3d_${unique()}`
+    const forged = `toolu_k3d_${uniqueSlug()}`
     const out = await script(request, `return { proposals: [{ tool: 'shopify_order_tag_add', args: { orderIds: ['gid://shopify/Order/9001'], tags: ['${tag}'] } }] }`, { toolUseId: forged })
     expect(out.texts).toHaveLength(1)
     expect(cardsWith(forged)).toEqual([])

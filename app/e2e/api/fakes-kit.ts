@@ -365,3 +365,25 @@ export async function tagWriteCount(request: APIRequestContext, tag: string): Pr
   expect(r.status, r.text).toBe(200)
   return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }).writes.filter(w => w.variables.tags?.includes(tag)).length
 }
+
+export const uniqueSlug = (): string => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
+export type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?: Record<string, unknown> }
+/** Every request the MCP fixtures got. */
+export const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((await fakeState(request)) as unknown as { fixtures: { log: LogLine[] } }).fixtures.log
+
+/** A fresh connection on an open address with the tools given confirmed. */
+export async function connectFresh(request: APIRequestContext, mcp: string, modes: Record<string, McpMode>): Promise<{ slug: string; id: string }> {
+  const slug = uniqueSlug()
+  return { slug, id: await connectMcp(request, slug, mcp, modes) }
+}
+
+/** Removes the permissions on `operation` that `who` may remove, so no later spec finds one. */
+export async function removeOwnPermissions(request: APIRequestContext, who: Actor, operation: string) {
+  const perms = await call(request, who, 'GET', '/api/permissions')
+  expect(perms.status, perms.text).toBe(200)
+  for (const p of perms.json.items as { id: string; rev: number; operation: string; can: { remove: boolean } }[]) {
+    if (p.operation !== operation || !p.can.remove) continue
+    const r = await call(request, who, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
+    expect(r.status, r.text).toBe(200)
+  }
+}
