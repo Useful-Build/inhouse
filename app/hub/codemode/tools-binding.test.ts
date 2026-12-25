@@ -28,7 +28,7 @@ import type { ConnectionRecord } from '../connections/record'
 import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_DESCRIBE_TOOLS, MAX_READ_BYTES } from './caps'
-import { CONNECTION_ANSWER_SCHEMA, describeTools } from './describe'
+import { codeDescribe, CONNECTION_ANSWER_SCHEMA, describeTools } from './describe'
 import { listScriptTools, ownKey, scriptTools, type ScriptToolEntry } from './tools-binding'
 import { codeRun, OUTSIDE_SCRIPT_NOTE } from './route'
 import type { CodeMode } from './types'
@@ -295,6 +295,8 @@ describe('code_describe gives only the tools asked for (N47)', () => {
     expect(listed.find(t => t.name === 'orders_search')).toMatchObject({ server: 'shopify', tool: 'orders_search', kind: 'own' })
     // Slack has no compiled tools (open-tools T3b): its reads are a connection's, trusted or not.
     expect(listed.some(t => t.server === 'slack')).toBe(false)
+    // So the model is never told to ask for a `slack` server.
+    expect(codeDescribe.description).not.toMatch(/slack/i)
     expect(describeTools(listed, { tools: ['desk_notes_search', 'opn_notes_search'] })).toMatchObject({ described: ['opn_notes_search'], missing: ['desk_notes_search'] })
   })
 

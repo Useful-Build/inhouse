@@ -73,6 +73,8 @@ describe('parseSearchQuery: refusals', () => {
       ['orders', 'vendor:"acme"'],
       ['orders', 'inventory_total:<5'],
       ['orders', "processed_at:>'2026-11-01'"],
+      ['orders', "processed_at:>='2026-13-01T00:00:00Z'"],
+      ['orders', "updated_at:<'2026-11-01T25:00:00Z'"],
       ['orders', 'sku:"a"  sku:"b"'],
       ['products', 'title:"tent"'],
       ['products', "updated_at:>='2026-11-01T00:00:00Z'"],
