@@ -15,7 +15,7 @@ import { keepForToast } from '../ui/dialogs'
 import { NO_MOTION } from '../ui/motion'
 import { menuFor } from '../screens/settings/menu'
 import { PAGES, SHORTCUTS } from '../shell/nav'
-import { agent, demo } from '../agent'
+import { agent } from '../agent'
 import { demoEnabled } from '../shell/demo'
 import { emptyText, FILTER_LABEL, FILTERS, paletteGroups, stepFilter, type PaletteFilter } from './palette-view'
 
@@ -123,7 +123,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
     )
     return (
       <CommandGroup key={kind} heading={heading} className={GROUP}>
-        {menuFor(ctx.data.tools, demo === null, agent.me()?.role).flatMap(sec => sec.pages).map(({ id: tab, icon: name, label }) => (
+        {menuFor(ctx.data.tools, agent.me()?.role).flatMap(sec => sec.pages).map(({ id: tab, icon: name, label }) => (
           <CommandItem key={tab} value={`settings:${tab}`} keywords={[label, 'Settings', ...(EXTRA[tab] ?? [])]} className={ROW} onSelect={() => run(() => openSettings(tab))}>
             {icon(name)}<span className="flex-1">{label}</span>
           </CommandItem>

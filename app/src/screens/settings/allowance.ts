@@ -6,21 +6,21 @@ import { settingRow } from '../../../shared/contract/settings-table'
 import type { Row } from './content'
 
 /**
- * What a row's control may do. With no `me()` yet, the demo allows everything (its Loading scenario) and the product allows
+ * Whether a row's control works for this person. With no `me()` yet, the demo allows everything (its Loading scenario) and the product allows
  * nothing (`failClosed`): a control must never show for a person whose role isn't known.
  */
-export function allowance(row: Row, can: Can | undefined, failClosed = false) {
-  if (!can) return failClosed ? { control: false, effort: false, switch: false } : { control: true, effort: true, switch: true }
-  const scope = row.key ? settingRow(row.key)?.scope : undefined
-  const brand = can.editBrandSettings, tech = can.editTechnical
-  const byKey = row.can ? can[row.can] : scope === 'brand' ? brand : scope === 'technical' ? tech : true
+export function allowance(row: Row, can: Can | undefined, failClosed = false): boolean {
+  if (!can) return !failClosed
   // A model row's switch and effort picker are both technical settings.
-  return row.kind === 'mode' ? { control: tech, effort: tech, switch: tech } : { control: byKey, effort: byKey, switch: byKey }
+  if (row.kind === 'mode') return can.editTechnical
+  if (row.can) return can[row.can]
+  const scope = row.key ? settingRow(row.key)?.scope : undefined
+  return scope === 'brand' ? can.editBrandSettings : scope === 'technical' ? can.editTechnical : true
 }
 
 /** Whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */
 export const mayEditWebsites = (can: Can | undefined, failClosed = false): boolean =>
-  allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed).control
+  allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed)
 
 /** Whether this person may change the Slack notice channels (route 75): the `editBrandSettings` key, never a role name. */
 export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrandSettings

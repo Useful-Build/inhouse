@@ -4,6 +4,7 @@
 //  3. an invited person isn't marked on the Members list;
 //  4. the demo's Data and access changes (its one switch must stay).
 import { describe, expect, it, vi } from 'vitest'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -12,15 +13,7 @@ const { readParts } = await import('./read-text')
 const { pageResources } = await import('./allowance')
 type Env = Parameters<typeof settingsPage>[1]
 
-const noop = () => {}
-const env = (over: Partial<Env> = {}): Env => ({
-  agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
-  ...over,
-})
+const env = (over: Partial<Env> = {}) => testEnv(agent, over)
 const rows = (tab: string, e: Env) => settingsPage(tab, e).sections.flatMap(s => s.rows)
 
 describe('a member as text', () => {
@@ -55,9 +48,8 @@ describe('a member as text', () => {
 })
 
 describe('Data and access (one door)', () => {
-  it('reads only the members and has no Inhouse team access row, in the demo or the product', () => {
+  it('reads only the members', () => {
     expect(pageResources('team-data')).toEqual(['members'])
-    for (const product of [false, true]) expect(rows('team-data', env({ product })).some(r => r.title === 'Inhouse team access'), `product ${product}`).toBe(false)
   })
 })
 

@@ -11,29 +11,24 @@ import { describe, expect, it, vi } from 'vitest'
 import { settingSpec } from '../../../shared/contract/settings'
 import { TIME_ZONE_IDS } from '../../../shared/contract/settings-table'
 import { supportedTimeZones } from '../../lib/format'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 // The app's agent (the demo one here): loading it also sets the clock the page reads.
 const { agent } = await import('../../agent')
 const { SETTINGS_PAGES, checkField, settingsPage } = await import('./content')
-type Env = Parameters<typeof settingsPage>[1]
 type Row = ReturnType<typeof settingsPage>['sections'][number]['rows'][number]
 
 /** Every row on every settings page (the demo's view, which shows them all). */
 function allRows(): Row[] {
-  const data = agent.read()
   const noop = () => {}
-  const env: Env = {
-    agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
-    openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-    theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-    me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+  const env = testEnv(agent, {
     // Slack notices as an Admin sees it, so its rows are checked too.
     notify: {
       status: 'ready', list: { rev: 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true }], posting: { on: false } },
       available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop,
     },
-  }
+  })
   return SETTINGS_PAGES.flatMap(({ id }) => settingsPage(id, env).sections.flatMap(s => s.rows))
 }
 const rows = allRows()
@@ -112,18 +107,9 @@ describe('the money field (failure 4)', () => {
 
 describe('the time zone picker and save validation (S-36)', () => {
   const buildGeneralPage = (storedTz?: string) => {
-    const data = agent.read()
-    const noop = () => {}
     const snap = agent.getSnapshot()
     const settings = storedTz ? { ...snap.settings, 'g:tz': storedTz } : snap.settings
-    const env: Env = {
-      agent: { ...snap, settings }, data, spent: data.usage.total, phone: false,
-      openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-      theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-      me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-      notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
-    }
-    return settingsPage('you-general', env).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!
+    return settingsPage('you-general', testEnv(agent, { agent: { ...snap, settings } })).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!
   }
 
   it('lists the nine labelled zones first, includes UTC and any stored zone, and falls back cleanly when supportedValuesOf is missing', () => {

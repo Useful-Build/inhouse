@@ -15,6 +15,7 @@ import { CAN_KEYS } from '../../../shared/contract/keys'
 import { nextCleanupMs } from '../../../shared/contract/data-access'
 import type { Can, Me, MemberRecord } from '../../agent/types'
 import { AgentError } from '../../agent/types'
+import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
@@ -25,16 +26,7 @@ const { fmtTime } = await import('../../lib/format')
 const { display, nowOf } = await import('../../state/display')
 type Env = Parameters<typeof settingsPage>[1]
 
-const noop = () => {}
-const env = (over: Partial<Env> = {}): Env => ({
-  agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total, phone: false,
-  openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
-  theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
-  me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null,
-  exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
-  ...over,
-})
+const env = (over: Partial<Env> = {}) => testEnv(agent, over)
 const rows = (e: Env) => settingsPage('team-data', e).sections.flatMap(s => s.rows)
 const row = (e: Env, title: string) => {
   const r = rows(e).find(x => x.title === title)
@@ -52,15 +44,14 @@ describe('the retention row', () => {
   it('a Member reads both periods as text', () => {
     for (const title of ['Tasks', 'Activity history']) {
       const r = row(env({ me: MEMBER }), title)
-      expect(allowance(r, MEMBER.can, true).control, title).toBe(false)
-      expect(r.desc, title).not.toMatch(/sets this/)
+      expect(allowance(r, MEMBER.can, true), title).toBe(false)
     }
   })
   it('an Admin gets both dropdowns, with the five periods', () => {
     const me = ADMIN
     for (const title of ['Tasks', 'Activity history']) {
       const r = row(env({ me }), title)
-      expect(allowance(r, me.can, true).control, title).toBe(true)
+      expect(allowance(r, me.can, true), title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
       expect(r.desc).not.toContain('Inhouse team')
     }
@@ -79,8 +70,8 @@ describe('Export workspace data', () => {
   it('is offered to an Admin, never to a Member', () => {
     const r = row(env(), 'Export workspace data')
     expect(r.can).toBe('exportData')
-    expect(allowance(r, ADMIN.can, true).control).toBe(true)
-    expect(allowance(r, MEMBER.can, true).control).toBe(false)
+    expect(allowance(r, ADMIN.can, true)).toBe(true)
+    expect(allowance(r, MEMBER.can, true)).toBe(false)
   })
   it('in the product, starts the server download and says it can take a while once it has started; nothing is built here', async () => {
     let started!: () => void

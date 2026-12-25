@@ -19,8 +19,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const read = (from: string) => readFileSync(new URL(from, import.meta.url), 'utf8')
 const css = read('../index.css')
 const SOURCES = {
-  sheet: read('./sheet.tsx'),
-  window: read('./index.tsx'),
   imageWindow: read('../screens/chat/ImageWindow.tsx'),
   chart: read('../screens/chat/markdown/chart.tsx'),
   diagram: read('../screens/chat/markdown/diagram.tsx'),
@@ -92,14 +90,10 @@ describe('the stacking layers', () => {
   })
 
   test('the sheet wrapper and the media viewer use their layer classes', () => {
-    expect(SOURCES.sheet, 'the sheet content uses z-sheet').toContain("'z-sheet'")
-    expect(SOURCES.sheet, 'the sheet scrim uses z-sheet-scrim').toContain("'z-sheet-scrim'")
     expect(SOURCES.imageWindow, 'the media viewer opens on the viewer layer').toContain('layer="viewer"')
     // A routine run's report draws through the chat's renderer inside its sheet, so the cards' enlarge windows sit over it too.
     expect(SOURCES.chart, 'the chart card enlarges on the viewer layer').toContain('layer="viewer"')
     expect(SOURCES.diagram, 'the diagram card enlarges on the viewer layer').toContain('layer="viewer"')
-    expect(SOURCES.window, 'the viewer layer maps to z-viewer').toContain("viewer: 'z-viewer'")
-    expect(SOURCES.window, 'the viewer scrim maps to z-viewer-scrim').toContain("viewer: 'z-viewer-scrim'")
   })
 })
 
@@ -120,7 +114,7 @@ describe('what the layers render', () => {
         createElement(SheetTitle, null, 'A sheet'))))
     const content = document.querySelector('[data-slot="sheet-content"]')
     const overlay = document.querySelector('[data-slot="sheet-overlay"]')
-    expect(content?.className, 'the sheet content is on the sheet layer').toContain('z-sheet')
+    expect(content?.classList.contains('z-sheet'), 'the sheet content is on the sheet layer').toBe(true)
     expect(content?.className, 'the base z-50 does not survive the merge').not.toContain('z-50')
     expect(overlay?.className, 'the sheet scrim is on the sheet scrim layer').toContain('z-sheet-scrim')
     expect(overlay?.className, 'the base z-50 does not survive the merge').not.toContain('z-50')
@@ -130,7 +124,7 @@ describe('what the layers render', () => {
     render(createElement(Window, { onClose: () => {}, label: 'Image: a.svg', size: 'fill', layer: 'viewer', children: 'A picture' }))
     const content = document.querySelector('[data-slot="dialog-content"]')
     const overlay = document.querySelector('[data-slot="dialog-overlay"]')
-    expect(content?.className, 'the viewer is on the viewer layer').toContain('z-viewer')
+    expect(content?.classList.contains('z-viewer'), 'the viewer is on the viewer layer').toBe(true)
     expect(content?.className, 'the base z-50 does not survive the merge').not.toContain('z-50')
     expect(overlay?.className, 'the viewer scrim is on the viewer scrim layer').toContain('z-viewer-scrim')
   })

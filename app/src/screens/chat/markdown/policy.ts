@@ -112,30 +112,13 @@ export { keepBareGreaterThan } from '../../../../shared/markdown-quote'
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
 export const stripFrontmatter = (text: string) => text.replace(FRONTMATTER, '')
 
-/**
- * Whether the text ends inside a code fence that is still open (a half-written block while an answer streams). Loose about
- * indentation and quote marks: a fence inside a list or quote counts. A wrong guess only changes what a diagram shows
- * for a moment, never what the answer says.
- */
-export function endsInOpenFence(text: string): boolean {
-  let open: { char: string; length: number } | null = null
-  for (const line of text.split('\n')) {
-    const m = /^[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
-    if (!m) continue
-    const char = m[1][0], length = m[1].length
-    if (!open) { if (char !== '`' || !m[2].includes('`')) open = { char, length } }
-    else if (char === open.char && length >= open.length && m[2].trim() === '') open = null
-  }
-  return open !== null
-}
-
 /** The fence language that draws a diagram. */
 export const DIAGRAM_LANGUAGE = 'mermaid'
 
-/** How many diagram fences the text holds, read the same way `endsInOpenFence` reads fences (an unclosed one counts: it is a diagram once it closes). */
-export function countDiagrams(text: string): number {
+/** The text's code fences: whether the last one is still open, and how many are diagrams. Loose about indentation and quote marks: a fence inside a list or quote counts. */
+function scan(text: string): { open: boolean; diagrams: number } {
   let open: { char: string; length: number } | null = null
-  let n = 0
+  let diagrams = 0
   for (const line of text.split('\n')) {
     const m = /^[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line)
     if (!m) continue
@@ -143,8 +126,17 @@ export function countDiagrams(text: string): number {
     if (!open) {
       if (char === '`' && m[2].includes('`')) continue
       open = { char, length }
-      if (m[2].trim().split(/\s+/)[0] === DIAGRAM_LANGUAGE) n++
+      if (m[2].trim().split(/\s+/)[0] === DIAGRAM_LANGUAGE) diagrams++
     } else if (char === open.char && length >= open.length && m[2].trim() === '') open = null
   }
-  return n
+  return { open: open !== null, diagrams }
 }
+
+/**
+ * Whether the text ends inside a code fence that is still open (a half-written block while an answer streams). A wrong
+ * guess only changes what a diagram shows for a moment, never what the answer says.
+ */
+export const endsInOpenFence = (text: string): boolean => scan(text).open
+
+/** How many diagram fences the text holds (an unclosed one counts: it is a diagram once it closes). */
+export const countDiagrams = (text: string): number => scan(text).diagrams

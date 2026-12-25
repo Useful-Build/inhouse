@@ -8,7 +8,6 @@ import type { ReactElement } from 'react'
 import { pageType, stripFrontmatter } from './policy'
 import type { MarkdownProps } from './renderer'
 
-export type { Look } from './policy'
 export type { MarkdownProps }
 
 let loading: Promise<typeof import('./renderer')> | undefined

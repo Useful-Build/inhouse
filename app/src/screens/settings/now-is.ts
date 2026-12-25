@@ -13,6 +13,5 @@ export function nowIs(current: Record<string, unknown>, words: Words = {}): stri
     return typeof v === 'boolean' ? (v ? 'on' : 'off') : typeof v === 'string' && v ? say(v) : null
   }
   if (typeof current.role === 'string' && current.role in ROLES) return ROLES[current.role]
-  if (typeof current.live === 'boolean') return current.live ? 'on' : 'off'
   return null
 }
