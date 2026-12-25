@@ -165,7 +165,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
   // Recall split: memory searched, and the answer right, over recall chats plus e2e's second chats.
   const recallRows = rows.filter((r) => r.cat === 'recall' || (r.cat === 'e2e' && r.chat === 2))
   const recallSplit = {
-    searched: pct(recallRows.filter((r) => r.checks.tool).length, recallRows.length),
+    searched: pct(recallRows.filter((r) => r.called.includes('memory_search')).length, recallRows.length),
     answer: pct(recallRows.filter((r) => r.checks.answer !== false && r.checks.answerNot !== false).length, recallRows.length),
     n: recallRows.length,
   }

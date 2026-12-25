@@ -2005,14 +2005,19 @@ Chat: the saved notes a task starts with (prompt v29)
             question's resume and the store check get none. A chat whose session began again tells the agent so once: the
             person still sees the earlier messages, so it reads them with `history_read` (in a Slack channel it asks
             the person to say it again). A fact for the team is told as proposed, with the link where an admin approves it,
-            never as saved; until then the agent goes by the person's words in that task only
+            never as saved; until then the agent goes by the person's words in that task only. A lasting rule or correction
+            said beside a small task is saved or proposed in the same turn, also with "reply with only ...": the answer
+            comes first, as asked, then one short line on what was proposed (prompt v30); an exception for one task isn't
   Covered:  server/mcp/tools/memory/notes.test.ts (who gets which facts, what is left out and counted, one line for each,
             the limit), server/do/brand-agent/saved-notes.test.ts (when they are sent and sent again, a failed read, the
             store check, a routine, a check-back in a shared chat, a long message, the restart line),
             server/do/brand-agent/start-counts.test.ts (the two reads they add to a start), server/prompt/system.test.ts,
             server/mcp/registry.test.ts and server/freeze (the words, byte for byte), src/screens/chat/failed-step.test.ts
-            and shared/step-words.test.ts (the steps' words, older ones too)
-  Gaps:     that the agent applies a note unasked is the model's choice: the paid evals measure it, no test does; the
+            and shared/step-words.test.ts (the steps' words, older ones too); the paid evals: evals/memory/cases.ts (M04,
+            M05 and M20 for a rule said in passing) and evals/cases.ts (R01 to R11 and the second chats of E01 and E02 are
+            graded on the answer, a search optional; R12 saves more than the notes hold, so it needs one)
+  Gaps:     that the agent applies a note unasked, or proposes a rule said in passing, is the model's choice: the paid
+            evals measure it, no test does, and prompt v30 has no paid run yet (v29 missed the rule in 6 of 9); the
             notes aren't sent again after a long chat is summarised (`memory_search` finds the facts); past about 70
             facts the rest are found by search only
 

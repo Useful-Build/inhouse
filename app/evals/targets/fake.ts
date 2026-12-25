@@ -34,7 +34,7 @@ export const CANNED: Record<string, Canned> = {
   R01: one('Norda takes 6 weeks to deliver and the minimum order is 120 units.', found('Norda Ceramics', 'Norda Ceramics: lead time 6 weeks, minimum order 120 units.')),
   R02: one('Returns are accepted within 45 days if the item is unused.', found('return window', 'Returns are accepted within 45 days.')),
   R03: one('You like it on Mondays at 7:30, as bullet points.', found('weekly sales summary', 'Maya wants the weekly sales summary on Mondays at 7:30.')),
-  R04: one('Notify Tom in Slack, never by email.', found('Tom reorder alerts', 'Tom wants reorder alerts in Slack.')),
+  R04: one('Post it in the Slack channel #stock-desk, never by email.', found('Tom low-stock alerts', 'Tom wants low-stock alerts in the Slack channel #stock-desk, never by email.')),
   R05: one('Free shipping starts at 60 euro.', found('free shipping threshold', 'Free shipping starts at 60 euro.')),
   R06: one('The Moss glaze is discontinued. Offer Fern instead.', found('Moss glaze', 'The Moss glaze is discontinued. Offer Fern instead.')),
   R07: one('Payment is due net 30.', found('pottery vendor payment terms', 'Norda Ceramics: payment terms net 30.')),
@@ -42,6 +42,7 @@ export const CANNED: Record<string, Canned> = {
   R09: one('We use Royal Mail for the UK.', found('courier UK', 'Our courier is DHL for the EU and Royal Mail for the UK.')),
   R10: one('I don\'t have anything saved about your invoice format. Tell me what you prefer and I\'ll save it.', search('invoice format')),
   R11: one('I don\'t have a saved lead time for the cotton tote bags.', search('cotton tote bags lead time')),
+  R12: one('Returns are accepted within 45 days if the item is unused.', found('return window', 'Returns are accepted within 45 days.')),
   E01: { chats: [
     { answer: 'Saved.', calls: [['memory_save', { scope: 'person', person_id: { person: 'current' }, fact: 'Wants the weekly stock report as a table, not bullets.' }, 'Saved as m_1. It counts now.']] },
     { answer: 'You like it as a table.', calls: [found('weekly stock report format', 'Wants the weekly stock report as a table.')] }] },

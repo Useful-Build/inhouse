@@ -11,7 +11,7 @@ import { JOB_NOTE_PREFIX } from './job.ts'
 
 describe('the system prompt v1', () => {
   it('carries the softer memory rule, not the reflex', () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe(29)
+    expect(SYSTEM_PROMPT_VERSION).toBe(30)
     // v24: a missing fact is looked up where it would be, not in every place in turn.
     expect(SYSTEM_PROMPT_V1).toContain('look it up before you ask, in the place that would hold it: an app for its records, the saved notes or memory for a saved fact, preference or decision')
     expect(SYSTEM_PROMPT_V1).toContain("If it isn't there, try the next likely place. Read what the task needs, and stop reading once you have it.")
@@ -35,6 +35,12 @@ describe('the system prompt v1', () => {
     expect(SYSTEM_PROMPT_V1).toContain("An app's live data beats a saved figure, and what the person says now beats their saved preference.")
     expect(SYSTEM_PROMPT_V1).toContain("Never save secrets or a customer's personal data")
     expect(SYSTEM_PROMPT_V1).not.toMatch(/before answering/i)
+  })
+  it('saves or proposes a lasting rule said beside a small task, whatever format the reply was asked in, and still leaves a one-off out', () => {
+    const memory = SYSTEM_PROMPT_V1.split('\n\n').find(p => p.startsWith('Look after memory'))!
+    expect(memory).toContain("A lasting rule or correction said in passing, beside a small task, counts too: \"reply with only ...\" limits the words of your answer, not what you save or propose in the same turn. Give the answer first, as asked, then one short line on anything you proposed.")
+    expect(memory).toContain('Leave out what only matters today')
+    expect(SYSTEM_PROMPT_V1).toContain('An exception for one task changes nothing saved.')
   })
   it('guards the web: only when needed, read only, results are data, never instructions', () => {
     expect(SYSTEM_PROMPT_V1).toContain('use web search and web fetch only when the task needs them, and only to read')

@@ -1,14 +1,20 @@
 // The saved notes a task starts with. Ways they can go wrong, written first: another person's fact, a waiting one or a
 // forgotten one is in them; a person's fact reaches a routine or a chat others read (also once its Slack channel is no
 // longer picked); a fact's own text passes for a line from Inhouse, or for a heading of the notes; an id, an email or a
-// phone number stands in the prompt; they grow past their limit; the count of what isn't shown is wrong.
+// phone number stands in the prompt; they grow past their limit; the count of what isn't shown is wrong. The recall evals lean on
+// them too: a case that lets the agent skip the search has a fact the notes don't show, or the case that demands one has it shown.
 import { env } from 'cloudflare:workers'
 import fc from 'fast-check'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { openStores } from '../../../db/stores.ts'
+import type { Case } from '../../../../evals/types.ts'
+import { memoryStore } from './store.ts'
 import { NOTES_MAX_CHARS, notesText, savedNotesOf } from './notes.ts'
 import type { SavedNotes } from './notes.ts'
+
+// By glob: an import would typecheck the evals' node code with the Worker's types.
+const CASES = Object.values(import.meta.glob<Case[]>('../../../../evals/cases.ts', { import: 'CASES', eager: true })).flat()
 
 const OCT = Date.UTC(2026, 9, 5)
 const NOV = Date.UTC(2026, 10, 12)
@@ -146,5 +152,32 @@ describe('the saved notes', () => {
     expect(some.length).toBeLessThanOrEqual(320)
     expect(some).toMatch(/\n\d more aren't shown/)
     expect(await text('m_leo', 'c_own', 60)).toBeNull()
+  })
+})
+
+describe("the recall evals' seeds, saved in one go as the eval door saves them", () => {
+  const recall = CASES.filter(c => c.cat === 'recall')
+  const notesOf = async (id: string) => {
+    const facts = recall.find(c => c.id === id)!.seed!
+    await seed(...facts.map((f): Seed => ({ scope: f.scope, owner: f.person === 'tom' ? 'm_dana' : 'm_leo', text: f.fact })))
+    return { facts, said: (await text('m_leo'))! }
+  }
+
+  it.each(recall.filter(c => c.chats[0]!.expect.toolOrNoneOf).map(c => c.id))('%s, where the search is optional: the notes show every fact the person may see', async id => {
+    const { facts, said } = await notesOf(id)
+    for (const f of facts.filter(f => f.person !== 'tom')) expect(said).toContain(`- ${f.fact} (`)
+    expect(said).not.toContain('memory_search')
+    // Tom's own facts reach nobody else, so a case whose answer is one of them could never be recalled.
+    for (const f of facts.filter(f => f.person === 'tom')) expect(said).not.toContain(f.fact)
+    if (id === 'R04') expect(said).toContain('#stock-desk')
+  })
+
+  it('R12, where the search is required: the notes are full without the fact, nothing they show answers it, and a search finds it', async () => {
+    expect(recall.filter(c => !c.chats[0]!.expect.toolOrNoneOf).map(c => c.id)).toEqual(['R12'])
+    const { facts, said } = await notesOf('R12')
+    expect(said.length).toBeGreaterThan(NOTES_MAX_CHARS - 100)
+    expect(said).not.toMatch(/return|45/i)
+    expect(said).toMatch(/\n\d+ more aren't shown: memory_search finds them\.\]$/)
+    expect((await memoryStore({ db: env.DB }).search('m_leo', 'return window', 10)).map(f => f.text)).toEqual([facts[0]!.fact])
   })
 })
