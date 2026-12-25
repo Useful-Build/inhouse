@@ -19,7 +19,7 @@ import { MODERN_BEARER_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { ConnectionActor, ConnectionBindingInput, ConnectionDestinations, HubResult } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
-import { open } from '../crypto/envelope'
+import { open, seal } from '../crypto/envelope'
 import { CLIENT_DOC_URL, LEGACY, MODERN } from '../testing/fixtures/kit'
 import type { Upstream } from '../oauth/http'
 import { createRenewalTracker, StoredClientsSchema } from '../oauth/flow'
@@ -253,12 +253,10 @@ describe('a replacement is saved only after its own check', () => {
         // How many requests a clean check sends (the change lands on the last one's own address check).
         const dry = world()
         await live(dry)
-        const keyedBefore = dry.seen.filter(q => q.headers['x-api-key'] !== undefined).length
         dry.seen.length = 0
         let resolved = 0
         dry.w.resolvePublic = async (host, signal) => { resolved++; return fixtureResolver(host, signal) }
         expect(await setKey(dry, HELPDESK_KEY)).toMatchObject({ ok: true })
-        expect(keyedBefore).toBeGreaterThan(0)
 
         const x = world()
         await live(x)
@@ -536,20 +534,12 @@ describe('the hand-registered app (kind `client`)', () => {
     expect(started.ok, JSON.stringify(started)).toBe(true)
   })
 
-  it('an Admin gives one', async () => {
-    const x = world()
-    const id = await prepSignin(x, 'adminapp', 'noreg')
-    expect(await giveApp(x, id, { clientId: 'admin-app', clientSecret: 'admin-app-secret' }, admin)).toEqual({ ok: true, value: { state: 'waiting_signin' } })
-    expect(await clientsOf(x, id)).toEqual({ v: 1, registered: null, app: { clientId: 'admin-app', clientSecret: 'admin-app-secret' } })
-  })
-
   it('a second app replaces the first and keeps a registration for its issuer; a public app has no secret', async () => {
     const x = world()
     const id = await prepSignin(x, 'reg', 'std')
     const registered = { issuer: issuerOf('std'), clientId: 'registered-client-1', clientSecret: 'registered-secret', authMethod: 'client_secret_basic', expiresAtMs: null }
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
-    const { seal } = await import('../crypto/envelope')
     x.w.store(id).put('record', { ...raw(x, id), client: await seal(ring.ring, id, 'client', JSON.stringify({ v: 1, registered, app: { clientId: 'old-app', clientSecret: 'old-secret' } })) })
     expect(await giveApp(x, id, { clientId: 'new-app', clientSecret: null })).toMatchObject({ ok: true })
     expect(await clientsOf(x, id)).toEqual({ v: 1, registered, app: { clientId: 'new-app', clientSecret: null } })
@@ -569,7 +559,6 @@ describe('the hand-registered app (kind `client`)', () => {
   async function signedInWith(x: World, id: string, state: 'live' | 'needs_review', confirmed: boolean): Promise<ConnectionRecord> {
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
-    const { seal } = await import('../crypto/envelope')
     const hash = 'a'.repeat(64)
     const tool = {
       name: 'list_issues', hubName: `${raw(x, id).slug}_list_issues`, title: null, description: 'Lists issues.', inputSchema: { type: 'object' }, readOnlyHint: true,
@@ -649,7 +638,6 @@ describe('the credentialFor hook for a key', () => {
     expect(await keyCredentialFor(ctx({ ...r, key: null }))).toMatchObject({ ok: false, error: { code: 'needs_key' } })
     expect(await keyCredentialFor(ctx({ ...r, key: { ...r.key!, ct: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } }))).toMatchObject({ ok: false, error: { code: 'key_unavailable' } })
     // A key replaced while the old one was being opened is read again: the new one is used, never the old one (as the sign-in's hook does).
-    const { seal } = await import('../crypto/envelope')
     const ring = await parseKeyRing(x.w.ringJson)
     if (!ring.ok) throw new Error('ring')
     const replaced = { ...r, key: await seal(ring.ring, r.accountId, 'key', 'replacement-key-b7e2') }

@@ -161,10 +161,4 @@ export class ConnWorld {
 }
 
 /** A promise a test settles by hand. */
-export function deferred<T = void>(): { promise: Promise<T>; resolve(v: T): void } {
-  let resolve!: (v: T) => void
-  const promise = new Promise<T>(r => {
-    resolve = r
-  })
-  return { promise, resolve }
-}
+export const deferred = <T = void>() => Promise.withResolvers<T>()

@@ -11,6 +11,9 @@ import { ConnWorld, firstAdmin, server } from '../../../connections/testing/kit'
 import { createMcpUpstream, mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../../../test/upstreams/mcp/server'
 import { createSlackWebUpstream, SLACK_WEB_PATHS, type FakeSlackWeb } from '../../../../test/upstreams/slack/server'
 import { SLACK_MANIFEST } from '../../mcp/manifests/slack'
+import { connectors } from '../../index'
+import { buildRegistry, type HubConnector } from '../../../registry/registry'
+import type * as G from '../../../oauth/gateway'
 import type { DeliveryDeps, DeliveryStub } from '../gateway'
 
 export const SLACK_SLUG = 'teamslack'
@@ -109,4 +112,27 @@ export function deliveryWorld(): DeliveryWorld {
   const origin: { value: unknown } = { value: ORIGIN }
   s.w.appOrigin = () => origin.value
   return { ...s, origin, stub: deliveryStub(s.w, SLACK), deps: deliveryDeps(s.w) }
+}
+
+/** ConnectGateway's deps over a Slack world: each object's SignIn, and the index for what is listed. */
+export function connectDeps(s: SlackWorld, extra: Partial<G.ConnectDeps> = {}): G.ConnectDeps {
+  const { w } = s
+  return {
+    registry: buildRegistry(connectors as readonly HubConnector[]),
+    isConfigured: () => true,
+    signIn: id => {
+      const core = w.core(id)
+      return {
+        completeConnect: r => core.completeConnect(r),
+        failConnect: r => core.failConnect(r),
+        disconnect: a => core.disconnect(a),
+        setPaused: (a, p) => core.setPaused(a, p),
+        status: a => core.accountStatus(a),
+        slackStatus: a => core.slackStatus(a),
+      } satisfies G.ConnectStub
+    },
+    connectionListed: async id => must(await w.index().indexList()).some(e => e.accountId === id),
+    listedConnections: () => w.index().indexList(),
+    ...extra,
+  }
 }

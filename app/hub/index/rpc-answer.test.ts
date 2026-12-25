@@ -10,12 +10,10 @@
 import { describe, expect, it } from 'vitest'
 import type { CallerScope } from './contract'
 import * as G from '../oauth/gateway'
-import { connectors } from '../connectors/index'
-import { buildRegistry, type HubConnector } from '../registry/registry'
 import { firstAdmin } from '../connections/testing/kit'
 import { checkChannel, listChannels, postNotice, type DeliveryDeps } from '../connectors/slack/gateway'
 import { postSlackOutboxAction } from '../connectors/slack/outbox'
-import { connectSlack, deliveryStub, deliveryWorld, must, SLACK, slackWorld, type SlackWorld } from '../connectors/slack/testing/kit'
+import { connectDeps, connectSlack, deliveryStub, deliveryWorld, must, SLACK, slackWorld, type SlackWorld } from '../connectors/slack/testing/kit'
 import { shopifyWriteVia } from '../outbox-entry/gateway'
 
 const SERVER: CallerScope = { kind: 'server', job: 'test', requestId: 'req-rpc' }
@@ -51,29 +49,6 @@ function expectPlain(r: unknown, ledger: Ledger): void {
   }
   expect(ledger.handed).toBeGreaterThan(0)
   expect(ledger.released).toBe(ledger.handed)
-}
-
-/** ConnectGateway's deps over a Slack world: each object's SignIn, and the index for what is listed. */
-function connectDeps(s: SlackWorld): G.ConnectDeps {
-  const { w } = s
-  const listed = async () => must(await w.index().indexList()).map(e => e.accountId)
-  return {
-    registry: buildRegistry(connectors as readonly HubConnector[]),
-    isConfigured: () => true,
-    signIn: id => {
-      const core = w.core(id)
-      return {
-        completeConnect: r => core.completeConnect(r),
-        failConnect: r => core.failConnect(r),
-        disconnect: a => core.disconnect(a),
-        setPaused: (a, p) => core.setPaused(a, p),
-        status: a => core.accountStatus(a),
-        slackStatus: a => core.slackStatus(a),
-      } satisfies G.ConnectStub
-    },
-    connectionListed: async id => (await listed()).includes(id),
-    listedConnections: () => w.index().indexList(),
-  }
 }
 
 describe('ConnectGateway answers plain data and releases every SignIn answer', () => {

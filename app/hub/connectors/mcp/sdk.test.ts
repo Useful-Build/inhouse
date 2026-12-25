@@ -190,7 +190,6 @@ describe('#647: any 2026-07-28 error marks the server modern, whatever its id or
     },
   })
   const err = (id: unknown, code: number, data?: unknown) => JSON.stringify({ jsonrpc: '2.0', id, error: { code, message: 'x', ...(data !== undefined ? { data } : {}) } })
-  const cases: [string, SdkDeps][] = []
   it.each([
     ['-32022 with a null id', 400, 'application/json', (_id: unknown) => err(null, -32022)],
     ['-32022 naming a 2025 and a later modern version', 400, 'application/json', (id: unknown) => err(id, -32022, { supported: ['2027-01-01', '2025-11-25'] })],
@@ -233,7 +232,6 @@ describe('#647: any 2026-07-28 error marks the server modern, whatever its id or
     const out = await sdkListTools(answer(400, 'application/json', id => err(id, -32000)), target(url))
     expect(out.kind).toBe('error')
     expect(wire(url)).toEqual(['server/discover', 'initialize'])
-    expect(cases).toEqual([])
   })
 })
 
@@ -702,16 +700,8 @@ describe('one wire-count test per recovery branch', () => {
     expect(await sdkListTools(deps, target(url, { credential: bearer }))).toMatchObject({ kind: 'ok' })
     fx.log.clear()
     const out = await sdkCallTool(deps, target(url, { credential: bearer }), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
-    expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', sent: 'unknown' })
+    expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', sent: 'unknown', scopes: ['notes:write'] })
     expect(fx.log.entries.map(e => `${e.host} ${e.rpc ?? e.method}`)).toEqual([`${new URL(MODERN).host} tools/call`])
-  })
-
-  it('a 403 insufficient_scope carries the scope its challenge named, as scope tokens only', async () => {
-    const url = `${MODERN}/as/std/mcp`
-    const s = await signIn(fx, 'std', { scope: 'notes:read' })
-    const bearer = { header: 'Authorization', value: `Bearer ${s.access}` }
-    const out = await sdkCallTool(deps, target(url, { credential: bearer }), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
-    expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', scopes: ['notes:write'] })
     expect(failureOf({ method: 'POST', rpc: 'tools/call', id: 1, fate: 'sent', answer: 'response', status: 403, insufficientScope: true })).toEqual({ reason: 'insufficient_scope' })
     expect(failureOf({ method: 'POST', rpc: 'tools/call', id: 1, fate: 'sent', answer: 'response', status: 403, challengedScopes: ['a'] })).toEqual({ reason: 'forbidden' })
   })

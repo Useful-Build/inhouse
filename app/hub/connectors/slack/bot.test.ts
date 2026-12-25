@@ -152,12 +152,10 @@ describe('files', () => {
     expect(code(await w.ask('readFile', { fileId, maxBytes: 5 }))).toBe('result_too_large')
   })
   it('stops at the limit even when Slack understates the size', async () => {
-    const w = world()
     const upstream = async (req: Request) => (new URL(req.url).host === 'files.slack.com' ? new Response('0123456789')
       : Response.json({ ok: true, file: { name: 'a.txt', size: 1, url_private_download: 'https://files.slack.com/files-pri/F0TEST0001' } }))
     const r = await slackBot({ env: ENV, upstream, nowMs: () => NOW }, { do: 'readFile', fileId: 'F0TEST0001', maxBytes: 5 })
     expect(code(r)).toBe('result_too_large')
-    expect(w.slack.requests).toEqual([])
   })
   it('gives up on a file whose bytes stop coming', async () => {
     vi.useFakeTimers()
