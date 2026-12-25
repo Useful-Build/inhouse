@@ -12,8 +12,8 @@
 // turn ends say nothing in the thread (the job's progress row and result card speak for it, JobStatus.tsx): a promoted
 // root's limit or cut, a continuation's failure the job carries on from or retries, or the server's cut. The server's
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
-import type { Attachment, AttachmentRef, ChatMessage, Instant, Money } from '../../agent/types'
-import type { ChatEvent, TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
+import type { Attachment, AttachmentRef, ChatEvent, ChatMessage, Instant, Money } from '../../agent/types'
+import type { TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
 import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'

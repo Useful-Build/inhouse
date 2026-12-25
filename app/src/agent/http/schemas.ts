@@ -30,7 +30,7 @@ import { MessagePartSchema } from '../../../shared/contract/chat'
 import type { UnknownPart } from '../read-parts'
 import { ModelModeSchema } from '../../../shared/contract/model'
 import { CreateChatInputSchema } from '../../../shared/contract/requests'
-import { ActiveRunsSchema, ChatEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
+import { ActiveRunsSchema, ChatEventSchema, PartEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
 import { TraceSchema } from '../../../shared/contract/trace'
 import { DataExportCheckSchema } from '../../../shared/contract/data-access-check'
 import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
@@ -208,5 +208,8 @@ export const BODIES = {
   connectionTrusted: ConnectionTrustedInputSchema, connectionUpdate: UpdateConnectionInputSchema,
 }
 
-/** What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version. */
-export const SOCKET = { message: SocketServerMsgSchema, event: ChatEventSchema, accepts: acceptsChatVersion }
+/**
+ * What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version.
+ * A live part of a type this build doesn't know is an `unknown` part, as in a stored message, so the turn has no silent hole.
+ */
+export const SOCKET = { message: SocketServerMsgSchema, event: z.union([ChatEventSchema, PartEventSchema.extend({ part: UnknownPartRead })]), accepts: acceptsChatVersion }

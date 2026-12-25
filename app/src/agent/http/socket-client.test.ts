@@ -58,6 +58,22 @@ describe('frames through the real schemas', () => {
     expect(usageReads() - before, 'read once, not by the run\'s end and its notice both').toBe(1)
   })
 
+  test('a live part of a type this build does not know arrives as an unknown part; a known one with a bad shape, and an unknown one in a bad event, are still skipped', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
+    const t = await rig()
+    await t.open()
+    const part = (seq: number, p: unknown, o: object = {}) => t.sockets[0].say(frame(seq, { type: 'part', turnId: TURN, messageId: `${TURN}.${seq}`, part: p, model: 'sonnet', at: iso(seq * 1000), ...o }))
+    part(1, { type: 'text', text: 'Saved for the team.' })
+    part(2, { type: 'fromTheNextBuild', card: { id: 'x' } })
+    part(3, { type: 'question', questionId: 7 })
+    part(4, { card: { id: 'x' } })
+    part(5, { type: 'fromTheNextBuild' }, { model: 7 })
+    await settle()
+    expect(t.got.map(f => [f.seq, f.event.type === 'part' && f.event.part])).toEqual([[1, { type: 'text', text: 'Saved for the team.' }], [2, { type: 'unknown' }]])
+    vi.restoreAllMocks()
+  })
+
   test('a frame of a version this build can\'t read puts the link in reload, and nothing after it is delivered', async () => {
     const t = await rig()
     await t.open()
