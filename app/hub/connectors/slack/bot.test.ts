@@ -41,11 +41,11 @@ describe('who someone is', () => {
   ])('%s is a %s', async (userId, kind) => {
     expect(await world().ask('person', { userId })).toMatchObject({ ok: true, value: { userId, kind } })
   })
-  it.each(['is_bot', 'deleted', 'team_id', 'is_restricted', 'is_ultra_restricted'] as const)('nobody is a member when Slack leaves out %s', async field => {
+  it.each([['is_bot', 'bot'], ['deleted', 'gone'], ['team_id', 'outside'], ['is_restricted', 'guest'], ['is_ultra_restricted', 'guest']] as const)('nobody is a member when Slack leaves out %s', async (field, kind) => {
     const w = world()
     delete (w.slack.users.get('U0TESTADA1') as Record<string, unknown>)[field]
     const r = await w.ask('person', { userId: 'U0TESTADA1' })
-    expect(r.ok && r.value.kind).not.toBe('member')
+    expect(r).toMatchObject({ ok: true, value: { kind } })
   })
 })
 
@@ -130,7 +130,7 @@ describe('messages', () => {
     for (let i = 1; i <= 600; i++) w.slack.messages.push({ channel: 'C0TEST0001', ts: `1.${String(i).padStart(6, '0')}`, thread_ts: '1.000001', user: 'U0TESTBEN1', text: `m${i}` })
     const r = await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000600' })
     expect(r).toMatchObject({ ok: true, value: { cut: true } })
-    expect(w.slack.requests.filter(q => q.path === '/api/conversations.replies')).toHaveLength(10)
+    expect(w.slack.requests.filter(q => q.method === 'conversations.replies')).toHaveLength(10)
     expect(await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000120' })).toMatchObject({ ok: true, value: { cut: false } })
   })
   it('joins a public channel', async () => {

@@ -391,7 +391,8 @@ describe('Slack connected on the runtime model', () => {
     // Exactly what was asked, in any order: stored.
     const { w, done } = await signIn(['privateSearch'], asked => [...asked].reverse())
     must(done)
-    expect(record(w).state).not.toBe('signin_pending')
+    expect(record(w).state).toBe('needs_review')
+    expect(record(w).token).not.toBeNull()
   })
 
   it('an argument the tool doesn\'t declare, or a channel type other than public, never reaches Slack', async () => {

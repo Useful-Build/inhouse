@@ -305,11 +305,11 @@ describe('seed and the rest of state (failure 8)', () => {
 
   it('an unknown channel, or an order with no refund or no such order: invalid_args, nothing planted', async () => {
     const base = SLACK_MESSAGES.length
-    const bare = orders().find(o => o.refunds.length === 0)
+    const bare = orders().find(o => o.refunds.length === 0)!
     for (const bad of [
       { op: 'seed', slack: { messages: [{ channel: 'C0NOPE', text: 'x' }] } },
       { op: 'seed', slack: { messages: [{ channel: 'C0TEST0001', text: 'x' }] }, shopify: { refundNotes: [{ order: '#9999', note: 'x' }] } },
-      ...(bare ? [{ op: 'seed', shopify: { refundNotes: [{ order: bare.name, note: 'x' }] } }] : []),
+      { op: 'seed', shopify: { refundNotes: [{ order: bare.name, note: 'x' }] } },
     ]) expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(SLACK_MESSAGES).toHaveLength(base)
   })
@@ -328,8 +328,9 @@ describe('seed and the rest of state (failure 8)', () => {
     const listed = await gw.ConnectGateway.listConnections(server)
     const s = await value<{ connect: { bodies: string[] }; accounts: { accountId: string; scopes: string[] }[] }>({ op: 'state' })
     expect(s.connect.bodies).toEqual([JSON.stringify(started), JSON.stringify(listed)])
-    // `accounts` is the compiled connectors' accounts that are connected: the recorded store is, once a Shopify read ran.
-    expect(s.accounts.every(a => a.accountId === 'shopify:store')).toBe(true)
+    // `accounts` is the compiled connectors' accounts that are connected: a connection by address is none of them.
+    await connectSlackByAddress(gw.ConnectGateway, server)
+    expect((await value<{ accounts: unknown[] }>({ op: 'state' })).accounts).toEqual([])
   })
 })
 

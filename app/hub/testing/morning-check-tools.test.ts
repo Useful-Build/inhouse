@@ -36,6 +36,17 @@ const sevOf = (s: 'amber' | 'red') => (s === 'red' ? RED : AMBER)
 const byId = (id: string): ToolCaseMeta => TOOL_META.find(c => c.id === id)!
 const shopOf = (c: ToolCaseMeta, now: number) => CASES.find(x => x.id === c.shop)!.build(now)
 
+/** The arguments of each read that needs some. */
+const READ_ARGS: Record<string, Record<string, unknown>> = {
+  stripe_api_details: { path: '/v1/disputes' },
+  stripe_api_read: { path: '/v1/disputes' },
+  get_flow_report: { timeframe: { key: 'last_7_days' } },
+  get_campaign_report: { timeframe: { key: 'last_7_days' } },
+  search_tickets: { query: 'order' },
+  'lookup-order': { reference_id: '#1001' },
+  'get-summary-kpis': { start_date: '2026-11-16', end_date: '2026-11-22' },
+}
+
 /** The hub's own MCP client on one fake set, with a fixed clock. */
 function client(clock: () => number = () => NOW) {
   const ups = toolUpstreams(TOOL_META, clock)
@@ -83,7 +94,14 @@ describe("the hub's MCP client lists and calls each fake with the case's key (fa
         const list = await sdkListTools(deps, target(s.tool, toolKeyOf(c.id, s.tool)))
         expect(list).toMatchObject({ kind: 'ok', era: 'modern' })
         const names = list.kind === 'ok' ? list.tools.map(t => t.name) : []
-        expect(names).toEqual(toolsOf(s.tool, BUILDERS[s.builder]!.build(NOW), NOW, []).map(t => t.def.name))
+        const served = toolsOf(s.tool, BUILDERS[s.builder]!.build(NOW), NOW, [])
+        expect(names).toEqual(served.map(t => t.def.name))
+        const data = BUILDERS[s.builder]!.build(NOW) as unknown as { tickets?: { id: number }[]; returns?: { id: number }[] }
+        const down = (name: string) => s.fault !== undefined && (s.fault.tools === 'all' || s.fault.tools.includes(name))
+        for (const t of served.filter(t => t.mode === 'read')) {
+          const args = READ_ARGS[t.def.name] ?? (t.def.name === 'get_ticket' ? { ticket_id: data.tickets![0]!.id } : t.def.name === 'get-return-tool' ? { return_id: data.returns![0]!.id } : {})
+          expect(await sdkCallTool(deps, target(s.tool, toolKeyOf(c.id, s.tool)), { tool: t.def, args, mode: 'read' }), t.def.name).toMatchObject({ kind: down(t.def.name) ? 'error' : 'ok' })
+        }
       })
     }
   }

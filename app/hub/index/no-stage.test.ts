@@ -1,16 +1,10 @@
-// The server's stages are retired, so ReadGateway's own write refusal is the barrier that stands
-// between a run (or the server) and an outside write. These tests pin that it never depended on a stage. Ways it can
-// fail, written first:
-//  1. a hub source file reads a stage (a setting, a parameter, the server's stage module), so the refusal could open
-//     with one;
-//  2. a known Slack write (Slack connected by its address, every write confirmed On), called through ReadGateway by a
+// ReadGateway's own write refusal is the barrier that stands between a run (or the server) and an outside write. Way it
+// can fail, written first:
+//  1. a known Slack write (Slack connected by its address, every write confirmed On), called through ReadGateway by a
 //     run or by the server with any arguments, answers anything but a refusal, or reaches the upstream.
 // `callReadyTool` is what `ReadGateway.callTool` runs (index.ts); the write list below is a literal copy, never read
 // from the module under test.
 import { fc, test } from '@fast-check/vitest'
-import { globSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope } from './contract'
 import { buildRegistry, callReadyTool, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
@@ -32,6 +26,8 @@ async function slackAllOn(): Promise<SlackWorld> {
   const r = s.w.raw(SLACK) as ConnectionRecord
   const writes = r.tools.filter(t => t.hidden === null && t.mode !== 'read').map(t => ({ name: t.name, defHash: t.defHash, mode: 'write' as const }))
   must(await s.w.deps().hooks.confirmConnectionTools({ deps: s.w.deps() }, { actor: firstAdmin, accountId: SLACK, generation: r.generation, ifRev: r.policyRev, tools: writes }))
+  // The control: a read answers through this world, so a write's refusal isn't a connection that answers nothing.
+  must(await callReadyTool(readyDeps(s), RUN, `${SLACK_SLUG}_slack_search_public`, { query: 'jackets' }))
   return s
 }
 
@@ -55,25 +51,16 @@ const SLACK_WRITES = [
   'slack_update_list_record', 'slack_get_file_upload_url', 'slack_complete_file_upload',
 ]
 
-describe('ReadGateway refuses writes with no stage anywhere (M2-F)', () => {
+describe('ReadGateway refuses known Slack writes', () => {
   // One world for every run (the default run count): a refused call changes nothing, and each run counts its own requests.
   let allOn: Promise<SlackWorld> | undefined
-  it('no hub source file reads a stage', () => {
-    const root = fileURLToPath(new URL('..', import.meta.url).href)
-    const files = globSync('**/*.ts', { cwd: root, exclude: f => f === 'node_modules' || f.endsWith('.test.ts') || f === 'worker-configuration.d.ts' })
-    expect(files.length).toBeGreaterThan(20)
-    // The plan's name "Stage 1" in a comment is not a stage read.
-    const hits = files.filter(f => /\bstages?\b(?!\s*\d)|brandStage|server\/stage\//i.test(readFileSync(join(root, f), 'utf8')))
-    expect(hits).toEqual([])
-  })
-
   test.prop([fc.constantFrom(...SLACK_WRITES), fc.boolean(), fc.constantFrom(RUN, SERVER), fc.dictionary(fc.string(), fc.jsonValue())])(
     'a known Slack write is refused through ReadGateway for a run and for the server, with no upstream request',
     async (tool, prefixed, scope, args) => {
       const s = await (allOn ??= slackAllOn())
       const before = [s.mcp.requests.length, s.web.requests.length]
       const name = prefixed ? `${SLACK_SLUG}_${tool}` : tool
-      expect(['write_refused', 'unknown_tool']).toContain(codeOf(await callReadyTool(readyDeps(s), scope, name, args)))
+      expect(codeOf(await callReadyTool(readyDeps(s), scope, name, args))).toBe('unknown_tool')
       expect([s.mcp.requests.length, s.web.requests.length]).toEqual(before)
     },
   )

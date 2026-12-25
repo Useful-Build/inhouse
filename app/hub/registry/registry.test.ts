@@ -1,6 +1,6 @@
 import { fc, test } from '@fast-check/vitest'
 import { globSync, readFileSync } from 'node:fs'
-import { join, matchesGlob } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -28,8 +28,8 @@ import {
 import { FIXTURE_ACCOUNT, fixtureConnector } from './testing/fixture-connector'
 
 const HUB = fileURLToPath(new URL('..', import.meta.url).href)
-/** Where a connector's route lives, relative to app/hub. */
-const ROUTE_GLOB = 'connectors/*/route.ts'
+/** Where connector routes live, relative to app/hub. */
+const ROUTE_GLOBS = ['packs/*/route.ts', 'codemode/route.ts', 'connectors/*/route.ts']
 
 const scope: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-1' }
 
@@ -102,23 +102,16 @@ describe('buildRegistry startup rules', () => {
 })
 
 describe('registry completeness', () => {
-  it('every connectors/*/route.ts on disk is in connectors/index.ts', async () => {
+  it('every connector route on disk is in connectors/index.ts', async () => {
     const listed = new Set<unknown>(connectors)
-    for (const path of globSync(ROUTE_GLOB, { cwd: HUB })) {
+    const routes = globSync(ROUTE_GLOBS, { cwd: HUB })
+    expect(routes).not.toEqual([])
+    for (const path of routes) {
       const exports = (await import(/* @vite-ignore */ join(HUB, path))) as Record<string, unknown>
       const modules = Object.values(exports).filter(v => typeof v === 'object' && v !== null && 'tools' in v && 'accountId' in v)
       expect(modules.length, `${path} exports no connector module`).toBeGreaterThan(0)
       for (const m of modules) expect(listed.has(m), `${path} isn't listed in connectors/index.ts`).toBe(true)
     }
-  })
-
-  it('the route pattern matches a route one folder down and nothing else (so an empty scan above means no connectors)', () => {
-    expect(matchesGlob('connectors/orders/route.ts', ROUTE_GLOB)).toBe(true)
-    expect(matchesGlob('connectors/route.ts', ROUTE_GLOB)).toBe(false)
-    expect(matchesGlob('connectors/orders/v2/route.ts', ROUTE_GLOB)).toBe(false)
-    // The same pattern and scan, rooted at the canary folder, find the canary route.
-    const canary = ROUTE_GLOB.replace(/^connectors\//, 'registry/testing/glob-canary/')
-    expect(globSync(canary, { cwd: HUB })).toEqual(['registry/testing/glob-canary/example/route.ts'])
   })
 
   it('the connector list never takes in test code: no testing/ import and no fixture account', () => {
