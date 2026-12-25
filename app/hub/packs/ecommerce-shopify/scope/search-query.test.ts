@@ -75,6 +75,12 @@ describe('parseSearchQuery: refusals', () => {
       ['orders', "processed_at:>'2026-11-01'"],
       ['orders', "processed_at:>='2026-13-01T00:00:00Z'"],
       ['orders', "updated_at:<'2026-11-01T25:00:00Z'"],
+      ['orders', "processed_at:>='2026-02-30T00:00:30Z'"],
+      ['orders', "processed_at:>='2025-02-29T00:00:00Z'"],
+      ['orders', "updated_at:<'2026-04-31T23:59:59Z'"],
+      // A bound is a UTC instant only: no bare date, no offset.
+      ['orders', "processed_at:>='2028-02-29'"],
+      ['orders', "processed_at:>='2028-02-29T00:00:00+02:00'"],
       ['orders', 'sku:"a"  sku:"b"'],
       ['products', 'title:"tent"'],
       ['products', "updated_at:>='2026-11-01T00:00:00Z'"],
@@ -87,6 +93,7 @@ describe('parseSearchQuery: refusals', () => {
   })
 
   it('accepts the shapes the tools send', () => {
+    expect(parseSearchQuery('orders', "processed_at:>='2028-02-29T00:00:30Z'")).toEqual([{ kind: 'range', field: 'processed_at', op: '>=', at: '2028-02-29T00:00:30Z' }])
     expect(parseSearchQuery('orders', 'name:"#1001"')).not.toBeNull()
     expect(parseSearchQuery('orders', 'id:"1001"')).not.toBeNull()
     expect(parseSearchQuery('orders', '-return_status:"no_return" sku:"HX-0089"')).not.toBeNull()

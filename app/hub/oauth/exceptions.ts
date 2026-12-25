@@ -3,17 +3,20 @@
 // Twelve ways real OAuth services differ from RFC 6749 / RFC 8414 / OAuth 2.1, and what we do (E8, E9 and E11 are
 // security exceptions; tested in exceptions.test.ts and providers/rows.test.ts):
 //   E1  leaves token_type out (Shopify, ClickUp, Mailchimp): treated as Bearer.
-//   E2  uses its own token type (Slack's `bot`): any type is accepted but DPoP, which is refused and revoked.
+//   E2  uses its own token type (Slack's `bot`): any type is accepted but DPoP, which is refused (and, on
+//       sign-in only, revoked).
 //   E3  sends scope as null or not at all (Mailchimp): what was asked; on renewal, what it held.
 //   E4  separates scopes by commas (GitHub): split.
 //   E5  reports an error with a success status (GitHub, Slack): the answer's error is read whatever the status.
 //   E6  rejects our client with its own code (GitHub, Salesforce, Dropbox): `client_fault`, as E7 for a renewal.
 //   E7  refuses a renewal (Supabase Auth, GitHub, Slack, AWS Sign-In, Tesla): the renewal rule below.
 //   E8  publishes its issuer as a template (Microsoft): only a named profile, with the connection's tenant, exactly.
-//   E9  refuses `resource` (Microsoft v2.0): left out only for a named profile, never retried without it otherwise.
+//   E9  refuses `resource` (Microsoft v2.0): left out for a named profile, and when the server has no
+//       resource metadata to name one; never retried without it otherwise.
 //   E10 doesn't answer 200 at a metadata address (Apple, Atlassian): the next address in order; no redirect followed.
 //   E11 sends `iss` when its issuer was derived (Google): no profile; a present `iss` is always compared exactly.
-//   E12 reads the client secret only from the body (HubSpot): client_secret_post when the server lists only that.
+//   E12 reads the client secret only from the body (HubSpot): registration asks for client_secret_post wherever it is
+//       listed; an Admin's app uses it when the server lists it without Basic.
 //
 // The renewal rule: a "this grant is over" refusal ends the login (`sign_in_again`), and so does a refusal by name of a
 // client we registered (flow.ts drops its registration). A fault with our ID page or an Admin's app keeps the login and

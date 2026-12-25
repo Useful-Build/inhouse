@@ -104,8 +104,10 @@ function oneClause(r: Cursor, root: SearchRoot): Clause {
     r.eat(op)
     r.eat("'")
     const at = r.s.slice(r.i, r.i + 20)
-    // The digits alone let through a month 13 or an hour 25, which is no instant.
-    if (!QUERY_INSTANT.test(at) || Number.isNaN(Date.parse(at))) throw new SyntaxError('search query')
+    if (!QUERY_INSTANT.test(at)) throw new SyntaxError('search query')
+    // The digits alone let through a month 13, which is no instant, and a February 30, which Date.parse reads as March 2.
+    const ms = Date.parse(at)
+    if (Number.isNaN(ms) || new Date(ms).toISOString() !== at.replace('Z', '.000Z')) throw new SyntaxError('search query')
     r.i += 20
     r.eat("'")
     return { kind: 'range', field: key as 'processed_at' | 'updated_at', op, at }
