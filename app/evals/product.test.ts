@@ -142,6 +142,9 @@ interface Server {
   traceReads?: number
   /** The trace's `promptApps` (default [['Shopify']]); null leaves the field out. */
   promptApps?: (string[] | null)[] | null
+  /** Leo's chats already there (default none), and whether a delete answers 200 but leaves them. */
+  leoChats?: string[]
+  chatsStay?: true
   /** Route 140's open questions (default none): a chat polled with no answer yet reads them (a turn parked on one ends there). */
   questions?: unknown[]
 }
@@ -189,6 +192,17 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     if (url.pathname === '/api/models') return json({ default: 'sonnet', modes: [{ id: 'sonnet' }] })
     if (url.pathname === '/api/tools') return json(s.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} })
     if (url.pathname === '/api/usage') return json({ cap: { minor: s.capMinor ?? 23000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
+    if (url.pathname === '/api/chats' && method === 'GET') {
+      // Pages of 100 by a plain offset, as the owner reads their own.
+      const from = Number(url.searchParams.get('cursor') ?? 0)
+      const all = TOKEN_OF[token ?? ''] === 'm_leo' ? s.leoChats ?? [] : []
+      return json({ items: all.slice(from, from + 100).map((id) => ({ id })), nextCursor: all.length > from + 100 ? String(from + 100) : null })
+    }
+    if (url.pathname === '/api/chats/delete') {
+      if (body.ids.length > 50 || TOKEN_OF[token ?? ''] !== 'm_leo') return json({ error: { code: 'invalid' } }, 400)
+      if (!s.chatsStay) s.leoChats = (s.leoChats ?? []).filter((id) => !body.ids.includes(id))
+      return json({ items: [] })
+    }
     if (url.pathname === '/api/chats' && method === 'POST') return json({ id: body.id }, 201)
     if (url.pathname.endsWith('/attachments')) return json({ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'note.txt' }, 201)
     if (url.pathname.endsWith('/turns')) {
@@ -252,6 +266,29 @@ describe('the eval-brand check (server side, before the first chat)', () => {
     await expect(target.seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow(ProductTargetRefusal)
     expect(door.calls).toEqual([])
     expect(srv.s.sent.filter((x) => x.method !== 'GET')).toEqual([])
+  })
+
+  // The second member of a memory case is a seeded person, so what a stopped run left of theirs is still there.
+  it('setup deletes the seeded second member\'s eval chats of an earlier run, as them and under the lease, and no other chat', async () => {
+    const old = Array.from({ length: 120 }, (_, i) => `eval-old-${i}`)
+    const srv = server({ leoChats: ['chat-own', ...old] })
+    const door = new FakeDoor()
+    await make(srv, door).seed([], { caseId: 'N01', rep: 1, canary: 'c' })
+    expect(srv.s.leoChats).toEqual(['chat-own'])
+    const deletes = srv.s.sent.filter((x) => x.path === '/api/chats/delete')
+    expect(deletes.flatMap((x) => x.body.ids)).toEqual(old)
+    expect(srv.s.sent.some((x) => x.path.endsWith('/turns')), 'no turn yet').toBe(false)
+  })
+
+  it('setup refuses when an eval chat of theirs is still listed after the delete, or the lease is another run\'s', async () => {
+    const door = new FakeDoor()
+    await expect(make(server({ leoChats: ['eval-old-1'], chatsStay: true }), door).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow('1 eval chat(s) of the seeded member are still listed after the delete')
+    expect(door.calls.some((c) => c.startsWith('cap')), 'no cap pinned').toBe(false)
+    const held = new FakeDoor()
+    held.takeLease = async () => { throw new Error('held by another run') }
+    const srv = server({ leoChats: ['eval-old-1'] })
+    await expect(make(srv, held).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow('held by another run')
+    expect(srv.s.leoChats).toEqual(['eval-old-1'])
   })
 
   // One runner per eval deployment: the eval lease before any spend, renewed per case-repeat, given back by
