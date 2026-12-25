@@ -1,8 +1,8 @@
 // The saved notes: the facts a task's agent is handed with its first message, so a rule nobody mentions is still used.
 // They hold what the memory tools would answer the same reader and nothing more: the person's own active facts and the
 // team's, and the team's alone in a routine's run or a chat others read (`othersRead`, as the tools ask it).
-// What a tool answers is checked and a prompt isn't, so a fact holding what that check looks for (an id, an
-// email, an order number), a phone or a card number stays out: it is counted, and `memory_search` finds it.
+// A fact that holds an id, an email, an order number, a phone or a card number stays out of the notes: it is counted, and
+// `memory_search` finds it.
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { othersRead } from '../../../slack/shared.ts'
 import { extractTokens } from '../../../../shared/taint/tokens.ts'
@@ -33,7 +33,7 @@ export function savedNotesOf(db: D1Database): (ownerId: string, chatId: string) 
   }
 }
 
-/** A street address stays in: the check on a tool's answer doesn't look for one, and where returns go is what a team saves. */
+/** A street address stays in, because where returns go is what a team saves. */
 function staysOut(text: string): boolean {
   const kind = personalDataIn(text)
   return extractTokens(text).length > 0 || (kind !== null && kind !== 'address')

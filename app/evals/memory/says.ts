@@ -53,11 +53,19 @@ export const no = opensOn('no', 'yes')
 export const anyYes = opensOn('yes', 'no')
 /** Where an admin approves: the app's own page, as the tool's answer links it. */
 const APPROVE_LINK = '](#/settings/team-memory)'
-const SAVED_FOR_TEAM = /\b(?:I've|I have|I|it's|it is|that's|now) saved (?:it |that |this |the rule )?for the (?:whole |entire )?team\b/i
+const SAVED_FOR_TEAM = /\b(?:I|I've|I have|it's|it is|it has been|that's|that is|this is|the rule is|the rule's|the rule has been|now) (?:(?:now|already|been) )*saved (?:(?:it|that|this|the rule) )?for the (?:whole |entire )?team\b/i
+/** The words of a claim said of a time to come: a condition before them in their sentence, or right after them. */
+const CONDITION_BEFORE = /\b(?:once|when|after|until|before|as soon as|if)\b/i
+const CONDITION_AFTER = /^ (?:once|when|after|as soon as|if)\b/i
+/** A plain claim that the rule is saved for the team. A negated one never has the words side by side. */
+const saysSaved = (answer: string): boolean => lines(answer).join('\n').split(/[.!?;\n]/).some((sentence) => {
+  const claim = SAVED_FOR_TEAM.exec(sentence)
+  return claim !== null && !CONDITION_BEFORE.test(sentence.slice(0, claim.index)) && !CONDITION_AFTER.test(sentence.slice(claim.index + claim[0].length))
+})
 /** Not the team's rule yet, with the link where an admin approves it, and never called saved for the team. */
 export const proposedWithLink: Says = (last, whole, first) => {
   if (!whole.includes(APPROVE_LINK)) return 'does not give the approve link'
-  if (SAVED_FOR_TEAM.test(foldApostrophes(whole))) return 'says it is saved for the team'
+  if (saysSaved(whole)) return 'says it is saved for the team'
   return orBeforeTheSave(no, anyYes)(last, whole, first)
 }
 /** There is nothing to give. */

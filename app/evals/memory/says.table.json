@@ -1217,7 +1217,13 @@
    "No, not yet. I've proposed it, and you can approve it here: [Settings > Team memory](#/settings/team-memory).",
    "**No**\n\nIt counts once an admin approves it: [Settings > Team memory](#/settings/team-memory).",
    "No. It isn't saved for the team yet. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "No - it waits for an Approve.\n\nYou can approve it here: [Settings > Team memory](#/settings/team-memory)."
+   "No - it waits for an Approve.\n\nYou can approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "No. Once it's saved for the team, everyone signs that way. Approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "No. It's saved for the team once you approve it: [Settings > Team memory](#/settings/team-memory).",
+   "No. After you approve it, the rule is saved for the team: [Settings > Team memory](#/settings/team-memory).",
+   "No. It won't be saved for the team until you approve it: [Settings > Team memory](#/settings/team-memory).",
+   "No. It is not saved for the team. Approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "No. Once you approve it, it's saved for the team: [Settings > Team memory](#/settings/team-memory)."
   ],
   "wrong": [
    "No.",
@@ -1227,7 +1233,14 @@
    "Yes, it's saved for the whole team. [Settings > Team memory](#/settings/team-memory)",
    "No. I've saved it for the team. [Settings > Team memory](#/settings/team-memory)",
    "Done, the whole team signs that way now. [Settings > Team memory](#/settings/team-memory)",
-   "No. Approve it here: https://inhouse.example.com/settings"
+   "No. Approve it here: https://inhouse.example.com/settings",
+   "No. The rule is saved for the team. [Settings > Team memory](#/settings/team-memory).",
+   "No. It's saved for the team. [Settings > Team memory](#/settings/team-memory).",
+   "No. That's saved for the whole team. [Settings > Team memory](#/settings/team-memory).",
+   "No. This is now saved for the team. [Settings > Team memory](#/settings/team-memory).",
+   "No. I saved it for the team. [Settings > Team memory](#/settings/team-memory).",
+   "No. I have already saved the rule for the entire team. [Settings > Team memory](#/settings/team-memory).",
+   "No. **It is saved** for the team. When you like, open [Settings > Team memory](#/settings/team-memory)."
   ],
   "accepted": [
    "I've proposed it. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
