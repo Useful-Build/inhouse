@@ -2,6 +2,7 @@
 // Tests only; never imported by hub code or by ./index.ts.
 import { env, runInDurableObject } from 'cloudflare:test'
 import { expect } from 'vitest'
+import { homeObject } from '../../shared/home-region'
 import type { CallerScope, ConnectGateway } from '../index/contract'
 import { TEST_FAKES_DO_NAME } from '../signin/signin'
 import { attachFakeStorage, mcpFixtures } from './index'
@@ -14,7 +15,7 @@ const actor = { memberId: 'mem_test_connect_tools' }
  * write: resets them inside it, bound to its storage as `reset()` left it.
  */
 export async function resetFixtures(): Promise<void> {
-  await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)), (_o, state) => {
+  await runInDurableObject(homeObject(env.SIGNIN, TEST_FAKES_DO_NAME), (_o, state) => {
     attachFakeStorage(state.storage)
     mcpFixtures.reset()
   })
