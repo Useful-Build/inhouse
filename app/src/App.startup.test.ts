@@ -243,3 +243,23 @@ test('a browser that was signed in gets the shell\'s frame, with no logo on the 
   // The frame carried on as the app: its sidebar was not drawn anew.
   expect(sidebarMark()).toBe(mark)
 })
+
+test('a link straight to the Library says its page shows from the frame on, once, and that it closed when the person leaves', async () => {
+  storage.set(SIGNED_IN_KEY, '1')
+  location.hash = '#/library'
+  try {
+    vi.resetModules()
+    const { agent } = await import('./agent')
+    let showing = 0
+    const show = vi.spyOn(agent, 'showLibrary').mockImplementation(() => { showing++; return () => { showing-- } })
+    await open()
+    expect(host.querySelector('[inert][aria-busy] #sidebar')).not.toBeNull()
+    expect(showing).toBe(1)
+    const asked = show.mock.calls.length
+    await ready()
+    expect(show, 'the app taking over the frame asks nothing more').toHaveBeenCalledTimes(asked)
+    const { useUi } = await import('./state/store')
+    await act(async () => { useUi.getState().go('approvals') })
+    expect(showing).toBe(0)
+  } finally { location.hash = '' }
+})

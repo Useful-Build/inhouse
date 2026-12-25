@@ -10,6 +10,7 @@
 // the client's own notion of "now" follows.
 import { settingRow } from '../../../../../shared/contract/settings-table'
 import { HttpAgent } from '../../../http/client'
+import { openLibrary } from '../../../http/testing/fake-server'
 import type { AgentClient, AgentErrorCode, ResourceKey } from '../../../types'
 import type { ContractTarget, WriteMethod } from '../../targets'
 import { FORBIDDEN_PATH, READ_PATH, links } from './audit'
@@ -31,7 +32,7 @@ const SERVED: ReadonlySet<keyof AgentClient> = new Set<keyof AgentClient>([
   'setSetting', 'setToggle', 'setPhoto',
   // The Library.
   // (`deleteFiles` and `restoreFiles` are in WATCH_EXEMPT: the real client's writes don't fill the state the shared cases observe.)
-  'listFiles', 'uploadFiles', 'fileDownloadUrl',
+  'showLibrary', 'listFiles', 'uploadFiles', 'fileDownloadUrl',
   // (watch.ts): the routines, the bell and Today's set-aside.
   ...WATCH_SERVED,
   // (connectors.ts): connect, disconnect and pause a tool; the notice channels.
@@ -166,7 +167,7 @@ function realTarget(origin: string): ContractTarget {
   /** A second session of the same person: a change made through it is one the first doesn't know of. */
   const elsewhere = async (): Promise<HttpAgent> => {
     const other = new HttpAgent({ origin, fetch: (i, init) => fetch(i, init), headers: s.headers('admin') })
-    await other.whenLoaded()
+    await openLibrary(other)
     return other
   }
 
@@ -232,7 +233,7 @@ function realTarget(origin: string): ContractTarget {
       this.fixtures.otherMemberId = seeded.leo
       hung = false
       install(make('admin'))
-      await agent.whenLoaded()
+      await openLibrary(agent)
       // The Library cases need two live files; the test build starts with none, and a case may leave one deleted.
       const live = agent.listFiles().length
       if (live < LIBRARY_FILES) await agent.uploadFiles(Array.from({ length: LIBRARY_FILES - live }, (_, i) => new File([`sku,qty\nA${i},1\n`], `contract file ${i}.csv`, { type: 'text/csv' })))
@@ -242,7 +243,7 @@ function realTarget(origin: string): ContractTarget {
       if (state.scenario === 'Loading') { hung = true; install(make('admin', { fetch: hanging })) }
       else {
         if (hung) { hung = false; install(make('admin')) }
-        await agent.whenLoaded()
+        await openLibrary(agent)
       }
     },
     async seedWaitingMemory(texts) { return seedWaitingMemory(s, (await ready()).admin, texts) },

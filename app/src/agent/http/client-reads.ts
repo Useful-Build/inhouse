@@ -24,7 +24,7 @@ import { Reach } from './reach'
 import { ChatSocket, browserSocket } from './stream/socket'
 import type { SocketNotice, SocketParts } from './stream/socket'
 import { readTools } from './tools'
-import { readUsage, readUsageMonths } from './usage'
+import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
 import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
@@ -63,6 +63,8 @@ export class HttpAgentReads extends HttpAgentBase {
   private afterFirst = new Set<RefreshList>()
   /** The retries under way, by resource. */
   private readonly retrying = new Map<ResourceKey, Promise<void>>()
+  /** The Library's page is on screen (`showLibrary`). */
+  protected libraryShown = false
   /** The next page on its way, by list. */
   private paging = new Map<'audit' | 'members' | 'chats', Promise<void>>()
   /**
@@ -222,7 +224,7 @@ export class HttpAgentReads extends HttpAgentBase {
   private heldFailures: Array<[ResourceKey, unknown]> | null = null
 
   /**
-   * `me`, the settings and every list start together, so the first screen waits for one round trip, not three: the app
+   * `me`, the settings and every list (but the Library, `showLibrary`) start together, so the first screen waits for one round trip, not three: the app
    * shows when `meta` is in and each list shows when its own read is, not when the last one is. When `meta` fails,
    * that is the one state shown (signed out, not on the team, or the load error), and the other reads' failures are dropped.
    */
@@ -232,6 +234,8 @@ export class HttpAgentReads extends HttpAgentBase {
     // `me` leaves first: it is the read the first screen waits on.
     const meta = this.loadMeta()
     const lists = this.loadLists()
+    // Never waited for: the Library can be many pages, and the runs to follow wait for the first reads.
+    if (this.libraryShown) void this.retry('library')
     const signedIn = await meta
     if (this.heldFailures === held) this.heldFailures = null
     if (signedIn) for (const [k, e] of held) this.failStatus(k, e)
@@ -239,7 +243,7 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   private loadLists() {
-    return Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
+    return Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
   }
 
   private setStatus(k: ResourceKey, status: ResourceStatus) { this.patch({ res: { ...this.s.res, [k]: status } }) }
@@ -343,23 +347,27 @@ export class HttpAgentReads extends HttpAgentBase {
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   protected refreshList(list: RefreshList, again: boolean): Promise<void> {
     const { status } = this.s.res[list]
-    if (status === 'loading' && again) this.afterFirst.add(list)
+    // Before the page first opens, the Library is `loading` with no read out: that open reads what changed.
+    if (status === 'loading' && again && (list !== 'library' || this.retrying.has(list))) this.afterFirst.add(list)
     if (status !== 'ready') return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
+    if (again && !this.isShown(list)) return Promise.resolve()
     const p = (async () => {
-      do { this.refreshAgain.delete(list); await this.loadList(list) } while (this.refreshAgain.has(list))
+      do { this.refreshAgain.delete(list); await this.loadList(list) } while (this.refreshAgain.has(list) && this.isShown(list))
     })().finally(() => { this.refreshingList.delete(list) })
     this.refreshingList.set(list, p)
     return p
   }
+  /** A change to a list nobody sees isn't read: only the Library has a page that says when it shows. */
+  private isShown(list: RefreshList): boolean { return list !== 'library' || this.libraryShown }
   private loadList(list: RefreshList): Promise<void> {
     crumb('refetch', { id: list })
     return {
       library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true),
       skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true), memory: () => this.loadMemory(true), tools: () => this.loadTools(true),
       chat: () => this.loadChats(true), members: () => this.refreshMembers(), meta: () => this.refreshMeta(),
-      usage: () => this.refreshUsage(), audit: () => this.refreshAudit(),
+      usage: () => this.loadUsage(true), audit: () => this.refreshAudit(),
     }[list]()
   }
 
@@ -483,7 +491,11 @@ export class HttpAgentReads extends HttpAgentBase {
   protected async loadLibrary(refresh = false) {
     try {
       const files = await this.readLibrarySide(false)
-      if (files === null) return
+      if (files === null) {
+        // Writes overlapped every try: what was read before stays; with nothing read yet, the page offers Retry.
+        if (this.s.res.library.status !== 'ready') this.failStatus('library', new AgentError('unavailable', MESSAGE.unavailable))
+        return
+      }
       // A file this client holds as deleted at a newer revision than the server lists it live was deleted after this read
       // began its page; one at the same or an older revision was restored elsewhere and isn't ours to undo now.
       this.patch({ ...reconcileSides(files, this.s.gone), res: { ...this.s.res, library: { status: 'ready' } } })
@@ -588,20 +600,12 @@ export class HttpAgentReads extends HttpAgentBase {
   private async loadModels(refresh = false) {
     try { this.patch({ served: await readModels(this.http), res: { ...this.s.res, models: { status: 'ready' } } }) } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the models'); this.failStatus('models', e) }
   }
-  /** Route 42: this month and each month the server lists. */
-  private async loadUsage(refresh = false) {
-    try {
-      const { usage, usageMonths } = await readUsageMonths(this.http)
-      this.patch({ usage, usageMonths, res: { ...this.s.res, usage: { status: 'ready' } } })
-    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the spending'); this.failStatus('usage', e) }
-  }
-  /** This month's usage again (a `usage` notice, or a cap or alert save): a failure leaves what is shown. */
-  protected async refreshUsage() {
+  /** Route 42, this month: the first read, a `usage` notice, or a cap or alert save. The earlier months already picked stay (the first held is this one, as it was). */
+  protected async loadUsage(refresh = false) {
     try {
       const usage = await readUsage(this.http)
-      const rest = this.s.usageMonths.filter(m => m.monthKey !== usage.monthKey && m.monthKey !== undefined)
-      this.patch({ usage, usageMonths: [usage, ...rest] })
-    } catch (e) { this.afterRefreshFailed(e, 'the spending') }
+      this.patch({ usage, usageMonths: [usage, ...this.s.usageMonths.slice(1)], res: { ...this.s.res, usage: { status: 'ready' } } })
+    } catch (e) { if (refresh) return this.afterRefreshFailed(e, 'the spending'); this.failStatus('usage', e) }
   }
   /**
    * Route 19's first page again: the lines newer than the newest one held join the top, so the pages already read stay

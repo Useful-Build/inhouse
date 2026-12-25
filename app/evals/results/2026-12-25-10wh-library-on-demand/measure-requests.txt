@@ -1,0 +1,148 @@
+// What one tab costs per thing a person does, before and after: the real HttpAgent (main's, and this branch's) over the
+// real route handlers, migrations, local D1 and local R2; only the sign-in is stubbed. Kept as .txt so no test run,
+// typecheck or lint picks it up. To run it, from app/:
+//   mkdir -p zz-before && git archive 83c7f2171 src shared worker | tar -x -C zz-before      (main's client)
+//   cp evals/results/2026-12-25-10wh-library-on-demand/measure-requests.txt server/api/zz-measure.test.ts
+//   npx vitest run --silent=false server/api/zz-measure.test.ts | grep '^RESULT'
+// then remove both.
+import { env } from 'cloudflare:workers'
+import { expect, it, vi } from 'vitest'
+import { HttpAgent as After } from '../../src/agent/http/client'
+import { HttpAgent as BeforeAgent } from '../../zz-before/src/agent/http/client'
+import { api } from '../api.ts'
+import { checkAccess, checkOrigin } from '../auth/index.ts'
+import { accessMatrix } from '../access-matrix.ts'
+import { routes } from '../routes.ts'
+import { openStores } from '../db/stores.ts'
+import { personPrincipal } from '../db/test-support.ts'
+import { newFileId } from '../files-io/bytes.ts'
+
+const Before = BeforeAgent as unknown as typeof After
+const ME = 'm_measure', RUNS = 5
+/** Slow 3G: 400 ms a round trip, 400 kbit/s. Seconds here are computed (round trips in a row, plus gzipped bytes over the line), never waited for. */
+const RTT = 0.4, BYTES_PER_S = 50_000
+const c = { req: [] as { path: string; raw: number; gz: number }[], rows: 0, r2: 0, inFlight: 0 }
+const zero = () => { c.req = []; c.rows = 0; c.r2 = 0 }
+/** Requests in a row: the lists are asked for together and each one's pages (or months) one after another, so the longest list is the wait; the runs to follow are asked for after them. */
+const chain = () => {
+  const by = new Map<string, number>()
+  for (const { path } of c.req) by.set(path.split(' ')[0]!, (by.get(path.split(' ')[0]!) ?? 0) + 1)
+  const runs = by.get('/api/runs/active') ?? 0
+  by.delete('/api/runs/active')
+  return Math.max(0, ...by.values()) + runs
+}
+const counted = (s: D1PreparedStatement): D1PreparedStatement => new Proxy(s, { get(t, k) {
+  if (k === 'bind') return (...a: unknown[]) => counted(t.bind(...a))
+  if (k === 'all' || k === 'run') return async () => { const r = await t.all(); c.rows += r.meta.rows_read; return r }
+  if (k === 'first') return async (col?: string) => { const r = await t.all<Record<string, unknown>>(); c.rows += r.meta.rows_read; const x = r.results[0]; return x === undefined ? null : col ? x[col] : x }
+  if (k === '__raw') return t
+  const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v
+} })
+const DB = new Proxy(env.DB, { get(t, k) {
+  if (k === 'prepare') return (q: string) => counted(t.prepare(q))
+  if (k === 'batch') return async (ss: any[]) => { const rs = await t.batch(ss.map(s => s.__raw ?? s)); for (const r of rs) c.rows += r.meta.rows_read; return rs }
+  const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v
+} })
+const FILES = new Proxy(env.FILES, { get(t, k) {
+  if (k === 'get') return async (...a: any[]) => { c.r2++; return (t.get as any)(...a) }
+  const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v
+} })
+const E = { ...env, DB, FILES } as unknown as Env
+const parts: any = { authenticate: async () => ({ principal: personPrincipal(ME, 'admin') }), checkOrigin, checkAccess, stores: (e: Env) => openStores(e), routes, accessMatrix, changed: async () => undefined }
+const gzip = async (b: Uint8Array<ArrayBuffer>) => (await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength
+/** The nth Library page asked for from now fails as a dropped connection does (0: none). */
+let cutAt = 0
+let midRead: (() => void) | null = null
+const fetchReal: typeof globalThis.fetch = async (input, init) => {
+  c.inFlight++
+  try {
+    const u = new URL(String(input))
+    const library = u.pathname === '/api/library'
+    if (library && cutAt > 0 && --cutAt === 0) { c.req.push({ path: u.pathname + ' cut', raw: 0, gz: 0 }); throw new TypeError('Failed to fetch') }
+    const res = await api(parts, new Request(u, init as RequestInit), E, { waitUntil() {}, passThroughOnException() {} } as never, crypto.randomUUID())
+    const b = new Uint8Array(await res.arrayBuffer())
+    c.req.push({ path: u.pathname + (res.ok ? '' : ` !${res.status}`), raw: b.length, gz: await gzip(b) })
+    if (library && midRead) { const f = midRead; midRead = null; f() }
+    return new Response(b, { status: res.status, headers: res.headers })
+  } finally { c.inFlight-- }
+}
+class Sock {
+  onopen: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null; onclose: ((e: { code: number }) => void) | null = null
+  constructor() { setTimeout(() => this.onopen?.(), 0) }
+  send() {} close() {}
+}
+const quiet = async (ms = 40) => { let n = -1; for (;;) { await new Promise(r => setTimeout(r, ms)); if (c.inFlight === 0 && c.req.length === n) return; n = c.req.length } }
+const cost = (localMs: number) => {
+  const gz = c.req.reduce((n, x) => n + x.gz, 0), inARow = chain()
+  return { requests: c.req.length, inARow, rawBytes: c.req.reduce((n, x) => n + x.raw, 0), gzBytes: gz, d1Rows: c.rows, r2Gets: c.r2, slow3gS: +(gz / BYTES_PER_S + RTT * inARow).toFixed(1), localMs: Math.round(localMs) }
+}
+type Cost = ReturnType<typeof cost>
+
+// Six file types in turn, a third of them text with a 6 KB body (the list carries their first words).
+const TYPES = [['csv', 'text/csv'], ['md', 'text/markdown'], ['pdf', 'application/pdf'], ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], ['html', 'text/html'], ['png', 'image/png']] as const
+const line = (i: number) => `SKU-${10_000 + (i * 7919) % 89_999},Trail Jacket Slate M,${(i * 31) % 97},${(i * 17) % 40},2026-11-${String(1 + i % 28).padStart(2, '0')},reorder soon\n`
+let files = 0, months = 0
+async function seed(toFiles: number, toMonths: number) {
+  for (; files < toFiles; files += 50) {
+    const rows = Array.from({ length: 50 }, (_, k) => files + k).map(i => ({ i, id: newFileId(), chat: `chat-measure-${i % 40}`, ext: TYPES[i % 6]![0], type: TYPES[i % 6]![1] }))
+    await env.DB.batch(rows.map(r => env.DB.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, 6000, ?, ?, 'saved', ?, ?)")
+      .bind(r.id, r.chat, `outputs/f${r.i}.${r.ext}`, `weekly-stock-report-${r.i}.${r.ext}`, r.type, 'a'.repeat(64), `files/${r.chat}/${r.id}`, `t_measure${r.i}`, Date.now() - 86_400_000 * 90 + r.i * 60_000)))
+    await Promise.all(rows.filter(r => r.i % 6 < 2).map(r => env.FILES.put(`files/${r.chat}/${r.id}`, Array.from({ length: 85 }, (_, k) => line(r.i * 85 + k)).join(''))))
+  }
+  for (; months < toMonths; months++) {
+    const key = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - months, 5)).toISOString().slice(0, 7)
+    await env.DB.prepare('INSERT OR IGNORE INTO usage_months (month, cap_micro, spent_micro) VALUES (?, 300000000, 200000000)').bind(key).run()
+    await env.DB.batch(Array.from({ length: 80 }, (_, b) => env.DB.prepare(`INSERT OR IGNORE INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, settled_micro, final, created_at_ms) VALUES ${Array.from({ length: 12 }, (_, i) => `('t_${key}_${b}_${i}','r_${key}_${b}_${i}','chat_${key}_${b}','${ME}','claude-opus-5-6','${key}',1,200000,1,${Date.parse(`${key}-05`)})`).join(',')}`)))
+  }
+}
+
+/** One tab, through everything a person does; what each costs, and what the tab holds at the end. */
+async function visit(side: 'before' | 'after') {
+  const Agent = side === 'before' ? Before : After
+  let now = Date.now()
+  const socks: Sock[] = []
+  const agent = new Agent({ origin: 'https://measure.example.test', fetch: fetchReal, now: () => now, openSocket: () => { const s = new Sock(); socks.push(s); return s as never }, after: fn => setTimeout(fn, 1) })
+  const off = agent.live({ runStarted() {}, caughtUp() {}, trouble() {} })
+  const out: Record<string, Cost> = {}
+  const step = async (name: string, act: () => unknown) => { zero(); const t = performance.now(); await act(); await quiet(); out[name] = cost(performance.now() - t - 40) }
+  const saved = () => socks.at(-1)!.onmessage!({ data: JSON.stringify({ type: 'changed', lists: ['library', 'activity'], chats: [] }) })
+  /** The Library's page opens: main reads the list again (`readOnOpen`), the branch says it shows. */
+  const open = () => { if (side === 'before') void agent.refresh('library'); else return agent.showLibrary() }
+  // A reload during a running answer: what's asked before the app can ask which runs to follow, then the whole start.
+  zero()
+  const t0 = performance.now()
+  await agent.activeRuns()
+  out['reload, until the running answer is followed'] = cost(performance.now() - t0)
+  await quiet()
+  out['open the app'] = cost(performance.now() - t0)
+  await step('window focused', () => { now += 60_000; agent.catchUp() })
+  await step('reconnect', () => { socks.at(-1)!.onclose!({ code: 1006 }) })
+  await step('a teammate saves a file', saved)
+  let close: (() => void) | undefined
+  await step('open the Library', () => { close = open() as (() => void) | undefined })
+  await step('a teammate saves a file, Library open', saved)
+  close?.()
+  await step('back to the Library', () => { close = open() as (() => void) | undefined })
+  if (files >= 400) {
+    await step('Library open, the line drops mid-read, then reconnects', async () => { cutAt = 3; saved(); await quiet(); cutAt = 0; socks.at(-1)!.onclose!({ code: 1006 }) })
+    await step('Library open, a teammate saves during the read', () => { midRead = saved; saved() })
+  }
+  const held = { files: agent.listFiles(), app: { ...agent.read(), usageMonths: null, activity: null } }
+  close?.(); off()
+  return { out, held }
+}
+
+it('measures', { timeout: 1_800_000 }, async () => {
+  for (const k of ['warn', 'error', 'info'] as const) vi.spyOn(console, k).mockImplementation(() => {})
+  await env.DB.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'admin', 'active', 'Ann Lee', 'measure@example.com', 1)").bind(ME).run()
+  await env.DB.batch(Array.from({ length: 40 }, (_, i) => env.DB.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, 1700000000000, ?)').bind(`chat-measure-${i}`, ME, `Reorder plan for week ${i}`, Date.now() - 86_400_000 + i)))
+  for (const [n, m] of [[0, 1], [100, 3], [400, 12], [1600, 24]] as const) {
+    await seed(n, m)
+    for (let run = 1; run <= RUNS; run++) {
+      const b = await visit('before'), a = await visit('after')
+      expect(a.held.files.length).toBe(n)
+      expect(a.held).toEqual(b.held)
+      for (const [side, v] of [['before', b], ['after', a]] as const) for (const [action, x] of Object.entries(v.out)) console.log(`RESULT ${JSON.stringify({ files: n, months: m, run, side, action, ...x })}`)
+    }
+  }
+})

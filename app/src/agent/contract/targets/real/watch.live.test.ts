@@ -12,6 +12,7 @@ import { NotificationsListSchema } from '../../../../../shared/contract/notifica
 import { RoutinesListSchema } from '../../../../../shared/contract/routines'
 import { TodayAnswerSchema } from '../../../../../shared/contract/today'
 import { HttpAgent } from '../../../http/client'
+import { openLibrary } from '../../../http/testing/fake-server'
 import { AgentError } from '../../../types'
 import { WATCH_READ_PATH, changeRoutineElsewhere, resetRoutines, seedUnreadNotice, settleRuns, settleTick, watchBuild, watchRoute } from './watch'
 import { signer } from './me'
@@ -29,7 +30,7 @@ describe.skipIf(!origin)('the real client\'s P4 methods', () => {
   // Built when the first test starts, not when the file is read: the signer needs the test build's key in the environment.
   let s: Signer
   const agentFor = (fetchOver?: typeof fetch) => new HttpAgent({ origin, fetch: fetchOver ?? ((i, init) => fetch(i, init)), headers: s.headers('admin') })
-  const loaded = async (fetchOver?: typeof fetch) => { const a = agentFor(fetchOver); await a.whenLoaded(); return a }
+  const loaded = async (fetchOver?: typeof fetch) => { const a = agentFor(fetchOver); await openLibrary(a); return a }
   /** The routine as the server has it (the client's `read()` drops a deleted one): its rev, whether it is deleted, and its switch. */
   const server = async () => {
     // A restore or a switch pokes the routine tick, which moves the routine cursor in the background: let it finish before the next read/write (watch.ts settleTick).

@@ -7,9 +7,14 @@ Library: browse and filter
   Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
   Expected: tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
-            ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list
+            ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
+            In the product the files are read when the page opens and again on each change while it shows; with the page
+            closed no tab reads them. The first visit shows the skeleton while they're read; a later one shows the list
+            it had at once and what changed when the read is in. A link to a file waits for that read before it says the
+            file isn't available. A first read that fails shows Retry, and the next visit reads again
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
-            src/state/session.property.test.ts
+            src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
+            with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts
 
 Library: gallery cards
   Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)

@@ -643,7 +643,12 @@ describe('spending (route 42)', () => {
       'GET /api/usage?month=2026-10': { body: usage({ month: 'October', monthKey: '2026-10', months: ['2026-11', '2026-10'] }) },
       'PUT /api/settings/brand/s:cap': { body: record('s:cap', '$500', 2) },
     })
+    expect(agent.read().usageMonths.map(m => m.monthKey)).toEqual(['2026-11'])
+    // Picked twice, read once.
+    await agent.loadUsageMonth('2026-10')
+    await agent.loadUsageMonth('2026-10')
     expect(agent.read().usageMonths.map(m => m.monthKey)).toEqual(['2026-11', '2026-10'])
+    expect(calls.filter(c => c.path === '/api/usage?month=2026-10')).toHaveLength(1)
     total = 7000
     await agent.setSetting('s:cap', '$500')
     expect(agent.read().usage.total.minor).toBe(7000)

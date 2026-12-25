@@ -35,7 +35,7 @@ The contract is shaped like a real agent:
 
 - Writes are async. They apply at once, resolve when saved, and on failure take the change back, reject with a typed
   `AgentError` and send a notice.
-- Reads React uses are synchronous snapshots (`getSnapshot`, `read`, `listFiles`).
+- Reads React uses are synchronous snapshots (`getSnapshot`, `read`, `listFiles`). The Library's files are read only while its page shows (`showLibrary`), an earlier month's spending when the Usage page picks it (`loadUsageMonth`); every other list is read at the start and on its live notice.
 - A question streams `RunEvent`s: `run.started`, `step`, `part`, `approval.requested`, `run.finished` and so on. A
   running answer takes messages (`send` with a priority), `interrupt` and `stop`.
 

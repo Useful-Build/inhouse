@@ -1306,6 +1306,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(t.client.fileDownloadUrl(kept!.id)).toMatch(new RegExp(`/api/library/${kept!.id}/download$`))
     })
 
+    only('showLibrary')('showLibrary reads the files, and they stay listed once its page closes', async () => {
+      const close = t.client.showLibrary()
+      await until(() => t.client.read().resources.library.status === 'ready', 'the read of the Library')
+      const files = t.client.listFiles()
+      expect(files.length).toBeGreaterThan(0)
+      close()
+      expect(t.client.listFiles()).toBe(files)
+    })
+
     only('deleteFiles')('delete library files and restore them', async () => {
       const files = t.client.listFiles()
       expect(files.length).toBeGreaterThan(1)

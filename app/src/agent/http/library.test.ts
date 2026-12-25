@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { readLibrary } from './library'
 import { Transport } from './transport'
-import { iso, reads, refusal, server } from './testing/fake-server'
+import { iso, openLibrary, reads, refusal, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 /** A file id as the server makes them (`f_` + 22): `F('1')` is `f_1xxxxxxxxxxxxxxxxxxxxx`. */
@@ -22,6 +22,7 @@ async function loaded(routes: Routes) {
   const s = server(routes)
   const agent = new HttpAgent({ fetch: s.fetch, now: () => 10_000 })
   await agent.whenLoaded()
+  await openLibrary(agent)
   return { agent, ...s }
 }
 const bodyOf = (calls: { method: string; path: string; body?: string }[], path: string) => calls.filter(c => c.method === 'POST' && c.path === path).map(c => JSON.parse(c.body ?? '{}'))

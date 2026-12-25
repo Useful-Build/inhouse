@@ -373,7 +373,9 @@ export interface AgentClient {
   markNoticesRead(ids: string[]): Promise<void>
 
   // library
-  /** Every file in the Library that wasn't deleted, newest first. Stable between changes. Follows the demo scenario. */
+  /** The Library's page is on screen until the returned function runs: only then is `listFiles` read, and kept fresh. The demo's files are always there. */
+  showLibrary(): () => void
+  /** Every file in the Library that wasn't deleted, newest first, as last read (`showLibrary`). Stable between changes. Follows the demo scenario. */
   listFiles(): LibraryFile[]
   /**
    * The deleted files, newest first, as last read (`loadDeletedFiles`) plus what this client deleted since. Stable between
@@ -453,6 +455,8 @@ export interface AgentClient {
   loadMore(list: 'audit' | 'members' | 'chats'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */
   retry(resource: ResourceKey): Promise<void>
+  /** Reads an earlier month's usage (one of `read().usage.months`) into `read().usageMonths`; at once when it's there. Rejects with the read's `AgentError`, no notice. The demo holds every month. */
+  loadUsageMonth(month: string): Promise<void>
   /** Reads the Memory pages' lines again, without the page showing as loading: a fact the agent saved since the last read shows. One read at a time (an open while one runs joins it). Nothing to read in the demo. */
   refreshMemory(): Promise<void>
   /** Reads a list the agent's work fills again, without the page showing as loading: what it made since the last read shows. One read at a time per list; nothing before the list's first read is in. Nothing to read in the demo. */

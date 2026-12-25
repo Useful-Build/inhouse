@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+// The Usage page's month picker over months the server only lists. Ways it could break: the picker offers only the months
+// already read; an earlier month shows this month's numbers while its own are on the way, or for good when they can't be read.
+import { act, createElement } from 'react'
+import type { ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { AgentData } from '../agent/types'
+
+vi.mock('@/components/ui/tooltip', async () => {
+  const { createElement: h, Fragment: F } = await import('react')
+  const pass = ({ children }: { children?: ReactNode }) => h(F, null, children)
+  return { TooltipProvider: pass, Tooltip: pass, TooltipTrigger: pass, TooltipContent: () => null }
+})
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
+
+const { agent, AgentError } = await import('../agent')
+const { useUi } = await import('../state/store')
+const { Usage } = await import('./Usage')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+let root: ReturnType<typeof createRoot>
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks(); useUi.getState().patch({ usageMonth: 0 }) })
+
+test('an earlier month is read when it is picked: loading meanwhile, a failure with Retry, then its own numbers', async () => {
+  const base = agent.read()
+  const usd = (minor: number) => ({ minor, currency: 'USD' })
+  const now = { ...base.usage, month: 'November', monthKey: '2026-11', months: ['2026-11', '2026-10', '2025-12'], total: usd(11_100) }
+  const october = { ...now, month: 'October', monthKey: '2026-10', total: usd(22_200) }
+  let data: AgentData = { ...base, usage: now, usageMonths: [now] }
+  const tell = new Set<() => void>()
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  vi.spyOn(agent, 'subscribe').mockImplementation(l => { tell.add(l); return () => { tell.delete(l) } })
+  let answer: { land(): void; fail(e: unknown): void } | undefined
+  const asked = vi.spyOn(agent, 'loadUsageMonth').mockImplementation(() => new Promise<void>((resolve, reject) => { answer = { land: resolve, fail: reject } }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root.render(createElement(Usage)))
+  expect(host.textContent).toContain('$111.00')
+  expect(host.textContent).toContain('November 2026')
+  expect(asked).not.toHaveBeenCalled()
+
+  await act(async () => useUi.getState().patch({ usageMonth: 1 }))
+  expect(asked.mock.calls).toEqual([['2026-10']])
+  expect(host.textContent).toContain('October 2026')
+  expect(host.textContent).toContain('Loading usage.')
+  expect(host.textContent).not.toContain('$111.00')
+
+  await act(async () => answer!.fail(new AgentError('unavailable', 'no')))
+  expect(host.querySelector('[role="alert"]')!.textContent).toContain("Couldn't load usage for October 2026.")
+  await act(async () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Retry')!.click())
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  expect(asked).toHaveBeenCalledTimes(2)
+
+  await act(async () => { data = { ...data, usageMonths: [now, october] }; tell.forEach(l => l()); answer!.land() })
+  expect(host.textContent).toContain('$222.00')
+  expect(host.textContent).toContain('Spent in October')
+  // Back to this month: nothing more is asked.
+  await act(async () => useUi.getState().patch({ usageMonth: 0 }))
+  expect(host.textContent).toContain('$111.00')
+  expect(asked).toHaveBeenCalledTimes(2)
+})

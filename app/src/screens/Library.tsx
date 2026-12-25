@@ -112,15 +112,19 @@ export function Library() {
   const at = open ? shown.indexOf(open) : -1
   const prevId = at > 0 ? shown[at - 1].id : null
   const nextId = at >= 0 && at < shown.length - 1 ? shown[at + 1].id : null
+  // The list kept from an earlier visit may be older than the file a link names: nothing is called missing before the read
+  // this visit started is in.
+  const [fresh, setFresh] = useState(false)
+  useEffect(() => { void agent.refresh('library').then(() => setFresh(true)) }, [])
   // A link to a file that doesn't exist (typed, or deleted since) falls back to the list and says so. A scenario with no
   // files at all (First day) just closes the viewer: the file was never there to lose.
   const libraryLoading = listState(data, 'library') === 'loading'
   useEffect(() => {
-    if (!openId || open || libraryLoading) return
+    if (!openId || open || libraryLoading || !fresh) return
     closeFile()
     if (files.length === 0) return
     useUi.getState().showToast("That file isn't available. It may have been deleted.", { icon: 'info', key: 'route-notice' })
-  }, [openId, open, libraryLoading, files.length])
+  }, [openId, open, libraryLoading, fresh, files.length])
 
   // Esc closes the delete question first, then the viewer, then leaves Select mode. Left and Right step the viewer.
   useEffect(() => {

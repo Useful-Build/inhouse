@@ -7,8 +7,8 @@ const PAGES: Page[] = ['today', 'library', 'chats', 'approvals', 'routines', 'ac
 describe('opening a page', () => {
   it('reads that page\'s own list and nothing else', () => {
     const refresh = vi.fn()
-    readOnOpen('library', refresh)
-    expect(refresh.mock.calls).toEqual([['library']])
+    readOnOpen('activity', refresh)
+    expect(refresh.mock.calls).toEqual([['activity']])
   })
 
   it('never reads the bell: the store holds it and reads it on its live notice and on a reconnect', () => {
