@@ -12,23 +12,14 @@
 // Expected bodies and statuses are literals here.
 import { env as baseEnv } from 'cloudflare:workers'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../api.ts'
-import type { ApiParts } from '../api.ts'
-import { routes } from '../routes.ts'
-import type { Route } from '../routes.ts'
 import { alarmNowHandler } from './alarm-now.ts'
 import * as off from './test-controls-off.ts'
-import { accessMatrix } from '../access-matrix.ts'
-import { authenticate, checkAccess, checkOrigin } from '../auth/index.ts'
-import { mintService } from '../auth/test-issuer-mint.ts'
-import { BRAND, RELEASE_ID, TEAM, authEnv, fakeStores, issuer } from '../testing/auth-fixtures.ts'
-import type { Issuer } from '../testing/auth-fixtures.ts'
+import { opsRouteHarness } from '../testing/ops-route-harness.ts'
+import type { BuildMode } from '../testing/ops-route-harness.ts'
 import { MIN, addPerson, db, fresh, harness, insertRoutine, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
 
-let good: Issuer
 const CREATOR = 'm_test_controls_creator'
 beforeAll(async () => {
-  good = await issuer()
   await addPerson(CREATOR)
 })
 beforeEach(async () => {
@@ -37,30 +28,15 @@ beforeEach(async () => {
   await setStage('Act')
 })
 afterEach(() => { vi.restoreAllMocks() })
-const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 
-/** As alarm-now.test.ts: `compiled` stands in for `__INHOUSE_TEST_BUILD__`, `flag` for the `INHOUSE_TEST_BUILD` var. */
-function setup(mode?: { compiled: boolean; flag: string | undefined }) {
-  const s = fakeStores({ people: {} })
-  const table: readonly Route[] = mode === undefined ? routes
-    : routes.map(r => (r.method === 'POST' && r.pattern === '/api/ops/alarm' ? { ...r, handler: alarmNowHandler(mode.compiled) } : r))
-  const parts: ApiParts = {
-    authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix, changed: async () => {},
-  }
-  const env = { ...baseEnv, ...authEnv() } as Env & { INHOUSE_TEST_BUILD?: string }
-  if (mode !== undefined) {
-    if (mode.flag === undefined) delete env.INHOUSE_TEST_BUILD
-    else env.INHOUSE_TEST_BUILD = mode.flag
-  }
+const ops = opsRouteHarness({ method: 'POST', pattern: '/api/ops/alarm', handler: alarmNowHandler })
+function setup(mode?: BuildMode) {
+  const call = ops.setup(mode)
   /** A `raw` string is sent as written; anything else as its JSON. */
   return async (body: unknown, raw?: string) => {
-    const headers = {
-      'Cf-Access-Jwt-Assertion': await mintService({ key: good.key.privateJwk, iss: TEAM, aud: BRAND.aud, clientId: RELEASE_ID }),
-      Origin: BRAND.origin, 'Content-Type': 'application/json',
-    }
-    const res = await api(parts, new Request(`${BRAND.origin}/api/ops/alarm`, { method: 'POST', headers, body: raw ?? JSON.stringify(body) }), env, ctx, 'req-1')
-    return { status: res.status, body: JSON.parse(await res.text()) as unknown }
+    const headers = { ...(await ops.release()), 'Content-Type': 'application/json' }
+    const res = await call('/api/ops/alarm', { method: 'POST', headers, body: raw ?? JSON.stringify(body) })
+    return { status: res.status, body: (await ops.bodyOf(res)) as unknown }
   }
 }
 const testBuild = () => setup({ compiled: true, flag: '1' })

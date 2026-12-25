@@ -92,3 +92,29 @@ export function ctx(stores: Stores, principal: Principal, init: { method?: strin
   }
   return { c, objects }
 }
+
+/**
+ * `db` with `before` run once, just before the first batch whose SQL matches `when` (a barrier at the store's await), and
+ * `after` once that batch is applied (one that throws is a lost reply).
+ */
+export function withBarrier(db: D1Database, when: RegExp, before: () => Promise<unknown>, after?: () => Promise<unknown>): D1Database {
+  const sqlOf = new WeakMap<object, string>()
+  let fired = false
+  return new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (sql: string) => {
+        const s = target.prepare(sql)
+        return new Proxy(s, { get(t, p) { const v = Reflect.get(t, p, t); return p === 'bind' ? (...a: unknown[]) => { const b = (v as (...x: unknown[]) => D1PreparedStatement).apply(t, a); sqlOf.set(b, sql); return b } : typeof v === 'function' ? v.bind(t) : v } })
+      }
+      if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
+        const hit = !fired && stmts.some(s => when.test(sqlOf.get(s) ?? ''))
+        if (hit) { fired = true; await before() }
+        const out = await target.batch(stmts)
+        if (hit && after) await after()
+        return out
+      }
+      const v = Reflect.get(target, prop, target)
+      return typeof v === 'function' ? v.bind(target) : v
+    },
+  })
+}

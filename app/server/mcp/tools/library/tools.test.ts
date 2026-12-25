@@ -384,31 +384,8 @@ describe('caps, races and deletes (review of #916: H2, H3)', () => {
     const id = await upload(MEMBER, 'reply lost.csv', 'r,1\n')
     const chat = await newChat(MEMBER)
     // A D1 whose batch applies the publish, then throws as a lost reply would.
-    const sqlOf = new WeakMap<object, string>()
     let lost = 0
-    const lossy = new Proxy(db, {
-      get: (t, p) => {
-        if (p === 'prepare') {
-          return (sql: string) => {
-            const st = t.prepare(sql)
-            const bind = st.bind.bind(st)
-            return Object.assign(st, { bind: (...a: unknown[]) => { const b = bind(...a); sqlOf.set(b, sql); return b } })
-          }
-        }
-        if (p === 'batch') {
-          return async (stmts: D1PreparedStatement[]) => {
-            const out = await t.batch(stmts)
-            if (stmts.some(x => sqlOf.get(x)?.includes("SET state = 'saved'"))) {
-              lost++
-              throw new Error('network: the reply was lost')
-            }
-            return out
-          }
-        }
-        const v = Reflect.get(t, p)
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
-      },
-    })
+    const lossy = withBarrier(db, /SET state = 'saved'/, async () => {}, async () => { lost++; throw new Error('network: the reply was lost') })
     const keys: string[] = []
     const watched = new Proxy(bucket, { get: (t, p) => (p === 'put' ? (k: string, ...a: unknown[]) => (keys.push(k), (t.put as (...x: unknown[]) => Promise<unknown>)(k, ...a)) : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)) })
     const r = await call('library_get', { file_id: id }, scope(MEMBER, chat), { db: lossy, bucket: watched })

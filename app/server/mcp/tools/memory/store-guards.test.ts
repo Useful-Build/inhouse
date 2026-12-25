@@ -8,7 +8,7 @@
 // Expected values are literals; a barrier runs the meddling change at the await between the read and the write.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { lastLineId, linesSince } from '../../../db/test-support.ts'
+import { lastLineId, linesSince, withBarrier } from '../../../db/test-support.ts'
 import { memoryStore } from './store.ts'
 
 const db = env.DB
@@ -26,25 +26,6 @@ async function seed(scope: 'brand' | 'person', status: 'active' | 'waiting' | 'f
 }
 const row = (memoryId: string) => db.prepare('SELECT owner_id, status, rev, text FROM memories WHERE id = ?').bind(memoryId).first<{ owner_id: string | null; status: string; rev: number; text: string }>()
 
-/** `db` with `step` run once, just before the first batch whose SQL matches `when`. */
-function withBarrier(when: RegExp, step: () => Promise<unknown>): D1Database {
-  const sqlOf = new WeakMap<object, string>()
-  let fired = false
-  return new Proxy(db, {
-    get(target, prop) {
-      if (prop === 'prepare') return (sql: string) => {
-        const s = target.prepare(sql)
-        return new Proxy(s, { get(t, p) { const v = Reflect.get(t, p, t); return p === 'bind' ? (...a: unknown[]) => { const b = (v as (...x: unknown[]) => D1PreparedStatement).apply(t, a); sqlOf.set(b, sql); return b } : typeof v === 'function' ? v.bind(t) : v } })
-      }
-      if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => {
-        if (!fired && stmts.some(s => when.test(sqlOf.get(s) ?? ''))) { fired = true; await step() }
-        return target.batch(stmts)
-      }
-      const v = Reflect.get(target, prop, target)
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-  })
-}
 const set = (memoryId: string, sql: string) => () => db.prepare(`UPDATE memories SET ${sql} WHERE id = ?`).bind(memoryId).run()
 
 beforeAll(async () => {
@@ -59,19 +40,19 @@ describe('update and forgetOwn: the statement re-checks owner and status (failur
   it('update: the fact forgotten, or given to another owner, between the read and the write', async () => {
     for (const meddle of ["status = 'forgotten'", `owner_id = '${B}'`]) {
       const f = await seed('person', 'active')
-      const r = await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET text/, set(f, meddle)) }).update({ memberId: A, id: f, text: 'Changed', nowMs: 2, requestId: 'r' })
+      const r = await memoryStore({ db: withBarrier(db, /^\s*UPDATE memories SET text/, set(f, meddle)) }).update({ memberId: A, id: f, text: 'Changed', nowMs: 2, requestId: 'r' })
       expect(r, meddle).toEqual({ conflict: true })
       expect((await row(f))?.text, meddle).toBe(`Fact ${f}`)
     }
     // A team fact sent to waiting between the read and the write (an admin, or another agent's update): not changed again.
     const t = await seed('brand', 'active')
-    expect(await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET pending_text/, set(t, "status = 'waiting'")) }).update({ memberId: A, id: t, text: 'Changed', nowMs: 2, requestId: 'r' })).toEqual({ conflict: true })
+    expect(await memoryStore({ db: withBarrier(db, /^\s*UPDATE memories SET pending_text/, set(t, "status = 'waiting'")) }).update({ memberId: A, id: t, text: 'Changed', nowMs: 2, requestId: 'r' })).toEqual({ conflict: true })
     expect((await row(t))?.text).toBe(`Fact ${t}`)
   })
   it('forgetOwn: the fact forgotten, or given to another owner, between the read and the write', async () => {
     for (const meddle of ["status = 'waiting'", `owner_id = '${B}'`]) {
       const f = await seed('person', 'active')
-      const r = await memoryStore({ db: withBarrier(/^\s*UPDATE memories SET status = 'forgotten'/, set(f, meddle)) }).forget({ memberId: A, id: f, nowMs: 2, requestId: 'r' })
+      const r = await memoryStore({ db: withBarrier(db, /^\s*UPDATE memories SET status = 'forgotten'/, set(f, meddle)) }).forget({ memberId: A, id: f, nowMs: 2, requestId: 'r' })
       expect(r, meddle).toEqual({ conflict: true })
       expect((await row(f))?.rev, meddle).toBe(1)
     }

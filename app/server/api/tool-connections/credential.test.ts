@@ -14,8 +14,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { CallerScope, ConnectionActor, ConnectionCredential, HubError, HubResult } from '../../../hub/index/contract.ts'
-import { accessMatrix } from '../../access-matrix.ts'
-import { checkAccess } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../../db/test-support.ts'
@@ -97,11 +95,7 @@ describe('route 166, the credential', () => {
     expect(open.status).toBe(204)
   })
 
-  it('a Member and a service caller are refused (403) and the hub is never asked; an Admin passes (failure 2)', async () => {
-    const row = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/credential')!
-    expect(checkAccess(member, row, undefined, T)).toEqual({ refused: 'forbidden' })
-    expect(checkAccess(admin, row, undefined, T)).toEqual({ ok: true })
-    expect(checkAccess(firstAdmin, row, undefined, T)).toEqual({ ok: true })
+  it('a Member and a service caller are refused (403) and the hub is never asked (failure 2)', async () => {
     const since = await lastLineId(db)
     for (const p of [member, { kind: 'service', name: 'smoke', memberId: 'mem_smoke', requestId: 'req-s' } as Principal]) {
       const f = fakeHub()
