@@ -1,6 +1,7 @@
 // The files route (p3-design 8.5), the chat always the grant's: `GET /files/` lists the chat's current saved files
-// (attachments first), `GET /files/<path>` reads one (304 for a binary file the runner already holds, named by its own
-// hash), `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
+// (attachments first; asked with `PROBE_HEADER`, with the hash of each one whose unchanged copy the runner may keep
+// without a GET), `GET /files/<path>` reads one (304 for a binary file the runner already holds, named by its own hash),
+// `PUT /files/<path>` saves one, only under `outputs/`. A PUT takes
 // one of the turn's 50 output slots with a conditional insert, streams the body into R2 (files-io/bytes.ts: its
 // declared length, 50 MiB at most; the type by magic bytes from its first bytes; the `x-inhouse-sha256` against the
 // bytes, before the last of them is written) with that checksum (R2 verifies and keeps it), and leaves the row `pending`
@@ -29,6 +30,12 @@ import { safeError } from '../safe-error.ts'
 const SHA256 = /^[0-9a-f]{64}$/
 const REFUSED_STATUS: Record<FileRefusal, 400 | 413 | 415> = { too_large: 413, length_required: 400, length_mismatch: 400, type_not_allowed: 415, hash: 400 }
 
+/**
+ * Whether a run's read of a file of this type is captured for the leak check. Only a file it isn't may be kept by a
+ * runner unread (the listing's `sha256`) or answered 304 unread: any other is read here in every run.
+ */
+const isCaptured = (contentType: string): boolean => isImageTextType(contentType) || isTextLikeContentType(contentType)
+
 /** The path below `/files/`, decoded segment by segment; null when it can't be a chat file's name. */
 function filePath(rest: string): string | null {
   let path: string
@@ -55,7 +62,8 @@ export async function filesRoute(
     // holds and the one a run can use least, so videos go last: they are what's left out, not a sheet or a picture.
     const video = (f: { contentType: string }) => TOOL_VIDEO_TYPES.includes(f.contentType)
     const ordered = [...files.filter(f => !video(f)), ...files.filter(video)]
-    return jsonAnswer({ files: ordered.map(f => ({ path: f.path, bytes: f.bytes })) })
+    const asked = request.headers.get(PROBE_HEADER) === '1'
+    return jsonAnswer({ files: ordered.map(f => ({ path: f.path, bytes: f.bytes, ...(asked && !isCaptured(f.contentType) ? { sha256: f.sha256 } : {}) })) })
   }
   const path = filePath(urlPath.slice('/files/'.length))
   if (path === null) return jsonAnswer({ error: 'bad_name' }, 400)
@@ -106,7 +114,7 @@ export async function filesRoute(
     // `x-inhouse-sha256`: when the stored file is binary (nothing in it is captured) and the hash is its own, nothing is
     // sent (304). This file's stored type decides, never the runner's look at its copy, and a text file is always served,
     // so each run's read of it is captured for the leak check (review of #916).
-    if (held !== null && held === f.sha256 && !isTextLikeContentType(f.contentType)) return new Response(null, { status: 304 })
+    if (held !== null && held === f.sha256 && !isCaptured(f.contentType)) return new Response(null, { status: 304 })
     // A warm runner over its budget only asks whether it may keep its copy: nothing else is read or captured for it.
     if (request.headers.get(PROBE_HEADER) === '1') return new Response(null, { status: 204 })
     const body = await d.files.readBytes(f)

@@ -10,7 +10,7 @@ import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { HTML_STAMP } from '../../shared/files/safe-markup.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { FILE_CAPS, TOOL_VIDEO_TYPES } from '../files-io/caps.ts'
 import { fileStore } from '../files-io/store.ts'
 import { gif, gifComment, png, tEXt, zTXt, bytes as utf8Bytes } from '../files-io/testing/images.ts'
 import { handleEgress } from './index.ts'
@@ -425,6 +425,39 @@ describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
     const text = await get('outputs/gif-sku.csv', await sha(csv))
     expect([text.status, await text.text()]).toEqual([200, csv])
     expect(captured).toEqual([csv])
+  })
+
+  it("the listing names a file's hash only when asked, and only for a file its GET would answer 304 with nothing read or captured, whatever its type", async () => {
+    const { grant, h } = await setup()
+    const types = [...FILE_CAPS.allowedTypes, ...TOOL_VIDEO_TYPES]
+    const shas = new Map<string, string>()
+    for (const [i, type] of types.entries()) {
+      const [id, path, body] = [`f_h_${uniq()}`, `outputs/f${i}`, `body ${i}`]
+      const key = `files/${grant.chatId}/${id}`
+      shas.set(path, await sha(body))
+      await env.FILES.put(key, body, { httpMetadata: { contentType: type } })
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, ?, ?, ?, ?, 'saved', ?, 1)")
+        .bind(id, grant.chatId, path, path.slice(8), type, enc.encode(body).length, await sha(body), key, grant.turnId).run()
+    }
+    let touched = 0
+    h.deps.files = { ...files, readBytes: async f => (touched++, files.readBytes(f)) }
+    const capture = { captureTaint: async () => void touched++ }
+    const list = async (headers?: Record<string, string>) =>
+      (await (await handleEgress(egressRequest('/files/', { method: 'GET', ...(headers ? { headers } : {}) }), h.deps, capture)).json<{ files: { path: string; bytes: number; sha256?: string }[] }>()).files
+    // A runner that doesn't ask parses the listing strictly: a field it doesn't know would fail its every run.
+    for (const f of await list()) expect(Object.keys(f)).toEqual(['path', 'bytes'])
+    const named = (await list({ 'x-inhouse-probe': '1' })).filter(f => f.sha256 !== undefined)
+    for (const f of named) expect(f.sha256).toBe(shas.get(f.path))
+    const unread: string[] = []
+    for (const [path, hash] of shas) {
+      touched = 0
+      const res = await handleEgress(egressRequest(`/files/${path}`, { method: 'GET', headers: { 'x-inhouse-sha256': hash } }), h.deps, capture)
+      await res.body?.cancel()
+      if (res.status === 304 && touched === 0) unread.push(path)
+    }
+    const typeOf = (path: string) => types[Number(path.slice('outputs/f'.length))]!
+    expect(named.map(f => f.path).sort()).toEqual(unread.sort())
+    expect(unread.map(typeOf).sort()).toEqual(['application/pdf', ...FILE_CAPS.allowedTypes.filter(t => t.includes('openxmlformats')), ...TOOL_VIDEO_TYPES].sort())
   })
 
   it('an HTML or SVG file is text to the leak check: served and captured even with its own hash, never 304', async () => {
