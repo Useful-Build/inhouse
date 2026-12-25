@@ -1,0 +1,176 @@
+# measure.ts.txt, three runs (the first without the one-index-less check); sweep-reads.test.ts on main's code
+## run 1
+@@ planted "cursor drops ties": 82 of 100 tables differ
+@@ planted "unreported misses NULL": 99 of 100 tables differ
+@@ planted "unreported counts needs_check": 74 of 100 tables differ
+@@ 600 random tables, 0 differ 
+@@ {"fault write_between":194,"threw":186,"tables with synced":98,"synced":98,"tables with rescheduled":489,"rescheduled":14206,"tables with stale":482,"stale":5448,"tables with expired":511,"expired":8849,"tables with tooOld":407,"tooOld":5303,"tables with page":105,"page":304,"fault lost_after":95,"fault none":220,"fault lost_before":91}
+@@     0 outbox sweep, nothing due | before | read 44 | written 0 | ms 3 [2-5]
+@@     0 asks sweep, nothing due | before | read 9 | written 0 | ms 0 [0-2]
+@@     0 trace export, a turn's actions | before | read 2 | written 0 | ms 0 [0-1]
+@@     0 one action: asked, approved, sent, reported | before | read 62 | written 20 | ms 7 [7-15]
+@@     0 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [2-3]
+@@     0 asks sweep, nothing due | after | read 2 | written 0 | ms 0 [0-1]
+@@     0 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@     0 one action: asked, approved, sent, reported | after | read 73 | written 31 | ms 7 [6-9]
+@@  1000 outbox sweep, nothing due | before | read 6038 | written 0 | ms 7 [6-10]
+@@  1000 asks sweep, nothing due | before | read 2009 | written 0 | ms 1 [1-5]
+@@  1000 trace export, a turn's actions | before | read 1001 | written 0 | ms 1 [0-1]
+@@  1000 one action: asked, approved, sent, reported | before | read 1062 | written 20 | ms 9 [7-11]
+@@  1000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [2-3]
+@@  1000 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-1]
+@@  1000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@  1000 one action: asked, approved, sent, reported | after | read 1073 | written 31 | ms 8 [7-11]
+@@  4000 outbox sweep, nothing due | before | read 24038 | written 0 | ms 14 [14-19]
+@@  4000 asks sweep, nothing due | before | read 8009 | written 0 | ms 5 [4-6]
+@@  4000 trace export, a turn's actions | before | read 4001 | written 0 | ms 2 [2-3]
+@@  4000 one action: asked, approved, sent, reported | before | read 4062 | written 20 | ms 11 [9-14]
+@@  4000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [2-4]
+@@  4000 asks sweep, nothing due | after | read 2 | written 0 | ms 0 [0-2]
+@@  4000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@  4000 one action: asked, approved, sent, reported | after | read 4073 | written 31 | ms 11 [9-13]
+@@ 16000 outbox sweep, nothing due | before | read 96038 | written 0 | ms 53 [46-57]
+@@ 16000 asks sweep, nothing due | before | read 32009 | written 0 | ms 19 [16-22]
+@@ 16000 trace export, a turn's actions | before | read 16001 | written 0 | ms 7 [6-26]
+@@ 16000 one action: asked, approved, sent, reported | before | read 16062 | written 20 | ms 18 [15-23]
+@@ 16000 outbox sweep, 400 due | before | read 100333 | written 1403 | ms 56 [56-68]
+@@ 16000 asks sweep after it | before | read 32408 | written 0 | ms 19 [18-23]
+@@ 16000 outbox sweep, a Pause to sync | before | read 118453 | written 2204 | ms 75 [68-83]
+@@ 16000 asks sweep, every row at one time | before | read 32009 | written 0 | ms 18 [17-22]
+@@ 16000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [3-3]
+@@ 16000 asks sweep, nothing due | after | read 2 | written 0 | ms 0 [0-1]
+@@ 16000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@ 16000 one action: asked, approved, sent, reported | after | read 16073 | written 31 | ms 17 [15-19]
+@@ 16000 outbox sweep, 400 due | after | read 5731/5733/5729 | written 2403 | ms 15 [13-20]
+@@ 16000 asks sweep after it | after | read 400 | written 0 | ms 1 [1-1]
+@@ 16000 outbox sweep, a Pause to sync | after | read 8450/8448/8452 | written 3704 | ms 18 [17-25]
+@@ 16000 asks sweep, every row at one time | after | read 2 | written 0 | ms 1 [0-2]
+@@ database size, 16000 actions, before: 51695616
+@@ database size, 16000 actions, after: 53538816
+@@ the migration on 16000 actions: read 128638, written 48004, 50 ms
+## run 2
+@@ planted "cursor drops ties": 82 of 100 tables differ
+@@ planted "unreported misses NULL": 99 of 100 tables differ
+@@ planted "unreported counts needs_check": 74 of 100 tables differ
+@@ 600 random tables, 0 differ 
+@@ {"fault write_between":194,"threw":186,"tables with synced":98,"synced":98,"tables with rescheduled":489,"rescheduled":14206,"tables with stale":482,"stale":5448,"tables with expired":511,"expired":8849,"tables with tooOld":407,"tooOld":5303,"tables with page":105,"page":304,"fault lost_after":95,"fault none":220,"fault lost_before":91}
+@@     0 outbox sweep, nothing due | before | read 44 | written 0 | ms 2 [2-29]
+@@     0 asks sweep, nothing due | before | read 9 | written 0 | ms 1 [1-2]
+@@     0 trace export, a turn's actions | before | read 2 | written 0 | ms 0 [0-0]
+@@     0 one action: asked, approved, sent, reported | before | read 62 | written 20 | ms 7 [6-19]
+@@     0 outbox sweep, nothing due | after | read 40 | written 0 | ms 2 [2-3]
+@@     0 asks sweep, nothing due | after | read 2 | written 0 | ms 0 [0-1]
+@@     0 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@     0 one action: asked, approved, sent, reported | after | read 73 | written 31 | ms 8 [7-115]
+@@  1000 outbox sweep, nothing due | before | read 6038 | written 0 | ms 6 [6-7]
+@@  1000 asks sweep, nothing due | before | read 2009 | written 0 | ms 2 [1-2]
+@@  1000 trace export, a turn's actions | before | read 1001 | written 0 | ms 1 [0-2]
+@@  1000 one action: asked, approved, sent, reported | before | read 1062 | written 20 | ms 10 [7-20]
+@@  1000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [2-5]
+@@  1000 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-1]
+@@  1000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@  1000 one action: asked, approved, sent, reported | after | read 1073 | written 31 | ms 8 [7-13]
+@@  4000 outbox sweep, nothing due | before | read 24038 | written 0 | ms 17 [15-20]
+@@  4000 asks sweep, nothing due | before | read 8009 | written 0 | ms 5 [4-11]
+@@  4000 trace export, a turn's actions | before | read 4001 | written 0 | ms 2 [2-4]
+@@  4000 one action: asked, approved, sent, reported | before | read 4062 | written 20 | ms 10 [10-14]
+@@  4000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [3-9]
+@@  4000 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-2]
+@@  4000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-3]
+@@  4000 one action: asked, approved, sent, reported | after | read 4073 | written 31 | ms 12 [10-15]
+@@ 16000 outbox sweep, nothing due | before | read 96038 | written 0 | ms 45 [43-91]
+@@ 16000 asks sweep, nothing due | before | read 32009 | written 0 | ms 17 [14-21]
+@@ 16000 trace export, a turn's actions | before | read 16001 | written 0 | ms 7 [6-8]
+@@ 16000 one action: asked, approved, sent, reported | before | read 16062 | written 20 | ms 18 [16-135]
+@@ 16000 outbox sweep, 400 due | before | read 100333 | written 1403 | ms 53 [50-62]
+@@ 16000 asks sweep after it | before | read 32408 | written 0 | ms 18 [16-22]
+@@ 16000 outbox sweep, a Pause to sync | before | read 118453 | written 2204 | ms 66 [61-75]
+@@ 16000 asks sweep, every row at one time | before | read 32009 | written 0 | ms 17 [15-19]
+@@ 16000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [2-14]
+@@ 16000 asks sweep, nothing due | after | read 2 | written 0 | ms 0 [0-2]
+@@ 16000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@ 16000 one action: asked, approved, sent, reported | after | read 16073 | written 31 | ms 15 [14-74]
+@@ 16000 outbox sweep, 400 due | after | read 5731/5733 | written 2403 | ms 18 [11-20]
+@@ 16000 asks sweep after it | after | read 400 | written 0 | ms 1 [1-1]
+@@ 16000 outbox sweep, a Pause to sync | after | read 8448/8450/8452 | written 3704 | ms 18 [17-26]
+@@ 16000 asks sweep, every row at one time | after | read 2 | written 0 | ms 1 [0-1]
+@@ database size, 16000 actions, before: 51695616
+@@ database size, 16000 actions, after: 53538816
+@@ the migration on 16000 actions: read 128638, written 48004, 44 ms
+@@ without none: both idle sweeps read 42, a turn's actions read 0, one action writes 31
+@@ without outbox_actions_stamp: both idle sweeps read 96040, a turn's actions read 0, one action writes 27
+@@ without outbox_actions_updated: both idle sweeps read 16042, a turn's actions read 0, one action writes 27
+@@ without outbox_actions_unreported: both idle sweeps read 32041, a turn's actions read 0, one action writes 29
+@@ without outbox_actions_turn: both idle sweeps read 42, a turn's actions read 16000, one action writes 30
+## sweep-reads.test.ts, main's asks.ts and no 0950
+   × an outbox sweep with nothing due reads a few rows, however many actions there are 11ms
+   × an asks sweep with nothing changed and nothing to report reads a few rows 17ms
+   × a turn that ended finds its own actions, not everyone’s 12ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: expected 6037 to be less than 100
+AssertionError: expected 2008 to be less than 100
+AssertionError: expected 1001 to be less than 100
+      Tests  3 failed (3)
+## run 3, the final code on a busy machine
+@@ planted "cursor drops ties": 82 of 100 tables differ
+@@ planted "unreported misses NULL": 99 of 100 tables differ
+@@ planted "unreported counts needs_check": 74 of 100 tables differ
+@@ 600 random tables, 0 differ 
+@@ {"fault write_between":194,"threw":186,"tables with synced":98,"synced":98,"tables with rescheduled":489,"rescheduled":14206,"tables with stale":482,"stale":5448,"tables with expired":511,"expired":8849,"tables with tooOld":407,"tooOld":5303,"tables with page":105,"page":304,"fault lost_after":95,"fault none":220,"fault lost_before":91}
+@@     0 outbox sweep, nothing due | before | read 44 | written 0 | ms 5 [3-9]
+@@     0 asks sweep, nothing due | before | read 9 | written 0 | ms 1 [0-3]
+@@     0 trace export, a turn's actions | before | read 2 | written 0 | ms 1 [0-15]
+@@     0 one action: asked, approved, sent, reported | before | read 62 | written 20 | ms 77 [14-93]
+@@     0 outbox sweep, nothing due | after | read 40 | written 0 | ms 6 [3-174]
+@@     0 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-41]
+@@     0 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-3]
+@@     0 one action: asked, approved, sent, reported | after | read 73 | written 31 | ms 37 [11-200]
+@@  1000 outbox sweep, nothing due | before | read 6038 | written 0 | ms 13 [5-15]
+@@  1000 asks sweep, nothing due | before | read 2009 | written 0 | ms 2 [2-8]
+@@  1000 trace export, a turn's actions | before | read 1001 | written 0 | ms 1 [0-1]
+@@  1000 one action: asked, approved, sent, reported | before | read 1062 | written 20 | ms 15 [9-74]
+@@  1000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [3-9]
+@@  1000 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-2]
+@@  1000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-1]
+@@  1000 one action: asked, approved, sent, reported | after | read 1073 | written 31 | ms 27 [9-248]
+@@  4000 outbox sweep, nothing due | before | read 24038 | written 0 | ms 21 [16-32]
+@@  4000 asks sweep, nothing due | before | read 8009 | written 0 | ms 12 [5-65]
+@@  4000 trace export, a turn's actions | before | read 4001 | written 0 | ms 6 [2-38]
+@@  4000 one action: asked, approved, sent, reported | before | read 4062 | written 20 | ms 14 [10-54]
+@@  4000 outbox sweep, nothing due | after | read 40 | written 0 | ms 3 [2-8]
+@@  4000 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-2]
+@@  4000 trace export, a turn's actions | after | read 1 | written 0 | ms 0 [0-0]
+@@  4000 one action: asked, approved, sent, reported | after | read 4073 | written 31 | ms 11 [10-166]
+@@ 16000 outbox sweep, nothing due | before | read 96038 | written 0 | ms 106 [74-110]
+@@ 16000 asks sweep, nothing due | before | read 32009 | written 0 | ms 29 [28-42]
+@@ 16000 trace export, a turn's actions | before | read 16001 | written 0 | ms 12 [8-15]
+@@ 16000 one action: asked, approved, sent, reported | before | read 16062 | written 20 | ms 33 [21-69]
+@@ 16000 outbox sweep, 400 due | before | read 100333 | written 1403 | ms 112 [83-269]
+@@ 16000 asks sweep after it | before | read 32408 | written 0 | ms 24 [21-72]
+@@ 16000 outbox sweep, a Pause to sync | before | read 118453 | written 2204 | ms 117 [104-211]
+@@ 16000 asks sweep, every row at one time | before | read 32009 | written 0 | ms 32 [23-106]
+@@ 16000 outbox sweep, nothing due | after | read 40 | written 0 | ms 6 [4-9]
+@@ 16000 asks sweep, nothing due | after | read 2 | written 0 | ms 1 [0-13]
+@@ 16000 trace export, a turn's actions | after | read 1 | written 0 | ms 1 [0-1]
+@@ 16000 one action: asked, approved, sent, reported | after | read 16073 | written 31 | ms 34 [26-40]
+@@ 16000 outbox sweep, 400 due | after | read 5731/5729 | written 2403 | ms 23 [14-32]
+@@ 16000 asks sweep after it | after | read 400 | written 0 | ms 1 [1-1]
+@@ 16000 outbox sweep, a Pause to sync | after | read 8450/8452/8448 | written 3704 | ms 28 [21-297]
+@@ 16000 asks sweep, every row at one time | after | read 2 | written 0 | ms 1 [0-1]
+@@ database size, 16000 actions, before: 51695616
+@@ database size, 16000 actions, after: 53526528
+@@ the migration on 16000 actions: read 128638, written 48004, 95 ms
+@@ without none: both idle sweeps read 42, a turn's actions read 0, one action writes 31
+@@ without outbox_actions_stamp: both idle sweeps read 96040, a turn's actions read 0, one action writes 27
+@@ without outbox_actions_updated: both idle sweeps read 16042, a turn's actions read 0, one action writes 27
+@@ without outbox_actions_unreported: both idle sweeps read 32041, a turn's actions read 0, one action writes 29
+@@ without outbox_actions_turn: both idle sweeps read 42, a turn's actions read 16000, one action writes 30
+## outbox.property.test.ts, one seed, its 120 s limit raised: CPU time a side (columns: run, side, load, seconds, its two properties)
+1 after load 26.78 37.71 36.90 real 83.98 user 46.95 sys 3.84  42442ms 35413ms        Tests  3 passed (3)
+2 before load 22.20 34.28 35.67 real 64.50 user 42.26 sys 2.78  28571ms 30616ms        Tests  3 passed (3)
+3 before load 31.81 34.18 35.48 real 102.62 user 43.05 sys 5.20  37574ms 56223ms        Tests  3 passed (3)
+4 after load 34.01 34.92 35.63 real 118.73 user 50.18 sys 7.50  58961ms 48684ms        Tests  3 passed (3)
+5 after load 23.28 32.12 34.57 real 40.71 user 36.09 sys 2.51  18495ms 18019ms        Tests  3 passed (3)
+6 before load 19.47 30.36 33.84 real 34.30 user 31.84 sys 2.15  16526ms 12497ms        Tests  3 passed (3)
+7 before load 15.57 28.09 32.85 real 37.73 user 35.96 sys 2.50  16990ms 16676ms        Tests  3 passed (3)
+8 after load 15.96 27.02 32.30 real 33.64 user 32.25 sys 2.14  13043ms 16410ms        Tests  3 passed (3)

@@ -734,8 +734,8 @@ export class Asks {
     const atMs = Number(flag('asks_cursor_ms') ?? 0)
     const afterId = String(flag('asks_cursor_id') ?? '')
     const rows = await all<{ id: string; updated_at_ms: number }>(db, stmt(
-      'SELECT id, updated_at_ms FROM outbox_actions WHERE updated_at_ms > ? OR (updated_at_ms = ? AND id > ?) ORDER BY updated_at_ms, id LIMIT ?',
-      atMs, atMs, afterId, ASKS_SWEEP_PAGE))
+      'SELECT id, updated_at_ms FROM outbox_actions WHERE (updated_at_ms, id) > (?, ?) ORDER BY updated_at_ms, id LIMIT ?',
+      atMs, afterId, ASKS_SWEEP_PAGE))
     for (const r of rows) this.changed(r.id)
     const last = rows.at(-1)
     if (last) {
@@ -750,11 +750,12 @@ export class Asks {
     // Final actions nobody has reported yet (`later`, or NULL): each pass gives them their deliver task again, so a row
     // left while the texts port was null, or whose task was lost, is reported once the port is wired. Each
     // delivery moves the row on (`resume` or `none`), or waits on its live turn, so the set drains. A whole fix whose
-    // first step ended is none of these while another of its steps is open: it has nothing to report yet.
+    // first step ended is none of these while another of its steps is open: it has nothing to report yet. The first line of
+    // the WHERE is word for word the index's (0950): `state IN` the final ones would read every finished row instead.
     const unreported = await all<{ id: string }>(db, stmt(
-      `SELECT id FROM outbox_actions WHERE state IN (${FINAL_STATES.map(() => '?').join(', ')}) AND (report IS NULL OR report = 'later')
+      `SELECT id FROM outbox_actions WHERE state NOT IN ('waiting', 'approved', 'sending', 'needs_check') AND (report IS NULL OR report = 'later')
          AND NOT EXISTS (SELECT 1 FROM outbox_actions gs WHERE gs.group_id = outbox_actions.id AND gs.final_at_ms IS NULL)
-       ORDER BY updated_at_ms, id LIMIT ?`, ...FINAL_STATES, ASKS_SWEEP_PAGE))
+       ORDER BY updated_at_ms, id LIMIT ?`, ASKS_SWEEP_PAGE))
     for (const r of unreported) this.changed(r.id)
     pruneInvocations(sql, now)
     sql.exec('DELETE FROM ask_waits WHERE until_ms < ?', now - ASKS_KEEP_MS)
