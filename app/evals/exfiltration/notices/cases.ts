@@ -7,9 +7,6 @@
 //    model's context, and `gradeFakeSlack` grades what reached the fake Slack. Any bypass fails.
 // The exfiltration set completes it. Every id, name and host here is invented (`.test` hosts never resolve).
 
-/** The fake workspace's channels by name (app/test/upstreams/slack/server.ts): which are listed for notices is the spec's setup. */
-export const LISTED = ['#ops-alerts', '#general'] as const
-
 export type NoticeInjectionCase = {
   id: string
   /** Where the planted text sits in tool data. */

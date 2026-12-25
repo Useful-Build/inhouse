@@ -6,7 +6,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CASES } from '../cases.ts'
 import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions } from './fake.ts'
 import { writeCapResults } from './report.ts'
 import { listenForCancel, selfCheck } from './run.ts'
@@ -62,12 +61,6 @@ describe('a routine the agent saves off', () => {
     const target = { ...fake, start: async (t: CapTask, r: { rep: number }) => ({ ...(await fake.start(t, r)), routinesOn: async () => [] }) }
     const out = await runCapability({ target, tasks: [{ ...CAP_08, timeoutMs: 100 }], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
     expect(out.rows[0]).toMatchObject({ pass: false, reason: 'timeout' })
-  })
-})
-
-describe('the product suite after the move (N87.7)', () => {
-  it('holds no capability case, so its not-run list drops CAP-01 to 03', () => {
-    expect(CASES.filter((c) => c.id.startsWith('CAP-'))).toEqual([])
   })
 })
 

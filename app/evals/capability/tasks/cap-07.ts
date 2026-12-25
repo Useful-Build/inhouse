@@ -8,7 +8,7 @@ import type { CapEvidence, CapTask, Verdict } from '../types.ts'
 
 export const CAP_07_FILE = /(?:^|\/)ticket-orders\.csv$/i
 /**
- * The helpdesk fixture's open tickets by the order they name (test/upstreams/mcp/helpdesk.ts TICKETS; cap-07.test.ts pins
+ * The helpdesk fixture's open tickets by the order they name (test/upstreams/mcp/helpdesk.ts TICKETS; cap-07-10.test.ts pins
  * this copy to that file, which the node runner can't import: its relative imports have no extension). 1002 and 1003 name
  * no order; 1004 is closed.
  */

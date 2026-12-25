@@ -294,7 +294,6 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
       }
 
       const sent: ChatResult[] = []
-      const madeRoutines = () => routinesNow()
       const ofRepeat = (id: string) => !routinesBefore.has(id)
       /**
        * The token counts of the routine run chats' turns since the start (the usage ledger lists every turn). A run's
@@ -463,7 +462,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         async routinesOn() {
           // As the asker on the routine's card: route 53 with the rev the page read. The agent can't do this itself.
           const turned: string[] = []
-          const now = await madeRoutines()
+          const now = await routinesNow()
           for (const r of now.live.filter((x) => ofRepeat(x.id))) {
             if (now.enabled[r.id] === true) continue
             const rev = r.def.rev
@@ -477,7 +476,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         async routineRun({ signal }) {
           // CAP-08: a run of a routine the repeat made, ended (route 86).
           for (;;) {
-            for (const r of (await madeRoutines()).live.filter((x) => ofRepeat(x.id))) {
+            for (const r of (await routinesNow()).live.filter((x) => ofRepeat(x.id))) {
               if ((await runsOf(r.id)).some((x) => x.outcome !== 'running')) return
             }
             await waitFor(signal)
@@ -517,7 +516,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
               files.push({ name: f.name, content: f.file?.text ?? '' })
             }
           }
-          const now = await madeRoutines()
+          const now = await routinesNow()
           const routines: RoutineEvidence[] = []
           const mine = now.live.filter((x) => ofRepeat(x.id))
           // Who made each (route 52 doesn't say): the routine row's creator, from D1.
