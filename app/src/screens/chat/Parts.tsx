@@ -2,7 +2,7 @@
 // routines and skills as inset blocks, the "worked for" row, the not-in-this-stage pill, the error line and suggested
 // questions. The card itself is the thread's (Chats.tsx): a part draws no card of its own. A draft to approve is the
 // exception: it is its own card after the answer's (`ApprovalCard`), drawn by the thread. The sources row is `SourcesRow`.
-import { useContext, useEffect, useLayoutEffect } from 'react'
+import { memo, useContext, useEffect, useLayoutEffect } from 'react'
 import type { MessagePart } from '../../agent/types'
 import { parseHostlist } from '../../../shared/contract/settings-table'
 import { withoutJobDoneLine } from '../../../shared/job-done-line'
@@ -91,8 +91,10 @@ export type LiveBlock = { turnId: string; block: number }
  * region, so while stored words are still being revealed the part tells the log it is busy (`onBusy`, which sets aria-busy
  * on the log itself: the one place a screen reader looks), and the whole text is announced once, when it is all there.
  * While live the thread sets that itself (its status line says `words`), so a batch of words never redraws the thread.
+ * `memo` with React's own comparison: a thread redraw skips a text none of whose props changed. All else it shows comes
+ * through a hook or a context, which redraw it themselves.
  */
-function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; toolLinks?: readonly string[]; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
+const TextPart = memo(function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; toolLinks?: readonly string[]; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const liveText = useLiveBlock(live === undefined ? undefined : chat, live?.turnId, live?.block)
   // A stored answer's trailing done line is the job engine's signal, not words for the person: it is drawn
   // without it (the stored text keeps it). Words still being written keep theirs: the turn is not final yet.
@@ -123,7 +125,7 @@ function TextPart({ id, chat, text, live, linksChecked, toolLinks, animate, stre
   return (
     <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} toolLinks={stored ? toolLinks : undefined} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )
-}
+})
 
 /**
  * `animate`: this part is of a turn the view saw running, so its text is revealed (a part from a saved chat isn't). `chat`:
