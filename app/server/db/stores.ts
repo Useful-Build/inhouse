@@ -166,6 +166,8 @@ export interface StoresEnv {
   DB: D1Database
   /** The R2 bucket of photos (wrangler config `FILES`); the health signals list it (backups, the deletion log). */
   FILES: PhotoStoreDeps['files'] & Pick<KeyedBucket, 'list'>
+  /** Cloudflare Images, for the Library's small pictures. Absent: its cards and rows draw the originals. */
+  IMAGES?: ImagesBinding
   AUDIT_HASH_KEY?: string
   /** The hub's read and connect sides, for a running store check's sources on Today. Absent: the store's sources alone. */
   HUB?: unknown
@@ -218,7 +220,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
 
     routines: routineStore({ db }),
 
-    library: libraryStore({ db, bucket: env.FILES }),
+    library: libraryStore({ db, bucket: env.FILES, images: env.IMAGES }),
     connectors: connectorAccountStore({ db, hook }),
     notify: notifyChannelStore({ db, hook }),
     slack: slackStore({ db }),

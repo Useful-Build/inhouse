@@ -32,7 +32,9 @@ Library: gallery cards
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
-            or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
+            or chart sits whole on a white card; a PNG or JPEG of 100 KB to 20 MB draws its small copy, a 960 px WebP
+            from route 172 made on its first view and kept, here and in a list row, and the original where there's no
+            small copy or it can't be had; the viewer always opens the original), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
             `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view and asked
             for its page once, with no separate status read; a frame that errors or hasn't loaded in 30 s shows the HTML
@@ -49,7 +51,9 @@ Library: gallery cards
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
-            src/screens/library/Previews.test.ts (an HTML card asks for its page once, through its frame, a list
+            server/files/small-picture.test.ts (one transform a picture, every case that draws the original, who gets a
+            copy and when it goes), ops/coverage/chat-watch-connectors/small-pictures.test.ts (a copy goes with its
+            original in every data job), src/screens/library/Previews.test.ts (a card falls back to the original; an HTML card asks for its page once, through its frame, a list
             read again keeps the same frame; a frame that never loads shows the HTML icon face at the deadline, one
             that loads in time keeps its miniature, and one that errors shows the icon),
             src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
@@ -57,7 +61,8 @@ Library: gallery cards
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
             previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
             first page with no CSP violation)
-  Gaps:     a stalled read is left running after its deadline (the queue stops waiting for it; the fetch isn't
+  Gaps:     no spec draws a small copy made by the real Images binding (the tests use a stand-in, and the test build has no
+            binding); a GIF or WebP always draws its original; a stalled read is left running after its deadline (the queue stops waiting for it; the fetch isn't
             cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
             sheets are drawn from their `doc` and `table` data), so no spec draws a deck or workbook yet; the keyboard focus ring on a
             tile has no assertion of its own (the visual baselines show it only if a run focuses a card); Word text

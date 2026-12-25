@@ -20,13 +20,14 @@ import { recordActivity } from '../activity/store.ts'
 import type { ActivityGuard } from '../activity/store.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import { writeStamp } from '../db/ids.ts'
-import { libraryKey } from '../db/r2-keys.ts'
+import { libraryKey, smallPictureKey } from '../db/r2-keys.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import { all, first, storage, stmt } from '../db/sql.ts'
 import { newFileId, streamFile } from '../files-io/bytes.ts'
 import type { FileRefusal } from '../files-io/bytes.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES } from '../files-io/caps.ts'
 import { TEXT_PREVIEW_MAX, TEXT_PREVIEW_TYPES, completeUtf8 } from './kinds.ts'
+import { hasSmallPicture, smallPicture } from './small-picture.ts'
 import { safeError } from '../safe-error.ts'
 
 /** One listed file, from either source, with what its card needs. */
@@ -139,7 +140,7 @@ const STILL_AT = `(SELECT COUNT(*) FROM json_each(?) j LEFT JOIN library_marks k
 
 export type WriteOutcome = { ok: LibraryRow[] } | { not_found: true } | { conflict: LibraryRow[] }
 
-export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get' | 'delete'> }) {
+export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get' | 'delete'>; images?: ImagesBinding }) {
   /** The listed files with these ids (deleted or not), by id. */
   async function resolve(ids: readonly string[]): Promise<Map<string, LibraryRow>> {
     if (ids.length === 0) return new Map()
@@ -198,6 +199,11 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       const now = await resolve(ids)
       if (ids.some(id => !now.has(id))) return { not_found: true }
       return { conflict: ids.map(id => now.get(id)!) }
+    }
+    if (to === 'deleted') {
+      const pictures = rows.filter(hasSmallPicture).map(r => smallPictureKey(r.r2_key))
+      // Best effort: no route serves a deleted file's copy, and the nightly Library job removes one left behind.
+      if (pictures.length > 0) await storage('R2', () => bucket.delete(pictures)).catch((err: unknown) => console.error({ event: 'small_picture_delete_failed', files: pictures.length, error: safeError(err) }))
     }
     const after = await resolve(ids)
     return { ok: ids.map(id => after.get(id)!) }
@@ -282,6 +288,14 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
     async readObject(row: Pick<LibraryRow, 'r2_key'>, range?: { offset: number; length: number }): Promise<{ body: ReadableStream; size: number } | null> {
       const o = await storage('R2', () => bucket.get(row.r2_key, range ? { range } : undefined))
       return o ? { body: o.body, size: o.size } : null
+    },
+
+    /** True when this picture's card and row draw a small copy: the Images binding is here and the picture is worth one. */
+    hasSmallPicture: (row: LibraryRow): boolean => images !== undefined && hasSmallPicture(row),
+    /** A live picture's small copy, made on its first view; null when there's none to give (the caller sends the original). */
+    async smallPicture(row: LibraryRow): Promise<{ body: ReadableStream | ArrayBuffer; size: number } | null> {
+      if (images === undefined || !hasSmallPicture(row)) return null
+      return smallPicture({ images, bucket, stillLive: async () => (await resolve([row.id])).get(row.id)?.deleted_at_ms === null }, row)
     },
 
     /**

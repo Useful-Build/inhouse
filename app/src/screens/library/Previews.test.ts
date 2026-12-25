@@ -60,6 +60,30 @@ describe('an HTML preview', () => {
   })
 })
 
+describe('a picture on a gallery card', () => {
+  const photo = (small?: string) => ({
+    id: 'p1', rev: 1, name: 'p1.jpg', type: 'JPG', kind: 'images', size: '6 MB', at: 0, from: 'You', src: '/api/library/p1/download', ...(small ? { small } : {}),
+  }) as unknown as LibraryFile
+  const show = (file: LibraryFile) => act(() => root.render(createElement(TooltipProvider, null,
+    createElement(GalleryCard, { file, selecting: false, on: false, onClick: () => {}, menu: null }))))
+  const drawn = () => host.querySelector('img')?.getAttribute('src')
+
+  test('draws its small copy, and the picture itself once the copy can\'t be had', () => {
+    show(photo('/api/library/p1/preview'))
+    expect(drawn()).toBe('/api/library/p1/preview')
+    act(() => { host.querySelector('img')!.dispatchEvent(new Event('error')) })
+    expect(drawn()).toBe('/api/library/p1/download')
+    // The list read again doesn't ask for the failed copy again.
+    show(photo('/api/library/p1/preview'))
+    expect(drawn()).toBe('/api/library/p1/download')
+  })
+
+  test('draws the picture itself when the server names no small copy', () => {
+    show(photo())
+    expect(drawn()).toBe('/api/library/p1/download')
+  })
+})
+
 describe('an HTML gallery card', () => {
   const stubObservers = () => {
     vi.stubGlobal('ResizeObserver', class {
