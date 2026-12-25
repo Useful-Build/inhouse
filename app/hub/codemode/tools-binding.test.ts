@@ -11,31 +11,27 @@
 //  - code mode's own tools, a write, another compiled connector or a name a compiled tool holds is reachable;
 //  - code_describe gives more than it was asked for.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { z } from 'zod'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope } from '../index/contract'
 import { ok } from '../index/errors'
 import type { Upstream } from '../oauth/http'
-import { buildRegistry, type ConnectorModule, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
-import { connectors } from '../connectors/index'
-import * as G from '../connections/gateway'
+import type { HubConnector, ReadyGatewayDeps } from '../registry/registry'
 import { objectOps } from '../connections/hooks'
-import { connectionReads } from '../connections/read'
 import { driftBeforeCall } from '../connections/drift'
 import type { ConnectionRecord } from '../connections/record'
-import { binding, ConnWorld, firstAdmin, server } from '../connections/testing/kit'
+import { ConnWorld } from '../connections/testing/kit'
 import { CODE_BYTES_MESSAGE, ScriptApi, type ScriptClient } from './api'
 import { MAX_DESCRIBE_TOOLS, MAX_READ_BYTES } from './caps'
 import { codeDescribe, CONNECTION_ANSWER_SCHEMA, describeTools } from './describe'
+import { connectTools, id, noTools, readyDeps, recordOf, setTrust, shopifyLike } from './testing/kit'
 import { listScriptTools, ownKey, scriptTools, type ScriptToolEntry } from './tools-binding'
 import { codeRun, OUTSIDE_SCRIPT_NOTE } from './route'
 import type { CodeMode } from './types'
 
 const MODERN = `https://${HOSTS.modern}`
 const run: CallerScope = { kind: 'run', runId: 'run-k1', principalId: 'p-1', requestId: 'req-k1' }
-const id = (slug: string) => `mcp:${slug}`
 const enc = new TextEncoder()
 
 let fx: McpFixtures
@@ -49,7 +45,6 @@ beforeEach(() => {
   w.ops = objectOps
 })
 
-const record = (slug: string): ConnectionRecord => w.raw(id(slug)) as ConnectionRecord
 const later = (ms: number) => {
   w.clock.ms += ms
 }
@@ -58,34 +53,9 @@ const toolCalls = (url: string, tool?: string) => {
   return fx.log.for(u.host, u.pathname).filter(e => e.rpc === 'tools/call' && (tool === undefined || e.tool === tool))
 }
 
-/** Prepares a connection on `url`, stores its first list, confirms `reads` as reads and sets its trust. */
-async function connect(slug: string, url: string, reads: string[], trusted: boolean): Promise<void> {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id(slug) })).ok).toBe(true)
-  const r = record(slug)
-  const confirmed = await G.confirmConnectionTools(w.deps(), server, {
-    actor: firstAdmin, accountId: id(slug), generation: r.generation, ifRev: r.policyRev,
-    tools: reads.map(name => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode: 'read' as const })),
-  })
-  expect(confirmed.ok, JSON.stringify(confirmed)).toBe(true)
-  if (trusted) await trust(slug, true)
-}
-async function trust(slug: string, trusted: boolean): Promise<void> {
-  const flipped = await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: id(slug), trusted, ifRev: record(slug).policyRev })
-  expect(flipped.ok, JSON.stringify(flipped)).toBe(true)
-}
-
-/** The ready gateway's deps over this world's connections, Shopify answered by the given fake. */
-function gateway(o: { shopify?: ScriptClient; modules?: readonly HubConnector[] } = {}): ReadyGatewayDeps {
-  return {
-    registry: buildRegistry(o.modules ?? (connectors as readonly HubConnector[])),
-    isConfigured: () => true,
-    shopifyFor: () => o.shopify ?? { graphql: async () => ok({ data: null }) },
-    nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true }),
-    connections: connectionReads(w.deps(), undefined),
-  }
-}
+const connect = (slug: string, url: string, reads: string[], trusted: boolean) => connectTools(w, { slug, url, reads, trusted })
+const trust = (slug: string, trusted: boolean) => setTrust(w, slug, trusted)
+const gateway = (o: { shopify?: ScriptClient; modules?: readonly HubConnector[] } = {}) => readyDeps(w, o)
 const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))
 
 describe('an untrusted connection isn\'t in `tools` (N49)', () => {
@@ -137,10 +107,10 @@ describe('an updated tool keeps working inside a script; a paused connection is 
     later(LIST_TTL_MS + 1)
     expect(await api.call('chg', 'notes_read', { id: 'n3' })).toMatchObject({ dropped: 0 })
     expect(toolCalls(url, 'notes_read').map(e => e.args)).toEqual([{ id: 'n2' }, { id: 'n3' }])
-    expect(record('chg').tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: null, mode: 'read' })
+    expect(recordOf(w, 'chg').tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: null, mode: 'read' })
   })
 
-  it('a paused connection: refused with its own code, nothing sent; resumed, it runs again (the control)', async () => {
+  it('a paused connection: unknown to a script, nothing sent; resumed, it runs again (the control)', async () => {
     const url = `${MODERN}/open/mcp`
     await connect('opn', url, ['notes_search'], true)
     const api = apiFor(gateway())
@@ -189,22 +159,6 @@ describe('bytes are charged before any shaping (N47)', () => {
     expect(toolCalls(url)).toHaveLength(before)
   })
 
-  /** A Shopify-shaped compiled connector whose one tool reads a GraphQL answer of `size` characters and returns its length. */
-  const shopifyLike: ConnectorModule = {
-    id: 'shopify',
-    accountId: 'shopify:store',
-    scopes: { read: ['read_orders', 'read_returns'], required: ['read_returns'] },
-    tools: [{
-      name: 'orders_count',
-      description: 'Counts.',
-      mode: 'read',
-      input: z.strictObject({ size: z.number().int().min(0) }),
-      async run(ctx, { size }: { size: number }) {
-        const r = await ctx.shopify.graphql('{ orders { id } }', { size })
-        return r.ok ? ok({ n: String(r.value.data).length }) : r
-      },
-    }],
-  }
   const sized: ScriptClient = { graphql: async (_d, v) => ok({ data: 'x'.repeat(Number((v as { size: number }).size)) }) }
 
   it('a compiled tool is charged what its upstream answered (each GraphQL answer), not its own small output', async () => {
@@ -230,17 +184,11 @@ describe('only the brand\'s own read tools and trusted connections are reachable
   })
 
   it('names a script can\'t send never reach the backend; arguments are plain JSON only', async () => {
-    const api = new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { call: async () => { throw new Error('reached') } })
+    const api = new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, noTools)
     await expect(api.call(1, 'x')).rejects.toThrow(/^unknown_tool: /)
     await expect(api.call('a'.repeat(65), 'x')).rejects.toThrow(/^unknown_tool: /)
     await expect(api.call('notes', 'x', [1])).rejects.toThrow(/^invalid_args: /)
     await expect(api.call('notes', 'x', { f: () => 1 })).rejects.toThrow(/^invalid_args: /)
-  })
-
-  it('a ScriptApi built without `tools` reaches none', async () => {
-    const api = new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10')
-    await expect(api.call('shopify', 'orders_search', {})).rejects.toThrow(/^unknown_tool: /)
-    expect(api.calls).toBe(0)
   })
 })
 

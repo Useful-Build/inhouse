@@ -59,7 +59,7 @@ export function describeTools(entries: readonly ScriptToolEntry[], ask: Describe
   const chosen = matching.slice(0, MAX_DESCRIBE_TOOLS)
   const found = new Set(matching.map(e => e.name))
   return {
-    declarations: generateToolsDeclarations(chosen.map(descriptor), { maxTools: MAX_DESCRIBE_TOOLS }),
+    declarations: generateToolsDeclarations(chosen.map(descriptor)),
     described: chosen.map(e => e.name),
     // Only names we hold are echoed: what was asked for and isn't reachable, never free text.
     missing: asked === null ? [] : [...asked].filter(n => !found.has(n) && HUB_TOOL_NAME.test(n)),
