@@ -4,7 +4,6 @@
 import type { FakeShopifyWriteUpstream } from '../server.js'
 import { numberedIds, userError, type FakeWriteOp } from './types.js'
 
-/** The `$idN` variables in order, stopping at the first gap. */
 /** `mutation <name>($tags: [String!]!, $id0: ID!, ...) { o0: <root>(id: $id0, tags: $tags) { node { id } userErrors { field message } } ... }` */
 function tagsDocument(name: string, root: string, n: number): string {
   const ids = Array.from({ length: n }, (_, i) => `$id${i}: ID!`).join(', ')
