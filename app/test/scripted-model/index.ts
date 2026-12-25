@@ -8,7 +8,7 @@
 // it gets a 400 (`invalid_request_error`, which the CLI doesn't retry) that names the miss, and it is recorded in
 // `misses`, so the test fails loudly instead of the agent improvising or the CLI retrying for minutes.
 //
-// Web-standard APIs only (Request, Response, ReadableStream), so it runs in Node tests and in the harness Worker alike.
+// Web-standard APIs only (Request, Response, ReadableStream), so it runs in Node tests and in a Worker alike.
 
 export const SCRIPTED_MODEL_CANARY = 'inhouse-scripted-model-canary-7f3c9b21'
 import { TITLE_SYSTEM } from '../../shared/chat-title.ts'

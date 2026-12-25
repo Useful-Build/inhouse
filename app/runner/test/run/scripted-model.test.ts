@@ -364,7 +364,7 @@ describe('branches', () => {
     expect(done[0]!.text).toBe('All four parts checked.')
   })
 
-  it('the harness copy of parallel-4 holds until openParallelHold()', async () => {
+  it('the shared copy of parallel-4 holds until openParallelHold()', async () => {
     const model = createScriptedModel(SCENARIOS)
     let answered = false
     const p = model.handle(mainReq(sub(2)), 'parallel-4').then(() => (answered = true))

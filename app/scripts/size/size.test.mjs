@@ -69,14 +69,13 @@ describe('classify', () => {
   })
   const REPO_GENERATED = [
     'app/hub/worker-configuration.d.ts',
-    'app/runner/harness/worker-configuration.d.ts',
     'app/runner/image/lib/chart.umd.min.js',
     'app/server/worker-configuration.d.ts',
     'app/src/ui/icon-manifest.ts',
     'app/test/upstreams/shopify/recordings/fixture/dataset.ts',
     'app/worker-configuration.d.ts',
   ]
-  test('the repo\'s .gitattributes marks the recorded dataset, the 4 worker-configuration files, the icon manifest and the vendored chart bundle, and nothing else', () => {
+  test('the repo\'s .gitattributes marks the recorded dataset, the 3 worker-configuration files, the icon manifest and the vendored chart bundle, and nothing else', () => {
     expect(generatedPatterns(REPO_ATTRIBUTES).sort()).toEqual(REPO_GENERATED)
   })
   test('in the real tracked tree the only skipped code files are the ones .gitattributes lists', () => {

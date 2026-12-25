@@ -1,4 +1,4 @@
-// The scripted scenarios the harness serves (app/runner/harness/). A run names its scenario; each turn answers the
+// The scripted scenarios the tests play. A run names its scenario; each turn answers the
 // request with that many assistant messages before it. Tests that need their own script build one with
 // `createScriptedModel` directly.
 import type { MessagesRequest, Scenario, ScriptedBranch, ScriptedTurn } from './index.ts'
@@ -188,7 +188,7 @@ export function parallelSubagents(hold?: () => Promise<void>): Scenario {
   }
 }
 
-/** The harness's copy holds every subagent's answer until `openParallelHold()`. */
+/** This copy holds every subagent's answer until `openParallelHold()`. */
 let parallelGate: { promise: Promise<void>; open: () => void } = newGate()
 function newGate() {
   let open!: () => void

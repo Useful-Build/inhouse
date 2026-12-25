@@ -1137,11 +1137,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run check:zod
-      # The harness (a local-only Worker that runs the runner under wrangler dev with the scripted model) has its own
-      # package: install and type check it. It's never deployed (it refuses every request without HARNESS_LOCAL_ONLY=1).
-      - name: Harness typecheck
-        working-directory: app/runner/harness
-        run: npm ci && npm run typecheck
       # The image, its start check and the container probes (about 6 minutes) run only when the change reaches them:
       # app/scripts/runner-image-inputs.mjs derives what does from the Dockerfile's COPY, ADD and bind-mount sources, the
       # runner package and the probe bundle's imports, and prints its answer. Always in the merge queue. Never in the fast
