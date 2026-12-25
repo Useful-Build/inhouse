@@ -1,0 +1,27 @@
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+empty store, 1 page | main | {"pages":1,"pagesTheSendWaitedFor":1,"waited":"2.1 (1.2 to 2.6)","plan":"read","sends":1,"order":"reads>send>end","alarmSets":3,"passes":1,"rowsRead":15}
+empty store, 1 page | lanes | {"pages":1,"pagesTheSendWaitedFor":1,"waited":"0.2 (0.2 to 1.0)","plan":"read","sends":1,"order":"send>reads>end","alarmSets":7,"passes":3,"rowsRead":42}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+4 pages | main | {"pages":4,"pagesTheSendWaitedFor":4,"waited":"8.6 (7.1 to 26.6)","plan":"read","sends":1,"order":"reads>send>end","alarmSets":3,"passes":1,"rowsRead":15}
+4 pages | lanes | {"pages":4,"pagesTheSendWaitedFor":0,"waited":"0.2 (0.1 to 0.3)","plan":"read","sends":1,"order":"send>reads>end","alarmSets":7,"passes":3,"rowsRead":42}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+20 pages | main | {"pages":20,"pagesTheSendWaitedFor":20,"waited":"34.1 (29.0 to 39.1)","plan":"read","sends":1,"order":"reads>send>end","alarmSets":3,"passes":1,"rowsRead":15}
+20 pages | lanes | {"pages":20,"pagesTheSendWaitedFor":0,"waited":"0.2 (0.1 to 1.0)","plan":"read","sends":1,"order":"send>reads>end","alarmSets":7,"passes":3,"rowsRead":42}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+38 pages | main | {"pages":38,"pagesTheSendWaitedFor":38,"waited":"78.6 (62.4 to 99.4)","plan":"read","sends":1,"order":"reads>send>end","alarmSets":3,"passes":1,"rowsRead":15}
+38 pages | lanes | {"pages":38,"pagesTheSendWaitedFor":0,"waited":"0.2 (0.1 to 5.7)","plan":"read","sends":1,"order":"send>reads>end","alarmSets":7,"passes":3,"rowsRead":42}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+over the cap, 40 pages then a re-arm | main | {"pages":40,"pagesTheSendWaitedFor":40,"waited":"67.4 (64.6 to 78.2)","plan":"unread","sends":1,"order":"reads>send>end","alarmSets":5,"passes":1,"rowsRead":18}
+over the cap, 40 pages then a re-arm | lanes | {"pages":40,"pagesTheSendWaitedFor":0,"waited":"0.2 (0.1 to 0.4)","plan":"unread","sends":1,"order":"send>reads>end","alarmSets":9,"passes":3,"rowsRead":50}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+38 pages, pressed at page 19 | main | {"pages":38,"pagesTheSendWaitedFor":20,"waited":"29.2 (27.4 to 63.7)","plan":"read","sends":1,"order":"reads>send>end","alarmSets":3,"passes":1,"rowsRead":15}
+38 pages, pressed at page 19 | lanes | {"pages":38,"pagesTheSendWaitedFor":0,"waited":"0.2 (0.1 to 0.3)","plan":"read","sends":1,"order":"send>reads>end","alarmSets":7,"passes":3,"rowsRead":42}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+38 pages, the connection lost at page 10 | main | {"pages":10,"pagesTheSendWaitedFor":10,"waited":"27.1 (19.0 to 38.4)","plan":"unread","sends":1,"order":"reads>send>end","alarmSets":4,"passes":1,"rowsRead":17}
+38 pages, the connection lost at page 10 | lanes | {"pages":10,"pagesTheSendWaitedFor":0,"waited":"0.2 (0.2 to 0.9)","plan":"unread","sends":1,"order":"send>reads>end","alarmSets":8,"passes":3,"rowsRead":46}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+container start of 56 | main | {"waited":"56.4 (56.2 to 57.4)","alarmSets":2,"passes":1,"rowsRead":10}
+container start of 56 | lanes | {"waited":"0.0 (0.0 to 0.2)","alarmSets":3,"passes":1,"rowsRead":13}
+stdout | server/do/brand-agent/zz-measure.test.ts > measures
+20 ordinary tasks | main | {"alarmSets":20,"passes":1,"rowsRead":442}
+20 ordinary tasks | lanes | {"alarmSets":20,"passes":1,"rowsRead":442}

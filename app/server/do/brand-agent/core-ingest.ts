@@ -17,7 +17,7 @@ import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
 import { answerOff } from './called-off.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, STARTING_DEADLINE_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import type { StartWithoutToken } from './run-start.ts'
@@ -53,7 +53,12 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   override async retryPlacement(turnId: string): Promise<void> {
     const t = this.turn(turnId)
-    if (t?.state === 'starting' && t.pool_queued === 1) this.liveOrder.end(turnId)
+    if (t?.state === 'starting' && t.pool_queued === 1) {
+      this.liveOrder.end(turnId)
+      // This attempt may wait out a whole container start, and so do the turns queued behind it. The watchdog runs beside
+      // the retry, so each has a whole deadline from here: one set at the claim could end mid-start.
+      this.sql.exec("UPDATE turns SET starting_deadline_ms = ? WHERE state = 'starting' AND pool_queued = 1", this.d.now() + STARTING_DEADLINE_MS)
+    }
     return super.retryPlacement(turnId)
   }
 

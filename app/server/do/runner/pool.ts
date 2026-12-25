@@ -48,7 +48,7 @@ export const REFUSED_COOLDOWN_MS = 5_000
 export const SUSPECT_COOLDOWN_MS = 60_000
 /**
  * At most this many placements per `pool-retry` pass: each may wait up to `admit`'s 15 s (longer with a container
- * start), and every other due task of the BrandAgent waits behind the pass. The rest go in the next pass, at once.
+ * start), and every later turn in the queue waits behind it. The rest go in the next pass, at once.
  */
 export const RETRY_PASS_MAX = 3
 /**

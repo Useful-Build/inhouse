@@ -1,0 +1,136 @@
+// How long an approved change waits behind a store check's reads or a container start: main's scheduler against lanes.
+// To run: copy this file to app/server/do/brand-agent/zz-measure.test.ts, main's scheduler beside it
+// (`git show 5283f6fe2:app/server/do/brand-agent/scheduler.ts > app/server/do/brand-agent/zz-scheduler-main.ts`), then
+// `npx vitest run server/do/brand-agent/zz-measure.test.ts --silent=false` in app/. Delete both after.
+// Real: both schedulers, the BrandAgent's SQLite, D1, the stock-reads handler, the plan's read, the runner pool's queue.
+// Stood in: the hub's pages (PAGE_MS each), the container start (START units), the runtime's alarm (`drive`: one at a
+// time, when due) and the send, which only notes when it ran.
+import { runInDurableObject } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { it, vi } from 'vitest'
+import { TASK_LANES, createScheduler as lanes } from './scheduler.ts'
+import type { DueTask, TaskHandler } from './scheduler.ts'
+import { createScheduler as main } from './zz-scheduler-main.ts'
+import { stockReads } from '../../stock/task.ts'
+import { checkDay, stockRead } from '../../stock/plan.ts'
+import { RunnerPool } from '../runner/pool.ts'
+
+const print = console.log.bind(console)
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+const PAGE_MS = 25
+const TZ = 'America/New_York'
+type Side = 'main' | 'lanes'
+type Handlers = Record<string, TaskHandler<{ nowMs: number }>>
+
+/** A scheduler of one side with the runtime's alarm around it; `sets` and `passes` count what the platform would bill. */
+function rig(side: Side, state: DurableObjectState, handlers: Handlers) {
+  let at: number | null = null, stop = false
+  const n = { sets: 0, passes: 0, rows: 0, atOnce: 0 }
+  const sql = new Proxy(state.storage.sql, { get: (t, k) => k !== 'exec' ? Reflect.get(t, k) as unknown : (q: string, ...b: unknown[]) => {
+    const c = t.exec(q, ...b as [])
+    const count = <T>(v: T): T => { n.rows += c.rowsRead; return v }
+    return { one: () => count(c.one()), toArray: () => count(c.toArray()), get rowsWritten() { return c.rowsWritten } }
+  } })
+  const alarm = { get: async () => at, set: async (x: number) => { n.sets++; at = x }, delete: async () => { at = null } }
+  const o = { sql, alarm, now: () => Date.now(), handlers, context: (nowMs: number) => ({ nowMs }) }
+  const sched = side === 'main' ? main(o as never) : lanes({ ...o, lanes: { of: TASK_LANES, waitUntil: w => state.waitUntil(w) } } as never)
+  const loop = (async () => { while (!stop) { if (at !== null && at <= Date.now()) { at = null; n.passes++; await sched.alarm() } else await sleep(1) } })()
+  return { sched, n, end: async () => { stop = true; await loop } }
+}
+
+async function inObject<T>(fn: (state: DurableObjectState) => Promise<T>): Promise<T> {
+  return runInDurableObject(env.BRAND_AGENT.getByName(`zz-${crypto.randomUUID()}`), async (i, state) => {
+    ;(i as unknown as { alarm: () => Promise<void> }).alarm = async () => {}
+    await state.storage.deleteAlarm()
+    state.storage.sql.exec('DELETE FROM due_tasks')
+    return fn(state)
+  })
+}
+
+/** A store check: `sales` pages naming `variants` products. `drop`: the hub's connection breaks at that page. */
+async function check(side: Side, sales: number, variants: number, o: { drop?: number; pressAt?: number } = {}) {
+  for (const t of ['stock_sales_days', 'stock_levels']) await env.DB.prepare(`DELETE FROM ${t}`).run()
+  return inObject(async state => {
+    let pages = 0, pressed = 0, sentAtPage = -1, waited = -1, plan = '', sends = 0
+    const order: string[] = []
+    const claimed = Date.now()
+    const per = Math.ceil(variants / sales)
+    const hub = { listTools: async () => ({ ok: true, value: [] }), callTool: async (_s: unknown, name: string, a: Record<string, unknown>) => {
+      const page = ++pages
+      if (page === (o.pressAt ?? 1)) { pressed = performance.now(); r.sched.schedule({ id: 'outbox-send:a', kind: 'outbox-send', dueAtMs: Date.now() }); r.sched.schedule({ id: 'routine-end:x', kind: 'routine-end', dueAtMs: Date.now() }) }
+      await sleep(PAGE_MS)
+      if (page === o.drop) throw new Error('connection lost')
+      if (name === 'stock_levels_page') return { ok: true, value: { data: { currency: 'USD', gone: [], items: (a.ids as string[]).map(id => ({ id, sku: null, product: 'P', variant: 'V', tracked: true, available: 5, incoming: 0, vendor: null, unitCost: null })) } } }
+      const n = a.after === undefined ? 0 : Number(a.after)
+      const units = variants === 0 ? [] : Array.from({ length: per }, (_, i) => ({ variant: String(1 + (n * per + i) % variants), n: 1 }))
+      return { ok: true, value: { data: { days: units.length === 0 ? [] : [{ date: a.from, units }], longOrders: [], nextCursor: n + 1 < sales ? String(n + 1) : null } } }
+    } }
+    const r = rig(side, state, {
+      'stock-reads': async (t: DueTask, c) => { try { return await stockReads(t, { nowMs: c.nowMs, env: { ...env, HUB: hub } as never, scheduler: r.sched }) } finally { order.push('reads') } },
+      'outbox-send': async () => { sends++; sentAtPage = pages; waited = (performance.now() - pressed) / PAGE_MS; order.push('send'); return { done: true } },
+      'routine-end': async () => { plan = (await stockRead(env.DB, TZ, checkDay(TZ, claimed), claimed)) === null ? 'unread' : 'read'; order.push('end'); return { done: true } },
+    })
+    r.sched.schedule({ id: 'stock-reads', kind: 'stock-reads', dueAtMs: claimed, payload: { slotKey: 's', claimedAtMs: claimed } })
+    while (order.length < 3) await sleep(1)
+    await r.end()
+    return { pages, pagesTheSendWaitedFor: sentAtPage - (o.pressAt ?? 1) + (sentAtPage === pages ? 1 : 0), waited, plan, sends, order: order.join('>'), alarmSets: r.n.sets, passes: r.n.passes, rowsRead: r.n.rows }
+  })
+}
+
+/** A queued turn's placement that waits out a container start of 56 units of 10 ms. */
+async function pool(side: Side) {
+  return inObject(async state => {
+    const sql = state.storage.sql
+    let asked = 0, waited = -1
+    const place = new RunnerPool({ sql, now: () => Date.now(), get scheduler() { return r.sched }, size: 2, runner: () => ({}),
+      hooks: { placementExpired: () => {}, retryPlacement: async (id: string) => {
+        asked = performance.now()
+        r.sched.schedule({ id: 'outbox-send:a', kind: 'outbox-send', dueAtMs: Date.now() })
+        await sleep(560)
+        sql.exec('DELETE FROM pool_queue WHERE turn_id = ?', id)
+      } } } as never)
+    sql.exec("INSERT INTO pool_queue VALUES ('t1', ?)", Date.now())
+    const r = rig(side, state, {
+      'pool-retry': async () => { await place.retryQueue(); return { done: true } },
+      'outbox-send': async () => { waited = (performance.now() - asked) / 10; return { done: true } },
+    })
+    r.sched.schedule({ id: 'pool-retry', kind: 'pool-retry', dueAtMs: Date.now() })
+    while (waited < 0 || sql.exec('SELECT 1 FROM due_tasks').toArray().length > 0) await sleep(1)
+    await r.end()
+    return { waited, alarmSets: r.n.sets, passes: r.n.passes, rowsRead: r.n.rows }
+  })
+}
+
+/** An ordinary pass, no lane kind due: `tasks` sends. */
+async function ordinary(side: Side, tasks: number) {
+  return inObject(async state => {
+    let ran = 0
+    const r = rig(side, state, { 'outbox-send': async () => { ran++; return { done: true } } })
+    for (let i = 0; i < tasks; i++) r.sched.schedule({ id: `outbox-send:${i}`, kind: 'outbox-send', dueAtMs: Date.now() })
+    while (ran < tasks) await sleep(1)
+    await r.end()
+    return { alarmSets: r.n.sets, passes: r.n.passes, rowsRead: r.n.rows }
+  })
+}
+
+it('measures', { timeout: 280_000 }, async () => {
+  for (const m of ['log', 'error', 'warn'] as const) vi.spyOn(console, m).mockImplementation(() => {})
+  const cases: [string, (s: Side) => Promise<Record<string, unknown>>][] = [
+    ['empty store, 1 page', s => check(s, 1, 0)], ['4 pages', s => check(s, 1, 90)], ['20 pages', s => check(s, 2, 540)], ['38 pages', s => check(s, 20, 540)],
+    ['over the cap, 40 pages then a re-arm', s => check(s, 40, 540)], ['38 pages, pressed at page 19', s => check(s, 20, 540, { pressAt: 19 })],
+    ['38 pages, the connection lost at page 10', s => check(s, 20, 540, { drop: 10 })], ['container start of 56', s => pool(s)], ['20 ordinary tasks', s => ordinary(s, 20)],
+  ]
+  for (const [name, run] of cases) {
+    const got: Record<Side, Record<string, unknown>[]> = { main: [], lanes: [] }
+    for (let i = 0; i < 5; i++) for (const side of i % 2 === 0 ? ['main', 'lanes'] as const : ['lanes', 'main'] as const) got[side].push(await run(side))
+    for (const side of ['main', 'lanes'] as const) {
+      const all = Object.fromEntries(Object.keys(got[side][0]!).map(k => {
+        const v = got[side].map(x => x[k])
+        if (v.every(x => x === v[0])) return [k, v[0]]
+        const nums = (v as number[]).toSorted((a, b) => a - b)
+        return [k, `${nums[2]!.toFixed(1)} (${nums[0]!.toFixed(1)} to ${nums[4]!.toFixed(1)})`]
+      }))
+      print(`${name} | ${side} | ${JSON.stringify(all)}`)
+    }
+  }
+})

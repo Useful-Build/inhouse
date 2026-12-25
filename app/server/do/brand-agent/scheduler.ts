@@ -8,6 +8,14 @@
 // alarms docs). In the test build only, the alarm-now control (route 67, BrandAgent.testRunAlarm) runs a pass beside the
 // runtime's and may overlap it: commits stay generation-guarded, but a retry result can apply twice and `degraded` is
 // shared between the two passes.
+//
+// Lanes (`SchedulerOptions.lanes`): a pass awaits each task, so one that reads a store's pages or waits for a container
+// would hold every task behind it, an approved change's send among them. A kind in a lane runs beside the pass instead,
+// one task at a time per lane, in the order a pass would take them. It can outlive its `alarm()`: `waitUntil` keeps the
+// object in memory (up to 15 minutes an operation), and nothing counts on that. The row stays as it was until the task's
+// result commits, and while a lane is shut the alarm is never more than `FALLBACK_ALARM_MS` off, so an object that is
+// evicted, reset or given new code part way is woken, starts with every lane open and runs the task again.
+// https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/ (read 2026-12-25)
 // https://developers.cloudflare.com/durable-objects/api/alarms/ and /api/sqlite-storage-api/ (read 2026-11-20)
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
@@ -147,13 +155,21 @@ export const alarmPort = (storage: DurableObjectStorage): AlarmPort => ({
 
 /** Kinds a pass runs before any other due task. */
 export const FIRST_KINDS: readonly string[] = ['authority-sweep']
+/**
+ * The product's lanes, by kind. `store`: a store check's reads and what follows from them, one after another because
+ * `routine-end` works out low stock from what `stock-reads` stored. `pool`: a placement can wait out a container start.
+ */
+export const TASK_LANES: Readonly<Record<string, string>> = {
+  'stock-reads': 'store', 'routine-end': 'store', 'today-figures': 'store', 'today-summary': 'store',
+  'pool-retry': 'pool',
+}
 export const PASS_MAX_TASKS = 20
 export const PASS_MAX_MS = 10_000
 /** A task that failed this many times is quarantined. */
 export const MAX_ATTEMPTS = 10
 /** The retry delay after `attempts` failures: 30 s doubling, at most an hour. */
 export const backoffMs = (attempts: number): number => Math.min(2 ** attempts * 30_000, 3_600_000)
-/** When the alarm couldn't be set to the earliest task, a pass leaves one this far ahead instead. */
+/** When the alarm couldn't be set to the earliest task, a pass leaves one this far ahead instead; the furthest it is while a lane is shut. */
 export const FALLBACK_ALARM_MS = 30_000
 
 const isResult = (r: unknown): r is TaskResult =>
@@ -183,6 +199,8 @@ export interface SchedulerOptions<C> {
   now: () => number
   handlers: Readonly<Record<string, TaskHandler<C>>>
   context: (nowMs: number) => C
+  /** Kinds that run beside the pass (`of`: kind to lane), and what keeps the object in memory meanwhile. Absent: none do. */
+  lanes?: { of: Readonly<Record<string, string>>; waitUntil: (work: Promise<void>) => void }
   /** Tests only: runs after a handler returns, before its result commits (to inject a crash there). */
   afterHandler?: (task: DueTask, result: TaskResult) => void
 }
@@ -206,7 +224,19 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
   let pending: Promise<void>[] = []
   let failure: unknown = null
 
-  const earliest = () => sql.exec<{ at: number | null }>("SELECT MIN(due_at_ms) AS at FROM due_tasks WHERE state = 'ready'").one().at
+  // When each shut lane opens: never by itself while its task runs, or a while after a result that couldn't be stored.
+  // In memory only, so a new instance starts with every lane open.
+  const shutUntil = new Map<string, number>()
+  const laneOf = (kind: string) => (o.lanes !== undefined && Object.hasOwn(o.lanes.of, kind) ? o.lanes.of[kind] : undefined)
+  const shutKinds = () => Object.entries(o.lanes?.of ?? {}).filter(([, lane]) => (shutUntil.get(lane) ?? 0) > o.now()).map(([kind]) => kind)
+  const notIn = (kinds: readonly string[]) => (kinds.length === 0 ? '' : ` AND kind NOT IN (${kinds.map(() => '?').join(', ')})`)
+
+  /** The earliest ready task a pass could run. While a lane is shut its own tasks don't count, but the alarm stays near. */
+  const earliest = () => {
+    const shut = shutKinds()
+    const { at } = sql.exec<{ at: number | null }>(`SELECT MIN(due_at_ms) AS at FROM due_tasks WHERE state = 'ready'${notIn(shut)}`, ...shut).one()
+    return shut.length === 0 ? at : Math.min(at ?? Infinity, o.now() + FALLBACK_ALARM_MS)
+  }
   /**
    * Sets the alarm to the earliest ready task now, in the caller's turn. Storage operations apply in the order they're
    * issued, so the last change leaves the alarm current; `pending` only collects the results for `settled()`.
@@ -241,10 +271,11 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
 
   const next = (nowMs: number, ran: ReadonlySet<string>): Row | undefined => {
     const firsts = FIRST_KINDS.map(() => '?').join(', ')
+    const shut = shutKinds()
     const rows = sql.exec<Row>(
-      `SELECT id, kind, gen, due_at_ms, payload_json, attempts FROM due_tasks WHERE state = 'ready' AND due_at_ms <= ?
+      `SELECT id, kind, gen, due_at_ms, payload_json, attempts FROM due_tasks WHERE state = 'ready' AND due_at_ms <= ?${notIn(shut)}
         ORDER BY (kind IN (${firsts})) DESC, due_at_ms, id LIMIT ?`,
-      nowMs, ...FIRST_KINDS, ran.size + 1,
+      nowMs, ...shut, ...FIRST_KINDS, ran.size + 1,
     ).toArray()
     return rows.find(r => !ran.has(r.id))
   }
@@ -257,6 +288,60 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
         state = CASE WHEN attempts + 1 >= ? THEN 'quarantined' ELSE 'ready' END WHERE id = ? AND gen = ?`,
       result.retryAtMs, result.error.slice(0, 500), MAX_ATTEMPTS, task.id, task.gen,
     ).rowsWritten > 0
+  }
+
+  /** Runs a task and commits its result; false when the result couldn't be stored, so the task is still due. */
+  const runTask = async (task: DueTask, handler: TaskHandler<C>): Promise<boolean> => {
+    // Each run of a task in its own span: the task, its attempt, and whether it finished or will be tried again.
+    const result = await withSpan(`task.${task.kind}`, { 'inhouse.task_id': task.id, 'inhouse.attempts': task.attempts }, async (span): Promise<TaskResult> => {
+      let r: TaskResult
+      try {
+        const answer: unknown = await handler(task, o.context(o.now()))
+        if (!isResult(answer)) throw new TypeError('the handler answered neither done nor retryAtMs')
+        r = answer
+      } catch (err) {
+        r = { retryAtMs: o.now() + backoffMs(task.attempts), error: safeError(err) }
+        markError(span, err)
+      }
+      // A retry is a failure (thrown or answered); the last one allowed quarantines the task when it commits.
+      const done = 'done' in r
+      span.setAttribute('inhouse.quarantine', !done && task.attempts + 1 >= MAX_ATTEMPTS)
+      markOutcome(span, done ? 'done' : 'retry', !done)
+      return r
+    })
+    o.afterHandler?.(task, result)
+    let applied = false
+    let stored = true
+    try {
+      applied = commit(task, result)
+    } catch (err) {
+      stored = false
+      console.error({ event: 'due_task_commit_failed', kind: task.kind, error: safeError(err) })
+    }
+    if (applied && !('done' in result) && task.attempts + 1 >= MAX_ATTEMPTS) {
+      console.error({ event: 'due_task_quarantined', kind: task.kind, why: 'attempts' })
+    }
+    return stored
+  }
+
+  /** Runs a lane's task with the lane shut, then opens it and arms the alarm for what waited. Never rejects. */
+  const runBeside = async (lane: string, task: DueTask, handler: TaskHandler<C>): Promise<void> => {
+    shutUntil.set(lane, Infinity)
+    let stored = false
+    try {
+      stored = await runTask(task, handler)
+    } catch (err) {
+      console.error({ event: 'scheduler_lane_failed', kind: task.kind, error: safeError(err) })
+    }
+    // A task still due for want of a stored result waits as a failed pass does: no hot loop, and no other task held.
+    if (stored) shutUntil.delete(lane)
+    else shutUntil.set(lane, o.now() + FALLBACK_ALARM_MS)
+    try {
+      changed()
+    } catch (err) {
+      // The alarm set while the lane was shut still stands.
+      console.error({ event: 'scheduler_alarm_failed', error: safeError(err) })
+    }
   }
 
   /** One pass: up to 20 due tasks or 10 s, each at most once. */
@@ -283,34 +368,9 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
         withSpan('task.unknown', { 'inhouse.task_id': task.id, 'inhouse.quarantine': true }, span => markOutcome(span, 'unknown_kind', true))
         continue
       }
-      // Each run of a task in its own span: the task, its attempt, and whether it finished or will be tried again.
-      const result = await withSpan(`task.${task.kind}`, { 'inhouse.task_id': task.id, 'inhouse.attempts': task.attempts }, async (span): Promise<TaskResult> => {
-        let r: TaskResult
-        try {
-          const answer: unknown = await handler(task, o.context(o.now()))
-          if (!isResult(answer)) throw new TypeError('the handler answered neither done nor retryAtMs')
-          r = answer
-        } catch (err) {
-          r = { retryAtMs: o.now() + backoffMs(task.attempts), error: safeError(err) }
-          markError(span, err)
-        }
-        // A retry is a failure (thrown or answered); the last one allowed quarantines the task when it commits.
-        const done = 'done' in r
-        span.setAttribute('inhouse.quarantine', !done && task.attempts + 1 >= MAX_ATTEMPTS)
-        markOutcome(span, done ? 'done' : 'retry', !done)
-        return r
-      })
-      o.afterHandler?.(task, result)
-      let applied = false
-      try {
-        applied = commit(task, result)
-      } catch (err) {
-        degraded = true
-        console.error({ event: 'due_task_commit_failed', kind: task.kind, error: safeError(err) })
-      }
-      if (applied && !('done' in result) && task.attempts + 1 >= MAX_ATTEMPTS) {
-        console.error({ event: 'due_task_quarantined', kind: task.kind, why: 'attempts' })
-      }
+      const lane = laneOf(task.kind)
+      if (lane !== undefined) o.lanes!.waitUntil(runBeside(lane, task, handler))
+      else if (!await runTask(task, handler)) degraded = true
     }
   }
 
