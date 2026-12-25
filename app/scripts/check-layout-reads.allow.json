@@ -4,7 +4,6 @@
   "e2e/composer.spec.ts": 4,
   "e2e/conversation-polish.spec.ts": 4,
   "e2e/conversation.spec.ts": 1,
-  "e2e/dictation.spec.ts": 1,
   "e2e/dots-and-today.spec.ts": 2,
   "e2e/file-download.spec.ts": 12,
   "e2e/library-polish.spec.ts": 5,

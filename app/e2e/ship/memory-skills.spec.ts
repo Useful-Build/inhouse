@@ -32,6 +32,7 @@ import {
   BRAND_SKILL_SAVED_ANSWER, BRAND_SKILL_SAVE_INPUT, LEARNING_OFF_ANSWER, LEARNING_SAVED_ANSWER, MEMORY_RECALL_NONE, MEMORY_SAVE_TEXT,
   TEAM_FACT_CHANGED_ANSWER, TEAM_FACT_SAVED_ANSWER, memoryRecallAnswer, teamFactReworded, teamFactText,
 } from '../../test/scripted-model/scenarios.ts'
+import { pickFast } from '../support/composer.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
@@ -123,17 +124,6 @@ async function settingsPage(page: Page, group: 'Your settings' | 'Team settings'
   await accountItem(page, group)
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label, exact: true }).click()
   await expect(h1(page)).toHaveText(label)
-}
-
-/** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
-async function pickFast(page: Page) {
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
 }
 
 /** A person starts a chat from New Task with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */

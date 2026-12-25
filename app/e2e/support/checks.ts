@@ -67,3 +67,16 @@ export async function nothingUnderSwitcher(page: Page) {
   })
   expect(hits, 'controls under the demo switcher').toEqual([])
 }
+
+/**
+ * Moves the paused clock `ms` at a time until `done` holds, checking before each move, so it never runs past the moment it
+ * waits for. Polled in real time too: the chat's run code loads in its own chunk on the first send, and React draws (and
+ * schedules the next reveal step) on its own task, so a fixed jump could fire before the timer it means to fire exists.
+ */
+export async function advanceUntil(page: Page, done: () => Promise<boolean>, ms: number, message: string, timeout = 15_000) {
+  await expect.poll(async () => {
+    if (await done()) return true
+    await page.clock.runFor(ms)
+    return done()
+  }, { intervals: [25], timeout, message }).toBe(true)
+}

@@ -5,6 +5,7 @@ import { expect, fxFor, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest, fontsReady } from './states.js'
 import { DEMO_DICTATION } from '../src/agent/demo-dictation.js'
+import { watchQuiet, seenQuietFlex, expectQuietRest } from './support/composer.js'
 
 test.use({
   permissions: ['microphone'],
@@ -24,25 +25,6 @@ async function openAtRest(page: Page, fx: Fx) {
   await page.goto('/?demo#/today')
   await expect(composer(page)).toBeVisible()
   await fontsReady(page)
-}
-
-/** Records every `data-composer-flex` change on Today's composer during one control flow. */
-async function watchQuiet(page: Page) {
-  await composer(page).evaluate(el => {
-    const seen: string[] = []
-    ;(window as unknown as { seenQuietFlex: string[] }).seenQuietFlex = seen
-    new MutationObserver(() => seen.push(el.getAttribute('data-composer-flex') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-composer-flex'] })
-  })
-}
-const seenQuietFlex = (page: Page) => page.evaluate(() => (window as unknown as { seenQuietFlex: string[] }).seenQuietFlex)
-async function height(page: Page) { await atRest(page); return (await composer(page).boundingBox())!.height }
-
-/** The pill at rest during a quiet control flow: 56px high, the hint line live and never a frame open. */
-async function expectQuietRest(page: Page) {
-  await expect(composer(page)).toHaveAttribute('data-composer-flex', 'rest')
-  expect(await height(page)).toBe(56)
-  await expect(page.locator('[data-ring-hint]')).toHaveJSProperty('inert', false)
-  expect(await seenQuietFlex(page), 'never flickered open').toEqual([])
 }
 
 test('Dictate records, then puts the text in the field at the cursor', async ({ page }) => {

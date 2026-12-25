@@ -37,6 +37,7 @@ import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { settleAnimations } from '../support/settle-animations.js'
+import { pickFast } from '../support/composer.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
@@ -126,17 +127,6 @@ function namedApps(prompt: string): string[] {
 }
 /** Whether a prompt's connections line names the brand's Slack connection (its name and its tools' start). */
 const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
-
-/** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
-async function pickFast(page: Page) {
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
-}
 
 /** A person starts a chat from New Task with a question, on the Fast model; returns the new chat's id. */
 async function askInNewTask(page: Page, text: string): Promise<string> {

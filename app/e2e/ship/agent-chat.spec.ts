@@ -27,6 +27,7 @@ import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { settleAnimations } from '../support/settle-animations.js'
+import { pickFast } from '../support/composer.js'
 
 const phone = () => test.info().project.name === 'ship-phone'
 
@@ -117,17 +118,6 @@ async function goTo(page: Page, name: string) {
     return
   }
   await side.getByRole('button', { name, exact: true }).click()
-}
-
-/** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
-async function pickFast(page: Page) {
-  const modelMenu = page.getByRole('button', { name: /^Model:/ })
-  const plusMenu = page.getByRole('button', { name: 'Attach, tools and model' })
-  await expect(modelMenu.or(plusMenu), 'the composer shows neither a "Model: ..." button nor an "Attach, tools and model" button').toBeVisible({ timeout: 60_000 })
-  if (await modelMenu.isVisible()) await modelMenu.click()
-  else await plusMenu.click()
-  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
-  await page.keyboard.press('Escape')
 }
 
 /** Types a message into the open composer (Today's or a chat's), picks the Fast model and sends it; `queue` sends it into a running answer. */
