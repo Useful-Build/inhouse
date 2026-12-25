@@ -32,7 +32,7 @@ describe('lists (failure 1)', () => {
     expect(JobOutcomeSchema.options).toEqual(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
     expect(QuestionStateSchema.options).toEqual(['open', 'answered', 'expired', 'closed'])
     expect(TurnSourceSchema.options).toEqual(['job', 'action', 'question', 'check_back', 'fix'])
-    expect([...CancelWhySchema.options].sort()).toEqual(['cap_reached', 'deleted', 'job_budget', 'paused', 'pool_full', 'removed', 'session_unusable'])
+    expect([...CancelWhySchema.options].sort()).toEqual(['cap_reached', 'deleted', 'job_budget', 'paused', 'pool_full', 'removed', 'session_unusable', 'stopped'])
   })
 })
 

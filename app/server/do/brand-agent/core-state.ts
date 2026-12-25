@@ -85,6 +85,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         this.emit(run.run_id, null, event)
       },
       stop: t => this.fence(t, { outcome: 'stopped' }),
+      drop: t => this.dropWaiting(t),
       askInterrupt: t => this.askInterrupt(t),
       paused: () => this.paused(),
       advanceChat: chatId => { const r = this.liveRun(chatId); if (r !== null) this.advance(r) },
@@ -94,7 +95,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         if (cs?.session === 'waiting') this.abandonWait(cs, failure)
       },
       answeredCall: chatId => this.answeredCall(chatId),
-      gotPast: chatId => this.gotPast(chatId),
+      gotPast: (chatId, but) => this.gotPast(chatId, but),
       dropAnswered: chatId => this.dropAnswered(chatId, null),
       waitingTurn: chatId => {
         const cs = this.chatState(chatId)
@@ -377,6 +378,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected failUnstarted(t: TurnRow, o: TurnOutcome, by?: WorkerEnd) {
     this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.endedBy(t, by)))
     this.closeUnstarted(t, 'ended', o.outcome, 'reason' in o ? o.reason : null, null)
+  }
+  /** A waiting turn goes with the Stop of another turn of its task: stored as stopped, and the chat says so once, at that turn. */
+  private dropWaiting(t: TurnRow) {
+    this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: 'stopped' })
+    this.closeUnstarted(t, 'ended', 'stopped', null, 'stopped')
   }
   private closeUnstarted(t: TurnRow, state: 'ended' | 'cancelled', outcome: string | null, failure: string | null, why: string | null) {
     const now = this.d.now()
@@ -716,11 +722,14 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.freshSession(chatId)
   }
 
-  /** A turn begun from the chat's checkpoint did something after the call it ends in: the call run again adds no part or step of its own. */
-  protected gotPast(chatId: string): boolean {
+  /**
+   * A turn begun from the chat's checkpoint, other than `but`, did something after the call it ends in: the call run again
+   * adds no part or step of its own.
+   */
+  protected gotPast(chatId: string, but = ''): boolean {
     return this.sql.exec(`SELECT 1 FROM turns t JOIN chat_state c ON c.chat_id = t.chat_id AND c.session_id = t.session_id
       WHERE t.chat_id = ? AND t.query_ran = 1 AND t.parts_n + t.steps_n > 0
-        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries LIMIT 1`, chatId).toArray().length > 0
+        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries AND t.turn_id != ? LIMIT 1`, chatId, but).toArray().length > 0
   }
 
   private freshSession(chatId: string) {

@@ -1,32 +1,37 @@
 // A stopped task stays stopped, over random orders of events in one chat: the person's messages, a turn that works, asks a
-// question, files a change, hits its limit (a long job), ends or crashes, an answer (also one a deploy holds back), a
-// settled change's result, Stop, an interrupt, Cancel, and the object restarted. The test keeps its own account of which
-// task each turn is of (the message it follows from) and what the person ended. Checked after every step:
+// question, files a change (or asks for one that another message waits on), sets a check-back, hits its limit (a long job),
+// ends or crashes, an answer (also one a deploy holds back, or still on its way as the next thing happens), a settled
+// change's result, Stop, an interrupt, Cancel, Pause, and the object restarted. The test keeps its own account of which
+// tasks each turn is of (the messages it follows from: more than one for a change that several asked for) and what the
+// person ended. Checked after every step:
 //  1. nothing of a task runs or starts once the person ended it, and none of its stored answers is given to any turn; an
-//     answer they give after the Stop starts its own turn;
+//     answer they give after the Stop starts its own turn, and what that turn asks for is followed up;
 //  2. a task they didn't end is untouched: no turn of it is marked or stopped, its job isn't cancelled, its answers stand;
 //     and at rest each of its messages and each of its settled changes' results had their turn.
+// A Library delete isn't an event of its own: it asks the same question of its answer (`answerStands`) as a question does.
 import { fc } from '@fast-check/vitest'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { world } from '../../outbox/test-support.ts'
-import { MIN, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MIN, SEC, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { asked, asksOf, by, cp, db, liveTurn, settled } from '../../testing/brand-agent/stop-kit.ts'
-import { beganAt, init, qid } from '../../testing/brand-agent/answer-kit.ts'
+import { beganAt, checkBacks, init, qid, wireCheckBacks, withCheckBacks } from '../../testing/brand-agent/answer-kit.ts'
 import { checkTimeBoxed } from '../../testing/time-boxed.ts'
 import { d1Reports } from './asks.ts'
 import type { TurnRow } from './core.ts'
 
 beforeEach(async () => { await world(db) })
 
-const OPS = ['message', 'now', 'work', 'ask', 'askHeld', 'answer', 'answerHeld', 'letGo', 'file', 'settle', 'limit', 'done', 'crash', 'stop', 'stopWaiting', 'interrupt', 'cancel', 'restart'] as const
+const OPS = ['message', 'now', 'work', 'ask', 'askHeld', 'answer', 'answerHeld', 'answerSent', 'letGo', 'file', 'share', 'checkBack', 'settle', 'limit', 'done', 'crash', 'stop', 'stopWaiting', 'interrupt', 'cancel', 'pause', 'restart'] as const
 type Op = (typeof OPS)[number]
 const WEIGHT: Partial<Record<Op, number>> = { ask: 5, answer: 6, file: 3, settle: 3, limit: 3, crash: 3, stop: 3, message: 3 }
 /** Where a case begins: most are deep in a task already, since random steps seldom get there. */
 const BEGIN: readonly Op[][] = [
   [], ['ask', 'answer'], ['askHeld', 'answer'], ['askHeld', 'answerHeld'], ['file', 'ask', 'answer', 'crash', 'message'], ['ask', 'answer', 'file', 'crash', 'message'],
   ['limit', 'ask', 'answer'], ['limit', 'message', 'limit', 'ask', 'answer'], ['file', 'limit', 'settle', 'limit', 'ask', 'answer'], ['file', 'file', 'limit', 'settle', 'limit', 'ask', 'answer', 'settle'],
+  ['file', 'checkBack', 'done'], ['askHeld', 'answerSent', 'stop'], ['askHeld', 'stop', 'answer', 'file', 'done'], ['file', 'ask', 'answer', 'crash', 'message', 'work', 'stop'],
+  ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle'], ['file', 'limit', 'message', 'limit', 'share', 'done', 'settle', 'limit', 'ask', 'answer', 'message', 'crash', 'stop'],
 ]
 const opArb: fc.Arbitrary<Op> = fc.oneof(...OPS.map(op => ({ weight: WEIGHT[op] ?? 2, arbitrary: fc.constant(op) })))
 
@@ -35,33 +40,41 @@ const running = (t: TurnRow) => ['queued', 'starting', 'live'].includes(t.state)
 async function run(h0: Harness, ops: readonly Op[]) {
   let h = h0
   const deps = wireJobs(h)
+  wireCheckBacks(h)
   const { chat } = await liveTurn(h)
   let entries = 1
   let key = 0
-  /** Who filed each change, and those settled. */
-  const cards = new Map<string, { by: string; settled: boolean }>()
-  /** The answers given after their task had been ended: each begins a line of its own. */
+  /** The turns that asked for each change, and those settled. */
+  const cards = new Map<string, { by: string[]; settled: boolean }>()
+  /** The answers given after their task had been ended: each begins a task of its own. */
   const since = new Set<string>()
-  /** The tasks the person ended, and which of their turns had started by then. */
-  const ended = new Map<string, Set<string>>()
-  /**
-   * The answered call the session still ends in: who asked it, whether a turn had worked on past it, and whether the person
-   * then stopped a later one that began there: that ends no earlier task, but should the call run again, it gets no answer.
-   */
-  let call: { asking: string; past: boolean; stopped?: true } | null = null
+  /** The tasks the person ended. */
+  const ended = new Set<string>()
+  /** The turns that had started by the time the last of their tasks was ended. */
+  const hadStarted = new Map<string, boolean>()
+  /** The answered call the session still ends in: who asked it, and whether a turn had worked on past it and crashed. */
+  let call: { asking: string; past: boolean } | null = null
   let held: string | null = null
+  /** An answer saved and not yet with the agent: whose question, when they gave it, and what had been ended by then. */
+  let sent: { asking: string; atMs: number; late: boolean } | null = null
 
   const all = () => h.turns().filter(t => t.chat_id === chat)
   const live = () => all().find(t => t.state === 'live')
-  /** The message a turn follows from, by the test's own account. */
-  const taskOf = (t: TurnRow): string => {
-    if (t.source === 'question') return since.has(t.turn_id) ? t.turn_id : taskOf(h.turn(`t_${t.client_key.slice('resume_q_'.length)}`))
-    if (t.source === 'action') return taskOf(h.turn(cards.get(/^act_(ac_.{22})/.exec(t.client_key)![1]!)!.by))
-    return t.source === 'job' ? taskOf(h.turn(jobsOf(h).find(j => j.job_id === t.job_id)!.root_turn_id)) : t.turn_id
+  /** The messages a turn follows from, by the test's own account. */
+  const tasksOf = (t: TurnRow): string[] => {
+    const from = (ids: string[]) => [...new Set(ids.flatMap(id => tasksOf(h.turn(id))))]
+    if (since.has(t.turn_id)) return [t.turn_id]
+    if (t.source === 'question') return from([`t_${t.client_key.slice('resume_q_'.length)}`])
+    if (t.source === 'action') return from(cards.get(/^act_(ac_.{22})/.exec(t.client_key)![1]!)!.by)
+    if (t.source === 'check_back') return from([/^cb_(t_.{22})/.exec(t.client_key)![1]!])
+    return t.source === 'job' ? from([jobsOf(h).find(j => j.job_id === t.job_id)!.root_turn_id]) : [t.turn_id]
   }
+  /** The person ended all of what the turn follows from. */
+  const over = (t: TurnRow): boolean => tasksOf(t).every(x => ended.has(x))
   const answerOf = (asking: string) => all().find(t => t.client_key === `resume_${qid(asking)}`)
   const waiting = () => h.sql.exec<{ s: string }>('SELECT session AS s FROM chat_state WHERE chat_id = ?', chat).one().s === 'waiting'
-  const jobTask = () => { const j = jobsOf(h).find(x => x.state !== 'ended'); return j === undefined ? null : taskOf(h.turn(j.root_turn_id)) }
+  const jobTasks = (): string[] => { const j = jobsOf(h).find(x => x.state !== 'ended'); return j === undefined ? [] : tasksOf(h.turn(j.root_turn_id)) }
+  const ofJob = (t: TurnRow): boolean => { const j = jobTasks(); return tasksOf(t).some(x => j.includes(x)) }
   const worked = (t: TurnRow) => t.parts_n > 0
 
   /** The turn ends with its session saved further on. */
@@ -70,15 +83,16 @@ async function run(h0: Harness, ops: readonly Op[]) {
     h.push(t.turn_id, ev.started(), init, ...(how.length > 0 ? [ev.tool('Bash')] : []), ev.checkpoint(entries, `u${entries}`, entries - 1), ...(how.length > 0 ? how : [ev.success()]), ev.released(cp(entries)))
     call = null
   }
-  const ends = (task: string) => { if (!ended.has(task)) ended.set(task, new Set(all().filter(t => taskOf(t) === task && t.started_at_ms !== null).map(t => t.turn_id))) }
-  /** The person ends the turn: its task, and the earlier one whose answer it was taking in (never a living job's). */
+  const ends = (tasks: string[]) => {
+    for (const x of tasks) ended.add(x)
+    for (const t of all()) if (over(t) && !hadStarted.has(t.turn_id)) hadStarted.set(t.turn_id, t.started_at_ms !== null)
+  }
+  /** The person ends the turn: its tasks, and the earlier one whose answer it took in (never a living job's). */
   const personEnds = (t: TurnRow, how: 'stop' | 'interrupt') => {
-    const takes = call !== null && !call.past && t.state === 'live' && !worked(t) && answerOf(call.asking) !== undefined ? taskOf(answerOf(call.asking)!) : null
-    const job = jobTask()
-    if (call !== null && call.past && t.state === 'live' && answerOf(call.asking)!.job_id === null) call.stopped = true
+    const answer = call !== null && !call.past && t.state === 'live' ? answerOf(call.asking) : undefined
+    const tasks = [...tasksOf(t), ...(answer !== undefined && !ofJob(answer) ? tasksOf(answer) : [])]
     expect(h.core[how](t.turn_id, by)).toEqual({ ok: true })
-    ends(taskOf(t))
-    if (takes !== null && (takes !== job || takes === taskOf(t))) ends(takes)
+    ends(tasks)
   }
   /** Every runner told to stop lets go: what its turn had done is saved, or the session is where it was. */
   const runnersLetGo = async () => {
@@ -94,8 +108,21 @@ async function run(h0: Harness, ops: readonly Op[]) {
     }
   }
 
+  /** The answer reaches the agent: a turn of its own, or none when the person ended the task since they gave it. */
+  const arrives = async (a: NonNullable<typeof sent>): Promise<boolean> => {
+    const asking = h.turn(a.asking)
+    const since0 = !a.late && over(asking)
+    const r = await h.core.resumeDeferred(chat, 'allow', qid(a.asking), a.atMs)
+    if ('refused' in r) return false
+    expect(since0, 'an answer given before the Stop has a turn').toBe(false)
+    if (a.late) since.add(r.turnId)
+    return true
+  }
+
   const step = async (op: Op) => {
+    h.clock.now += SEC
     const t = live()
+    const wasSent = sent
     switch (op) {
       case 'message': case 'now': await h.submit(chat, `key-prop-${String(++key).padStart(4, '0')}`, { member: by.memberId, priority: op === 'now' ? 'now' : 'next' }); break
       case 'work': if (t && !t.deferred_json) h.push(t.turn_id, ev.started(), init, ev.text('On it.')); break
@@ -105,24 +132,32 @@ async function run(h0: Harness, ops: readonly Op[]) {
         h.push(t.turn_id, ev.started(), ev.deferred(), ev.checkpoint(entries, `u${entries}`, entries - 1), ...(op === 'ask' ? [ev.success(), ev.released(cp(entries))] : []))
         call = { asking: t.turn_id, past: false }
         break
-      case 'answer': case 'answerHeld': {
-        if (call === null || !waiting() || held !== null) break
-        const asking = h.turn(call.asking)
-        const late = ended.has(taskOf(asking))
+      case 'answer': case 'answerHeld': case 'answerSent': {
+        if (call === null || !waiting() || held !== null || sent !== null) break
+        const a = { asking: call.asking, atMs: h.clock.now, late: over(h.turn(call.asking)) }
+        if (op === 'answerSent') { sent = a; break }
         if (op === 'answerHeld') h.core.drain()
-        const r = await h.core.resumeDeferred(chat, 'allow', qid(asking.turn_id))
-        if (!('refused' in r)) { if (late) since.add(r.turnId) } else if (!late) held = asking.turn_id
+        if (await arrives(a)) break
+        if (!a.late) held = a.asking
         // One given after a Stop and held back is the same as one given once the deploy is over.
-        else { h.pool.undrain(); h.sched.cancel(`deferred-resume:${qid(asking.turn_id)}`) }
+        else { h.pool.undrain(); h.sched.cancel(`deferred-resume:${qid(a.asking)}`) }
         break
       }
       case 'letGo': if (t?.deferred_json) h.push(t.turn_id, ev.success(), ev.released(cp(entries))); break
       case 'file':
         if (!t || t.deferred_json) break
         h.push(t.turn_id, ev.started(), init, ev.text('Asked.'))
-        cards.set(await asked(h, t.turn_id, chat, cards.size + 1), { by: t.turn_id, settled: false })
+        cards.set(await asked(h, t.turn_id, chat, cards.size + 1), { by: [t.turn_id], settled: false })
         for (const id of cards.keys()) await d1Reports(db).set(id, 'later', [null])
         break
+      case 'share': {
+        const waits = [...cards].find(([, c]) => !c.settled && !c.by.includes(t?.turn_id ?? ''))
+        if (!t || t.deferred_json || !waits) break
+        expect(asksOf(h).noted(t.turn_id, waits[0])).toBe(true)
+        waits[1].by.push(t.turn_id)
+        break
+      }
+      case 'checkBack': if (t && !t.deferred_json) checkBacks(h).set(t.turn_id, { minutes: 1, note: 'the image job' }); break
       case 'settle': {
         const next = [...cards].find(([, c]) => !c.settled)
         if (!next) break
@@ -144,11 +179,22 @@ async function run(h0: Harness, ops: readonly Op[]) {
       case 'cancel': {
         const j = jobsOf(h).find(x => x.state !== 'ended')
         if (!j) break
+        const tasks = jobTasks()
         h.core.cancelJob(j.job_id, by)
-        ends(taskOf(h.turn(j.root_turn_id)))
+        ends(tasks)
         break
       }
-      case 'restart': h = h.restart(); wireJobs(h, deps); break
+      case 'pause': {
+        // It ends the long job and its task. Of the others only what runs is stopped, and an answer waits it out.
+        const tasks = jobTasks()
+        await h.core.pause(by)
+        ends(tasks)
+        await settle()
+        await runnersLetGo()
+        await h.core.resume(by)
+        break
+      }
+      case 'restart': h = h.restart(); wireJobs(h, deps); wireCheckBacks(h); break
     }
     await settle()
     await runnersLetGo()
@@ -157,26 +203,34 @@ async function run(h0: Harness, ops: readonly Op[]) {
       await h.tick(MIN)
       held = null
     }
-    await h.tick(0)
+    if (wasSent !== null) {
+      sent = null
+      await arrives(wasSent)
+      await settle()
+    }
+    // A minute on whenever a check-back waits, so it opens.
+    await h.tick(checkBacks(h).waits(chat) ? MIN : 0)
   }
 
   const check = (after: string) => {
     for (const t of all()) {
-      const task = taskOf(t)
-      const at = ended.get(task)
-      const what = `${after}: ${t.source} turn of ${at ? 'an ended' : 'a live'} task`
-      if (at !== undefined) {
+      const what = `${after}: ${t.source} turn of ${over(t) ? 'an ended' : 'a live'} task`
+      if (over(t)) {
         expect(running(t), `${what} runs`).toBe(false)
-        if (t.started_at_ms !== null) expect(at.has(t.turn_id), `${what} started since`).toBe(true)
-      } else if (!since.has(task)) {
+        if (t.started_at_ms !== null) expect(hadStarted.get(t.turn_id), `${what} started since`).toBe(true)
+      } else {
         expect(t, what).toMatchObject({ person_stop: 0 })
         expect(t.outcome, what).not.toBe('stopped')
       }
     }
-    for (const j of jobsOf(h)) if (j.outcome === 'cancelled') expect(ended.has(taskOf(h.turn(j.root_turn_id))), `${after}: a cancelled job`).toBe(true)
+    for (const j of jobsOf(h)) if (j.outcome === 'cancelled') expect(over(h.turn(j.root_turn_id)), `${after}: a cancelled job`).toBe(true)
     // The answer the session still ends in, asked for by whichever turn has it now.
     const [t, answer] = [live(), call === null ? undefined : answerOf(call.asking)]
-    if (t && running(t) && answer) expect(h.core.answerStands(t.turn_id, qid(call!.asking)), `${after}: the answer, asked for by a ${t.source} turn`).toBe(!ended.has(taskOf(answer)) && call!.stopped === undefined)
+    if (!t || !running(t) || !answer) return
+    const stands = () => expect(h.core.answerStands(t.turn_id, qid(call!.asking)), `${after}: the answer, asked for by a ${t.source} turn`)
+    if (over(answer)) stands().toBe(false)
+    // Once a turn had worked on past the call, only a living job is sure to need it again.
+    else if (!call!.past || ofJob(answer)) stands().toBe(true)
   }
 
   const did: Op[] = []
@@ -194,19 +248,21 @@ async function run(h0: Harness, ops: readonly Op[]) {
     for (const [id, c] of cards) if (c.settled) await asksOf(h).deliver(id)
     await settle()
     check(`${did.join(' ')}, to rest`)
-    if (!open && !waiting() && !all().some(running) && ![...cards.values()].some(c => !c.settled) && jobTask() === null) break
+    if (!open && !waiting() && !all().some(running) && ![...cards.values()].some(c => !c.settled) && jobTasks().length === 0 && !checkBacks(h).waits(chat)) break
   }
   for (const t of all()) {
-    if (t.source === 'person' && !ended.has(t.turn_id)) expect(t.started_at_ms, `${did.join(' ')}: a message never ran`).not.toBeNull()
+    if (t.source === 'person' && !over(t) && t.cancel_why !== 'paused') expect(t.started_at_ms, `${did.join(' ')}: a message never ran`).not.toBeNull()
   }
   for (const [id, c] of cards) {
-    const task = taskOf(h.turn(c.by))
-    if (ended.has(task) || since.has(task)) continue
+    if (c.by.every(x => over(h.turn(x)))) continue
     expect(all().some(t => t.client_key.startsWith(`act_${id}`) && t.started_at_ms !== null), `${did.join(' ')}: a change's result never ran`).toBe(true)
   }
 }
 
 describe('a stopped task stays stopped', () => {
+  it("a long job's change asked and was answered, their message sent now is stopped, and so is the next one once the job had worked on: the answer stays the job's", () =>
+    inAgent(h => run(h, ['file', 'limit', 'settle', 'limit', 'ask', 'answer', 'now', 'stop', 'file', 'stop']), withCheckBacks))
+
   it('nothing of it acts or speaks, and the next task is untouched, over random orders of events', () => checkTimeBoxed('stop per task',
-    fc.asyncProperty(fc.constantFrom(...BEGIN), fc.array(opArb, { minLength: 1, maxLength: 10 }), (begin, ops) => inAgent(h => run(h, [...begin, ...ops]))), { numRuns: 100, floor: 25, budgetMs: 15_000 }))
+    fc.asyncProperty(fc.constantFrom(...BEGIN), fc.array(opArb, { minLength: 1, maxLength: 10 }), (begin, ops) => inAgent(h => run(h, [...begin, ...ops]), withCheckBacks)), { numRuns: 100, floor: 100, budgetMs: 120_000 }), 150_000)
 })

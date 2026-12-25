@@ -45,7 +45,7 @@ export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HU
     agent: {
       submit: turn => agent.submitTurn(turn),
       submitFix: turn => agent.submitFix(turn),
-      questions: { waits: ids => agent.questionWaits(ids), resume: (chatId, questionId) => agent.questionResume(chatId, questionId) },
+      questions: { waits: ids => agent.questionWaits(ids), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs) },
     },
   }
 }
@@ -159,8 +159,8 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const agent: QuestionAgent = {
     waits: ids => d.agent.questions.waits(ids),
-    async resume(chatId, questionId) {
-      const r = await d.agent.questions.resume(chatId, questionId)
+    async resume(chatId, questionId, answeredAtMs) {
+      const r = await d.agent.questions.resume(chatId, questionId, answeredAtMs)
       if (!('refused' in r)) await d.store.postIsFor(key, r.turnId)
       return r
     },

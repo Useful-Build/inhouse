@@ -2,11 +2,13 @@
 // job. One rule, read by the job engine (which queued result turns go with a Stop) and by the asks (whether a result may
 // start a turn, and what the chat's next turn is still to be told).
 //
-// A task can run through more than one turn: an action's result and an answered question each carry on, in a turn of their
-// own, what an earlier turn began, and so does a long job. So a Stop on any of them ends the whole task (`taskOf`, the
-// engine's `endTask`): it is written once, on every turn the task has then (`person_stop`) and on its job (`cancelled`).
+// A task can run through more than one turn: an action's result, an answered question and a check-back each carry on, in a
+// turn of their own, what an earlier turn began, and so does a long job. So a Stop on any of them ends the whole task
+// (`taskOf`, the engine's `endTask`): it is written once, on every turn the task has then (`person_stop`) and on its job
+// (`cancelled`).
 // A turn is off when what it carries on is. One made later isn't marked itself, so an answer given or a change asked for
-// since the Stop still counts (`answerOff`, asks.ts `sentBackSince`), though it starts nothing else of the stopped task.
+// since the Stop still counts (`answerOff`, asks.ts `sentBackSince`) and what that answer's turn asks for is followed up,
+// though nothing else of the stopped task starts.
 import { parkedTurnIdOf } from './core-shared.ts'
 import type { Resume } from './core-shared.ts'
 
@@ -19,6 +21,18 @@ export const resumeKey = (actionId: string, n = 0): string => (n === 0 ? `act_${
 export function resumeKeyParts(key: string): { actionId: string; n: number } | null {
   const m = /^act_(ac_[A-Za-z0-9_-]{22})(?:-([1-9][0-9]?))?$/.exec(key)
   return m ? { actionId: m[1]!, n: m[2] === undefined ? 0 : Number(m[2]) } : null
+}
+
+/**
+ * A check-back turn's key: the turn that started the chain, its place in it (check-back.ts `CHECK_BACK_CHAIN_MAX`) and,
+ * after a try that was cancelled before it started, which try this is. A turn id holds no dot, so the parts can't run together.
+ */
+export const checkBackKey = (rootTurnId: string, n: number, attempt = 0): string =>
+  `cb_${rootTurnId}.${n}${attempt === 0 ? '' : `.${attempt}`}`
+/** The chain, place and try a check-back key names, or null. */
+export function checkBackKeyParts(key: string): { rootTurnId: string; n: number; attempt: number } | null {
+  const m = /^cb_(t_[A-Za-z0-9_-]{22})\.([1-9])(?:\.([1-9]))?$/.exec(key)
+  return m ? { rootTurnId: m[1]!, n: Number(m[2]), attempt: m[3] === undefined ? 0 : Number(m[3]) } : null
 }
 
 /** What the rule reads of a turn. */
@@ -48,9 +62,10 @@ export function askersOf(sql: SqlStorage, actionId: string, made?: Made): TaskTu
   return turnsOf(sql, ids)
 }
 
-/** The turns whose task this one carries on: those that asked for the action it brings the result of, or the question's. */
+/** The turns whose task this one carries on: those that asked for the action it brings the result of, the question's, or the one its chain of check-backs began with. */
 function carriedOn(sql: SqlStorage, t: TaskTurn): TaskTurn[] {
   if (t.resume_json !== null) return turnsOf(sql, [parkedTurnIdOf((JSON.parse(t.resume_json) as Resume).questionId)])
+  if (t.source === 'check_back') return turnsOf(sql, [checkBackKeyParts(t.client_key)?.rootTurnId ?? ''])
   const key = t.source === 'action' ? resumeKeyParts(t.client_key) : null
   return key === null ? [] : askersOf(sql, key.actionId)
 }
@@ -82,9 +97,13 @@ export function taskOf(sql: SqlStorage, chatId: string, of: readonly TaskTurn[])
 export const jobOff = (sql: SqlStorage, jobId: string | null): boolean =>
   jobId !== null && sql.exec("SELECT 1 FROM jobs WHERE job_id = ? AND outcome = 'cancelled'", jobId).toArray().length > 0
 
-/** The person ended this turn's task: they stopped the turn, its job was cancelled, or every turn it carries on is off. */
+/**
+ * The person ended this turn's task: they stopped the turn, its job was cancelled, or every turn it carries on is off. Not an
+ * answer's turn that has no mark of its own: they answered after that Stop, so what this turn asks for is wanted.
+ */
 export function turnOff(sql: SqlStorage, t: TaskTurn, seen: Set<string> = new Set()): boolean {
   if (t.person_stop === 1 || jobOff(sql, t.job_id)) return true
+  if (t.resume_json !== null) return false
   // A card asked for again in its own result's turn: that turn is off exactly when the others are.
   if (seen.has(t.turn_id)) return true
   seen.add(t.turn_id)

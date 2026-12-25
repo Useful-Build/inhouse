@@ -63,7 +63,9 @@ export type TurnFailure = z.infer<typeof TurnFailureSchema>
 /** Why a turn that never ran was cancelled. */
 export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'pool_full', 'session_unusable',
   // A job's turn its budget refused at the start.
-  'job_budget'])
+  'job_budget',
+  // It waited in a task the person stopped at another turn: that turn's end says so.
+  'stopped'])
 export type CancelWhy = z.infer<typeof CancelWhySchema>
 
 /**

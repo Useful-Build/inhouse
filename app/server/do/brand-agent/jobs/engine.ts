@@ -66,6 +66,8 @@ export interface JobHost {
   emitChat(chatId: string, event: ChatEvent): void
   /** The fence with `stopped` (core.ts `fence`). */
   stop(t: TurnRow): void
+  /** Ends a waiting turn that goes with a Stop on another: the chat says nothing of it (core-state.ts `dropWaiting`). */
+  drop(t: TurnRow): void
   /** Asks a live turn to interrupt (core.ts `askInterrupt`). */
   askInterrupt(t: TurnRow): void
   /** The chat's live run: its next turn or its end. */
@@ -78,8 +80,8 @@ export interface JobHost {
   abandonWait(chatId: string, failure: string): void
   /** The answered question's turn whose answer the chat's session has yet to take in (core-state.ts `answeredCall`). */
   answeredCall(chatId: string): TurnRow | null
-  /** A turn had worked on past that call before it crashed (core-state.ts `gotPast`). */
-  gotPast(chatId: string): boolean
+  /** A turn other than `but` had worked on past that call before it crashed (core-state.ts `gotPast`). */
+  gotPast(chatId: string, but: string): boolean
   /** Starts the chat's session fresh when that answer was called off and nothing runs on it (core-state.ts `dropAnswered`). */
   dropAnswered(chatId: string): void
   /** The turn whose question the chat waits on, or null when it doesn't wait. */
@@ -286,13 +288,13 @@ export class JobEngine {
    */
   personStopped(t: TurnRow): void {
     const of = [t]
-    // The turn was taking in the answer of an earlier task (that answer's own turn crashed, say), so that task ends too. Not
-    // when a turn had already worked on past the answer. Nor when that task has a long job still going, which this one isn't
-    // part of: the job carries on. Nor for a waiting message taken back, one never claimed: one put back in the queue after
-    // its claim (for the budget, a drain, a lost placement) was taking it in.
+    // The turn took in, or was to take in, the answer of an earlier task (that answer's own turn crashed, say), so that task
+    // ends too. Not when another turn had worked on past the answer before it. Nor when that would end a long job still going,
+    // which this turn isn't part of. Nor for a waiting message taken back, one never claimed: one put back in the queue
+    // after its claim (for the budget, a drain, a lost placement) was taking it in.
     const answer = this.h.answeredCall(t.chat_id)
-    if (answer !== null && isFinal(answer) && (t.state !== 'queued' || t.claimed_at_ms !== null) && !this.h.gotPast(t.chat_id)
-      && !this.partOfLiveJob(answer)) of.push(answer)
+    if (answer !== null && isFinal(answer) && (t.state !== 'queued' || t.claimed_at_ms !== null) && !this.h.gotPast(t.chat_id, t.turn_id)
+      && !this.holdsLiveJob(answer)) of.push(answer)
     this.endTask(t.chat_id, of, t.turn_id)
   }
 
@@ -303,10 +305,20 @@ export class JobEngine {
   }
 
   /**
+   * Ending this turn's task would end the chat's long job. Wider than `partOfLiveJob`: the turn may follow from a change
+   * that the job and another message both asked for, which the job's own end leaves to that message.
+   */
+  holdsLiveJob(t: TurnRow): boolean {
+    const job = this.liveJobOf(t.chat_id)
+    return job !== null && taskOf(this.h.sql, t.chat_id, [t]).some(u => u.job_id === job.job_id)
+  }
+
+  /**
    * THE one step that ends a task: the person's Stop or interrupt on any of its turns, Cancel on its long job, or the job
    * ended as cancelled by anything else (a pause, say). Every turn the task has now is marked, before any of them ends;
    * its job is cancelled; its unfinished turns are stopped, but `spare`, left to the person's own action; its actions are
-   * owed to the chat's next turn (called-off.ts); and an answer still on its way to a turn is given up.
+   * owed to the chat's next turn (called-off.ts); and an answer still on its way to a turn is given up. The Stop is said
+   * once, by the turn that ran: one that only waited behind it goes without a word.
    */
   private endTask(chatId: string, of: readonly TaskTurn[], spare?: string): void {
     const task = taskOf(this.h.sql, chatId, of)
@@ -319,14 +331,19 @@ export class JobEngine {
     }
     oweCalledOff(this.h.sql, chatId, this.h.now(), new Set(task.map(u => u.turn_id)))
     for (const id of jobs) this.endJob(id, 'cancelled', spare)
+    // The card of the task's question outlives the Stop, so there may be an answer with no turn to mark yet. One that a
+    // deploy or a pause holds back here goes now. One still on its way here is told by its time (core.ts `resumeDeferred`).
     const asking = this.h.waitingTurn(chatId)
-    // Answered, but a deploy or a pause holds the answer's turn back (core.ts `resumeDeferred`): there is none to mark yet.
-    if (asking !== null && task.some(u => u.turn_id === asking)
-      && this.h.sql.exec('SELECT 1 FROM due_tasks WHERE id = ?', `deferred-resume:${questionIdOf(asking)}`).toArray().length > 0) this.h.abandonWait(chatId, 'stopped')
+    if (asking !== null && task.some(u => u.turn_id === asking)) {
+      if (this.h.sql.exec('SELECT 1 FROM due_tasks WHERE id = ?', `deferred-resume:${questionIdOf(asking)}`).toArray().length > 0) this.h.abandonWait(chatId, 'stopped')
+      else this.h.sql.exec("UPDATE turns SET deferred_json = json_set(deferred_json, '$.stoppedAtMs', ?) WHERE turn_id = ?", this.h.now(), asking)
+    }
     for (const u of task) {
       // Read now: stopping one may have let the next start.
       const t = this.h.turn(u.turn_id)!
-      if (t.turn_id !== spare && unfinished(t)) this.h.stop(t)
+      if (t.turn_id === spare || !unfinished(t)) continue
+      if (t.state === 'queued') this.h.drop(t)
+      else this.h.stop(t)
     }
   }
 
@@ -336,6 +353,8 @@ export class JobEngine {
     if (!job || job.owner_id !== by.memberId) return refuse('not_found')
     if (job.state !== 'ended') {
       this.endTask(job.chat_id, this.turnsOf(jobId))
+      // The task's end ends the job by its turns. Cancel ends it whatever is left of them.
+      this.endJob(jobId, 'cancelled')
     }
     return { job: this.view(this.job(jobId)!) }
   }

@@ -135,10 +135,11 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   /**
    * A turn had worked on past the answered call and crashed, so a Stop on a later turn didn't end the answer's task. The call
-   * was that later turn's to run, should the store have lost the work, so the Stop holds for the call. Not for a job's.
+   * was that later turn's to run, should the store have lost the work, so the Stop holds for the call. Not for the answer of a
+   * long job's task: the job goes on whatever the person stopped beside it.
    */
   private stoppedPast(answer: TurnRow): boolean {
-    return answer.job_id === null && this.gotPast(answer.chat_id) && this.sql.exec(
+    return answer.job_id === null && !this.jobs.holdsLiveJob(answer) && this.gotPast(answer.chat_id) && this.sql.exec(
       `SELECT 1 FROM turns WHERE chat_id = ? AND person_stop = 1 AND claimed_at_ms IS NOT NULL
         AND rowid > (SELECT rowid FROM turns WHERE turn_id = ?) LIMIT 1`, answer.chat_id, answer.turn_id).toArray().length > 0
   }
@@ -455,7 +456,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
     // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
     // same wait (the event, then `released`) schedules nothing.
-    if (waiting && !(before?.session === 'waiting' && before.waiting_json === waitingJson)) {
+    if (waiting && !(before?.session === 'waiting' && this.waitingOf(before)?.questionId === questionId)) {
       const w = JSON.parse(waitingJson!) as Waiting
       const q: DeferredQuestion = {
         questionId, chatId: t.chat_id, turnId: t.turn_id, runId: t.run_id, ownerId: t.owner_id, toolUseId: w.toolUseId,

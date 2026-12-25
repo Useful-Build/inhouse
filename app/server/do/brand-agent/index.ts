@@ -545,8 +545,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return questionWaits(this.ctx.storage.sql, chatIds)
   }
   /** An answered question's resume (`resumeDeferred`, `allow`). A job waiting on the chat wakes when it ends (core.ts). */
-  async questionResume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal> {
-    return this.core.resumeDeferred(chatId, 'allow', questionId)
+  async questionResume(chatId: string, questionId: string, answeredAtMs: number): Promise<SendTurnResult | Refusal> {
+    return this.core.resumeDeferred(chatId, 'allow', questionId, answeredAtMs)
   }
   /** A file the server saved for an open turn (core-ingest.ts `emitTurnFile`): its confirm and its `file` event, as a runner's save. */
   async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {

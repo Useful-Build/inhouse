@@ -1,6 +1,6 @@
 // What the tests of a stopped task's answers share (stop-per-task.test.ts and its property): a turn that asks a question or
-// for a Library delete on the real hook, the person's answer through the questions flow, and the asked call run again as
-// the CLI runs it, by whichever turn has the session.
+// for a Library delete on the real hook, the person's answer through the questions flow, the asked call run again as the CLI
+// runs it, by whichever turn has the session, and the check-backs a turn sets.
 import { env } from 'cloudflare:workers'
 import { expect } from 'vitest'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
@@ -16,7 +16,10 @@ import { LIBRARY_DELETE_TOOL } from '../../questions/library-delete.ts'
 import { questionStore } from '../../questions/store.ts'
 import { SEC, ev, settle } from './core-harness.ts'
 import type { Harness } from './core-harness.ts'
-import { cp } from './stop-kit.ts'
+import { SETTINGS, by, cp } from './stop-kit.ts'
+import { CHECK_BACK_KIND, CheckBacks } from '../../do/brand-agent/check-back.ts'
+import type { CheckBackCore, CheckBackDeps } from '../../do/brand-agent/check-back.ts'
+import type { TaskHandler } from '../../do/brand-agent/scheduler.ts'
 
 export const library = openStores(env).library
 export const questions = questionStore({ db: env.DB })
@@ -46,9 +49,9 @@ export async function asks(h: Harness, turnId: string, what: Asked, entries: num
   expect((await questions.get(qid(turnId)))?.state).toBe('open')
 }
 
-/** The person picks the card's first option. */
-export function answers(h: Harness, asking: string, what: Asked): Promise<AnswerOutcome> {
-  return answerQuestion(questions, { waits: async ids => questionWaits(h.sql, ids), resume: (c, q) => h.core.resumeDeferred(c, 'allow', q) },
+/** The person picks the card's first option. `onItsWay`: the answer is saved, and reaches the agent once this is done. */
+export function answers(h: Harness, asking: string, what: Asked, onItsWay?: Promise<void>): Promise<AnswerOutcome> {
+  return answerQuestion(questions, { waits: async ids => questionWaits(h.sql, ids), resume: async (c, q, at) => { await onItsWay; return h.core.resumeDeferred(c, 'allow', q, at) } },
     { id: qid(asking), answer: { choice: what.yes }, viewer: { memberId: ASKER, role: 'member' }, at: { actorId: ASKER, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now } })
 }
 /** The person picks it and the answer has a turn of its own: that turn. */
@@ -79,5 +82,22 @@ export const init: RunEventBody = { type: 'sdk', truncated: false, message: { ty
 /** The turn crashes with the session where it was; `worked`: after it did something past the call. */
 export async function crashes(h: Harness, turnId: string, worked = false): Promise<void> {
   h.push(turnId, ev.started(), init, ...(worked ? [ev.tool('Bash'), ev.text('half way')] : []), ev.failed('session_crashed'), ev.released(null))
+  await settle()
+}
+
+const cbDeps: CheckBackDeps = { texts: { turn: p => `check-back ${p.n}` }, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS }
+export const checkBacks = (h: Harness) => new CheckBacks({ sql: h.sql, scheduler: h.sched, core: h.core, deps: cbDeps, now: () => h.clock.now })
+/** `inAgent`'s options for a chat with check-backs; `wireCheckBacks` after it, and after each restart. */
+export const withCheckBacks: { handlers: Record<string, TaskHandler> } = { handlers: { [CHECK_BACK_KIND]: (task, ctx) =>
+  new CheckBacks({ sql: ctx.sql, scheduler: ctx.scheduler, core: ctx.agent as unknown as CheckBackCore, deps: cbDeps, now: () => ctx.nowMs }).due(task) } }
+export function wireCheckBacks(h: Harness): void {
+  h.core.addFinalHook(t => checkBacks(h).onTurnFinal(t))
+  h.core.addPersonMessageHook(chat => checkBacks(h).onPersonMessage(chat))
+}
+
+/** The Stop button, and its runner carrying it out: the session saved at `n` entries, or left where it was. */
+export async function pressesStop(h: Harness, turnId: string, n: number | null): Promise<void> {
+  expect(h.core.interrupt(turnId, by)).toEqual({ ok: true })
+  h.push(turnId, ev.failed('interrupted'), ev.released(n === null ? null : cp(n), n !== null))
   await settle()
 }

@@ -6,7 +6,7 @@
 //    up before the object's own retry) stays `answered` with no `delivered_at_ms`; answering again with the same
 //    answer, or the question's expiry task, resumes it or finds the wait gone and closes it;
 //  - an answer after the wait was given up (the chat reset, deleted or its owner removed, a job cancelled or out of
-//    time) resumes nothing: the question is `closed` and the person is told;
+//    time, its task stopped since the answer was given) resumes nothing: the question is `closed` and the person is told;
 //  - a question whose wait is gone is withdrawn (`closed`) wherever it is next read: the list, an answer, its expiry.
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import { storedAnswers } from '../../shared/question-answers.ts'
@@ -20,8 +20,8 @@ import type { QuestionRow, QuestionViewer } from './types.ts'
 export interface QuestionAgent {
   /** The question each of these chats waits on, or null when it waits on none. */
   waits(chatIds: string[]): Promise<Record<string, string | null>>
-  /** Resumes the chat's wait on this question with its answer (core.ts `resumeDeferred`, decision `allow`). */
-  resume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal>
+  /** Resumes the chat's wait on this question with the answer given then (core.ts `resumeDeferred`, decision `allow`). */
+  resume(chatId: string, questionId: string, answeredAtMs: number): Promise<SendTurnResult | Refusal>
 }
 
 /**
@@ -39,8 +39,8 @@ const waitedOut = (r: Refusal) =>
  * answered and undelivered, for a retry.
  */
 export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number): Promise<'delivered' | 'later' | 'closed'> {
-  if (row.answer === null) throw new Error('deliver: the question has no answer')
-  const r = await agent.resume(row.chat_id, row.id)
+  if (row.answer === null || row.answered_at_ms === null) throw new Error('deliver: the question has no answer')
+  const r = await agent.resume(row.chat_id, row.id, row.answered_at_ms)
   if (!('refused' in r)) {
     await store.delivered(row.id, nowMs)
     return 'delivered'

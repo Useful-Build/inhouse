@@ -35,7 +35,7 @@ import { runAuthoritySweep, sweepBy } from './authority.ts'
 import type { AuthorityDeps } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
-import { WATCH_EVERY_MS, TURN_MAX_MS, CONFIRM_GAP_MS, INACTIVITY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, RELEASE_WAIT_MS, refuse, ACTIVE, resumeKeyOf, waitRefusal, RESUME_RETRY_MS, questionIdOf } from './core-shared.ts'
+import { WATCH_EVERY_MS, TURN_MAX_MS, CONFIRM_GAP_MS, INACTIVITY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, RELEASE_WAIT_MS, refuse, ACTIVE, resumeKeyOf, waitRefusal, RESUME_RETRY_MS, questionIdOf, stoppedSince } from './core-shared.ts'
 import type { TurnRow } from './core-shared.ts'
 import { AgentCoreIngest } from './core-ingest.ts'
 import { prepareChat, type PrestartDeps, type PrestartOutcome } from './prestart.ts'
@@ -586,9 +586,10 @@ export class AgentCore extends AgentCoreIngest {
    * model, format and end task), idempotent by `questionId` (a second call answers the first's turn, whatever its
    * decision). Refused `not_found` when the chat doesn't wait on this question. A chat in the trash (or gone) in D1:
    * the wait is abandoned here, its parked end fired `cancelled`/`deleted`, and `not_found`. A refusal it should wait
-   * out (paused, draining) is answered as it is and tried again by the `deferred-resume` task.
+   * out (paused, draining) is answered as it is and tried again by the `deferred-resume` task. An answer given
+   * (`answeredAtMs`) before a Stop of its task goes with the task (`stoppedSince`).
    */
-  async resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal> {
+  async resumeDeferred(chatId: string, decision: DeferDecision, questionId: string, answeredAtMs?: number): Promise<SendTurnResult | Refusal> {
     if (decision !== 'allow' && decision !== 'deny') return refuse('invalid')
     const key = resumeKeyOf(questionId)
     const prior = this.byKey(chatId, key)
@@ -621,8 +622,7 @@ export class AgentCore extends AgentCoreIngest {
       return refuse('not_found')
     }
     const parked = this.turn(w.turnId)!
-    // The person ended the task while their answer was on its way here: it goes with the task. One given after a Stop stands.
-    if (parked.person_stop !== parked0.person_stop) {
+    if (stoppedSince(parked, parked0, answeredAtMs)) {
       this.abandonWait(cs, 'stopped')
       return refuse('not_found')
     }
