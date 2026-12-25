@@ -115,6 +115,8 @@ export interface ChatStateRow {
   session: 'none' | 'resumable' | 'waiting' | 'damaged'; checkpoint_main_entries: number | null
   checkpoint_last_uuid: string | null; checkpoint_last_uuid_index: number | null; waiting_json: string | null
   notes_stamp: string | null
+  // The session whose calls carry the tool list in `system` (schema.ts), null for none.
+  tool_list_session: string | null
 }
 
 /** `chat_state.waiting_json`: the question the chat waits on and the turn that parked it. */

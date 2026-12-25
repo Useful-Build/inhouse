@@ -468,6 +468,14 @@ A loose call may also ride: granted as its extend goes to the ledger (`model_cal
 ledger refuses or storage is down for its extend. The switch off ends rides too (only the one check asks for them); a rollback to a Worker from before
 rides leaves a ride already out uncut when its extend is refused, so it runs to its end unheld (one call per turn).
 
+**The tool list in `system` (`TOOL_LIST_CACHE`).** To back it out, release with the switch `off`
+(`app/server/speed-switches.ts`): chats started after it go as the CLI writes them, and a chat already started with the
+list in `system` keeps that form, which is why the code stays. Never remove the code, or roll back to a Worker from before
+it, while such chats are in use: that Worker sends them the CLI's way, and the API refuses a request whose earlier part
+changed (400). The pinned CLI answered a scripted refusal like that by dropping the chat's old thinking and asking
+again, once per chat, so the chat went on without its earlier reasoning and wrote its cache again; the real API's
+refusal wasn't tried. So turn it `on` only in a release after the first one with this code.
+
 **The store's delta check (`STORE_DELTA_CHECK`).** To back it out, release with the switch off
 (`app/server/speed-switches.ts`): new starts stop saying `storeDelta`, so every turn's checkpoint loads the whole stored
 transcript again and loads read one part at a time. Nothing stored changes (the same parts, keys and checkpoints).

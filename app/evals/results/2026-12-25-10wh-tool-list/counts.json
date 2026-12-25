@@ -1,0 +1,97 @@
+{
+ "names": 1268,
+ "listChars": 48025,
+ "calls": [
+  {
+   "call": "A1",
+   "today": {
+    "markers": 3,
+    "read": 0,
+    "written": 96840
+   },
+   "moved": {
+    "markers": 4,
+    "read": 0,
+    "written": 96838
+   }
+  },
+  {
+   "call": "A1",
+   "today": {
+    "markers": 3,
+    "read": 96840,
+    "written": 323
+   },
+   "moved": {
+    "markers": 4,
+    "read": 96838,
+    "written": 323
+   }
+  },
+  {
+   "call": "A2",
+   "today": {
+    "markers": 3,
+    "read": 97163,
+    "written": 11494
+   },
+   "moved": {
+    "markers": 4,
+    "read": 97161,
+    "written": 11494
+   }
+  },
+  {
+   "call": "B1",
+   "today": {
+    "markers": 3,
+    "read": 38587,
+    "written": 58259
+   },
+   "moved": {
+    "markers": 4,
+    "read": 86612,
+    "written": 10232
+   }
+  },
+  {
+   "call": "B1",
+   "today": {
+    "markers": 3,
+    "read": 96846,
+    "written": 323
+   },
+   "moved": {
+    "markers": 4,
+    "read": 96844,
+    "written": 323
+   }
+  },
+  {
+   "call": "C1",
+   "today": {
+    "markers": 3,
+    "read": 38587,
+    "written": 58256
+   },
+   "moved": {
+    "markers": 4,
+    "read": 86612,
+    "written": 10229
+   }
+  },
+  {
+   "call": "C1",
+   "today": {
+    "markers": 3,
+    "read": 96843,
+    "written": 323
+   },
+   "moved": {
+    "markers": 4,
+    "read": 96841,
+    "written": 323
+   }
+  }
+ ]
+}
