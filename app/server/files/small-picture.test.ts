@@ -17,7 +17,7 @@ import { openStores } from '../db/stores.ts'
 import { ctx, personPrincipal } from '../db/test-support.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
-import { SMALL_PICTURE_FROM, SMALL_PICTURE_MAX } from './small-picture.ts'
+import { SMALL_PICTURE_FROM, SMALL_PICTURE_MAX, smallPicture } from './small-picture.ts'
 
 const db = env.DB
 const bucket = env.FILES
@@ -45,6 +45,7 @@ const images = {
 
 const gets: string[] = []
 let putFails = false
+let deleteFails = false
 const counted = new Proxy(bucket, {
   get(t, k) {
     const v = Reflect.get(t, k) as unknown
@@ -52,6 +53,7 @@ const counted = new Proxy(bucket, {
     return (...a: unknown[]) => {
       if (k === 'get') gets.push(String(a[0]))
       if (k === 'put' && putFails) throw new Error('r2 down')
+      if (k === 'delete' && deleteFails) throw new Error('r2 down')
       return (v as (...x: unknown[]) => unknown).apply(t, a)
     }
   },
@@ -101,6 +103,7 @@ beforeEach(() => {
   gets.length = 0
   errors = []
   putFails = false
+  deleteFails = false
   during = async () => undefined
   answer = () => new Response(SMALL, { headers: { 'Content-Type': 'image/webp' } })
   vi.spyOn(console, 'error').mockImplementation(e => { errors.push(e) })
@@ -203,6 +206,24 @@ describe('who gets one, and when it goes (failures 4 and 5)', () => {
     during = () => trash(p.id)
     expect((await small(p.id)).status).toBe(404)
     expect(await has(p.copy)).toBe(false)
+  })
+  it('a picture deleted while its copy is made is 404 when the copy can\'t be kept, and when it can\'t be removed, each logged', async () => {
+    const unkept = await picture()
+    during = async () => { await trash(unkept.id); putFails = true }
+    expect((await small(unkept.id)).status).toBe(404)
+    expect(errors).toMatchObject([{ event: 'small_picture_failed', step: 'keep', fileId: unkept.id }])
+    putFails = false
+    errors = []
+    const unremoved = await picture()
+    during = async () => { await trash(unremoved.id); deleteFails = true }
+    expect((await small(unremoved.id)).status).toBe(404)
+    expect(errors).toMatchObject([{ event: 'small_picture_failed', step: 'remove', fileId: unremoved.id }])
+  })
+  it('when the check that the picture is still live fails, the error surfaces and no copy is sent', async () => {
+    const p = await picture()
+    const down = new Error('d1 down')
+    const made = smallPicture({ images, bucket, stillLive: () => Promise.reject(down) }, { id: p.id, content_type: 'image/jpeg', bytes: KB200, r2_key: p.key })
+    await expect(made).rejects.toBe(down)
   })
   it('the viewer\'s download is the original, whatever the copy holds', async () => {
     const p = await picture()

@@ -48,7 +48,7 @@ Cloudflare bills a picture and size once a calendar month: 5,000 a month include
 - The first view of each picture reads the original, writes the copy and waits for the transform. The slowest of 40 was 1.5 s (1.0 to 2.2) here, on the stand-in; the real service isn't measured.
 - R2 holds about 50 KB more per picture.
 - A picture that can never be transformed (corrupt, or over 12,000 px a side) is tried again on each view: three R2 reads and a log line, then the original.
-- The nightly Library job lists the copies: one R2 list and one D1 query per 1,000.
+- The nightly Library job lists the copies: one R2 list and one D1 query per 1,000, and starts over on each follow-up pass. Past about 10,000 copies that is more R2 calls than the job plans for one store (12); it needs a kept cursor before a brand gets there.
 
 ## Limiter
 

@@ -68,9 +68,11 @@ it('a copy goes with its original: an old chat, the trash of a chat output and o
   if (!('ok' in plan)) throw new Error(plan.refused)
   await runPersonDeletion(d, plan.ok)
   await left(theirs)
-  const { removed } = await retain(['library_uploads'])
+  // A limit of 1 leaves the stray sweep no room, so the purge itself takes the copy with its original.
+  const { removed } = await retain(['library_uploads'], 1)
   await left(up)
-  expect(removed).toMatchObject({ library_uploads: 1, 'library/': 1, 'small/': 1 })
+  expect(removed).toMatchObject({ library_uploads: 1, 'library/': 1 })
+  expect(removed['small/']).toBeUndefined()
   expect(await copies()).toEqual(live.sort())
   for (const key of live) await bucket.delete(key)
 })

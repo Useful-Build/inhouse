@@ -54,13 +54,14 @@ export async function smallPicture({ images, bucket, stillLive }: SmallPictureDe
   }
   try {
     await storage('R2', () => bucket.put(key, small, { httpMetadata: { contentType: SMALL_PICTURE_TYPE } }))
-    // Deleted or replaced while the copy was made: that delete ran before this write, so the copy goes here.
-    if (!(await stillLive())) {
-      await storage('R2', () => bucket.delete(key))
-      return null
-    }
   } catch (err) {
     failed('keep', err)
+  }
+  // Deleted or replaced while the copy was made: that delete ran before this write, so the copy goes here and is never
+  // sent. A check that fails throws, since nothing then says the picture may be shown.
+  if (!(await stillLive())) {
+    await storage('R2', () => bucket.delete(key)).catch((err: unknown) => failed('remove', err))
+    return null
   }
   return { body: small, size: small.byteLength }
 }
