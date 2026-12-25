@@ -78,7 +78,7 @@ try {
     await qa.waitFor(stopped, "The card stops", { timeout: 12000 });
     const words = await texts(stopped.locator("[data-step-word]"));
     qa.note(`steps: ${words.join(" | ")}`);
-    await qa.check("Done, Not all done, Didn't run", async () => words.length === 3 && /Done$/.test(words[0]) && /Not all done$/.test(words[1]) && /Didn't run$/.test(words[2]));
+    await qa.check("Done, Partly done, Didn't run", async () => words.length === 3 && /Done$/.test(words[0]) && /Partly done$/.test(words[1]) && /Didn't run$/.test(words[2]));
     await qa.check("Why step 2 stopped is said without opening it", async () => (await stopped.locator('[data-step="2"] [data-step-why]').innerText()).includes("3 of 4 went out"));
   });
 
