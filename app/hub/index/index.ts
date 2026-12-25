@@ -120,7 +120,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // `propose` (checked by shopFor's strict parse) lets a code_run script record writes as proposals;
       // they come back in their own field (registry.ts), never inside `data`.
       const propose = (options as CallToolOptions | undefined)?.propose === true
-      // Code mode over env.LOADER, read only by shopify_script_run. Its reads go through the same shopifyFor,
+      // Code mode over env.LOADER, read only by code_run. Its reads go through the same shopifyFor,
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.

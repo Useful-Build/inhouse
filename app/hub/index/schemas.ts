@@ -147,8 +147,7 @@ export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args:
 export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional() })
 
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
-// Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts (this file still imports
-// nothing from contract.ts); schemas.test.ts checks it equals WRITE_OPERATIONS.
+// Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts; schemas.test.ts checks it equals WRITE_OPERATIONS.
 export const WriteOperationKeySchema = z.enum(HUB_OPERATIONS)
 
 /** The write operations whose request carries an MCP write's pins. */
@@ -305,7 +304,7 @@ export const DetectResultSchema = z.strictObject({
 })
 export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: mcpAddress })
 
-// ---- The one list of headers a key may never take and a request to a connection may never carry. Here, beside the key place's schema, because this file may import only zod (the product reads it too);
+// ---- The one list of headers a key may never take and a request to a connection may never carry. Here, beside the key place's schema, because the product reads this file too;
 // oauth/http.ts `validCredential` and the senders (connections/send.ts) import it from here. ----
 
 /** Set by the transport itself: a key in one would break or forge the request's framing or the MCP headers. */

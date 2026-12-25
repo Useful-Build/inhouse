@@ -57,10 +57,6 @@ const file = (n: number) => ({ url: `https://${BUCKET}/runs/7/${n}.thumb.jpg?sig
 const both = (data: Record<string, unknown>) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data })
 
 describe('a reviewed read hands its full files on beside the answer', () => {
-  it('the fixture host is the one the review names (the mock above spells it out)', () => {
-    expect(REVIEWED).toBe('https://modern.mcp-fixtures.example.com/open/mcp')
-  })
-
   it('the full files go beside an answer that is otherwise unchanged', async () => {
     await ready('studio', REVIEWED)
     const data = { status: 'done', concepts: [file(1), file(2)] }

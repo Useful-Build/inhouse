@@ -223,15 +223,11 @@ describe('the literal expectations equal what the rules find (failure 4)', () =>
     })
 
     it(`${c.id}: the same findings on any day and hour, and 20 minutes into the run`, () => {
-      const keys = (now: number) => found(now).map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
+      const keys = (now: number, at = now) => found(now, at).map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
       const base = keys(NOW)
       for (const shift of [-90 * DAY, -3 * HOUR, 5 * HOUR + 17 * 60_000, 11 * DAY, 400 * DAY + 7 * HOUR]) expect(keys(NOW + shift), `${c.id} at ${shift}`).toEqual(base)
       // A dataset is built at the case's first request; the check reads it up to 20 minutes later.
-      const late = (now: number) => {
-        const data: Partial<ToolData> = Object.fromEntries(healthy.map(s => [s.tool, BUILDERS[s.builder]!.build(now)]))
-        return [...expectedFindings(shopOf(c, now), now + 20 * 60_000), ...toolFindings(data, shopOf(c, now), now + 20 * 60_000)].map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
-      }
-      expect(late(NOW), c.id).toEqual(base)
+      expect(keys(NOW, NOW + 20 * 60_000), c.id).toEqual(base)
     })
   }
 

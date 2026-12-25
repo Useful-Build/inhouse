@@ -1,7 +1,6 @@
-// The hub's service binding contract. Plain TypeScript types only, no zod-inferred types and no imports, so
-// the product Worker can `import type` this file without the hub's dependencies. schemas.ts mirrors every type here
-// with zod, and schemas.test.ts asserts the two agree. Its one import is the write operations' list,
-// pure data in shared/packs/installed.ts with no package dependency (a type import here, and the re-export below).
+// The hub's service binding contract. Plain TypeScript types only, no zod-inferred types, and its imports are shared
+// files with no package dependency, so the product Worker can `import type` this file without the hub's dependencies.
+// schemas.ts mirrors every type here with zod, and schemas.test.ts asserts the two agree.
 import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
 

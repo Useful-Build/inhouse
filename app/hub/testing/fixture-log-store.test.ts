@@ -19,6 +19,12 @@ import { bindFixtureLogStore, FIXTURE_LOG_META_KEY, FIXTURE_LOG_VERSION, fixture
 import type { FakeStorage } from './write-store'
 import { MemStorage } from './mem-storage'
 
+const notesRead = (id: number) =>
+  new Request(`https://${HOSTS.modern}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'notes_read', arguments: { id: `n${id}` } } }),
+  })
 const entryKeys = (s: MemStorage) => [...s.kv.m.keys()].filter(k => k !== FIXTURE_LOG_META_KEY)
 const line = (n: number): Omit<WireEntry, 'seq'> => ({ host: HOSTS.modern, path: `/p${n}`, method: 'POST', credential: 'none' })
 
@@ -201,11 +207,7 @@ describe('the fixtures log across a restart', () => {
 // replaced isolate builds a fresh `mcpFixtures` and so a fresh WireLog) bound to the same storage.
 describe('through the test seam', () => {
   const call = (seam: typeof import('./index'), id: number) =>
-    seam.testUpstreamFetch(new Request(`https://${HOSTS.modern}/mcp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'notes_read', arguments: { id: `n${id}` } } }),
-    }))
+    seam.testUpstreamFetch(notesRead(id))
 
   test('a replaced isolate reads back the fixtures log with its numbers, and the next request carries on from them', async () => {
     const s = new MemStorage()
@@ -240,11 +242,7 @@ describe('through the test seam', () => {
 // log's last number (`state().logSeq`), never its highest entry, so a run that starts after a reset grades its evidence.
 describe('the evidence rule a reader applies', () => {
   const modern = (fx: ReturnType<typeof createMcpFixtures>, id: number) =>
-    fx.fetch(new Request(`https://${HOSTS.modern}/mcp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'notes_read', arguments: { id: `n${id}` } } }),
-    }))
+    fx.fetch(notesRead(id))
   type Read = { log: WireEntry[]; logSeq: number }
 
   test('a run that starts after a reset on a used log: its mark is the kept number, and nothing is lost (review High)', async () => {

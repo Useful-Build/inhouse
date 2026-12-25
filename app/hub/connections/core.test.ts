@@ -214,18 +214,12 @@ describe('the new methods: scope and actor', () => {
     })
   }
 
-  it('the methods later packages own answer not_built to a well-formed request, invalid_args to a malformed one, and echo nothing', async () => {
+  it('with no object operation registered, a credential save answers not_built and echoes nothing', async () => {
     const w = world()
-    // `detectConnection` and `checkConnection` are tested in detect.test.ts and check.test.ts; `setTrusted` in trust.test.ts;
-    // `listConnectionTools` and `confirmConnectionTools` in snapshot.test.ts and drift.test.ts; `listWriteTools`
-    // in write.test.ts; `startConnectionSignIn` in oauth/flow.test.ts.
-    // `setConnectionCredential` is tested in key.test.ts; in this world no object operations are registered, so the object
-    // answers `not_built` for the operation it runs as (`credentialSet`).
-    for (const name of ['setConnectionCredential']) {
-      const r = await CALLS[name]!(w.deps(), server)
-      expect(r, name).toEqual({ ok: false, error: { code: 'not_built', message: 'not built yet: credentialSet' } })
-      expect(JSON.stringify(r)).not.toContain('sk_test_canary')
-    }
+    // In this world no object operations are registered, so the object answers `not_built` for the one it runs as.
+    const r = await CALLS.setConnectionCredential!(w.deps(), server)
+    expect(r).toEqual({ ok: false, error: { code: 'not_built', message: 'not built yet: credentialSet' } })
+    expect(JSON.stringify(r)).not.toContain('sk_test_canary')
     expect(await G.setTrusted(w.deps(), server, { junk: true } as never)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: req' } })
   })
 
