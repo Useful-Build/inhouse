@@ -107,7 +107,7 @@ export const MAX_BUSY = 5
 
 /** What `promotable` reads besides the turn. */
 export interface PromoteFacts {
-  /** The texts port is wired. */
+  /** The job ports are wired. */
   textsWired: boolean
   /** The chat's session after this turn's end. */
   session: string | null
