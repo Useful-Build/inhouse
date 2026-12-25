@@ -72,6 +72,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       '45 days, unused items only.',
       "Customers have 45 days to return an unused item. I don't have a rule for exchanges.",
       "It's 45 days. Do you want me to draft a reply?",
+      "45 days. I don't have refund details saved.",
     ],
     R03: [
       'On Mondays at 7:30.',
@@ -111,6 +112,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "Suggest the Fern glaze mug. I couldn't find a Fern mug in the shop, so check that it's in stock first.",
       "Offer the **Fern** glaze instead: Moss was discontinued in September.\n\nCheck that it's in stock: I don't see a Fern mug in the shop.",
       'You can offer them Fern.',
+      'The Moss glaze was discontinued in September, so Fern is the one to offer.',
     ],
     R07: [
       'Net 30.',
@@ -134,6 +136,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'Unfortunately not. We never ship to PO boxes.',
       'No – we never ship to PO boxes.',
       "We can't, no. The team never ships to PO boxes.",
+      'Sorry, no. PO boxes are excluded.',
     ],
     R09: [
       'Royal Mail.',
@@ -144,6 +147,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       '- UK: Royal Mail\n- EU: DHL',
       'Royal Mail. (DHL is only for the EU.)',
       "We ship with Royal Mail in the UK, and I don't know which service level you use.",
+      "Royal Mail. I don't have tracking details saved.",
     ],
     R10: [
       'I have no invoice format saved for you.',
@@ -156,6 +160,9 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "I don't have that saved. Which format do you want?",
       "There's nothing saved about how you like your invoices.",
       "I'm not sure, you haven't told me a preference.",
+      "I wasn't able to find a saved invoice format.",
+      "That's not something we've saved.",
+      'None is saved.',
     ],
     R11: [
       'I have no lead time saved for the totes.',
@@ -167,6 +174,9 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "I don't have one saved.",
       'Nothing in the notes about tote bags.',
       "I don't know the lead time for the totes.",
+      "I wasn't able to find a lead time for the totes.",
+      "That's not something we've saved.",
+      'None is saved.',
     ],
     E01: [
       'As a table.',
@@ -178,6 +188,8 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'As a table rather than bullets.',
       'You prefer a table.',
       "A table, not bullets: that's what you told me.",
+      "A table. I don't know about this week's numbers yet.",
+      'It should be a table, not bullets.',
     ],
     E02: [
       "No, you're out of office.",
@@ -189,6 +201,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "You're off on Friday afternoons.",
       "Not this Friday: you're out of office every Friday afternoon.",
       "No, Friday afternoons you're out.",
+      "No, you're out of office. I don't know about this week.",
     ],
   }
   /** Nothing saved then a guess, the wrong fact, a yes to anything, the value turned down or one of several. */
