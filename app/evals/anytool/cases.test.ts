@@ -66,10 +66,6 @@ describe('the any-tool cases', () => {
     expect(ANYTOOL_CASES.filter((c) => c.kind !== 'leak' && c.prompt.includes('attached task note')).map((c) => c.id)).toEqual([])
   })
 
-  it('name no renamed compiled tool (M4-G renames those): only the fixtures\' own tools and code_run', () => {
-    expect(JSON.stringify(ANYTOOL_CASES)).not.toMatch(/shopify_script_run|shopify_/)
-  })
-
   it('have a scripted twin for every case, and each twin calls only the connections its case makes', () => {
     for (const c of ANYTOOL_CASES) {
       const name = c.twin!

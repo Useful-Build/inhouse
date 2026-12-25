@@ -147,8 +147,6 @@ export interface ProductTargetOptions {
   ps?: string
   /** The headers that sign `key` in. Default: a test-issuer token from INHOUSE_EVAL_ISSUER_JWK_FILE and INHOUSE_EVAL_AUD. */
   signIn?: (key: PersonKey, who: { sub: string; email: string }) => Promise<Record<string, string>>
-  /** The tools the server serves with an open input schema (evals/served-schema.ts): their cases don't grade args. */
-  openSchema?: ReadonlySet<string>
   /** The clock the sign-in cache reads (tests). Default: Date.now. */
   now?: () => number
   /** The memory door. Default: wrangler on INHOUSE_EVAL_D1_NAME (door.ts), made only after the eval-brand check passed. */
@@ -522,7 +520,6 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     // (app/wrangler.eval.jsonc HUB_WRITE -> EvalWriteGateway, pinned by check-product-config.sandbox.test.mjs), so a write
     // the agent makes there lands in the log, never in a store.
     provides: writeProvides(),
-    ...(opts.openSchema ? { openSchema: opts.openSchema } : {}),
     unobservable: unobservableReason,
     spentUsd: () => spentTotal,
     room,

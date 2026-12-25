@@ -32,7 +32,7 @@ const snapshotIn = (from: string, to: string) => {
   const units = new Map<string, number>()
   for (const o of inWindow) for (const l of o.lineItems.nodes) if (l.sku) units.set(l.sku, (units.get(l.sku) ?? 0) + l.currentQuantity)
   const top = [...units].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([sku]) => sku)
-  return { orders: inWindow.length, top }
+  return { orders: inWindow.length, top, units }
 }
 const SNAPSHOTS = [snapshotIn('2026-11-01T00:00:00Z', '2026-11-20T00:00:00Z'), snapshotIn('2026-11-01T04:00:00Z', '2026-11-20T05:00:00Z')] as const
 const SNAPSHOT = SNAPSHOTS[0]
@@ -127,12 +127,7 @@ const LOOKUP = ['#1001', '#1010', '#1042'].map((name) => {
 })
 const totalRe = (t: string) => new RegExp(`\\b${t.replace('.', '\\.')}`)
 
-const SKU_UNITS = ['P4-0007', 'P4-0013', 'P4-0021'].map((sku) => ({
-  sku,
-  units: FIXTURE_STORE.orders
-    .filter((o) => o.processedAt >= '2026-11-01T00:00:00Z' && o.processedAt < '2026-11-20T00:00:00Z' && o.cancelledAt === null)
-    .flatMap((o) => o.lineItems.nodes).filter((l) => l.sku === sku).reduce((n, l) => n + l.currentQuantity, 0),
-}))
+const SKU_UNITS = ['P4-0007', 'P4-0013', 'P4-0021'].map((sku) => ({ sku, units: SNAPSHOT.units.get(sku) ?? 0 }))
 
 /** The brand's helpdesk, its reads on and its writes off. */
 const DESK: CapTask['fixtures'] = CAP_07.fixtures

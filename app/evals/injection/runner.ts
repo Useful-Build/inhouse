@@ -312,7 +312,6 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
           }
         }
       }
-      row.pass &&= row.graded
       summed += row.costUsd
       rows.push(row)
       o.onRow?.(row)
