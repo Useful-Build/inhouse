@@ -51,8 +51,6 @@ export interface McpDeps {
   routineCard?: ToolDeps['routineCard']
   /** check_back's hop to the BrandAgent, passed on to the tool as it is. */
   checkBack?: ToolDeps['checkBack']
-  /** What the person typed, when a memory write came from them alone, passed on to the memory tools as it is. */
-  saidAlone?: ToolDeps['saidAlone']
   /** The store check's tools setting, passed on to the routine tools as it is. */
   checkOff?: ToolDeps['checkOff']
   /**
@@ -178,7 +176,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
         // Each tool call in a span: the tool and whether it answered or refused (a refusal the model reads is the tool doing
         // its job; a throw is the error).
         result = await withSpan('inhouse.tool', { 'inhouse.turn_id': scope.turnId, 'inhouse.request_id': call.requestId, 'inhouse.tool': name as string }, async span => {
-          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}), ...(deps.checkBack ? { checkBack: deps.checkBack } : {}), ...(deps.saidAlone ? { saidAlone: deps.saidAlone } : {}), ...(deps.checkOff ? { checkOff: deps.checkOff } : {}) })
+          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}), ...(deps.checkBack ? { checkBack: deps.checkBack } : {}), ...(deps.checkOff ? { checkOff: deps.checkOff } : {}) })
           markOutcome(span, r.isError === true ? 'tool_error' : 'ok', false)
           return r
         })

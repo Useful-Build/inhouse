@@ -29,9 +29,9 @@
 // and doesn't count against it (`drawnForms`). A run's structured output has no tool links: Today's cards and a routine's summary draw none.
 //
 // An address an admin approved is kept unchecked as well: it equals, exactly as spelled, a whole address inside a team
-// fact that counts now with the words an admin pressed Approve on (memory/store.ts `approvedTexts`). Words an agent saved
-// that counted without that press don't qualify, nor does an address that only starts like an approved one. It isn't
-// stamped: the chat shows it as it shows any other address.
+// fact that counts now with the words an admin pressed Approve on (memory/store.ts `approvedTexts`). Words that
+// count without that press (saved before every rule needed one) don't qualify, nor does an address that only starts like an
+// approved one. It isn't stamped: the chat shows it as it shows any other address.
 //
 // A batch is bounded so the runner's resend can't wedge on it: its texts and their re-scans share one parse budget
 // (`PARSE_BUDGET`: a text past what is left isn't parsed and becomes `ANSWER_REMOVED`); each distinct address is checked

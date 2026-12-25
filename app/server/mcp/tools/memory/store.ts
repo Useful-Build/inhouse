@@ -1,24 +1,19 @@
 // The `memory` store slot. What the agent remembers, over D1:
 // the memory tools (search, save, update, forget, list) and the Memory pages' routes (43 to 45) read and write through
 // it. Every method takes data and returns data (the store contract in server/routes.ts).
-// - A person fact counts at once (`active`). A brand fact waits for an admin's OK (`waiting`), unless it is an active
-//   admin's own words (typed in this message, in their own chat, with nothing from outside read before the call: `typed`
-//   and typed.ts) and the brand didn't turn on "Require approval for all team rules" (`m:ask`). A member's, a routine's, a
-//   check-back's, a job step's and a shared chat's always wait. What counts at once leaves an audit line.
-// - A change to an approved brand fact, or a request to retire it, follows the same rule. One that waits is kept beside
-//   the approved words (`pending_*`), which go on counting: no read but `waiting` gives it, and a rejected one leaves
-//   the fact as it was. A proposal never moves `updated_at_ms`: that is when the words that count last changed. Only who
-//   made it (in a chat nobody else reads) and an admin's own words can replace it or take it back, and only they are given
-//   its words. A proposal that ends with nothing counting at once leaves an audit line too.
+// - A person fact counts at once (`active`). A team fact changes only when an admin presses Approve on the exact words
+//   (route 78): whatever a turn saves, changes or retires for the team is proposed and waits, whoever's turn it is.
+// - A change to an approved team fact, or a request to retire it, is kept beside the approved words (`pending_*`), which
+//   go on counting: no read but `waiting` gives it, and a rejected one leaves the fact as it was. A proposal never moves
+//   `updated_at_ms`: that is when the words that count last changed. Only who made it, in a chat nobody else reads, can
+//   replace it or take it back, and is given its words. A proposal that ends this way leaves an audit line.
 // - A fact whose words changed keeps who said the new ones (`changed_by`) and the words before (`earlier_text`).
 // - A person's `m:learn` off refuses their saves and rewords, in the same statement that would write.
-// - Every write is guarded by owner, `rev` and status. A brand write tries to count at once first and falls back to
-//   waiting in the same batch: the first one moves `rev`, so at most one of them applies (an audit line goes in the same
-//   batch, written only when its change matched a row).
+// - Every write is guarded by owner, `rev` and status (an audit line goes in the same batch, written only when its change
+//   matched a row).
 // - Reads go through the one visibility rule (visibility.ts); the routes' owner checks read a fact by id first.
 // - Customer personal data is refused on save and update (personal-data.ts), with a reason the agent can read.
 import type { MemoryLine } from '../../../../shared/contract/memory.ts'
-import type { AuditArgs } from '../../../../shared/contract/audit.ts'
 import { auditInsert } from '../../../db/audit.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../../../db/ids.ts'
 import type { At } from '../../../db/members.ts'
@@ -26,7 +21,6 @@ import { all, first, runBatch, stmt } from '../../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../../db/sql.ts'
 import { personalDataIn } from './personal-data.ts'
 import type { PersonalDataKind } from './personal-data.ts'
-import { carries, says } from './typed.ts'
 import { factVisible, matchExpression } from './visibility.ts'
 
 export type MemoryScope = 'brand' | 'person'
@@ -78,28 +72,24 @@ export type WriteRefusal =
   /** This person turned off "Learn from my chats" (`m:learn`): nothing is saved or reworded for them. */
   | { refused: 'learning_off' }
 
-/** `counted`: the same words waited already, and an admin's own made them count; `was` is the fact as it waited. */
-export type SaveResult = { saved: Fact } | { counted: Fact; was: Fact } | { duplicate: Fact } | WriteRefusal
+export type SaveResult = { saved: Fact } | { duplicate: Fact } | WriteRefusal
 /** Something the caller may not touch or be shown waits for an admin: a new fact somebody else saved, or somebody else's proposal. */
 export type SomeoneElsesWaiting = { waitsForAdmin: 'fact' | 'proposal' }
-/** `was`, here and below: the team fact as it was before the write. */
 export type UpdateResult =
-  /** The fact's own words changed; its status says whether they count or still wait. `replaced`: the proposal this ended. */
-  | { updated: Fact; replaced: Pending | null; was: Fact }
-  /** The change waits beside the approved words. */
-  | { proposed: Fact; replaced: Pending | null; was: Fact }
+  /** The fact's own words changed: a person's own fact, or a team fact that still waits. */
+  | { updated: Fact }
+  /** The change waits beside the approved words. `replaced`: the writer's earlier proposal, which this took the place of. */
+  | { proposed: Fact; replaced: Pending | null }
   /** It says that already. `replaced`: the proposal to change it, taken back by this. */
-  | { unchanged: Fact; replaced: Pending | null; was: Fact }
+  | { unchanged: Fact; replaced: Pending | null }
   | { notFound: true } | { conflict: true } | SomeoneElsesWaiting | WriteRefusal
 export type ForgetResult =
   /** The person's own fact, gone at once. */
   | { forgotten: Fact }
   /** A team fact that waited, taken back by who saved it. */
   | { withdrawn: Fact }
-  /** An approved team fact, retired at once by an admin's own words. */
-  | { retired: Fact; was: Fact }
   /** The request to retire it waits; the fact still counts. */
-  | { proposed: Fact; replaced: Pending | null; was: Fact }
+  | { proposed: Fact; replaced: Pending | null }
   | { notFound: true } | { conflict: true } | SomeoneElsesWaiting
 /** A route write: the fact as it is after the change, the fact as it is now (stale or wrong status), or no such fact. */
 export type SetForgottenResult = { ok: Fact } | { conflict: Fact } | { notFound: true }
@@ -107,12 +97,8 @@ export type SetForgottenResult = { ok: Fact } | { conflict: Fact } | { notFound:
 /** An admin's decision: `was` is the fact as they decided on it. */
 export type DecidedResult = { ok: Fact; was: Fact } | { conflict: Fact } | { notFound: true }
 
-/**
- * Who writes. `typed`: what the person typed, when the turn is their own message in a chat only they read and nothing from
- * outside was read before this; absent is anything else, which never counts for the team at once. `othersRead`: others
- * read the chat.
- */
-interface Writer { memberId: string; typed?: string; othersRead?: boolean; nowMs: number; requestId: string }
+/** Who writes. `othersRead`: others read the chat. */
+interface Writer { memberId: string; othersRead?: boolean; nowMs: number; requestId: string }
 
 export interface MemoryStore {
   /** Visible facts matching `query` (words or "a phrase"), best first. */
@@ -128,9 +114,9 @@ export interface MemoryStore {
   counting(reader: string | null): Promise<CountingFact[]>
   /** The facts closest to `f` in its own scope, best first, at most 3: those that count, and `waitingOf`'s own that wait (null: none that wait). */
   closest(waitingOf: string | null, f: Fact): Promise<Fact[]>
-  /** Saves a new fact (person scope: the writer's own; brand scope: the team's, waiting unless an admin's own words count at once). */
+  /** Saves a new fact (person scope: the writer's own, counting at once; brand scope: the team's, waiting for an admin). */
   save(input: Writer & { scope: MemoryScope; text: string; chatId: string | null }): Promise<SaveResult>
-  /** Changes a fact's words: the writer's own, an approved team fact (proposed unless it counts at once), or a waiting one they saved. */
+  /** Changes a fact's words: the writer's own, an approved team fact (proposed), or a waiting one they saved. */
   update(input: Writer & { id: string; text: string }): Promise<UpdateResult>
   /** Retires a fact, by the same rules as `update`. */
   forget(input: Writer & { id: string }): Promise<ForgetResult>
@@ -159,9 +145,11 @@ export interface MemoryStore {
   waiting(limit: number): Promise<Fact[]>
   /**
    * The words of the approved team facts that hold any of `addresses`: active now, with exactly the words an admin
-   * pressed Approve on (`memory.approved`). An admin's own words that counted at once aren't among them.
+   * pressed Approve on (`memory.approved`).
    */
   approvedTexts(addresses: readonly string[]): Promise<string[]>
+  /** Whether this member decides on what waits: an active admin. */
+  approves(memberId: string): Promise<boolean>
 }
 
 interface FactRow {
@@ -205,17 +193,8 @@ const fact = (r: FactRow): Fact => ({
   createdAtMs: r.created_at_ms, updatedAtMs: r.updated_at_ms, changed: r.changed_by === null ? null : { byName: r.changer_name, byService: r.changer_kind === 'service' }, rev: r.rev, pending: pendingOf(r),
 })
 
-/** Whether a rule saved as `rule` is the writer's own words. */
-const ownWords = (w: Writer, rule: string) => w.typed !== undefined && says(w.typed, rule)
-
 /** A switch row that is off: the settings store writes `false` as the text `false`; a reset (`null`) or a missing row is on. */
 const SWITCH_OFF = (owner: string, key: string) => `EXISTS (SELECT 1 FROM settings WHERE owner = ${owner} AND key = '${key}' AND value_json = 'false')`
-/**
- * Whether an admin's own words count at once (one `?`: the writer's member id): an active admin person, and the brand
- * didn't turn `m:ask` on. Missing or reset (`null`) is off, the default.
- */
-const COUNTS_AT_ONCE = `(EXISTS (SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active')
-  AND NOT EXISTS (SELECT 1 FROM settings WHERE owner = 'brand' AND key = 'm:ask' AND value_json = 'true'))`
 /** The words before, kept once words that counted are replaced (a waiting fact's never counted). */
 const KEEP_EARLIER = "earlier_text = CASE WHEN status = 'active' THEN text ELSE earlier_text END"
 const NOTHING_PENDING = 'pending_text = NULL, pending_by = NULL, pending_at_ms = NULL'
@@ -275,8 +254,6 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     (await first<{ n: number }>(db, stmt(`SELECT 1 AS n WHERE ${SWITCH_OFF('?', 'm:learn')}`, memberId))) !== null
   const memberActive = async (memberId: string) =>
     (await first<{ n: number }>(db, stmt("SELECT 1 AS n FROM members WHERE id = ? AND status = 'active'", memberId))) !== null
-  const isAdmin = async (memberId: string) =>
-    (await first<{ n: number }>(db, stmt("SELECT 1 AS n FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'", memberId))) !== null
   /** After a guarded write: the change, the fact as it is now, or no such fact (of that scope and owner). */
   const settle = async (changed: number, id: string, scope: MemoryScope, ownerId: string | null): Promise<SetForgottenResult> => {
     const now = await byId(id)
@@ -291,44 +268,21 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     if (f.scope === 'person') return f.status === 'active' && f.ownerId === memberId ? { fact: f } : { notFound: true }
     return f.status === 'waiting' && f.createdBy !== memberId ? { waitsForAdmin: 'fact' } : { fact: f }
   }
-  /** Whether the writer may replace or take back what is proposed on `f`, and so be given its words: who proposed it, in a chat nobody else reads, or an admin in their own words (`own`). */
-  const mayTouchProposal = async (f: Fact, w: Writer, own: boolean) =>
-    f.pending === null || (w.othersRead !== true && (f.pending.by === w.memberId || (own && await isAdmin(w.memberId))))
-  /** Runs `now` (its change first), then `wait` (the same), in one batch at one `rev`: whether the change counted at once, or was kept to wait. */
-  const countOrWait = async (now: readonly Stmt[], wait: readonly Stmt[]): Promise<[direct: boolean, held: boolean]> => {
-    const results = await runBatch(db, [...now, ...wait])
-    return [now.length > 0 && results[0].meta.changes > 0, results[now.length].meta.changes > 0]
-  }
+  /** Whether the writer may replace or take back what is proposed on `f`, and so be given its words: who proposed it, in a chat nobody else reads. */
+  const mayTouchProposal = (f: Fact, w: Writer) => f.pending === null || (w.othersRead !== true && f.pending.by === w.memberId)
   /** Nothing was written: the same proposal waits already (a retry), or the fact moved. */
-  const againProposed = async (current: Fact, text: string | null): Promise<{ proposed: Fact; replaced: null; was: Fact } | { conflict: true }> => {
+  const againProposed = async (current: Fact, text: string | null): Promise<{ proposed: Fact; replaced: null } | { conflict: true }> => {
     const after = await byId(current.id)
     const same = after !== null && after.rev === current.rev && after.status === 'active' && after.pending !== null && after.pending.text === text
-    return same ? { proposed: after, replaced: null, was: current } : { conflict: true }
+    return same ? { proposed: after, replaced: null } : { conflict: true }
   }
-  /** The line of a team fact an admin's own words changed at once, in the same batch: written only when the change was. */
-  const atOnceLine = (args: AuditArgs, id: string, w: Writer, stamp: string): Stmt => auditInsert(
-    { atMs: w.nowMs, actorId: w.memberId, args, target: { kind: 'memory', id }, requestId: w.requestId },
-    { table: 'memories', where: "id = ? AND status <> 'waiting'", params: [id], stamp },
-  )
-  /** The line of a proposal replaced or taken back, in the same batch: written only when that was, and not when the change counted at once (that has its own line). */
-  const endedLine = (f: Fact, w: Writer, stamp: string, where: string): Stmt[] => (f.pending === null ? [] : [auditInsert(
+  /** The line of a proposal replaced or taken back, in the same batch: written only when it was. */
+  const endedLine = (f: Fact, w: Writer, stamp: string): Stmt[] => (f.pending === null ? [] : [auditInsert(
     { atMs: w.nowMs, actorId: w.memberId, args: { action: 'memory.proposal_ended', memoryId: f.id, rev: f.rev }, target: { kind: 'memory', id: f.id }, requestId: w.requestId },
-    { table: 'memories', where, params: [f.id], stamp },
+    { table: 'memories', where: 'id = ?', params: [f.id], stamp },
   )])
-  /** Words that wait, said again as an admin's own: they count from now. Null when they may not (or the fact moved). */
-  const countNow = async (f: Fact, w: Writer): Promise<Fact | null> => {
-    if (f.status !== 'waiting' || !ownWords(w, f.text) || personalDataIn(f.text) !== null) return null
-    const stamp = writeStamp(w.requestId)
-    const [counted] = await runBatch(db, [
-      stmt(
-        `UPDATE memories SET status = 'active', changed_by = ?, rev = rev + 1, updated_at_ms = ?, req_id = ?
-         WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'waiting' AND ${COUNTS_AT_ONCE}`,
-        w.memberId, w.nowMs, stamp, f.id, f.rev, w.memberId,
-      ),
-      atOnceLine({ action: 'memory.saved', memoryId: f.id }, f.id, w, stamp),
-    ])
-    return counted.meta.changes > 0 ? byId(f.id) : null
-  }
+  /** A change to what is proposed on a fact, with the line of the proposal it ended: whether it was made. */
+  const propose = async (f: Fact, w: Writer, stamp: string, change: Stmt) => (await runBatch(db, [change, ...endedLine(f, w, stamp)]))[0].meta.changes > 0
 
   return {
     async search(memberId, query, limit) {
@@ -377,36 +331,27 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       const kind = personalDataIn(text)
       // Card numbers are always refused; email, phone and address are refused for person facts and always wait for an admin on brand facts.
       if (kind && (scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
-      const mayCount = scope === 'brand' && ownWords(input, text) && kind === null
       const ownerId = scope === 'person' ? memberId : null
       const id = newMemoryId()
       // One statement: written only for an active member, never twice (the same text, scope and owner, still active or
       // waiting: an agent's retry after a lost answer finds the first), and for a person fact only while their `m:learn`
-      // isn't off. A brand fact's status is decided here too, from the writer's role and `m:ask` as they are when the
-      // statement runs.
-      const statusSql = scope === 'person' ? "'active'" : mayCount ? `CASE WHEN ${COUNTS_AT_ONCE} THEN 'active' ELSE 'waiting' END` : "'waiting'"
-      const stamp = writeStamp(requestId)
-      const insert = stmt(
+      // isn't off.
+      const written = await changes(
         `INSERT INTO memories (id, scope, owner_id, text, status, source_chat_id, created_by, created_at_ms, updated_at_ms, req_id)
-         SELECT ?, ?, ?, ?, ${statusSql}, ?, ?, ?, ?, ?
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND status = 'active')
            AND NOT EXISTS (SELECT 1 FROM memories WHERE scope = ? AND owner_id IS ? AND text = ? AND status IN ('active', 'waiting'))${scope === 'person' ? ` AND NOT ${SWITCH_OFF('?', 'm:learn')}` : ''}`,
-        id, scope, ownerId, text, ...(mayCount ? [memberId] : []), chatId, memberId, nowMs, nowMs, stamp,
+        id, scope, ownerId, text, scope === 'person' ? 'active' : 'waiting', chatId, memberId, nowMs, nowMs, writeStamp(requestId),
         memberId, scope, ownerId, text, ...(scope === 'person' ? [memberId] : []),
       )
-      const [written] = await runBatch(db, [insert, ...(mayCount ? [atOnceLine({ action: 'memory.saved', memoryId: id }, id, input, stamp)] : [])])
-      if (written.meta.changes > 0) return { saved: (await byId(id))! }
+      if (written > 0) return { saved: (await byId(id))! }
       // A reword or an admin's restore can leave the same text live twice (one active, one waiting). The duplicate is
       // then the active one, the oldest of those: the agent acts on this id next, and the tools see only active facts.
       const same = await first<FactRow>(db, stmt(
         `SELECT ${COLUMNS} ${FROM} WHERE m.scope = ? AND m.owner_id IS ? AND m.text = ? AND m.status IN ('active', 'waiting')
          ORDER BY m.status <> 'active', m.n LIMIT 1`, scope, ownerId, text,
       ))
-      if (same) {
-        const was = fact(same)
-        const counted = scope === 'brand' ? await countNow(was, input) : null
-        return counted === null ? { duplicate: was } : { counted, was }
-      }
+      if (same) return { duplicate: fact(same) }
       // Nothing was written and nothing is a duplicate: a person fact is refused for `m:learn` while the member is
       // still active (the switch is read now, so one flipped back since still gives the member's own reason).
       return scope === 'person' && await memberActive(memberId) ? { refused: 'learning_off' } : { refused: 'no_member' }
@@ -422,19 +367,14 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
       if (kind && (current.scope === 'person' || kind === 'card')) return { refused: 'personal_data', kind }
       const stamp = writeStamp(requestId)
       const now = async () => (await byId(id))!
-      const own = ownWords(input, text)
-      if (!await mayTouchProposal(current, input, own)) return { waitsForAdmin: 'proposal' }
+      if (!mayTouchProposal(current, input)) return { waitsForAdmin: 'proposal' }
       if (current.text === text) {
-        if (current.pending === null) {
-          const counted = current.scope === 'brand' ? await countNow(current, input) : null
-          return counted === null ? { unchanged: current, replaced: null, was: current } : { updated: counted, replaced: null, was: current }
-        }
+        if (current.pending === null) return { unchanged: current, replaced: null }
         // Asking for the approved words again is a second proposal, and leaves nothing to propose.
-        const [cleared] = await runBatch(db, [
-          stmt(`UPDATE memories SET ${NOTHING_PENDING}, rev = rev + 1, req_id = ? WHERE id = ? AND rev = ? AND status = 'active'`, stamp, id, current.rev),
-          ...endedLine(current, input, stamp, 'id = ?'),
-        ])
-        return cleared.meta.changes > 0 ? { unchanged: await now(), replaced: current.pending, was: current } : { conflict: true }
+        const cleared = await propose(current, input, stamp, stmt(
+          `UPDATE memories SET ${NOTHING_PENDING}, rev = rev + 1, req_id = ? WHERE id = ? AND rev = ? AND status = 'active'`, stamp, id, current.rev,
+        ))
+        return cleared ? { unchanged: await now(), replaced: current.pending } : { conflict: true }
       }
       if (current.scope === 'person') {
         const changed = await changes(
@@ -442,33 +382,27 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
            WHERE id = ? AND rev = ? AND status = 'active' AND scope = 'person' AND owner_id = ? AND NOT ${SWITCH_OFF('?', 'm:learn')}`,
           text, nowMs, stamp, id, current.rev, memberId, memberId,
         )
-        if (changed > 0) return { updated: await now(), replaced: null, was: current }
+        if (changed > 0) return { updated: await now() }
         // A lost rev or status race is a conflict whatever the switch says; only an untouched fact refused for `m:learn` is learning_off.
         const after = await byId(id)
         const untouched = after !== null && after.rev === current.rev && after.status === 'active'
         return untouched && await learningOff(memberId) ? { refused: 'learning_off' } : { conflict: true }
       }
-      const [direct, held] = await countOrWait(
-        own && kind === null ? [stmt(
-          `UPDATE memories SET text = ?, ${KEEP_EARLIER}, changed_by = ?, status = 'active', ${NOTHING_PENDING}, rev = rev + 1, updated_at_ms = ?, req_id = ?
-           WHERE id = ? AND rev = ? AND scope = 'brand' AND status = ? AND ${COUNTS_AT_ONCE}`,
-          text, memberId, nowMs, stamp, id, current.rev, current.status, memberId,
-        ), atOnceLine({ action: 'memory.changed', memoryId: id, rev: current.rev }, id, input, stamp)] : [],
-        current.status === 'waiting'
-          // A fact brought back after an admin changed it names that admin: these words are the writer's.
-          ? [stmt(
-            `UPDATE memories SET text = ?, changed_by = CASE WHEN changed_by IS NULL THEN NULL ELSE ? END, rev = rev + 1, updated_at_ms = ?, req_id = ?
-             WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'waiting' AND created_by = ?`,
-            text, memberId, nowMs, stamp, id, current.rev, memberId,
-          )]
-          : [stmt(
-            `UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = ?, rev = rev + 1, req_id = ?
-             WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'active' AND pending_text IS NOT ?`,
-            text, memberId, nowMs, stamp, id, current.rev, text,
-          ), ...endedLine(current, input, stamp, 'id = ? AND pending_at_ms IS NOT NULL')],
-      )
-      if (direct || (held && current.status === 'waiting')) return { updated: await now(), replaced: current.pending, was: current }
-      if (held) return { proposed: await now(), replaced: current.pending, was: current }
+      if (current.status === 'waiting') {
+        // A fact brought back after an admin approved somebody's change names that person: these words are the writer's.
+        const changed = await changes(
+          `UPDATE memories SET text = ?, changed_by = CASE WHEN changed_by IS NULL THEN NULL ELSE ? END, rev = rev + 1, updated_at_ms = ?, req_id = ?
+           WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'waiting' AND created_by = ?`,
+          text, memberId, nowMs, stamp, id, current.rev, memberId,
+        )
+        return changed > 0 ? { updated: await now() } : { conflict: true }
+      }
+      const held = await propose(current, input, stamp, stmt(
+        `UPDATE memories SET pending_text = ?, pending_by = ?, pending_at_ms = ?, rev = rev + 1, req_id = ?
+         WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'active' AND pending_text IS NOT ?`,
+        text, memberId, nowMs, stamp, id, current.rev, text,
+      ))
+      if (held) return { proposed: await now(), replaced: current.pending }
       return againProposed(current, text)
     },
 
@@ -495,25 +429,13 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
         )
         return changed > 0 ? { withdrawn: await now() } : { conflict: true }
       }
-      const own = input.typed !== undefined && carries(input.typed, current.text)
-      if (!await mayTouchProposal(current, input, own)) return { waitsForAdmin: 'proposal' }
-      const [direct, held] = await countOrWait(
-        own ? [
-          stmt(
-            `UPDATE memories SET status = 'forgotten', ${NOTHING_PENDING}, rev = rev + 1, updated_at_ms = ?, req_id = ?
-             WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'active' AND ${COUNTS_AT_ONCE}`,
-            nowMs, stamp, id, current.rev, memberId,
-          ),
-          atOnceLine({ action: 'memory.forgotten', memoryId: id }, id, input, stamp),
-        ] : [],
-        [stmt(
-          `UPDATE memories SET pending_text = NULL, pending_by = ?, pending_at_ms = ?, rev = rev + 1, req_id = ?
-           WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'active' AND (pending_at_ms IS NULL OR pending_text IS NOT NULL)`,
-          memberId, nowMs, stamp, id, current.rev,
-        ), ...endedLine(current, input, stamp, 'id = ? AND pending_at_ms IS NOT NULL')],
-      )
-      if (direct) return { retired: await now(), was: current }
-      if (held) return { proposed: await now(), replaced: current.pending, was: current }
+      if (!mayTouchProposal(current, input)) return { waitsForAdmin: 'proposal' }
+      const held = await propose(current, input, stamp, stmt(
+        `UPDATE memories SET pending_text = NULL, pending_by = ?, pending_at_ms = ?, rev = rev + 1, req_id = ?
+         WHERE id = ? AND rev = ? AND scope = 'brand' AND status = 'active' AND (pending_at_ms IS NULL OR pending_text IS NOT NULL)`,
+        memberId, nowMs, stamp, id, current.rev,
+      ))
+      if (held) return { proposed: await now(), replaced: current.pending }
       return againProposed(current, null)
     },
 
@@ -526,6 +448,9 @@ export function memoryStore({ db }: { db: D1Database }): MemoryStore {
     },
 
     byId,
+
+    approves: async memberId =>
+      (await first<{ n: number }>(db, stmt("SELECT 1 AS n FROM members WHERE id = ? AND kind = 'person' AND role = 'admin' AND status = 'active'", memberId))) !== null,
 
     async setPersonForgotten({ id, ownerId, forgotten, ifRev }, at) {
       const [from, to] = forgotten ? ['active', 'forgotten'] : ['forgotten', 'active']

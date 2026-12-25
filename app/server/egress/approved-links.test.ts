@@ -2,12 +2,14 @@
 // check, and an answer through `/events/`. Ways it can fail, written first:
 //  1. an address an admin approved is removed from an answer because the fact's words were read as the brand's data;
 //  2. one is kept that no admin pressed Approve on: a waiting or rejected fact's, words proposed beside an approved fact,
-//     an admin's own words that counted at once, a personal fact's, or a fact's since retired or changed;
+//     a personal fact's, or a fact's since retired or changed;
 //  3. an address that only resembles an approved one is kept (longer, shorter, another query, case or scheme);
-//  4. a failed read of the facts keeps an address, or loses the push for good.
+//  4. the page a waiting answer sends an admin to is taken out of an answer;
+//  5. a failed read of the facts keeps an address, or loses the push for good.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { RunEvent } from '../../shared/protocol/index.ts'
+import { handleMcp } from '../mcp/server/index.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
 import { LINK_REMOVED } from './answer-links.ts'
 import { handleEgress } from './index.ts'
@@ -24,7 +26,7 @@ let clock = 1_700_000_000_000
 let n = 0
 const at = () => ({ actorId: ADMIN, requestId: `r-${++n}`, nowMs: ++clock })
 
-async function saved(text: string, over: { memberId?: string; typed?: string; scope?: 'brand' | 'person' } = {}) {
+async function saved(text: string, over: { memberId?: string; scope?: 'brand' | 'person' } = {}) {
   const r = await memory.save({ memberId: LEO, scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: `r-${++n}`, ...over })
   if (!('saved' in r)) throw new Error(JSON.stringify(r))
   // The agent read the fact, so its words are the brand's data to the address check.
@@ -69,16 +71,15 @@ describe('an address in an approved team fact', () => {
   it('counts only while an admin\'s press stands behind the words that count now (failure 2)', async () => {
     const removed = async (why: string) => expect((await answered(`See ${LINK} now`)).text, why).toBe(`See ${LINK_REMOVED} now`)
     const kept = async (why: string) => expect((await answered(`See ${LINK} now`)).text, why).toBe(`See ${LINK} now`)
-    const own = await saved(`The form is ${LINK}`, { memberId: ADMIN, typed: `The form is ${LINK}` })
-    expect(own.status).toBe('active')
-    await removed("an admin's own words that counted at once")
+    const own = await saved(`The form is ${LINK}`, { memberId: ADMIN })
+    await removed("an admin's own words, not approved yet")
     await saved(`Leo uses ${LINK}`, { scope: 'person' })
     await removed('a personal fact')
     await memory.setBrandForgotten({ id: own.id, forgotten: true, ifRev: 1 }, at())
 
     const f = await saved('Returns start at the front desk')
     await press(f.id)
-    const change = (text: string, who = LEO) => memory.update({ memberId: who, id: f.id, text, ...(who === ADMIN ? { typed: text } : {}), nowMs: ++clock, requestId: `r-${++n}` })
+    const change = (text: string) => memory.update({ memberId: LEO, id: f.id, text, nowMs: ++clock, requestId: `r-${++n}` })
     expect(await change(`Returns start at ${LINK}`)).toHaveProperty('proposed')
     await removed('words only proposed')
     await press(f.id, false)
@@ -91,17 +92,21 @@ describe('an address in an approved team fact', () => {
     await kept('another change waits')
     await press(f.id, false)
     await kept('and was rejected')
-    // An admin's own later words replace them at once: no press stands behind these.
-    expect(await change(`Returns always start at ${LINK}`, ADMIN)).toHaveProperty('updated')
-    await removed('changed since, at once')
-    await change(`Returns start at ${LINK}`)
-    await press(f.id)
-    await kept('approved again')
     await memory.setBrandForgotten({ id: f.id, forgotten: true, ifRev: (await memory.byId(f.id))!.rev }, at())
     await removed('retired')
   })
 
-  it('a failed read of the facts is logged and the address checked like any other; a transient one fails the push (failure 4)', async () => {
+  it('the link a waiting answer gives an admin is kept: a page of the app, with no web address to check (failure 4)', async () => {
+    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_save', arguments: { scope: 'brand', text: 'We restock on Fridays' } } }) }),
+      { memberId: ADMIN, chatId: 'c_alinks', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => ++clock })
+    const told = /Tell the person: "([^"]+)"/.exec(((await res.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text)![1]!
+    expect(told).toBe('You can approve it here: [Settings > Team memory](#/settings/team-memory).')
+    let checked = 0
+    expect((await answered(told, { answerUrlLeaks: async () => (checked++, true) })).text).toBe(told)
+    expect(checked).toBe(0)
+  })
+
+  it('a failed read of the facts is logged and the address checked like any other; a transient one fails the push (failure 5)', async () => {
     await press((await saved(`Returns start at ${LINK}`)).id)
     const down = await answered(`See ${LINK} now`, { approvedFacts: async () => { throw new Error('D1_ERROR: unavailable') } })
     expect(down.text).toBe(`See ${LINK_REMOVED} now`)

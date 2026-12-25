@@ -29,17 +29,12 @@ async function logged(kind: string, memoryId: string | null, write: () => Promis
 }
 
 /** What the proposer reads: the decision, with the words it was about, and what the team uses `now`. */
-function decisionWords(was: Fact, approved: boolean | 'replaced', now: Fact): string {
+function decisionWords(was: Fact, approved: boolean, now: Fact): string {
   const p = was.pending
-  if (approved === 'replaced') {
-    const what = p?.text === null ? 'Your request to retire it was replaced by a newer change' : `A newer change replaced yours: "${p?.text ?? was.text}"`
-    return `${what}. The newer one waits for an admin's OK, and the team still uses: "${now.text}"`
-  }
   if (p === null) return approved ? `Approved. It counts for the team now: "${was.text}"` : `Not approved: "${was.text}"`
-  if (p.text === null) return approved ? `Approved. The team no longer uses: "${was.text}"` : `Not approved, so the team still uses: "${now.text}"`
+  if (p.text === null) return approved ? `Approved. The team no longer uses: "${was.text}"` : `Not approved, so the team still uses: "${was.text}"`
   if (approved) return `Approved. The team's rule now says: "${p.text}"`
-  const uses = now.status === 'forgotten' ? 'The team no longer uses' : now.text === was.text ? 'The team still uses' : "The team's rule now says"
-  return `Not approved: "${p.text}". ${uses}: "${now.text}"`
+  return `Not approved: "${p.text}". The team ${now.status === 'forgotten' ? 'no longer' : 'still'} uses: "${was.text}"`
 }
 
 export interface MemoryNotices {
@@ -51,10 +46,9 @@ export interface MemoryNotices {
   /** Once no team fact waits any more, the admins' bells that said one did turn read. While one waits this changes nothing. */
   settleWaiting(nowMs: number): Promise<void>
   /**
-   * An admin decided on `was`, or ended what waited on it another way (`now`: the fact after that; `replaced`: by a newer
-   * proposal, so nothing is decided yet): a bell to who proposed it, unless that is the admin themselves or a routine.
+   * An admin decided on `was`, or ended what waited on it with Forget (`now`: the fact after that): a bell to who proposed it, unless that is the admin themselves or a routine.
    */
-  decided(was: Fact, d: { approved: boolean | 'replaced'; by: string; nowMs: number; now?: Fact }): Promise<void>
+  decided(was: Fact, d: { approved: boolean; by: string; nowMs: number; now?: Fact }): Promise<void>
 }
 
 export function memoryNotices({ db }: { db: D1Database }): MemoryNotices {

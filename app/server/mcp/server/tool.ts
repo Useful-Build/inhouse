@@ -85,9 +85,6 @@ export interface ToolDeps {
   routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
   // check_back's hop to the turn's BrandAgent, which owns the chat's one check-back. Absent: the tool says it isn't available.
   checkBack?: (scope: ToolScope, ask: CheckBackAsk) => Promise<CheckBackAnswer>
-  // What the person typed for this turn, when nothing from outside was read in it before this call (the BrandAgent's
-  // records, do/brand-agent/said.ts); null when something was. Absent: as null.
-  saidAlone?: (scope: ToolScope) => Promise<string | null>
   // The one brand setting a tool may change, the tools the store check leaves out, and nothing else of the settings.
   // Absent: that change throws.
   checkOff?: CheckOffDoor
