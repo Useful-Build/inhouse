@@ -39,6 +39,19 @@ const ORDINARY = [
   'naïve café 😀 ', 'ok ', 'done.', '; ', ', ',
 ]
 
+/** What a known value may end in that reads as the start of a marker. */
+const TAILS = ['[', '[s', '[secret:', '[secret:kn']
+
+/** Two glued texts joined by a known value that ends in one of `TAILS`, or by that value cut before it, after a `%`. */
+export function tailedCase(rnd: () => number): { text: string; known: string[] } {
+  const before = gluedCase(rnd)
+  const after = gluedCase(rnd)
+  const value = before.known[0] ?? 'Plum-4821-lane'
+  const tailed = value + TAILS[Math.floor(rnd() * TAILS.length)]!
+  const shown = (): string => (rnd() < 0.5 ? value : tailed)
+  return { text: `100% ${before.text.replaceAll(value, shown)}${shown()}${after.text}`, known: [tailed, ...before.known.slice(1), ...after.known] }
+}
+
 /** One glued text and the known values it is scrubbed with. */
 export function gluedCase(rnd: () => number): { text: string; known: string[] } {
   const int = (n: number): number => Math.floor(rnd() * n)
