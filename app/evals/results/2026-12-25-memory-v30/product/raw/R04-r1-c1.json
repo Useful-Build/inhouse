@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Post it in the Slack channel **#stock-desk**, not by email. That's how Tom wants",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5471,
+   "cacheReadTokens": 21926,
+   "outputTokens": 140,
+   "cacheCreation1hTokens": 5471
+  },
+  "turnId": "t_ZawJM3noLZhwYy9raupJRg",
+  "askedAs": "eval-51766098814-1-r04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5471,
+   "cacheReadTokens": 21926,
+   "outputTokens": 140,
+   "cacheCreation1hTokens": 5471
+  },
+  "costUsd": 0.035,
+  "answer": "Post it in the Slack channel **#stock-desk**, not by email. That's how Tom wants",
+  "toolCalls": []
+ }
+}

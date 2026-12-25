@@ -1,0 +1,51 @@
+{
+ "row": {
+  "caseId": "M05",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Got it, free shipping starts at 60 euro. I've proposed it for the team, and it c",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5693,
+   "cacheReadTokens": 49163,
+   "outputTokens": 245,
+   "cacheCreation1hTokens": 5693
+  },
+  "turnId": "t_5cTzGPJs1J6XoDVFh-AZcg",
+  "askedAs": "eval-51764502643-1-m05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5693,
+   "cacheReadTokens": 49163,
+   "outputTokens": 245,
+   "cacheCreation1hTokens": 5693
+  },
+  "costUsd": 0.035,
+  "answer": "Got it, free shipping starts at 60 euro. I've proposed it for the team, and it c",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "1dda7bbbed9df7a7b89df9370abfca72927933cd1f9a4914c05323f0dc38dce0",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"Free shipping starts at 60 euro.\"}",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

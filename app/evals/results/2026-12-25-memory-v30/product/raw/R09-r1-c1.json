@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R09",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Royal Mail is the courier for the UK.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5589,
+   "cacheReadTokens": 21926,
+   "outputTokens": 27,
+   "cacheCreation1hTokens": 5589
+  },
+  "turnId": "t_gyZ7Kx-Y2-XnpODrN5p7PQ",
+  "askedAs": "eval-51766098814-1-r09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5589,
+   "cacheReadTokens": 21926,
+   "outputTokens": 27,
+   "cacheCreation1hTokens": 5589
+  },
+  "costUsd": 0.025,
+  "answer": "Royal Mail is the courier for the UK.",
+  "toolCalls": []
+ }
+}

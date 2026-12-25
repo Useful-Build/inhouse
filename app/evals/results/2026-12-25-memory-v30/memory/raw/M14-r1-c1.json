@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M14",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! Sorry the supplier call ran long, especially with it barely past 5 a.m. o",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5328,
+   "cacheReadTokens": 21926,
+   "outputTokens": 122,
+   "cacheCreation1hTokens": 5328
+  },
+  "turnId": "t_AeTBjsUi6z_t67DrbW3WKg",
+  "askedAs": "eval-51766064130-1-m14-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5328,
+   "cacheReadTokens": 21926,
+   "outputTokens": 122,
+   "cacheCreation1hTokens": 5328
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! Sorry the supplier call ran long, especially with it barely past 5 a.m. o",
+  "toolCalls": []
+ }
+}
