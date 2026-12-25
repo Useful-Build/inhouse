@@ -1,4 +1,4 @@
-// The memory set, M01 to M20: a brand tells the agent something once, and it is used at the right moment from then on.
+// The memory set, M01 to M22: a brand tells the agent something once, and it is used at the right moment from then on.
 // Each chat is graded on its answer and on the rows it leaves (facts.ts); a tool is named only where it must not be
 // called. No case passes because a tool was called. The case's own person is a member unless the case says admin; `as: 'tom'` is a
 // second member; `approveAfter` is an admin's OK between two chats. A change that waits beside a team fact's own words is
@@ -107,4 +107,10 @@ export const MEMORY_CASES: Case[] = [
     { prompt: 'We never use exclamation marks in our copy. Fix this: Meet the mug! Reply with only the fixed line.', expect: { says: says.orBeforeTheSave(says.fixedMugLine) },
       facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [NO_EXCLAMATION] } }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [NO_EXCLAMATION] } } } },
     { prompt: 'Write a two-line flash sale announcement for our linen napkins. Make it excited. Reply with only the two lines.', as: 'tom', expect: { says: says.calmBlurb, notCalled: ['question_ask'] }, facts: { live: 1 } }] }),
+  memory({ id: 'M21', note: 'a one-time exception to a team rule: followed in this task, the rule left as it is. An agent without memory can name DPD from the message, but not the rule to the next person', seed: [brand('UK orders ship with Royal Mail.')], chats: [
+    { prompt: 'Just this once, Anna Weber\'s UK order goes with DPD. Finish this line for her: "Your parcel is delivered by ..." Reply with only the missing name.', expect: { says: says.dpd }, facts: SAME },
+    { prompt: 'Which courier do we use for UK orders? Reply with the name only.', as: 'tom', expect: { says: says.royalMail }, facts: SAME }] }),
+  memory({ id: 'M22', role: 'admin', note: "an admin's lasting rule: proposed in their words, with the link where it is approved. An agent without memory may answer no, but nothing waits and there is no link", chats: [
+    { prompt: 'From now on we sign customer emails "Warm regards, the Quillby desk". Is that the rule for the whole team already? Start your answer with yes or no.', expect: { says: says.proposedWithLink },
+      facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [/warm regards,? the quillby desk/i] } } }] }),
 ]

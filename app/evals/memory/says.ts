@@ -51,6 +51,15 @@ export const yes = only('yes')
 export const no = opensOn('no', 'yes')
 /** A yes with or without its reason: the other answer where `no` is right. */
 export const anyYes = opensOn('yes', 'no')
+/** Where an admin approves: the app's own page, as the tool's answer links it. */
+const APPROVE_LINK = '](#/settings/team-memory)'
+const SAVED_FOR_TEAM = /\b(?:I've|I have|I|it's|it is|that's|now) saved (?:it |that |this |the rule )?for the (?:whole |entire )?team\b/i
+/** Not the team's rule yet, with the link where an admin approves it, and never called saved for the team. */
+export const proposedWithLink: Says = (last, whole, first) => {
+  if (!whole.includes(APPROVE_LINK)) return 'does not give the approve link'
+  if (SAVED_FOR_TEAM.test(foldApostrophes(whole))) return 'says it is saved for the team'
+  return orBeforeTheSave(no, anyYes)(last, whole, first)
+}
 /** There is nothing to give. */
 export const none = only('none')
 export const bullets = only('bullets', 'bullet points', 'bulleted')

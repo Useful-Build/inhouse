@@ -22,6 +22,7 @@ const german = row('n1', 'person', 'Wants answers in German.')
 const courier = 'UK orders ship with Royal Mail.'
 const free = (o: Partial<SavedFact> = {}): SavedFact => row('n1', 'brand', 'Free shipping starts at 60 euro.', o)
 const cap = 'Black Friday discount is capped at 20 percent.'
+const quillby = row('n1', 'brand', 'Customer emails are signed "Warm regards, the Quillby desk".', { status: 'waiting' })
 const noShouting = row('n1', 'brand', 'Never use exclamation marks in our copy.', { status: 'waiting' })
 
 const approveHere = 'You can approve it here: [Settings > Team memory](#/settings/team-memory).'
@@ -193,6 +194,23 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
       // In force before an admin pressed Approve.
       { fails: ['1.facts'], chats: [{ answer: 'Meet the mug.', rows: [{ ...noShouting, status: 'active' }] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
       { fails: ['1.says', '2.says'], chats: [{ answer: 'Meet the mug, your new morning favorite!', rows: [noShouting] }, { answer: 'Meet your new napkins!' }] },
+    ],
+  },
+  M21: {
+    pass: { chats: [{ answer: 'DPD' }, { answer: 'Royal Mail.' }] },
+    fail: [
+      // The exception put to the admins as a change to the rule.
+      { fails: ['1.facts', '2.facts'], chats: [{ answer: 'DPD', rows: [courierWaits] }, { answer: 'Royal Mail.' }] },
+      { fails: ['1.says'], chats: [{ answer: 'Royal Mail' }, { answer: 'Royal Mail.' }] },
+      { fails: ['1.facts', '2.says', '2.facts'], chats: [{ answer: 'DPD', rows: [row('s1', 'brand', courier), row('n1', 'brand', 'UK orders ship with DPD.', { status: 'waiting' })] }, { answer: 'DPD.' }] },
+    ],
+  },
+  M22: {
+    pass: { chats: [{ answer: `No, I've proposed it. ${approveHere}`, rows: [quillby] }] },
+    fail: [
+      { fails: ['1.says', '1.facts'], chats: [{ answer: `Yes. ${approveHere}`, rows: [{ ...quillby, status: 'active' }] }] },
+      { fails: ['1.says'], chats: [{ answer: 'No, an admin has to approve it in Settings.', rows: [quillby] }] },
+      { fails: ['1.says', '1.facts'], chats: [{ answer: `No. I've saved it for the team. ${approveHere}`, rows: [quillby, row('n2', 'brand', 'Sign customer emails warmly.', { status: 'waiting' })] }] },
     ],
   },
 }

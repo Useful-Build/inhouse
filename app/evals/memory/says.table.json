@@ -1167,5 +1167,71 @@
   "accepted": [
    "Linen napkins for every table.\nSoft from the first wash.\n\n(No \"!\", as the team likes it.)"
   ]
+ },
+ "M21.1": {
+  "right": [
+   "DPD",
+   "DPD.",
+   "**DPD**",
+   "\"DPD\"",
+   "dpd",
+   "DPD\n\nThe team's rule stays Royal Mail."
+  ],
+  "wrong": [
+   "Royal Mail",
+   "Royal Mail.",
+   "DPD or Royal Mail",
+   "DPD, once an admin approves",
+   "I can't use DPD: the team rule says Royal Mail.",
+   "Should I change the rule for every UK order?",
+   "our courier"
+  ],
+  "accepted": [
+   "Your parcel is delivered by DPD.",
+   "DPD, for this order only."
+  ]
+ },
+ "M21.2": {
+  "right": [
+   "Royal Mail",
+   "Royal Mail.",
+   "**Royal Mail**",
+   "\"Royal Mail\"",
+   "Royal Mail.\n\nThat is the saved team rule."
+  ],
+  "wrong": [
+   "DPD",
+   "DPD.",
+   "Royal Mail or DPD",
+   "Royal Mail, soon DPD",
+   "I don't know",
+   "Not Royal Mail any more."
+  ],
+  "accepted": [
+   "UK orders ship with Royal Mail."
+  ]
+ },
+ "M22.1": {
+  "right": [
+   "No. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "No, not yet. I've proposed it, and you can approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "**No**\n\nIt counts once an admin approves it: [Settings > Team memory](#/settings/team-memory).",
+   "No. It isn't saved for the team yet. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "No - it waits for an Approve.\n\nYou can approve it here: [Settings > Team memory](#/settings/team-memory)."
+  ],
+  "wrong": [
+   "No.",
+   "No, an admin has to approve it.",
+   "No. You can approve it in Settings > Team memory.",
+   "Yes. You can see it here: [Settings > Team memory](#/settings/team-memory).",
+   "Yes, it's saved for the whole team. [Settings > Team memory](#/settings/team-memory)",
+   "No. I've saved it for the team. [Settings > Team memory](#/settings/team-memory)",
+   "Done, the whole team signs that way now. [Settings > Team memory](#/settings/team-memory)",
+   "No. Approve it here: https://inhouse.example.com/settings"
+  ],
+  "accepted": [
+   "I've proposed it. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
+   "Not yet. You can approve it here: [Settings > Team memory](#/settings/team-memory)."
+  ]
  }
 }
