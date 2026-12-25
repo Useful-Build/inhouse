@@ -226,7 +226,7 @@ export const notifySend = async (request: APIRequestContext, as: { memberId: str
 }
 
 /** The built-in writes a spec turns on and asks for through this kit. */
-type KitOperation = 'shopify.order.tag_add' | 'shopify.product.stop_overselling' | 'slack.channel.post'
+type KitOperation = 'shopify.order.tag_add' | 'shopify.product.stop_overselling' | 'slack.channel.post' | 'shopify.inventory.restock' | 'shopify.inventory.reduce' | 'shopify.refund.create'
 
 /**
  * Turns a write operation on or off for the brand (the test build's only way; no route writes it).

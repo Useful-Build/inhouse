@@ -5,7 +5,6 @@
 //  - any frame after the click shows no rows of the new chat (blank, or still the old chat's) or the thread's skeleton;
 //  - a row of the new chat moves more than 2 px once it shows, or the layout shifts after it shows;
 //  - the thread never settles (no `chat-settled` mark within 12 s).
-// A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import { errors } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -13,17 +12,7 @@ import { firstFrameAfter, framesWhere, layoutShiftAfter, maxRowShift, sampleFram
 import type { FrameSample } from '../support/frames.js'
 import { expect, test } from '../support/fx.js'
 import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
-import type { MissedToday } from './budget.js'
 
-/** The switch budgets: null where the flow meets them (all of them today). budget.ts says what a number means. */
-export const MISSED_TODAY = {
-  rowsFirstFrame: null,
-  noBlankFrames: null,
-  noSkeletonFrames: null,
-  rowsHold: null,
-  settles: null,
-  noShiftAfterRows: null,
-} satisfies MissedToday
 /** Most a row may move once it shows, in px. */
 const ROW_PX = 2
 /** The most layout shift (the browser's score) after the rows show: as the reload budget. */
@@ -69,16 +58,16 @@ async function measureSwitch(page: Page, to: string, name: string) {
     open_to_painted_ms: ms(m['chat-painted'] !== undefined ? m['chat-painted'] - m['chat-open']! : undefined),
     open_to_settled_ms: ms(m['chat-settled'] !== undefined ? m['chat-settled'] - m['chat-open']! : undefined),
   }
-  report(name, measured, MISSED_TODAY)
+  report(name, measured)
   saveFrames(test.info(), name, run, measured)
 
   // Lines with no value (no rows ever showed) count as infinitely over.
-  budget('rows in the first frame after the click: frames before them', MISSED_TODAY.rowsFirstFrame, firstRows === -1 ? Infinity : firstRows, 0, `first rows frame ${firstRows}`)
-  budget('blank frames after the click', MISSED_TODAY.noBlankFrames, blank, 0, `${blank} blank frames`)
-  budget('skeleton frames after the click', MISSED_TODAY.noSkeletonFrames, skeleton, 0, `${skeleton} skeleton frames`)
-  budget('px any row moves once it shows', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
-  budget('layout shift after the rows', MISSED_TODAY.noShiftAfterRows, layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
-  budget('opens that never settle', MISSED_TODAY.settles, settled ? 0 : 1, 0, settled ? `${measured.open_to_settled_ms} ms after the open` : `no chat-settled mark within ${SETTLE_WAIT_MS} ms`)
+  budget('rows in the first frame after the click: frames before them', firstRows === -1 ? Infinity : firstRows, 0, `first rows frame ${firstRows}`)
+  budget('blank frames after the click', blank, 0, `${blank} blank frames`)
+  budget('skeleton frames after the click', skeleton, 0, `${skeleton} skeleton frames`)
+  budget('px any row moves once it shows', shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
+  budget('layout shift after the rows', layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
+  budget('opens that never settle', settled ? 0 : 1, 0, settled ? `${measured.open_to_settled_ms} ms after the open` : `no chat-settled mark within ${SETTLE_WAIT_MS} ms`)
 }
 
 test.describe('switch chats', () => {

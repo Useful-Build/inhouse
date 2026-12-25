@@ -6,27 +6,18 @@
 //  - the reader's row isn't within 2 px of where they left it in the first frame after the click;
 //  - any frame after the click shows none of the chat's rows (blank) or the thread's skeleton;
 //  - a row moves more than 2 px once the chat shows, or the layout shifts after it shows.
-// A line its flow misses today is recorded, not checked: `MISSED_TODAY` below (budget.ts says how a fix turns it on).
 // Answers the reader had opened (steps, Show more) coming back open: e2e/chat-return.spec.ts.
 // Runs in the `motion` project only (MOTION=1: `gh workflow run motion`).
 import type { Page } from '@playwright/test'
 import { firstFrameAfter, framesWhere, layoutShiftAfter, maxRowShift, sampleFrames, saveFrames, showsNewRows } from '../support/frames.js'
 import { expect, test } from '../support/fx.js'
 import { MARKS_JS, budget, ms, px, report, settleMarks } from './budget.js'
-import type { MissedToday } from './budget.js'
 
-/**
+/*
  * The return budgets (budget.ts says what a number means). Missed before the chat came back where it was left (5 runs each
  * way, 2026-12-11): it came back at its last question, the reader's row 1,200 to 1,224 px from where they left it. The
  * chat now comes back on the reader's row (src/ui/agent/view-memory.ts), so the budget holds.
  */
-export const MISSED_TODAY = {
-  readerRowFirstFrame: null,
-  noBlankFrames: null,
-  noSkeletonFrames: null,
-  rowsHold: null,
-  noShiftAfterRows: null,
-} satisfies MissedToday
 const ROW_PX = 2
 /** The most layout shift (the browser's score) after the chat shows: as the reload budget. */
 const MAX_SHIFT = 0.02
@@ -104,15 +95,15 @@ for (const [where, name, leave] of AWAY) {
       open_to_painted_ms: ms(m['chat-painted'] !== undefined ? m['chat-painted'] - m['chat-open']! : undefined),
       open_to_settled_ms: ms(m['chat-settled'] !== undefined ? m['chat-settled'] - m['chat-open']! : undefined),
     }
-    report(name, measured, MISSED_TODAY)
+    report(name, measured)
     saveFrames(test.info(), name, run, measured)
 
     // Lines with no value (the row or the rows never drawn) count as infinitely over.
-    budget('px the reader\'s row is from where they left it, in the first frame', MISSED_TODAY.readerRowFirstFrame, readerMoved ?? Infinity, ROW_PX,
+    budget('px the reader\'s row is from where they left it, in the first frame', readerMoved ?? Infinity, ROW_PX,
       readerMoved === null ? 'the reader\'s row isn\'t drawn in the first frame' : `${px(readerMoved)} px from where they left it`)
-    budget('blank frames after the click', MISSED_TODAY.noBlankFrames, blank, 0, `${blank} blank frames`)
-    budget('skeleton frames after the click', MISSED_TODAY.noSkeletonFrames, skeleton, 0, `${skeleton} skeleton frames`)
-    budget('layout shift after the chat shows', MISSED_TODAY.noShiftAfterRows, layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
-    budget('px any row moves once it shows', MISSED_TODAY.rowsHold, shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
+    budget('blank frames after the click', blank, 0, `${blank} blank frames`)
+    budget('skeleton frames after the click', skeleton, 0, `${skeleton} skeleton frames`)
+    budget('layout shift after the chat shows', layout ?? Infinity, MAX_SHIFT, layout === null ? 'no rows showed' : layout.toFixed(3))
+    budget('px any row moves once it shows', shift?.px ?? Infinity, ROW_PX, shift ? `${px(shift.px)} px (row ${shift.id}, frame ${shift.frame})` : 'no rows showed')
   })
 }

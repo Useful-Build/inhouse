@@ -3507,3 +3507,11 @@ real-desktop|real/ceiling-ui.spec.ts|Actions and limits › an admin is offered 
 api|api/connections.spec.ts|a Member can't prepare, edit, remove or read -- covered by "a Member is refused on every step" in the same spec, which sends the same calls and more, and now checks the name and rev are unchanged
 
 api|api/headers.spec.ts|the CSV export carries them, and a members list read does too -- duplicate: the matrix loop in the same spec runs the same headers check on GET /api/audit/export.csv and GET /api/members as the admin
+
+api|api/routines.spec.ts|routes 52 to 56: who may do what to which routine › every P4 routine route without a JWT, or with a garbage one, is 401 unauthorized -- duplicate: e2e/api/auth.spec.ts sends both to every row of the access matrix
+api|api/today.spec.ts|routes 57 and 58 without a run › without a JWT, or with a garbage one, both routes are 401 -- duplicate: e2e/api/auth.spec.ts sends both to every row of the access matrix
+api|api/routines.spec.ts|routines with a legacy Watch setting › the morning check can still run now -- covered by the Run now test in e2e/api/today.spec.ts (the morning check fills Today)
+api|api/routines.spec.ts|routines with a legacy Watch setting › a chat creates a team routine and its scheduled slot runs -- moved to "a routine made in a chat": nothing reads the stage setting
+api|api/routines.spec.ts|a team routine runs now with a legacy Watch setting › a member can request Run now regardless of the stored stage -- nothing reads the stage setting; Run now with a stored Watch is held by server/api/routines.test.ts
+api|api/today.spec.ts|routes 57 and 58 without a run › Today build 2: 0900 moved the seeded check to the Store check, daily 06:00 and weekdays also 13:00 and 18:00 -- retitled to the schedule it asserts
+api|api/tools.spec.ts|[static] a hub tool is listed read only, and only the preload mark can load one upfront -- retitled "[static] the runner marks no tool always-loaded"; the listed tool's shape is held by the hub unit tests (hub.test.ts, hub-preload.test.ts)
