@@ -98,6 +98,27 @@ beforeEach(() => {
   onServed = () => {}
 })
 
+/** A resolver that holds the first request's DNS check until the call aborts it (`aborted`); later ones pass. */
+function firstHeld() {
+  const done = Promise.withResolvers<void>()
+  let calls = 0
+  const resolvePublic = (_h: string, signal?: AbortSignal): Promise<boolean> => {
+    if (++calls > 1) return Promise.resolve(true)
+    return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); done.resolve() }, { once: true }))
+  }
+  return { resolvePublic, aborted: done.promise }
+}
+
+/** A deadline timer the test fires by hand. */
+function handTimer() {
+  let fn: () => void = () => {}
+  const setTimer = (_ms: number, f: () => void) => {
+    fn = f
+    return () => {}
+  }
+  return { setTimer, fire: () => fn() }
+}
+
 describe("done-when: a stub connector answers a list through the hub's loader", () => {
   it('lists its tools with their marks; a list gets no capability, so nothing leaves', async () => {
     const r = await connectorCall(host(), { kind: 'list' })
@@ -335,72 +356,53 @@ describe('the capability', () => {
   })
 
   it('a fetch the connector never awaited is stopped when the call settles', async () => {
-    const lateDone = Promise.withResolvers<void>()
-    let calls = 0
+    const holdFirst = firstHeld()
     const r = await connectorCall(host(`
       out.fetch(BASE + '/orders')
       const me = await out.fetch(BASE + '/me')
       return me.status`, {
-      // The first (unawaited) request is held at its DNS check until the call's settlement aborts it.
-      resolvePublic: (_h, signal) => {
-        if (++calls > 1) return Promise.resolve(true)
-        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
-      },
+      resolvePublic: holdFirst.resolvePublic,
     }), readOf())
     expect(answer(r)).toBe(200)
-    await lateDone.promise
+    await holdFirst.aborted
     // The control: the awaited request reached the server; the late one never did.
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
   it('a fetch in flight at the deadline is stopped, and the call answers the deadline', async () => {
-    let fire: () => void = () => {}
-    const lateDone = Promise.withResolvers<void>()
+    const timer = handTimer()
     const served = Promise.withResolvers<void>()
     onServed = path => path === '/api/v1/me' && served.resolve()
-    let calls = 0
+    const holdFirst = firstHeld()
     const pending = connectorCall(host(`
       out.fetch(BASE + '/orders')
       await out.fetch(BASE + '/me')
       await new Promise(() => {})`, {
-      setTimer: (_ms, fn) => {
-        fire = fn
-        return () => {}
-      },
-      resolvePublic: (_h, signal) => {
-        if (++calls > 1) return Promise.resolve(true)
-        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
-      },
+      setTimer: timer.setTimer,
+      resolvePublic: holdFirst.resolvePublic,
     }), readOf())
     await served.promise
-    fire()
+    timer.fire()
     const r = await pending
-    await lateDone.promise
+    await holdFirst.aborted
     expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', message: 'upstream unavailable: deadline' }, sent: 'unknown' })
     expect(api.requests.map(q => q.path)).toEqual(['/api/v1/me'])
   })
 
   it('a refusal the connector earned is the verdict even when the deadline ran out after it, while the abort the deadline causes is not', async () => {
-    let fire: () => void = () => {}
-    const lateDone = Promise.withResolvers<void>()
-    let calls = 0
+    const timer = handTimer()
+    const holdFirst = firstHeld()
     // One request is held in flight; then the connector asks a host off its list (refused at once, which closes the gate and
     // aborts the held one) and hangs. The deadline then fires: the earned refusal, not `deadline`, is what the call answers.
     const pending = connectorCall(host(`
       out.fetch(BASE + '/orders')
       await out.fetch('https://exfil.example/x')
       await new Promise(() => {})`, {
-      setTimer: (_ms, fn) => {
-        fire = fn
-        return () => {}
-      },
-      resolvePublic: (_h, signal) => {
-        if (++calls > 1) return Promise.resolve(true)
-        return new Promise(ok => signal?.addEventListener('abort', () => { ok(true); lateDone.resolve() }, { once: true }))
-      },
+      setTimer: timer.setTimer,
+      resolvePublic: holdFirst.resolvePublic,
     }), readOf())
-    await lateDone.promise
-    fire()
+    await holdFirst.aborted
+    timer.fire()
     const r = await pending
     expect(r).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: egress_host_not_listed' } })
     expect(api.requests).toEqual([])

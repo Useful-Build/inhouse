@@ -9,16 +9,13 @@ import { describe, expect, it } from 'vitest'
 import type { Upstream } from '../oauth/http'
 import { parseKeyRing } from '../crypto/keyring'
 import { seal } from '../crypto/envelope'
-import { SignInCore } from '../signin/core'
-import { FakeAlarm } from '../signin/testing/kit'
 import type { ConnectorTransport } from './call'
 import type { BuiltConnector } from './connector-gate'
 import type { ConnectorRequest, ConnectorResult } from './connector'
 import * as G from './gateway'
 import { objectOps } from './hooks'
-import { preparedRecord, type ConnectionRecord } from './record'
-import { ConnWorld, firstAdmin, server } from './testing/kit'
-import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
+import { type ConnectionRecord } from './record'
+import { ConnWorld, firstAdmin, server, putBuiltRecord } from './testing/kit'
 
 const ID = 'mcp:orders'
 const KEY = 'CANARY-connector-key-4d1a9e'
@@ -41,13 +38,9 @@ async function setup(verdict: Verdict = () => okCheck({ ok: true })) {
   }
   const w = new ConnWorld((async () => new Response('no', { status: 500 })) as Upstream)
   w.ops = objectOps
-  const core = new SignInCore({
-    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null, readProvider: shopifyReadProvider,
-    connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn, connectors: t,
-  })
-  w.cores.set(ID, core)
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_first_admin', nowMs: w.clock.ms, after: null })
-  w.store(ID).put('record', { ...base, listed: true })
+  w.connectors = t
+  const core = w.core(ID)
+  putBuiltRecord(w, ID, CONNECTOR.id)
   const record = () => w.raw(ID) as ConnectionRecord
   const ring = await parseKeyRing(w.ringJson)
   if (!ring.ok) throw new Error('ring')

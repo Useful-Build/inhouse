@@ -10,16 +10,12 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { FakeRestApi, REST_BASE, REST_HOST, REST_KEY } from '../../test/upstreams/rest/server'
 import type { HubResult } from '../index/contract'
-import { parseKeyRing } from '../crypto/keyring'
-import { SignInCore } from '../signin/core'
-import { FakeAlarm } from '../signin/testing/kit'
 import { builtConnector, connectorCall } from './connector'
 import type { BuiltConnector } from './connector-gate'
 import * as G from './gateway'
 import { objectOps } from './hooks'
-import { preparedRecord, type ConnectionRecord } from './record'
-import { ConnWorld, firstAdmin, server } from './testing/kit'
-import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
+import { type ConnectionRecord } from './record'
+import { ConnWorld, firstAdmin, server, putBuiltRecord } from './testing/kit'
 import { refusedWith } from '../oauth/testing/flow-kit'
 
 const E = env as unknown as { LOADER: WorkerLoader }
@@ -54,16 +50,9 @@ async function world() {
     return api.fetch(req)
   })
   w.ops = objectOps
-  const core = new SignInCore({
-    store: w.store(ID), now: () => w.clock.ms, alarm: new FakeAlarm(), upstream: async () => w.upstream, keyring: () => parseKeyRing(w.ringJson), shopify: () => null, scopesFor: async () => null, readProvider: shopifyReadProvider,
-    connectionHooks: w.hooks, objectOps: w.ops, resolvePublic: (h, s) => w.resolvePublic(h, s), callTimeoutMs: w.timeoutMs, connectReturn: () => w.connectReturn,
-    connectors: { find: id => builtConnector(id, [CONNECTOR]), call: (host, req) => connectorCall({ ...host, loader: E.LOADER }, req) },
-  })
-  w.cores.set(ID, core)
-  // This kit's deps carry no connector catalog,
-  // so the record is the one a prepare would write.
-  const base = preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: CONNECTOR.id, settings: {} }, memberId: 'mem_test_first_admin', nowMs: w.clock.ms, after: null })
-  w.store(ID).put('record', { ...base, listed: true })
+  w.connectors = { find: id => builtConnector(id, [CONNECTOR]), call: (host, req) => connectorCall({ ...host, loader: E.LOADER }, req) }
+  const core = w.core(ID)
+  putBuiltRecord(w, ID, CONNECTOR.id)
   const outputs: unknown[] = []
   const raw = () => w.raw(ID) as ConnectionRecord
   const setKey = async (key: string): Promise<HubResult<{ state: string }>> => {
