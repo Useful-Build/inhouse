@@ -9,6 +9,7 @@
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { IconButton, Window, WindowHeader } from '../../../ui'
 import { saveBlob } from '@/lib/save-file'
+import { useOwnEscape } from '@/lib/use-own-escape'
 import { diagramFileName, pngBlob, svgBlob } from './diagram-export'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
@@ -190,12 +191,7 @@ async function savePng(n: number, svg: string): Promise<boolean> {
 
 /** The figure at full size in a window (U-19): it scrolls both ways when bigger than the screen. Escape or Close shuts it. */
 function DiagramWindow({ n, svg, onClose }: { n: number; svg: string; onClose: () => void }) {
-  // The app's windows leave Escape to the screens (ui/index.tsx `Window`); this one is the card's own, so it listens itself.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  useOwnEscape(onClose)
   return (
     // The viewer layer, as the media viewer: a routine run's report draws diagrams inside its sheet, which sits over windows.
     <Window onClose={onClose} label={`Diagram ${n}`} size="xl" layer="viewer" className="flex flex-col">

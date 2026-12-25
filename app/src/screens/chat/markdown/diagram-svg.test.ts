@@ -249,7 +249,7 @@ describe('tidySvg: the figure styles only itself', () => {
 
   it('refuses CSS that would not stay held to the figure once written back', () => {
     // A reference that closes its own rule and opens another: the second one is read back outside the figure.
-    const escape = () => '#x)} .app{fill:red'
+    const escape = () => '#x)} .app{fill:none'
     expect(() => scopeCss('.a { fill: url(#x) }', ID, escape)).toThrow(DiagramError)
   })
 })

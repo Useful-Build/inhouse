@@ -12,6 +12,7 @@ import { CHART_MAX_FUNNEL_STAGES, chartBlockCsv, readChartBlock } from '../../..
 import type { ChartBlock } from '../../../../shared/chart-block'
 import { cn } from '@/lib/utils'
 import { saveBlob } from '@/lib/save-file'
+import { useOwnEscape } from '@/lib/use-own-escape'
 import { Window, WindowHeader } from '../../../ui'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
@@ -123,12 +124,7 @@ function ChartCard({ block, source, Source }: { block: ChartBlock; source: strin
 
 /** The chart, larger, in the app's window. Escape or Close shuts it, and focus goes back to Enlarge. */
 function ChartWindow({ block, name, Source, onClose }: { block: ChartBlock; name: string; Source: ChartSource; onClose: () => void }) {
-  // The app's windows leave Escape to the screens (ui/index.tsx `Window`); this one is the card's own, so it listens itself.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  useOwnEscape(onClose)
   return (
     // The viewer layer, as the media viewer: a routine run's report draws charts inside its sheet, which sits over windows.
     <Window onClose={onClose} label={name} size="xl" layer="viewer" className="flex flex-col">
