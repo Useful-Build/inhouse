@@ -17,7 +17,7 @@ import type { TodayCan } from '../../shared/contract/today.ts'
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { HubConnection } from '../db/tool-connections.ts'
-import { canDo, cardCan, stopWasSent, stoppedText } from './can.ts'
+import { canDo, cardCan, restocksBefore, stopWasSent, stoppedText } from './can.ts'
 import type { CanCard, CanFacts } from './can.ts'
 import { itemId } from './ids.ts'
 import { stoppedNames } from './stopped.ts'
@@ -369,6 +369,10 @@ describe('GET /api/today `can`', () => {
     expect(await text()).toBeUndefined()
     await restock(4, { atMs: NOW - 4 * HOUR })
     await restock(2, { atMs: NOW - 3 * HOUR, item: true })
+    // The fix's first message names the same ones, newest first.
+    const of = { item: 'gid://shopify/InventoryItem/7', location: 'gid://shopify/Location/1', unclear: false }
+    expect(await restocksBefore(db, kind, NOW)).toEqual([{ ...of, units: 2, atMs: NOW - 3 * HOUR }, { ...of, units: 4, atMs: NOW - 4 * HOUR }])
+    expect(await restocksBefore(db, 'oversold', NOW)).toEqual([])
     expect(await text()).toBe('Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check these aren’t the same items before adding more.')
   })
 
@@ -382,6 +386,7 @@ describe('GET /api/today `can`', () => {
     const text = async () => { const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![id]!; return c.mode === 'agent' ? c.text : brief(c) }
     const restock = (quantity: number, state: string) => sent('shopify.inventory.restock', { atMs: NOW - HOUR, state, args: JSON.stringify({ inventoryItemId: 'gid://shopify/InventoryItem/7', locationId: 'gid://shopify/Location/1', quantity, reason: 'restock' }) })
     await restock(1, 'needs_check')
+    expect(await restocksBefore(db, kind, NOW)).toMatchObject([{ units: 1, unclear: true }])
     expect(await text()).toMatch(/^Inhouse may have added 1 unit to stock in a fix of this\. Shopify keeps/)
     await restock(4, 'sent')
     expect(await text()).toMatch(/^Inhouse already added 4 units to stock in a fix of this, and may have added 1 more\. Shopify keeps/)

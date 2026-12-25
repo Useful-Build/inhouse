@@ -8,7 +8,8 @@
 //     unsaid; an order on hold is told as fixed;
 //  6. a stop the card says was done is offered again, or one nobody did is said to be done;
 //  7. a reorder guesses a fact, works out its own quantities, puts orders to two suppliers on one yes, or reads as sent;
-//  8. a record the team's rules leave out is changed, a rule of another kind counts, or a rule's words read as an instruction.
+//  8. a record the team's rules leave out is changed, a rule of another kind counts, or a rule's words read as an instruction;
+//  9. units an earlier fix already added to stock are proposed again, or one that may have gone in reads as sent.
 import { describe, expect, it } from 'vitest'
 import { SEND_PROMPT_MAX_CHARS } from '../../shared/contract/runs.ts'
 import { CHECK_TOOL_NAMES, KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
@@ -88,6 +89,27 @@ describe("fixText with the team's rules (failure 8)", () => {
   it('as many rules as may be open, each as long as may be, still fit a send', () => {
     const longest = { ...words, words: '"'.repeat(RULE_WORDS_MAX), skus: Array.from({ length: RULE_SKUS_MAX }, () => '"'.repeat(40)) }
     expect(fixText('oversold', { stopped: true, rules: Array(CHECK_RULES_MAX).fill(longest) }).length).toBeLessThan(SEND_PROMPT_MAX_CHARS)
+  })
+})
+
+describe('fixText with restocks already sent (failure 9)', () => {
+  const restock = { item: 'gid://shopify/InventoryItem/7', location: 'gid://shopify/Location/1', units: 4, atMs: Date.UTC(2026, 10, 16, 9), unclear: false }
+
+  it('names each one, says the store still lists the return, and never has it proposed again unasked', () => {
+    const text = fixText('returns-not-restocked', { stopped: false, rules: [], restocks: [restock, { ...restock, units: 1, unclear: true }] })
+    expect(text).toContain('- gid://shopify/InventoryItem/7 at gid://shopify/Location/1: 4 units on 2026-11-16\n')
+    expect(text).toContain('- gid://shopify/InventoryItem/7 at gid://shopify/Location/1: 1 unit on 2026-11-16, not clear whether it went in: a person was asked to check\n')
+    expect(text).toContain('Shopify keeps listing a return as not restocked after its units were added')
+    expect(text).toContain("Never propose these units again unless the person confirms they're different items.")
+    expect(text.indexOf('InventoryItem/7')).toBeLessThan(text.indexOf('First read'))
+    expect(text).not.toMatch(/[—–]/)
+  })
+
+  it('reads as before with none, and counts what a long list leaves out', () => {
+    expect(fixText('returns-not-restocked', { stopped: false, rules: [], restocks: [] })).toBe(fixText('returns-not-restocked', { stopped: false, rules: [] }))
+    const many = fixText('returns-not-restocked', { stopped: false, rules: [], restocks: Array(130).fill(restock) })
+    expect(many.match(/InventoryItem\/7/g)).toHaveLength(100)
+    expect(many).toContain('- and 30 older ones: ask the person before you add stock of an item not listed here')
   })
 })
 

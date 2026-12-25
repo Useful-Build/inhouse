@@ -11,7 +11,7 @@ import { openStores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { submitSettings } from '../routines/brand.ts'
 import { safeError } from '../safe-error.ts'
-import { stopWasSent } from '../today/can.ts'
+import { restocksBefore, stopWasSent } from '../today/can.ts'
 import { fixTurn, startStands, turnKeyOf } from '../today/fixes.ts'
 import { openRules } from '../today/rules-store.ts'
 import type { FixStart } from '../today/fixes.ts'
@@ -117,7 +117,8 @@ export async function takeFix(d: InboxDeps, { fix, at }: Kept): Promise<void> {
   if (!await stands(d, fix)) return dropFix(d, { fix, at }, null)
   const stopped = await stopWasSent(d.db, fix, d.now())
   const rules = await openRules(d.db)
-  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn({ kind: fix.kind, turnKey, stopped, rules }, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
+  const restocks = await restocksBefore(d.db, fix.kind, d.now())
+  const sent = await d.agent.submitFix({ chatId: fix.chatId, input: fixTurn({ kind: fix.kind, turnKey, stopped, rules, restocks }, settings.pickerId), by: { kind: 'person', memberId: fix.ownerId }, ...settings, requestId: d.requestId })
   if (!('refused' in sent)) return d.store.postIsFor(key, sent.turnId)
   const { reason } = sent.refused
   if (reason === 'draining') throw new TryAgain(reason)

@@ -21,8 +21,8 @@ import type { HubConnection } from '../db/tool-connections.ts'
 import { ACCOUNT_IDS } from '../outbox/facts.ts'
 import { hashId } from '../routines/keys.ts'
 import { safeError } from '../safe-error.ts'
-import { RESTOCKED_KIND, stopRows, stoppedNames, unitsRestocked } from './stopped.ts'
-import type { Restocked, StopRow } from './stopped.ts'
+import { RESTOCKED_KIND, restocksSent, stopRows, stoppedNames, unitsRestocked } from './stopped.ts'
+import type { Restock, Restocked, StopRow } from './stopped.ts'
 
 type StepKey = Extract<TodayCan, { mode: 'needs_setup' }>['step']['key']
 /** The one thing in the way: what someone must do, as the end of "Ask Sam to ...". */
@@ -260,7 +260,7 @@ export async function cansOf(
   const stops = kinds.flatMap(stopOf)
   const shop = row?.shop ?? null
   const rows = stops.length === 0 || shop === null ? [] : await stopRows(db, stops, shop, nowMs)
-  const restocked = shop === null || !kinds.includes(RESTOCKED_KIND) ? NONE_RESTOCKED : await unitsRestocked(db, shop, nowMs)
+  const restocked = shop === null || !kinds.includes(RESTOCKED_KIND) ? NONE_RESTOCKED : unitsRestocked(await restocksSent(db, shop, nowMs))
   return Object.fromEntries([...cards].flatMap(([id, card]) => { const can = cardCan(card, facts, rows, restocked); return can ? [[id, can]] : [] }))
 }
 
@@ -272,4 +272,11 @@ export async function stopWasSent(db: D1Database, { kind, itemId }: { kind: Prob
     'SELECT item_json, (SELECT shop FROM connector_accounts WHERE account_id = ?) AS shop FROM today_items WHERE id = ?', ACCOUNT_IDS.shopify, itemId))
   if (row === null || row.shop === null) return false
   return stoppedText({ ...StoredTodayItemSchema.parse(JSON.parse(row.item_json)), kind }, await stopRows(db, stops, row.shop, nowMs)) !== null
+}
+
+/** The restocks earlier fixes of this kind sent, for a new fix's first message; none for a kind that restocks nothing. */
+export async function restocksBefore(db: D1Database, kind: ProblemKey, nowMs: number): Promise<Restock[]> {
+  if (kind !== RESTOCKED_KIND) return []
+  const row = await first<{ shop: string | null }>(db, stmt('SELECT shop FROM connector_accounts WHERE account_id = ?', ACCOUNT_IDS.shopify))
+  return row === null || row.shop === null ? [] : restocksSent(db, row.shop, nowMs)
 }

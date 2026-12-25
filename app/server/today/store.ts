@@ -17,7 +17,8 @@ import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
 import { brandCurrency, brandZone, isKept, keptWords } from './result.ts'
-import { askableAdmins, cansOf, stopWasSent } from './can.ts'
+import { askableAdmins, cansOf, restocksBefore, stopWasSent } from './can.ts'
+import type { Restock } from './stopped.ts'
 import type { CanCard } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
@@ -73,7 +74,7 @@ export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone
 }
 
 /** A fix the caller holds, for route 179. */
-export interface StartedFix { kind: ProblemKey; chatId: string; startedBy: string; turnKey: string; send: boolean; /** For its first message: all the card lists was stopped already. */ stopped: boolean }
+export interface StartedFix { kind: ProblemKey; chatId: string; startedBy: string; turnKey: string; send: boolean; /** For its first message: all the card lists was stopped already, and what earlier fixes of the kind added to stock. */ stopped: boolean; restocks: Restock[] }
 
 interface Shown {
   /** The cards to list, in order: the shown run's items, the open and today's set-aside fixes' own cards it no longer has, then the status cards. */
@@ -400,7 +401,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       if (after === undefined) return { refused: 'not_found' }
       if (!own(after)) return { taken: viewFix(await now(after), at.actorId) }
       const send = after.waits_for === null && at.nowMs - after.started_at_ms < STARTING_MS
-      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: turnKeyOf({ id: after.id, atMs: after.started_at_ms }), send, stopped: send && await stopWasSent(db, { kind, itemId }, at.nowMs) } }
+      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: turnKeyOf({ id: after.id, atMs: after.started_at_ms }), send, stopped: send && await stopWasSent(db, { kind, itemId }, at.nowMs), restocks: send ? await restocksBefore(db, kind, at.nowMs) : [] } }
     },
   }
 }

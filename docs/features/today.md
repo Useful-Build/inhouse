@@ -792,7 +792,8 @@ Today: a problem being fixed (product contract)
             per kind, held by a unique index), makes a task of theirs named "Fix: <problem>" and sends its first message,
             which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
             than trust the card, leaving out what the team's open rules for that kind leave out and saying how many (a reorder
-            goes by the plan's own marks). It also asks for the whole fix on one card, what stops the problem and what it already
+            goes by the plan's own marks). A fix of returns not restocked is also told which units earlier fixes added (item,
+            location, units, day), so it never proposes them again unless the person says they're different items. It also asks for the whole fix on one card, what stops the problem and what it already
             touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
             done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
             shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
