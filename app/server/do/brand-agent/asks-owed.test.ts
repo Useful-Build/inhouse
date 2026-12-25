@@ -51,6 +51,15 @@ describe('a change that went out around a Stop (failure 7)', () => {
       expect(results(h, chat)).toEqual([])
     }))
 
+  it.each([[null, ''], ['Refund half', ` ${changeAskedWords('Refund half', false)}`]] as const)(
+    "an admin's No on a member's card is told as an admin's, never the member's own (change asked for: %s)", (note, after) => inAgent(async h => {
+      const { chat, id } = await around(h)
+      await db.prepare("UPDATE outbox_actions SET approver_kind = 'admins', approver = 'role:admin', change_note = ? WHERE id = ?").bind(note, id).run()
+      await settled(id, 'denied')
+      await asksOf(h).deliver(id)
+      expect(told(h, await send(h, chat))).toEqual([`${LINE(await titleOf(id), 'was declined: an admin said no').slice(0, -1)}${after}]`])
+    }))
+
   it('Retry before it settled hears that it is on its way, and the turn after hears how it went', () => inAgent(async h => {
     const { chat, id } = await around(h)
     const retry = await send(h, chat)

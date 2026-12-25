@@ -5,7 +5,7 @@
 // is poked (losing its payload); a team routine's finished run doesn't tell its maker its report is ready, tells
 // anyone else, tells twice, or a failed run or a pack's routine (the store check) says it's ready; a team routine's run
 // that did nothing rings the bell anyway, or its summary isn't what it did, or lands in the shared `result_text`; an end
-// leaves no duration.
+// leaves no duration; a run answered with a card an earlier run left waiting reads as if it found nothing.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TaskIdSchema } from '../../shared/contract/audit.ts'
 import { endTaskId, slotKeyOfEndTask } from './keys.ts'
@@ -13,6 +13,8 @@ import { RESULT_HANDLERS } from './results.ts'
 import type { ResultHandler } from './results.ts'
 import { routinesSignal } from './signal.ts'
 import { isQuiet, summaryOf } from './summary.ts'
+import { outbox, requestCtx, resetOutbox, tagArgs, world } from '../outbox/test-support.ts'
+import { routineRun } from '../permissions/test-support.ts'
 import { noticeReader } from '../notices/read.ts'
 import { renderNotice } from '../notices/render.ts'
 import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setStage, setZone, slotsOf, wrapD1 } from './test-kit.ts'
@@ -65,6 +67,8 @@ const sent = async (turn: FakeTurn, sha: string, outcome: 'posted' | 'refused', 
     VALUES (?, 'agent', ?, NULL, ?, 'm_system', 'bell', ?, '2026-06-01', ?, ?, 1, NULL)`).bind(`n_${crypto.randomUUID()}`, turn.runId, turn.turnId, target, sha, outcome).run()
 }
 const meta = async (routineId: string) => db.prepare('SELECT result_text, summary_text, quiet, duration_ms FROM routine_slots WHERE routine_id = ?').bind(routineId).first()
+
+const slotOf = async (turn: FakeTurn) => db.prepare('SELECT summary_text, quiet FROM routine_slots WHERE chat_id = ?').bind(turn.chatId).first()
 
 const results = async (slotKey: string) => (await db.prepare('SELECT found FROM test_routine_results WHERE slot_key = ?').bind(slotKey).all()).results
 const notices = async () => (await db.prepare("SELECT audience, audience_member_id, template FROM notices WHERE source = 'routine-slot' ORDER BY audience").all()).results
@@ -273,6 +277,47 @@ describe("a team routine's report is ready", () => {
     }
   })
 
+  it("a run that asks again for what an earlier run's card still waits for needs someone: its words say so and its maker is told once", async () => {
+    await world(db)
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    try {
+      await routineRun(db, { routineId: id, chatId: 'rc_earlier_run', creatorId: CREATOR })
+      const ask = (chatId: string) => outbox(db, () => SIX).request(
+        requestCtx({ nowMs: SIX, origin: 'routine', chatId }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
+      const first = await ask('rc_earlier_run')
+      if (first.outcome !== 'waiting') throw new Error(`expected a card, got ${first.outcome}`)
+      expect(await ask(turn.chatId)).toMatchObject({ outcome: 'waiting', existing: true, action: { id: first.action.id } })
+      const ended = { outcome: 'done' as const, askedActions: [first.action.id] }
+      await h.end(turn, SIX + 3 * MIN, ended)
+      await h.end(turn, SIX + 4 * MIN, ended)
+      expect(await slotOf(turn)).toEqual({ summary_text: 'Found 1 approval still waiting', quiet: 0 })
+      expect(await ready()).toHaveLength(1)
+    } finally {
+      await resetOutbox(db)
+    }
+  })
+
+  it("an earlier run's card that was answered, or has expired, by the run's end waits for no one", async () => {
+    for (const change of ["state = 'denied'", 'expires_at_ms = created_at_ms + 1']) {
+      await fresh()
+      await world(db)
+      const h = harness()
+      const { id, turn } = await started(h, 'agent')
+      try {
+        await routineRun(db, { routineId: id, chatId: 'rc_earlier_run', creatorId: CREATOR })
+        const r = await outbox(db, () => SIX).request(
+          requestCtx({ nowMs: SIX, origin: 'routine', chatId: 'rc_earlier_run' }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
+        if (r.outcome !== 'waiting') throw new Error(`expected a card, got ${r.outcome}`)
+        await db.prepare(`UPDATE outbox_actions SET ${change} WHERE id = ?`).bind(r.action.id).run()
+        await h.end(turn, SIX + 3 * MIN, { outcome: 'done', askedActions: [r.action.id] })
+        expect(await slotOf(turn), change).toEqual({ summary_text: 'Nothing to report', quiet: 1 })
+      } finally {
+        await resetOutbox(db)
+      }
+    }
+  })
+
   it('a failed or stopped team run keeps its fixed words: no summary, never quiet, its duration still kept', async () => {
     for (const end of [{ outcome: 'failed' as const, failure: 'run_failed' }, { outcome: 'stopped' as const }]) {
       await fresh()
@@ -295,9 +340,11 @@ describe("a team routine's run in words", () => {
     [{ notices: 2, approvals: 1, questions: 2, files: 1 }, 'Sent 2 notices, drafted 1 approval, asked 2 questions and saved 1 file', false],
     [{ notices: 0, approvals: 0, changes: 1, unfinished: 0, questions: 0, files: 0 }, 'Made 1 change', false],
     [{ notices: 0, approvals: 1, changes: 3, unfinished: 1, questions: 0, files: 0 }, "Drafted 1 approval, made 3 changes and couldn't finish 1 change", false],
+    [{ notices: 0, approvals: 0, waiting: 1, questions: 0, files: 0 }, 'Found 1 approval still waiting', false],
+    [{ notices: 1, approvals: 0, waiting: 2, questions: 0, files: 0 }, 'Sent 1 notice and found 2 approvals still waiting', false],
   ] as const)('%j reads "%s"', (facts, words, quiet) => {
-    // A row names no changes when there were none.
-    const f = { changes: 0, unfinished: 0, ...facts }
+    // A row names no changes, and no card still waiting, when there were none.
+    const f = { waiting: 0, changes: 0, unfinished: 0, ...facts }
     expect(summaryOf(f)).toBe(words)
     expect(isQuiet(f)).toBe(quiet)
   })
