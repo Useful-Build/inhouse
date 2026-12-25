@@ -23,7 +23,7 @@ import { hostSession, type SessionRun } from '../../src/server/session-host.ts'
 import { realTimers, type Timers } from '../../src/server/pusher.ts'
 import { sessionEnv } from '../../src/session/env.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
-import { ends, heldRunTimeout, openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
+import { answeredBy, released, ends, heldRunTimeout, openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
 
 const KEEP_FILE = 'runner/test/run/keep.test.ts'
@@ -43,16 +43,6 @@ async function keepRoot(opts: Parameters<typeof startTestRoot>[1] = {}): Promise
   roots.push(root)
   return root
 }
-
-/** The pid and turn the session's answer names (fixtures/keep-session.ts). */
-function answeredBy(events: RunEvent[]): { pid: number; turn: number } {
-  const text = JSON.stringify(events.filter((e) => e.type === 'sdk'))
-  const m = /pid (\d+) turn (\d+)/.exec(text)
-  if (m === null) throw new Error(`no answer in ${text.slice(0, 500)}`)
-  return { pid: Number(m[1]), turn: Number(m[2]) }
-}
-
-const released = (root: TestRoot, runId: string) => root.egress.events.get(runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
 
 /** A chat's first message, then the start of its next one as the Worker makes it (resuming the checkpoint it was told). */
 async function firstTurn(root: TestRoot, over: Partial<RunStart> = {}) {

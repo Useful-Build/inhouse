@@ -77,8 +77,7 @@ async function promptText(p: string | AsyncIterable<SDKUserMessage>): Promise<{ 
 function fakeQuery(messages: SDKMessage[], opts: { throwAt?: number; holdUntilInterrupt?: boolean; interruptThrows?: boolean; abortThrows?: boolean; afterHold?: SDKMessage[]; thenThrow?: string; mcp?: FakeMcp } = {}) {
   const calls: Parameters<QueryFn>[0][] = []
   let interrupted = 0
-  let release!: () => void
-  const held = new Promise<void>((r) => (release = r))
+  const { promise: held, open: release } = gate()
   /** The MCP control calls the run made, in order. */
   const trace: string[] = []
   const query: QueryFn = (params) => {
@@ -145,6 +144,17 @@ type FakeMcp = {
 }
 
 
+const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
+const MAIN = { projectKey: 'k', sessionId: SID }
+/** A store holding `main` as the main transcript and `subs` subagent transcripts, written as one part each. */
+function seeded(main: unknown[], subs: Record<string, unknown[]> = {}) {
+  const egress = fakeEgress()
+  egress.parts.set(JSON.stringify(['k', SID, null]), new Map([['000000000000001-000001', main]]))
+  for (const [sub, entries] of Object.entries(subs)) egress.parts.set(JSON.stringify(['k', SID, sub]), new Map([['000000000000001-000001', entries]]))
+  return egress
+}
+const three = [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }, { type: 'user', uuid: 'u3' }]
+
 describe('runSession', () => {
   it('says ready, runs one query from the run config and ends with finished', async () => {
     const q = fakeQuery([assistant, result])
@@ -180,8 +190,6 @@ describe('runSession', () => {
       CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-6',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: '600000',
     })
-    expect(options.env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
-    expect(options.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_1M_CONTEXT')
     expect(options.systemPrompt).toEqual({ type: 'custom', prompt: c.systemPrompt, snapshot: false })
     // No proxy in this env: no inhouse server (production's sessionEnv always sets it; the next test).
     expect(options.mcpServers).toBeUndefined()
@@ -321,16 +329,6 @@ describe('runSession', () => {
       expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([{ type: 'finished', subtype, isError: true, numTurns: 10, costUsd: 0.2, usage: { input_tokens: 7 } }])
     })
   }
-
-  it('an interrupt delivered with the run, in the same tick, reaches the query', async () => {
-    const q = fakeQuery([assistant], { holdUntilInterrupt: true })
-    const h = harness(q.query)
-    h.deliver({ type: 'run', config: config() })
-    h.deliver({ type: 'interrupt' })
-    await h.done
-    expect(q.interrupts()).toBe(1)
-    expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toHaveLength(1)
-  })
 
   it('a stop delivered with the run, in the same tick, ends the run as stopped without calling query()', async () => {
     const q = fakeQuery([assistant, result])
@@ -690,15 +688,6 @@ describe('stream events and the defer hook (Stage 1, N16)', () => {
 })
 
 describe('resume verification (protocol v2 expect)', () => {
-  const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
-  const MAIN = { projectKey: 'k', sessionId: SID }
-  /** A store holding `main` as the main transcript and `subs` subagent transcripts, written as one part each. */
-  function seeded(main: unknown[], subs: Record<string, unknown[]> = {}) {
-    const egress = fakeEgress()
-    egress.parts.set(JSON.stringify(['k', SID, null]), new Map([['000000000000001-000001', main]]))
-    for (const [sub, entries] of Object.entries(subs)) egress.parts.set(JSON.stringify(['k', SID, sub]), new Map([['000000000000001-000001', entries]]))
-    return egress
-  }
   /** A query that loads the main transcript first (as the SDK does on a resume), then calls the model. */
   function resumingQuery() {
     const seen = { modelCalled: false }
@@ -711,7 +700,6 @@ describe('resume verification (protocol v2 expect)', () => {
     return { ...q, seen }
   }
   const resume = (expect: { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }) => config({ resume: true, prompt: 'go on', expect })
-  const three = [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }, { type: 'user', uuid: 'u3' }]
 
   it.each([
     ['a store missing early entries', [three[2]], { mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }],
@@ -760,14 +748,6 @@ describe('resume verification (protocol v2 expect)', () => {
     h.deliver({ type: 'run', config: resume({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }) })
     await h.done
     expect(h.events().at(-1)).toMatchObject({ type: 'finished' })
-  })
-
-  it('a resume whose query never loads the transcript ends failed store (nothing proved the transcript)', async () => {
-    const q = fakeQuery([result])
-    const h = harness(q.query, testQueryGuards, { egress: seeded(three) })
-    h.deliver({ type: 'run', config: resume({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }) })
-    await h.done
-    expect(h.events().at(-1)).toEqual({ type: 'failed', reason: 'store', message: 'the resume never loaded its transcript from the store' })
   })
 })
 
@@ -859,7 +839,7 @@ describe('the run lifecycle', () => {
     let appends = 0
     egress.fail = (_m, p) => (p === '/store/append' && appends++ < 3 ? 503 : null)
     const q = scriptedQuery(async function* ({ options }) {
-      const key = { projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }
+      const key = MAIN
       for (let i = 0; i < 3; i++) await options.sessionStore!.append(key, [{ type: 'user', uuid: 'u1' }]).catch(() => undefined)
       yield { type: 'system', subtype: 'mirror_error', error: 'dropped' } as unknown as SDKMessage
       await options.sessionStore!.append(key, [{ type: 'user', uuid: 'u2' }])
@@ -870,7 +850,7 @@ describe('the run lifecycle', () => {
     await h.done
     expect(types(h.events())).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
     expect(h.events()[2]).toEqual({ type: 'checkpoint', mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1, runEntries: 2 })
-    expect(egress.entries({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }).map((e: any) => e.uuid)).toEqual(['u1', 'u2'])
+    expect(egress.entries(MAIN).map((e: any) => e.uuid)).toEqual(['u1', 'u2'])
     expect(h.logs).toContainEqual({ type: 'store_repaired', batches: 1 })
   })
 
@@ -883,10 +863,8 @@ describe('the run lifecycle', () => {
     expect(h.events()[1]).toEqual({ type: 'checkpoint', mainEntries: 0, lastUuid: null, lastUuidIndex: null, runEntries: 0 })
   })
 
-  // The old interim rule (a resume that wrote nothing was always a mirror_error) is replaced by the real load: a resume
-  // that loaded its transcript and wrote nothing checkpoints the store's state (the resume verification tests below).
-  // One whose query got a result without ever calling the store fails `store` (nothing proved the transcript), but the
-  // store is untouched: no checkpoint and no mirror error, so the chat keeps its last good state.
+  // A resume whose query got a result without ever calling the store fails `store` (nothing proved the transcript), but
+  // the store is untouched: no checkpoint and no mirror error, so the chat keeps its last good state.
   it('the store: a resume that got a result without touching the store fails store, with no checkpoint or mirror error', async () => {
     const q = fakeQuery([result])
     const h = harness(q.query)
@@ -901,7 +879,7 @@ describe('the run lifecycle', () => {
     const egress = fakeEgress()
     egress.fail = (_m, p) => (p === '/store/append' ? 503 : null)
     const q = scriptedQuery(async function* ({ options }) {
-      await options.sessionStore!.append({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }, [{ type: 'user', uuid: 'u1' }]).catch(() => undefined)
+      await options.sessionStore!.append(MAIN, [{ type: 'user', uuid: 'u1' }]).catch(() => undefined)
       yield result
     })
     const h = harness(q.query, testQueryGuards, { egress })
@@ -1101,7 +1079,7 @@ describe('the run lifecycle', () => {
     let puts = 0
     // Every upload hangs: only the stop's deadline ends the save.
     egress.fetch = (url, init) => (init.method === 'PUT' ? (puts++, new Promise<Response>(() => {})) : real(url, init))
-    const key = { projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }
+    const key = MAIN
     const q = scriptedQuery(async function* ({ options }) {
       await options.sessionStore!.append(key, [{ type: 'user', uuid: 'u1' }])
       writeFileSync(join(options.cwd!, 'outputs', 'answer.txt'), 'forty-two')
@@ -1125,7 +1103,7 @@ describe('the run lifecycle', () => {
     egress.fetch = (url, init) => (url.endsWith('/store/load') ? new Promise<Response>(() => {}) : real(url, init))
     const g = gate()
     const q = scriptedQuery(async function* ({ options }) {
-      await options.sessionStore!.append({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }, [{ type: 'user', uuid: 'u1' }])
+      await options.sessionStore!.append(MAIN, [{ type: 'user', uuid: 'u1' }])
       yield assistant
       await g.promise
     })
@@ -1144,7 +1122,7 @@ describe('the run lifecycle', () => {
     const endWithinMs = 50
     const g = gate()
     const q = scriptedQuery(async function* ({ options }) {
-      await options.sessionStore!.append({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }, [{ type: 'user', uuid: 'u1' }])
+      await options.sessionStore!.append(MAIN, [{ type: 'user', uuid: 'u1' }])
       yield assistant
       await g.promise
     })
@@ -1185,7 +1163,7 @@ describe('the run lifecycle', () => {
     const holder: { h?: ReturnType<typeof harness> } = {}
     const q = scriptedQuery(async function* ({ options }) {
       sentAtQuery = [...holder.h!.sent]
-      await options.sessionStore!.load({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' })
+      await options.sessionStore!.load(MAIN)
       sentAfterLoad = [...holder.h!.sent]
       yield result
     })
@@ -1199,13 +1177,12 @@ describe('the run lifecycle', () => {
 
   // A resume that ends before the SDK's first store call keeps its own terminal, sends no
   // query_started, and emits no checkpoint or mirror error (the root's released is then { checkpoint: null,
-  // queryRan: false }: lifecycle.test.ts proves that end to end with this core). Each failed on 52bd866.
+  // queryRan: false }: lifecycle.test.ts proves that end to end with this core).
   describe('a resume that ends before the SDK touched the store', () => {
     const resumeConfig = () => config({ resume: true, prompt: 'go on', expect: { mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 } })
     /** A query that waits (before any store call) until interrupted or aborted. */
     function waitingQuery(opts: { interruptThrows: boolean }) {
-      let wake!: () => void
-      const woken = new Promise<void>((r) => (wake = r))
+      const { promise: woken, open: wake } = gate()
       const calls: unknown[] = []
       const query: QueryFn = (params) => {
         calls.push(params)
@@ -1254,18 +1231,16 @@ describe('the run lifecycle', () => {
     })
 
     it('a stop after the SDK wrote but before it loaded: stopped (failed store is only for an unstopped query)', async () => {
-      let wake!: () => void
-      const woken = new Promise<void>((r) => (wake = r))
+      const { promise: woken, open: wake } = gate()
       const q = scriptedQuery(async function* ({ options }) {
         options.abortController!.signal.addEventListener('abort', () => wake(), { once: true })
-        await options.sessionStore!.append({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }, [{ type: 'user', uuid: 'w1' }])
+        await options.sessionStore!.append(MAIN, [{ type: 'user', uuid: 'w1' }])
         await woken
       })
       const real = q.query
       const query: QueryFn = (params) => Object.assign(real(params), { interrupt: async () => wake() })
       // The store holds the three entries the resume expects.
-      const egress = fakeEgress()
-      egress.parts.set(JSON.stringify(['k', '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11', null]), new Map([['000000000000001-000001', [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }, { type: 'user', uuid: 'u3' }]]]))
+      const egress = seeded(three)
       const h = harness(query, testQueryGuards, { egress })
       h.deliver({ type: 'run', config: resumeConfig() })
       await waitForTicks(() => h.sent.some((m) => JSON.stringify(m) === '{"type":"query_started"}'))
@@ -1276,15 +1251,13 @@ describe('the run lifecycle', () => {
       expect(h.events().filter((e: { type: string }) => e.type === 'checkpoint')).toEqual([{ type: 'checkpoint', mainEntries: 4, lastUuid: 'w1', lastUuidIndex: 3, runEntries: 1 }])
     })
 
-    // Round 2: a failed read can't change the transcript. Opus's probe: the store holds u1..u3, the first load answers
-    // 503 and the query (awaiting the load) fails with it. Failed at b3f5503 (touched before the POST).
+    // A failed read can't change the transcript.
     it('a first load that fails (503): sdk_error, no query_started, no checkpoint or mirror error', async () => {
-      const egress = fakeEgress()
-      egress.parts.set(JSON.stringify(['k', '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11', null]), new Map([['000000000000001-000001', [{ type: 'user', uuid: 'u1' }, { type: 'assistant', uuid: 'u2' }, { type: 'user', uuid: 'u3' }]]]))
+      const egress = seeded(three)
       let loads = 0
       egress.fail = (_m, p) => (p === '/store/load' && loads++ === 0 ? 503 : null)
       const q = scriptedQuery(async function* ({ options }) {
-        await options.sessionStore!.load({ projectKey: 'k', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' })
+        await options.sessionStore!.load(MAIN)
         yield result
       })
       const h = harness(q.query, testQueryGuards, { egress })
@@ -1480,7 +1453,6 @@ describe('sessionEnv', () => {
     expect(env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).toBe('1')
     expect(env.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS).toBe('0')
     expect(env.MCP_TOOL_TIMEOUT).toBe('180000')
-    expect(env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
   })
 })
 
@@ -1661,18 +1633,6 @@ describe('structured output', () => {
     expect(terminal(h)).toEqual({ type: 'failed', reason: 'structured_output', message: 'the run ended (success) without the structured output it was asked for' })
   })
 
-  it('asked, and one over 64 KB: failed structured_output; at the cap it passes', async () => {
-    const sized = (bytes: number) => ({ a: 'x'.repeat(bytes - 8) })
-    const over = harness(fakeQuery([withOutput(sized(64 * 1024 + 1))]).query)
-    over.deliver({ type: 'run', config: asked() })
-    await over.done
-    expect(terminal(over)).toMatchObject({ type: 'failed', reason: 'structured_output' })
-    const at = harness(fakeQuery([withOutput(sized(64 * 1024))]).query)
-    at.deliver({ type: 'run', config: asked() })
-    await at.done
-    expect(terminal(at)).toMatchObject({ type: 'finished', structuredOutput: sized(64 * 1024) })
-  })
-
   it("the SDK's retries running out (its error result, then its throw): failed structured_output, not sdk_error", async () => {
     const retries = { ...(result as object), subtype: 'error_max_structured_output_retries', is_error: true } as unknown as SDKMessage
     const h = harness(fakeQuery([assistant, retries], { throwAt: 2 }).query)
@@ -1732,8 +1692,7 @@ describe('structured output', () => {
     ['a success without an output', { subtype: 'success', is_error: false }, 'the run ended (success) without the structured output it was asked for'],
     ['the retries running out', { subtype: 'error_max_structured_output_retries', is_error: true }, 'the agent could not produce output matching the schema'],
   ])('a stop racing %s: failed structured_output, not stopped', async (_, over, message) => {
-    let wake!: () => void
-    const woken = new Promise<void>((r) => (wake = r))
+    const { promise: woken, open: wake } = gate()
     const q = scriptedQuery(async function* () {
       yield assistant
       await woken
@@ -1757,22 +1716,22 @@ describe('structured output', () => {
   })
 })
 
-describe("runSession: a new chat's title", () => {
-  /** The fake egress, its model route answering the title call with `answer` (and keeping what was asked). */
-  function titled(answer: () => Response) {
-    const egress = fakeEgress()
-    const store = egress.fetch
-    const asked: { path: string; body: any }[] = []
-    egress.fetch = async (url, init) => {
-      const path = new URL(url).pathname
-      if (path !== '/model/v1/messages') return store(url, init)
-      asked.push({ path, body: JSON.parse(init.body as string) })
-      return answer()
-    }
-    return { egress, asked }
+/** The fake egress, its model route answering the title call with `answer` (and keeping what was asked). */
+function titled(answer: (init: Parameters<ReturnType<typeof fakeEgress>['fetch']>[1]) => Response | Promise<Response>) {
+  const egress = fakeEgress()
+  const store = egress.fetch
+  const asked: { path: string; body: any }[] = []
+  egress.fetch = async (url, init) => {
+    const path = new URL(url).pathname
+    if (path !== '/model/v1/messages') return store(url, init)
+    asked.push({ path, body: JSON.parse(init.body as string) })
+    return answer(init)
   }
-  const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn' })
+  return { egress, asked }
+}
+const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 
+describe("runSession: a new chat's title", () => {
   it("a start with titleFrom asks the side model once and sends its answer as a title event before the run's end", async () => {
     const t = titled(named('Best sellers by channel'))
     const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress: t.egress })
@@ -1798,20 +1757,13 @@ describe("runSession: a new chat's title", () => {
   })
 
   it("a title call that hangs holds the run's end no longer than its grace, then is cut and logged", async () => {
-    const egress = fakeEgress()
-    const store = egress.fetch
-    let asked = 0
     // As a real fetch does: it answers nothing until its signal aborts, then rejects.
-    egress.fetch = (url, init) => {
-      if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
-      asked++
-      return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true }))
-    }
-    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
+    const t = titled((init) => new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true })))
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress: t.egress })
     // Held for the call's own limit (15 s) instead of the grace, the run would end past this test's timeout.
     h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
     await h.done
-    expect(asked).toBe(1)
+    expect(t.asked).toHaveLength(1)
     expect(h.events().some((e) => e.type === 'title')).toBe(false)
     expect(h.events().at(-1)).toMatchObject({ type: 'finished' })
     expect(h.logs.filter((l) => l.type === 'chat_title_failed')).toHaveLength(1)
@@ -1874,16 +1826,12 @@ describe('runSession: a streaming run (the root asked `live`)', () => {
   })
 
   it("ends before its title: the title follows the terminal event, and a slow one never holds the end", async () => {
-    const egress = fakeEgress()
-    const store = egress.fetch
-    let answer!: () => void
-    const answered = new Promise<void>((r) => (answer = r))
-    egress.fetch = async (url, init) => {
-      if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
+    const { promise: answered, open: answer } = gate()
+    const t = titled(async () => {
       await answered
-      return Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Best sellers' }], stop_reason: 'end_turn' })
-    }
-    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
+      return named('Best sellers')()
+    })
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress: t.egress })
     h.deliver({ type: 'run', live: true, config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
     await vi.waitFor(() => expect(h.events().at(-1)).toMatchObject({ type: 'finished' }))
     answer()

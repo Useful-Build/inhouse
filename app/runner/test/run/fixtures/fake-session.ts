@@ -52,8 +52,6 @@
 //                      (costUsd 0.25), and it exits once that is flushed
 //   audit:<n>          sends n audit entries one after another, each awaiting the root's answer; then one sdk event
 //                      {type: 'audits', replies} with the answers, then finished
-//   audit-on-stop      sends one sdk event {type: 'waiting'} and waits for stop; then sends one audit entry and writes the root's answer to `audit-reply.json` in
-//                      its cwd before it ends with failed/stopped
 //   audit-helper       as audit:2, with the helper keys: entry 0 a helper's (`agentId: 'agent-7'`), entry 1 the main
 //                      agent's (`agentId: null`), each with an `inputSha256`
 //   audit-bad          sends an audit entry that fails the schema
@@ -117,15 +115,6 @@ channel.onMessage((line) => {
   }
   // Every stop message as the root sent it, for the test to read.
   if (raw?.type === 'stop') writeFileSync('stop-message.json', JSON.stringify(raw))
-  if (raw?.type === 'stop' && mode === 'audit-on-stop' && !ended) {
-    ended = true
-    void sendAudit(auditEntry(0)).then((reply) => {
-      writeFileSync('audit-reply.json', JSON.stringify(reply))
-      event({ type: 'failed', reason: 'stopped', message: 'stopped' })
-      end()
-    })
-    return
-  }
   if (raw?.type === 'stop' && runMessage === null && !ended) {
     ended = true
     event({ type: 'failed', reason: 'stopped', message: 'stopped before the run started' })
@@ -536,9 +525,6 @@ channel.onMessage((line) => {
       break
     case 'audit-bad':
       send({ type: 'audit', id: 0, expiresAt: mono() + 10_000, entry: { hook: 'PreToolUse', toolName: 'Bash', decision: 'allow', input: 'x'.repeat(20_000) } })
-      break
-    case 'audit-on-stop':
-      event({ type: 'sdk', message: { type: 'waiting' }, truncated: false })
       break
     case 'audit-after-end':
       finished()

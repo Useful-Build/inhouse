@@ -171,6 +171,16 @@ export async function startTestRoot(
 }
 
 let n = 0
+/** The pid and turn the session's answer names (fixtures/keep-session.ts). */
+export function answeredBy(events: RunEvent[]): { pid: number; turn: number } {
+  const text = JSON.stringify(events.filter((e) => e.type === 'sdk'))
+  const m = /pid (\d+) turn (\d+)/.exec(text)
+  if (m === null) throw new Error(`no answer in ${text.slice(0, 500)}`)
+  return { pid: Number(m[1]), turn: Number(m[2]) }
+}
+
+export const released = (root: TestRoot, runId: string) => root.egress.events.get(runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>
+
 /** The run's terminal events. */
 export const ends = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
 
