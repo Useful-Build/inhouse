@@ -1111,7 +1111,7 @@ Chat: answer actions
             carrying a token the brand's tools, files or messages returned in the last 7 days becomes "[link removed]"
             (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
             kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
-            with the words an admin pressed Approve on (not in one that counted at once, nor in words only proposed);
+            with the words an admin pressed Approve on (not in words only proposed);
             the text is also read as the chat draws it, one node after another, so an address that runs
             from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
             then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
