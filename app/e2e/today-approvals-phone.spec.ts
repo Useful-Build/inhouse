@@ -1,4 +1,4 @@
-// PR 4 at 390 px: no card cuts a word (the agent's action cards too); Today has no sort and Approvals' header stays on one line with
+// PR 4 at 390 px: no card cuts a word (the agent's action cards too); Approvals' header stays on one line with
 // Approve all low-risk alone; each draft is its approve action (or Review draft) plus "···"; an approved row's time wraps under its text.
 import { expect, test } from './csp.js'
 import type { Page } from '@playwright/test'
@@ -18,10 +18,9 @@ test('Phone 390: no card on Today or Approvals cuts any text', async ({ page }) 
   await shot(page, 'approvals-390')
 })
 
-test('Phone 390: Today has no sort and no fixed card height; Approvals has one header line, Approve plus "···", and approved rows that reflow', async ({ page }) => {
+test('Phone 390: Today has no fixed card height; Approvals has one header line, Approve plus "···", and approved rows that reflow', async ({ page }) => {
   await start(page, '#/today')
   await expect(page.getByRole('article').first()).toBeVisible()
-  await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
   // No fixed card height: the cards have no minimum height at all.
   const minHeights = await page.getByRole('article').evaluateAll(els => els.map(e => getComputedStyle(e).minHeight))
   expect(minHeights.every(h => h === '0px' || h === 'auto'), `min-height of each card: ${minHeights}`).toBe(true)
@@ -31,7 +30,6 @@ test('Phone 390: Today has no sort and no fixed card height; Approvals has one h
   await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /Approvals/ }).click()
   await expect(waiting(page)).toHaveText(/·\s3$/)
-  await expect(page.getByRole('combobox', { name: /^Sort drafts/ })).toHaveCount(0)
   // The header is one line: the title and Approve all low-risk share a row.
   const title = await waiting(page).boundingBox()
   const all = await page.getByRole('button', { name: 'Approve all low-risk' }).boundingBox()

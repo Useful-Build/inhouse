@@ -351,3 +351,17 @@ export async function markAlerts(request: APIRequestContext, alertsChannelId: st
   const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
   expect(r.status, r.text).toBe(200)
 }
+
+/** The action cards of a chat, as `who` reads them. */
+export async function cardsIn<T>(request: APIRequestContext, who: Actor, chatId: string): Promise<T[]> {
+  const r = await call(request, who, 'GET', `/api/actions?chatId=${encodeURIComponent(chatId)}`)
+  expect(r.status, r.text).toBe(200)
+  return r.json.items as T[]
+}
+
+/** How many writes the fake store took that carry `tag`. */
+export async function tagWriteCount(request: APIRequestContext, tag: string): Promise<number> {
+  const r = await hook(request, { op: 'state' })
+  expect(r.status, r.text).toBe(200)
+  return (r.json.shopifyWrite as { writes: { variables: { tags?: string[] } }[] }).writes.filter(w => w.variables.tags?.includes(tag)).length
+}

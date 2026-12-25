@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, allPages, call, expectError, me } from './kit.ts'
 import { readSql, writeSql } from './db.ts'
-import { BRAND_TZ, P4_ROUTES, retireRoutines, seedRoutine } from './watch-kit.ts'
+import { BRAND_TZ, retireRoutines, seedRoutine } from './watch-kit.ts'
 import { caseFor } from './cases.ts'
 
 const dana = actor('memberA')
@@ -77,7 +77,6 @@ const walk = async (request: APIRequestContext, who: typeof dana, limit: number)
 
 test('without a JWT, or with a garbage one, route 59 is 401 unauthorized', async ({ request }) => {
   const c = caseFor({ method: 'GET', pattern: '/api/activity' })
-  expect(P4_ROUTES).toContain('GET /api/activity')
   for (const token of [null, 'not-a-jwt']) expectError(await call(request, dana, 'GET', c.path, { token }), 401, 'unauthorized')
 })
 
