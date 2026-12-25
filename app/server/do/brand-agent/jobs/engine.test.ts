@@ -1,7 +1,7 @@
 // The job engine case by case, on the BrandAgent's real SQLite with the port fakes and a fake texts
 // port. Expected values are literals written here from N3's table and the spike's answer, never read from the engine.
 // Ways it can fail, written down first:
-//  1. a turn becomes a job when it shouldn't (texts not wired, a routine's turn, a person's stop racing the cut, a
+//  1. a turn becomes a job when it shouldn't (a routine's turn, a person's stop racing the cut, a
 //     person's message queued behind it, a damaged session), or doesn't when it should (max_turns, the cut);
 //  2. a continuation is submitted twice, under an old gen, past the cap, without `openJob` first, without the job on
 //     its start hold, or with the person's own source;
@@ -16,7 +16,7 @@ import { setTimings } from '@test-controls'
 import { GRACE_MS } from '../core.ts'
 import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
-import { AFTER_CUT_OFF, CARRY_ON, allEvents, fakeJobDeps, jobsOf, wireJobs, cp, maxTurns } from '../../../testing/brand-agent/job-kit.ts'
+import { AFTER_CUT_OFF, CARRY_ON, allEvents, jobsOf, wireJobs, cp, maxTurns } from '../../../testing/brand-agent/job-kit.ts'
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
 import { createAgentTables } from '../schema.ts'
 import { JOB_DONE_LINE, MAX_UNFINISHED } from './rules.ts'
@@ -100,14 +100,6 @@ describe('promotion (N3)', () => {
     const [job] = jobsOf(h)
     expect(job).toMatchObject({ root_turn_id: r.turnId, state: 'running' })
     expect(liveTurn(h)).toMatchObject({ job_id: job.job_id, job_n: 1, source: 'job', text: CARRY_ON(1) })
-  }))
-
-  it('no texts port: nothing is promoted (the port stays null until M1-P)', () => inAgent(async h => {
-    const d = fakeJobDeps()
-    d.texts = null
-    await startJob(h, d)
-    expect(jobsOf(h)).toEqual([])
-    expect(h.events(runOf(h)).at(-1)!.type).toBe('run.finished')
   }))
 
   it('a turn_budget end promotes; done, a stop and an SDK error don\'t', () => inAgent(async h => {
@@ -681,11 +673,8 @@ describe('review round 1', () => {
     expect(h.turns()).toHaveLength(1)
   }))
 
-  it('jobs off (no texts port): a person\'s turn is never cut, it runs on to the runner\'s own stop', () => inAgent(async h => {
-    const d = fakeJobDeps()
-    d.texts = null
+  it('jobs off (no job ports): a person\'s turn is never cut, it runs on to the runner\'s own stop', () => inAgent(async h => {
     await d1Chat(CHAT, MEMBER)
-    wireJobs(h, d)
     const r = await h.submit(CHAT, 'key-nocut01')
     await settle()
     if (!('turnId' in r)) throw new Error('refused')

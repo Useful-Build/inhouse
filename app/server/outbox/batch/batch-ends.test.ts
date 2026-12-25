@@ -8,10 +8,9 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../../shared/contract/audit.ts'
-import { POLICY_REV } from '../../permissions/policy.ts'
-import { ceiling, insertGrant } from '../../permissions/test-support.ts'
+import { ceiling } from '../../permissions/test-support.ts'
 import { outboxStore } from '../store.ts'
-import { ASKER, SHOP_GEN, fresh, outbox, requestCtx, rowOf, tagArgs, tagKey, world } from '../test-support.ts'
+import { ASKER, outbox, requestCtx, rowOf, tagArgs, world, tagGrant } from '../test-support.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
 import { itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
@@ -44,14 +43,7 @@ async function approvedBatch(n: number): Promise<OutboxActionRow> {
   return r.action
 }
 
-const grant = async () => {
-  const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
-  await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
-    perDay: 50, unitsMax: 5, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-  })
-  return id
-}
+const grant = () => tagGrant(db, { unitsMax: 5 })
 
 /** A multi-order call under a grant: its own approved run batch, one item per order. */
 const grantCall = async (orders: number[]) => {

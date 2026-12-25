@@ -93,8 +93,7 @@ export async function exportSpans(spans: readonly TraceSpan[], config: ExportCon
   expired.catch(() => undefined)
   const bounded: typeof fetch = async (input, init) => {
     if (deadline.signal.aborted) throw deadlineError()
-    const signal = init?.signal ? AbortSignal.any([init.signal, deadline.signal]) : deadline.signal
-    const res = await Promise.race([fetchImpl(input, { ...init, signal }), expired])
+    const res = await Promise.race([fetchImpl(input, { ...init, signal: deadline.signal }), expired])
     // The body is read here, under the same deadline, so the sender's own read can't hang.
     const text = await Promise.race([res.text(), expired])
     // A null-body status (204, 205, 304) refuses any body, even an empty one, and would read as a network failure.
@@ -102,10 +101,6 @@ export async function exportSpans(spans: readonly TraceSpan[], config: ExportCon
   }
   try {
     return await sendSpans(spans, config, bounded)
-  } catch {
-    // sendSpans never throws; this keeps that promise even if it someday does.
-    console.warn({ event: 'trace_export_failed', status: 'threw' })
-    return 'failed'
   } finally {
     clearTimeout(timer)
   }

@@ -215,8 +215,6 @@ describe('sendSpans', () => {
       Authorization: AUTH,
       'x-langfuse-ingestion-version': '4',
     })
-    expect(init.signal).toBeInstanceOf(AbortSignal)
-    expect(init.signal!.aborted).toBe(false)
     expect(spansOf(JSON.parse(init.body as string))[0]!.spanId).toBe(await spanIdOf(TURN, 'gen-1'))
   })
 

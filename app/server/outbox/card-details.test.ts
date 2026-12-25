@@ -22,14 +22,13 @@ import { approvalsWiring, callAction } from '../egress/actions.ts'
 import type { ActionsRouteDeps } from '../egress/actions.ts'
 import { approvalHandlers } from '../mcp/tools/approvals/index.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
-import { ceiling, insertGrant } from '../permissions/test-support.ts'
-import { POLICY_REV } from '../permissions/policy.ts'
+import { ceiling } from '../permissions/test-support.ts'
 import { timing } from './timing.ts'
 import { amountWords, cardText, factsView, PRODUCTS_UNREAD_TEXT, readCardFacts } from './detail.ts'
 import type { CleanCardFacts } from './detail.ts'
 import { OPERATIONS } from './operations/index.ts'
 import { outboxStore } from './store.ts'
-import { ASKER, fresh, SHOP_GEN, tagKey, world } from './test-support.ts'
+import { ASKER, fresh, SHOP_GEN, world, tagGrant } from './test-support.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -387,10 +386,7 @@ describe('review round 1 (#562, #563, #572, #575)', () => {
   })
 
   it('#572: an "Always allow" write\'s hold counts from its insert, after a slow store read', async () => {
-    await insertGrant(db, {
-      id: 'pg_cd572AAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
-      scopeKey: await tagKey(), perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-    })
+    await tagGrant(db)
     const w = setup()
     const clock = { now: T0 }
     w.rpc.cardFacts = async () => {
@@ -451,10 +447,7 @@ describe('"Always allow" says what it covers (Stage 2 A4)', () => {
 describe('a loop of collected calls (card facts are read for the lines the card shows only)', () => {
   /** A grant that takes 2 calls a day, then `extra` more calls of the loop beyond the 10 lines a card shows. */
   async function loop(extra: number) {
-    await insertGrant(db, {
-      id: 'pg_cdloopAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
-      scopeKey: await tagKey(), perDay: 2, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-    })
+    await tagGrant(db, { perDay: 2 })
     const w = setup()
     const calls = 2 + BATCH_FIRST_LINES + extra
     const ids = Array.from({ length: calls + 1 }, (_, k) => ORDER(4000 + k))

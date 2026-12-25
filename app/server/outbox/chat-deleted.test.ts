@@ -10,11 +10,9 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { chatStore } from '../db/chats.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
-import { POLICY_REV } from '../permissions/policy.ts'
-import { insertGrant } from '../permissions/test-support.ts'
 import { tagsDigest } from '../packs/ecommerce-shopify/operations/shopify-order-tags.ts'
 import { cardOf } from './card.ts'
-import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, requestCtx, rowOf, sendNow, tagArgs, tagKey, unreleasedUses, world } from './test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, fresh, outbox, requestCtx, rowOf, sendNow, tagArgs, unreleasedUses, world, tagGrant } from './test-support.ts'
 import { openOutbox } from './store.ts'
 import { outboxFacts } from './facts.ts'
 
@@ -29,14 +27,7 @@ const ask = async (chatId: string, order: number) => {
   if (r.outcome === 'refused') throw new Error(r.reason)
   return r.action
 }
-const grant = async () => {
-  const id = `pg_${fresh('g').replace(/[^A-Za-z0-9]/g, '').padEnd(22, 'A').slice(0, 22)}`
-  await insertGrant(db, {
-    id, holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: await tagKey(),
-    perDay: 50, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
-  })
-  return id
-}
+const grant = () => tagGrant(db)
 const at = { actorId: ASKER, requestId: 'req-delete', nowMs: T0 + 1_000 }
 
 beforeEach(async () => {

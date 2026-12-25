@@ -93,6 +93,13 @@ export const stopped = async (h: Harness, turnId: string, n: number) => {
 }
 export const wireOwed = (h: Harness) => { h.core.owedLine = (t, context) => asksOf(h).owedLine(t, context) }
 export const results = (h: Harness, chat: string) => h.turns().filter(t => t.chat_id === chat && t.source === 'action')
+/** The person's turn hits its step limit at `n` entries and becomes a long job: the job's live step. */
+export async function intoJob(h: Harness, turnId: string, chat: string, n: number): Promise<string> {
+  h.push(turnId, ...maxTurns(n))
+  await settle()
+  await h.tick(0)
+  return h.turns().find(t => t.chat_id === chat && t.state === 'live')!.turn_id
+}
 /** A long job whose first turn asked for a change; it settled, and its result's turn (none of the job's own) is live between two steps. */
 export async function jobResultTurn(h: Harness): Promise<{ chat: string; result: string; jobId: string }> {
   wireJobs(h)

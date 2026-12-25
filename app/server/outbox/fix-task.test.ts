@@ -19,11 +19,6 @@ import { outboxFacts } from './facts.ts'
 import { openOutbox, outboxStore } from './store.ts'
 import { ADMIN, ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, requestCtx, tagArgs, tagKey, world } from './test-support.ts'
 
-declare global {
-  var __INHOUSE_HUB_TEST__: boolean
-}
-globalThis.__INHOUSE_HUB_TEST__ = false
-
 const db = env.DB
 const T0 = 1_800_000_000_000
 const FIX = 'c_fix_task'

@@ -477,8 +477,7 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
     }
     // What a match passes over before its hit is read now as text of its own: a credential name with its quote and
     // separator (a key glued into it, `sk-xoxb-Authorization`), or `scheme://user:` (`Basic+word+https://u:pw@` in a form
-    // body). Once the hit is a marker the next scrub reads them. A name's own start was already tried by every pattern
-    // (the name comes last), so its read starts one character on, as the next scrub's does once it turns the name down.
+    // body). Once the hit is a marker the next scrub reads them.
     // After an overrun, what lies between the hit it ran past and its own hit is read as the next scrub will, after a
     // marker.
     // A few characters before each read stay in view, for an escape's left edge (`\nxoxb-...`).
@@ -492,8 +491,8 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
       }
     }
     // A name's own start was already tried by every pattern (the name comes last), so its read starts one character on,
-    // and ends at its value. Past `scheme://user:`, a value starting after its first character may also run on
-    // (`f+-u+s://:a@`: the flag's value holds the URL).
+    // as the next scrub's does once it turns the name down, and ends at its value. Past `scheme://user:`, a value
+    // starting after its first character may also run on (`f+-u+s://:a@`: the flag's value holds the URL).
     if (from === -1) {
       if (m.groups!.name !== undefined) readPassed(m.index + 1, false)
       else {

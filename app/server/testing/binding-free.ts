@@ -14,8 +14,6 @@ export const BINDING_FREE_FILES: readonly string[] = [
   'server/do/brand-agent/jobs/rules.test.ts',
   'server/do/brand-agent/map-events.test.ts',
   'server/do/brand-agent/run-start-switches.test.ts',
-  'server/do/brand-agent/testing/fake-pool.test.ts',
-  'server/do/brand-agent/testing/fakes.test.ts',
   'server/files-io/caps.test.ts',
   'server/files-io/kept-types.test.ts',
   'server/files/kinds.test.ts',

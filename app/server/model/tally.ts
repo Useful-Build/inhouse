@@ -4,6 +4,7 @@
 // field keeps the last value it was given, never a sum. The real output count comes only with the final
 // `message_delta`; a stream that ends without `message_stop` is cut (8.3 prices it at its worst case).
 import type { TokenUsage } from './pricing.ts'
+import { sseEvents } from './sse-events.ts'
 
 /** The usage fields a response can carry, each the last value seen. */
 interface Fields {
@@ -107,9 +108,7 @@ export interface SseTally {
 
 /** A tally over a Messages API event stream (`text/event-stream`). */
 export function createSseTally(): SseTally {
-  const decoder = new TextDecoder()
   const fields: Fields = {}
-  let buffer = ''
   let complete = false
   let sawUsage = false
   let sawFinalUsage = false
@@ -137,15 +136,7 @@ export function createSseTally(): SseTally {
   }
 
   return {
-    push(chunk) {
-      buffer += decoder.decode(chunk, { stream: true })
-      for (;;) {
-        const m = /\r?\n\r?\n/.exec(buffer)
-        if (!m) break
-        onEvent(buffer.slice(0, m.index))
-        buffer = buffer.slice(m.index + m[0].length)
-      }
-    },
+    push: sseEvents(onEvent),
     usage: () => toUsage(fields),
     get complete() {
       return complete
