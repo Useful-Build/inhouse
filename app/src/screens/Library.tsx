@@ -115,7 +115,7 @@ export function Library() {
   // The list kept from an earlier visit may be older than the file a link names: nothing is called missing before the read
   // this visit started is in.
   const [fresh, setFresh] = useState(false)
-  useEffect(() => { void agent.refresh('library').then(() => setFresh(true)) }, [])
+  useEffect(() => { void agent.libraryVisit().then(() => setFresh(true)) }, [])
   // A link to a file that doesn't exist (typed, or deleted since) falls back to the list and says so. A scenario with no
   // files at all (First day) just closes the viewer: the file was never there to lose.
   const libraryLoading = listState(data, 'library') === 'loading'
