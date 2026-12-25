@@ -306,7 +306,6 @@ export function createLiveLane(opts: {
   timers?: Timers
   log: (entry: Record<string, unknown>) => void
   onQueued: () => void
-  lingerMs?: number
 }): LiveLane {
   const timers = opts.timers ?? realTimers
   const url = `${opts.egressUrl.replace(/\/$/, '')}${LIVE_PATH}`
@@ -385,7 +384,7 @@ export function createLiveLane(opts: {
       linger = timers.setTimeout(() => {
         linger = null
         send()
-      }, opts.lingerMs ?? LIVE_LINGER_MS)
+      }, LIVE_LINGER_MS)
     },
     close,
   }

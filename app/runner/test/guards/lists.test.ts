@@ -5,7 +5,7 @@
 // - dataviz (turned off 2026-12-05) or another bundled skill becomes allowed, or one of ours is turned off;
 // - a skill outside ours becomes allowed.
 import { describe, expect, it } from 'vitest'
-import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, OUR_SKILLS, PLUGIN_NAME } from '../../src/guards/lists.ts'
+import { BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, OUR_SKILLS, PLUGIN_NAME } from '../../src/guards/lists.ts'
 
 /** The decision log's 20 ("Engine built-in tools") less AskUserQuestion, written out here, not imported. */
 const DECIDED_19 = [
@@ -32,9 +32,10 @@ describe('the decided lists', () => {
     expect(BUNDLED_SKILLS_OFF).toHaveLength(16)
     expect(new Set(BUNDLED_SKILLS_OFF).size).toBe(16)
     expect(BUNDLED_SKILLS_OFF).toContain('dataviz')
-    expect(ALLOWED_SKILLS).toEqual([...OUR_SKILLS])
-    for (const s of OUR_SKILLS) expect(s.startsWith(`${PLUGIN_NAME}:`)).toBe(true)
-    for (const s of ALLOWED_SKILLS) expect(BUNDLED_SKILLS_OFF as readonly string[]).not.toContain(s)
+    for (const s of OUR_SKILLS) {
+      expect(s.startsWith(`${PLUGIN_NAME}:`)).toBe(true)
+      expect(BUNDLED_SKILLS_OFF as readonly string[]).not.toContain(s)
+    }
   })
 
   it('the six built-in plugins are off', () => {

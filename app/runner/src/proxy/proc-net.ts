@@ -169,8 +169,6 @@ export async function readTcpTableFiles(tcp = '/proc/net/tcp', tcp6 = '/proc/net
   return texts.flatMap(parseProcNetTcp)
 }
 
-const readTcpTablesOnce = () => readTcpTableFiles()
-
 /**
  * Coalesces table reads: every caller that asks before a read has started shares that read, so a burst of connections
  * costs one pass over the tables, not one each. A read already under way is never shared with a later caller: its
@@ -192,7 +190,7 @@ export function coalescedReader(read: () => Promise<TcpEntry[]>): () => Promise<
   }
 }
 
-export const readTcpTables = coalescedReader(readTcpTablesOnce)
+export const readTcpTables = coalescedReader(readTcpTableFiles)
 
 /** The peer's uid. Null when the connection isn't found exactly once. */
 export async function readPeerUid(socket: SocketLike): Promise<number | null> {

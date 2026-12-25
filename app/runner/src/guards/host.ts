@@ -41,7 +41,7 @@ export const STUB_FILES: Record<string, string> = {
 export const ROOT_ENTRIES = new Set(['.claude', '.mcp.json'])
 /** root:<group> 1770: the session adds files in them but can't rename them. Remade on every take-over. */
 export const GROUP_DIRS = [INPUTS, OUTPUTS]
-/** Writable by any user outside the work tree (checked by the image probe in PR B). */
+/** Writable by any user outside the work tree (checked by the image probe). */
 export const SHARED_WRITABLE = ['/tmp', '/var/tmp', '/dev/shm', '/dev/mqueue', '/run/lock']
 
 /** A process: its four uids, whether its leader is a zombie, and how many threads it still has. */

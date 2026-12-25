@@ -31,9 +31,10 @@ import { baseOptions, cliEnv } from '../../src/session/core.ts'
 import { sessionEnv } from '../../src/session/env.ts'
 import type { RunContext } from '../../src/session/seam.ts'
 import { HELPER_ENV, helperDefinitions } from '../../src/guards/agents.ts'
-import { ALLOWED_SKILLS, BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF } from '../../src/guards/lists.ts'
+import { BUILT_IN_PLUGINS_OFF, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, OUR_SKILLS } from '../../src/guards/lists.ts'
 import { parseHostlist } from '../../../shared/contract/settings-table.ts'
-import { GUARDED_OPTIONS, GuardConfigError, LOCAL_NAMES, LOCAL_SUFFIXES, assertFetchDomain, createQueryGuards } from '../../src/guards/options.ts'
+import { LOCAL_NAMES, LOCAL_SUFFIXES } from '../../../shared/protocol/webfetch-hosts.ts'
+import { GUARDED_OPTIONS, GuardConfigError, assertFetchDomain, createQueryGuards } from '../../src/guards/options.ts'
 import { PLUGIN_DIR, sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { POOL_SIZE, poolUserName } from '../../src/guards/users.ts'
 import { FILE_CAPS } from '../../../server/files-io/caps.ts'
@@ -134,7 +135,7 @@ describe('the guarded options', () => {
     expect(o.sandbox?.failIfUnavailable).toBe(true)
     expect(o.sandbox?.allowUnsandboxedCommands).toBe(false)
     expect(o.tools).toEqual(builtIns(c))
-    expect(o.skills).toEqual([...ALLOWED_SKILLS])
+    expect(o.skills).toEqual([...OUR_SKILLS])
     expect(o.permissionMode).toBe('dontAsk')
     expect(o.allowDangerouslySkipPermissions).toBeUndefined()
     expect(o.settingSources).toEqual([])
@@ -155,7 +156,7 @@ describe('the guarded options', () => {
     const c = RunConfig.parse({ ...c0, brandSkills: skills })
     const o = guards.apply(base(c), c, run)
     const plain = guards.apply(base(c0), c0, run)
-    expect(o.skills).toEqual([...ALLOWED_SKILLS, ...skills.map((s) => `brand:${s.name}`)])
+    expect(o.skills).toEqual([...OUR_SKILLS, ...skills.map((s) => `brand:${s.name}`)])
     expect(o.plugins).toEqual([
       { type: 'local', path: PLUGIN_DIR, skipMcpDiscovery: true },
       { type: 'local', path: own.brandPlugin, skipMcpDiscovery: true },

@@ -85,12 +85,12 @@ export async function openFileIn(dir: Dir, name: string, seen: Stats): Promise<F
   }
 }
 
-/** The first `length` bytes of an open file (fewer is an error: it shrank). */
-export async function readPrefix(fh: FileHandle, length: number): Promise<Uint8Array> {
+/** `length` bytes of an open file from `at` (fewer is an error: it shrank). */
+export async function readPrefix(fh: FileHandle, length: number, at = 0): Promise<Uint8Array> {
   const buf = Buffer.alloc(length)
   let n = 0
   while (n < length) {
-    const { bytesRead } = await fh.read(buf, n, length - n, n)
+    const { bytesRead } = await fh.read(buf, n, length - n, at + n)
     if (bytesRead === 0) throw new Error('shrank while being read')
     n += bytesRead
   }
@@ -104,20 +104,9 @@ export async function readPrefix(fh: FileHandle, length: number): Promise<Uint8A
 export async function* chunksOf(fh: FileHandle, size: number, step = 65_536): AsyncGenerator<Uint8Array> {
   let pos = 0
   while (pos < size) {
-    yield await readPrefixAt(fh, pos, Math.min(step, size - pos))
+    yield await readPrefix(fh, Math.min(step, size - pos), pos)
     pos += Math.min(step, size - pos)
   }
   const { bytesRead } = await fh.read(Buffer.alloc(1), 0, 1, size)
   if (bytesRead > 0) throw new Error('grew while being read')
-}
-
-async function readPrefixAt(fh: FileHandle, at: number, length: number): Promise<Uint8Array> {
-  const buf = Buffer.alloc(length)
-  let n = 0
-  while (n < length) {
-    const { bytesRead } = await fh.read(buf, n, length - n, at + n)
-    if (bytesRead === 0) throw new Error('shrank while being read')
-    n += bytesRead
-  }
-  return buf
 }

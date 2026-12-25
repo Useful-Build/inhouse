@@ -176,7 +176,6 @@ export function hostSession(opts: SessionRun & {
   spareExpect?: ResumeExpect
   /** The container's memory, read when a session ends without a terminal event (`SessionExit`). Absent: not read. */
   memory?: () => { availableBytes: number | null; totalBytes: number | null }
-  maxLineBytes?: number
 }): SessionHandle {
   const { child, log } = opts
   let run: SessionRun = opts
@@ -436,7 +435,7 @@ export function hostSession(opts: SessionRun & {
     }
   }
 
-  const reader = new LineReader(opts.maxLineBytes ?? LOCAL_LINE_MAX_BYTES)
+  const reader = new LineReader(LOCAL_LINE_MAX_BYTES)
   fromSession?.on('data', (chunk: Buffer) =>
     guarded('read', () => {
       for (const line of reader.push(chunk)) {

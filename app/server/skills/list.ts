@@ -1,7 +1,7 @@
 // The skills the agent has: our own skills (the engine's bundled `dataviz` is
 // off). The Skills page reads this list (route 79) with the brand's own skills after it. Each entry is built from
 // the skill's own file (built-in.ts): its name, and the file's `description` as the line under it. A test in
-// build-support/ fails if the list and the runner's `ALLOWED_SKILLS` ever differ.
+// build-support/ fails if the list and the runner's `OUR_SKILLS` ever differ.
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { BUILT_IN_SKILLS } from './built-in.ts'
 

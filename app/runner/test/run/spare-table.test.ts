@@ -326,7 +326,6 @@ describe('spares in the kept table', () => {
     const { t, settle } = table()
     const s = fakeSpare('a', 30700)
     t.addSpare(s)
-    expect(t.spareUid(30700)).toBe(true)
     expect(t.hasUid(30700)).toBe(false)
     t.dropUid(30700, 'called while idle')
     await settle()

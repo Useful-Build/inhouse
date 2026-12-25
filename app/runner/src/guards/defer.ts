@@ -2,8 +2,7 @@
 // only tool call in its turn, so the run ends waiting for the person's answer (a connect card's is an Admin's click, a
 // Library delete card's the person's Delete or Keep) and the SDK runs the call again on the resume.
 //
-// M1-E landed the seam (the hook's signature, its registration in options.ts before the audit hook, the run's
-// `loneToolCall` in src/session/core.ts); M2-Q fills the body. The hook waits (at most `DEFER_SEEN_WITHIN_MS`) for
+// The hook waits (at most `DEFER_SEEN_WITHIN_MS`) for
 // `run.loneToolCall(tool_use_id)` and defers only on true: the run loop has seen this call as the only one of its
 // turn, in a model message that is complete (its `message_stop` stream event; src/session/core.ts turns stream events
 // on for this and keeps them off the wire). Anything else lets the call run: beside another call, not seen in time, a

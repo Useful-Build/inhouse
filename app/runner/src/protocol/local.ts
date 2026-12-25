@@ -132,17 +132,13 @@ export type SessionMessage = z.infer<typeof SessionMessage>
 export const monotonicMs = (): number => Number(process.hrtime.bigint() / 1_000_000n)
 
 export type SessionEvent = Exclude<RunEventBody, { type: 'started' | 'audit' | 'heartbeat' | 'released' }>
-export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'idle'; tools?: CliTools } | { type: 'live'; frame: SessionLiveFrame } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
+export type ParsedSessionMessage = Exclude<SessionMessage, { type: 'event' }> | { type: 'event'; event: SessionEvent }
 
 /** Parses a message from a session, event body included. Returns the zod error's text on failure, never throws. */
 export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSessionMessage } | { ok: false; error: string } {
   const outer = SessionMessage.safeParse(raw)
   if (!outer.success) return { ok: false, error: z.prettifyError(outer.error) }
-  if (outer.data.type === 'ready') return { ok: true, message: { type: 'ready' } }
-  if (outer.data.type === 'query_started') return { ok: true, message: { type: 'query_started' } }
-  if (outer.data.type === 'idle') return { ok: true, message: { type: 'idle', ...(outer.data.tools === undefined ? {} : { tools: outer.data.tools }) } }
-  if (outer.data.type === 'live') return { ok: true, message: { type: 'live', frame: outer.data.frame } }
-  if (outer.data.type === 'audit') return { ok: true, message: { type: 'audit', id: outer.data.id, expiresAt: outer.data.expiresAt, entry: outer.data.entry } }
+  if (outer.data.type !== 'event') return { ok: true, message: outer.data }
   const body = SessionEventBody.safeParse(outer.data.event)
   if (!body.success) return { ok: false, error: z.prettifyError(body.error) }
   return { ok: true, message: { type: 'event', event: body.data as SessionEvent } }

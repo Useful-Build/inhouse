@@ -28,7 +28,7 @@ import { PROTOCOL_HEADER, PROTOCOL_VERSION, auditInputSha256, type RunEvent, typ
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { SHARED_WRITABLE, createSessionHost, parseStatus, readProcs } from '../../src/guards/host.ts'
 import { helperMayUse } from '../../src/guards/agents.ts'
-import { ALLOWED_SKILLS, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, PLUGIN_NAME } from '../../src/guards/lists.ts'
+import { OUR_SKILLS, BUILT_IN_TOOLS, BUNDLED_SKILLS_OFF, INHOUSE_MCP_SERVER, PLUGIN_NAME } from '../../src/guards/lists.ts'
 import { SESSION_PROCESS_LIMIT, USERS_ROOT, sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { readPool, type PoolUser } from '../../src/guards/users.ts'
 import { productionHostDeps } from '../../src/server/production.ts'
@@ -642,7 +642,7 @@ async function probeFacts() {
     fact('init.tools-missing-of-the-19', JSON.stringify(BUILT_IN_TOOLS.filter((t) => !tools.includes(t))))
     record('init.tools-within-the-19', outside.length === 0, `outside the 19: ${JSON.stringify(outside)}`)
     fact('init.skills', JSON.stringify(init.skills))
-    record('init.skills-exactly-allowed', JSON.stringify([...init.skills].sort()) === JSON.stringify([...ALLOWED_SKILLS].sort()), `skills ${JSON.stringify(init.skills)}, allowed ${JSON.stringify(ALLOWED_SKILLS)}`)
+    record('init.skills-exactly-allowed', JSON.stringify([...init.skills].sort()) === JSON.stringify([...OUR_SKILLS].sort()), `skills ${JSON.stringify(init.skills)}, allowed ${JSON.stringify(OUR_SKILLS)}`)
     const plugins = init.plugins.map((p) => p.name).sort()
     fact('init.plugins', JSON.stringify(plugins))
     // Exactly ours. `sec-default` is never listed without managed settings (the same on 0.3.328).
@@ -1559,7 +1559,7 @@ async function probeBrandSkills() {
   }).done
   checkRun('brand-skills', r, [2])
   const init = initOf(r)
-  const want = [...ALLOWED_SKILLS, `brand:${name}`].sort()
+  const want = [...OUR_SKILLS, `brand:${name}`].sort()
   record('brand-skills.init-lists-the-brand-skill', JSON.stringify([...(init?.skills ?? [])].sort()) === JSON.stringify(want), `skills ${JSON.stringify(init?.skills)}, want ${JSON.stringify(want)}`)
   const plugins = (init?.plugins ?? []).map((p) => p.name).sort()
   record('brand-skills.plugins-ours-and-the-brands', JSON.stringify(plugins) === JSON.stringify(['brand', PLUGIN_NAME].sort()), `plugins ${JSON.stringify(plugins)}`)

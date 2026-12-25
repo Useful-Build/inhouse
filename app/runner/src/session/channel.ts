@@ -47,7 +47,7 @@ export function consoleToStderr(): void {
   }
 }
 
-export function openRootChannel(maxLineBytes: number = ROOT_TO_SESSION_MAX_BYTES): RootChannel {
+export function openRootChannel(): RootChannel {
   consoleToStderr()
   const out = new net.Socket({ fd: TO_ROOT_FD, readable: false, writable: true })
   const inn = new net.Socket({ fd: FROM_ROOT_FD, readable: true, writable: false })
@@ -55,7 +55,7 @@ export function openRootChannel(maxLineBytes: number = ROOT_TO_SESSION_MAX_BYTES
   out.on('error', (e) => process.stderr.write(`session: channel to the root failed: ${e.message}\n`))
   inn.on('error', (e) => process.stderr.write(`session: channel from the root failed: ${e.message}\n`))
 
-  const reader = new LineReader(maxLineBytes)
+  const reader = new LineReader(ROOT_TO_SESSION_MAX_BYTES)
   const queued: LineResult[] = []
   let handler: ((line: LineResult) => void) | null = null
   const deliver = (lines: LineResult[]) => {

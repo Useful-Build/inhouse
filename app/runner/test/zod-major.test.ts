@@ -21,8 +21,8 @@ describe('zodMajorProblem', () => {
     expect(zodMajorProblem(pkg('^4.6.7'), pkg())).toMatch(/runner/)
   })
 
-  it('passes while the app has no zod yet', () => {
-    expect(zodMajorProblem(pkg(), pkg('^4.6.7'))).toBeNull()
+  it('fails when the app has no zod', () => {
+    expect(zodMajorProblem(pkg(), pkg('^4.6.7'))).toBe('the app has no zod dependency')
   })
 
   it('reads every dependency field, not only dependencies', () => {
