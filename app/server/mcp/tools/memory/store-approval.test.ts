@@ -326,7 +326,9 @@ describe('the history property (failure 7)', () => {
     await db.prepare('DELETE FROM memories').run()
     await setAsk('unset')
   })
-  test.prop([fc.array(opArb, { minLength: 1, maxLength: 30 })], { numRuns: 40, examples: ISSUE_404 })(
+  // A request to retire a fact takes the place of a change proposed before it, which leaves its own line.
+  const RETIRE_OVER_REWORD: [Op[]] = [[{ op: 'save', who: 'admin', t: 1 }, { op: 'reword', who: 'routine', i: 0, t: 0 }, { op: 'retire', who: 'routine', i: 0 }]]
+  test.prop([fc.array(opArb, { minLength: 1, maxLength: 30 })], { numRuns: 40, examples: [...ISSUE_404, RETIRE_OVER_REWORD] })(
     'a team fact is active only through an approve of its revision (or, with the switches, an active admin save while m:ask is off)',
     async ops => {
       await db.batch([db.prepare('DELETE FROM memories'), db.prepare("DELETE FROM settings WHERE key = 'm:ask'")])
@@ -399,6 +401,7 @@ describe('the history property (failure 7)', () => {
           } else if (f.pending?.text === null) expect(r).toMatchObject({ proposed: { id: f.id }, replaced: null })
           else {
             expect(r).toMatchObject({ proposed: { id: f.id, status: 'active' }, replaced: f.pending })
+            if (f.pending) line = ['memory.proposal_ended']
             Object.assign(f, { pending: { text: null, by: member(o.who) }, rev: f.rev + 1 })
           }
           expect((await linesSince(db, before)).map(l => l.action)).toEqual(line)
