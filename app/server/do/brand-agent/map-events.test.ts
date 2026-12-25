@@ -11,6 +11,7 @@ import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
 import { INHOUSE_TOOLS } from '../../mcp/registry.ts'
 import { DEEP, timed } from '../../../shared/testing/wall-clock.ts'
+import { marker } from '../../trace/scrub-marker.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
 
@@ -384,9 +385,12 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
   })
   it('reads brackets around a word that names no scrub kind as ordinary text', () => {
     const KNOWN = 'plum_orchard_lane'
-    expect(helperSummary(`The note says [secret:${KNOWN}] here. More.`, [KNOWN])).toBe('The note says [secret:[secret:credential]] here.')
-    expect(helperSummary('See [secret:garden](https://example.test/private) here. More.')).toBe('See secret:garden here.')
-    expect(helperSummary('See [secret:known](https://example.test/a) here. More.')).toBe('See [secret:known](https://example.test/a) here.')
+    // Put together here, never written whole: the stylesheet build reads every source file for class names, and a name
+    // and a value joined by a colon in square brackets is one.
+    const fake = (word: string): string => '[' + 'secret:' + word + ']'
+    expect(helperSummary(`The note says ${fake(KNOWN)} here. More.`, [KNOWN])).toBe(`The note says ${fake(marker('credential'))} here.`)
+    expect(helperSummary(`See ${fake('garden')}(https://example.test/private) here. More.`)).toBe('See secret:garden here.')
+    expect(helperSummary(`See ${marker('known')}(https://example.test/a) here. More.`)).toBe(`See ${marker('known')} (https://example.test/a) here.`)
   })
   it('scrubs a known secret split by markdown before taking its first sentence', () => {
     const KNOWN = 'top! secretvalue-9f8e7d6c5b'
