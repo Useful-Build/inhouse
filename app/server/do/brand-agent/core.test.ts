@@ -28,7 +28,7 @@ import { hashRunToken } from './tokens.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { utcTimeLine } from '../../prompt/turn-context.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
-import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle, typesOf } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle, typesOf, ok } from '../../testing/brand-agent/core-harness.ts'
 import { checkTimeBoxed } from '../../testing/time-boxed.ts'
 
 // The harness's clock (core-harness.ts T0) is Friday 2100-01-01 00:00 UTC: an hour after the seeded store check's Thursday
@@ -36,6 +36,7 @@ import { checkTimeBoxed } from '../../testing/time-boxed.ts'
 // turn beside the test's own. These tests are about chat turns: the system check is switched off for this file.
 beforeAll(async () => { await env.DB.prepare("UPDATE routines SET enabled = 0 WHERE id = 'routine-morning-check'").run() })
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
+import { hashOf } from '../../testing/brand-agent/admit-parts.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { turnRoutes } from './core-shared.ts'
 import { LAST_ROUTES } from './core-shared.ts'
@@ -43,10 +44,6 @@ import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { RunStart } from '../../../shared/protocol/index.ts'
 import { EGRESS_ROUTES } from './tokens.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const refusal = (r: SendTurnResult | Refusal) => ('refused' in r ? r.refused : null)
 
 describe('admission (4.3)', () => {
@@ -111,23 +108,22 @@ describe('admission (4.3)', () => {
     const a = ok(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:notes', 'mcp:desk', 'mcp:notes'] }))
     await settle()
     expect(h.turn(a.turnId).connections_off_json).toBe('["mcp:desk","mcp:notes"]')
-    const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
     // A person's own message: its grant says so (a routine it makes starts on).
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'], personAsking: true })
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'], personAsking: true })
     // The same send again is the same turn; the same key with another list is another payload.
     expect(ok(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk', 'mcp:notes'] }))).toEqual(a)
     expect(refusal(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk'] }))).toEqual({ code: 'conflict', reason: 'key_reused' })
     const b = ok(await h.submit('c2', 'key-off02'))
     await settle()
     expect(h.turn(b.turnId).connections_off_json).toBeNull()
-    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).not.toHaveProperty('connectionsOff')
+    expect(h.core.checkRunToken(hashOf(h, b.turnId), 'mcp')).not.toHaveProperty('connectionsOff')
     // An empty list hashes as no list: a send from before the field and its retry with `[]` are the same turn.
     expect(ok(await h.submit('c2', 'key-off02', { connectionsOff: [] }))).toEqual(b)
     // The same message once it belongs to a job (its row has a job id) is a job's step: no personAsking, read per check.
     h.sql.exec('UPDATE turns SET job_id = ? WHERE turn_id = ?', 'j_test', a.turnId)
     expect(h.turn(a.turnId).source).toBe('person')
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId })
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).not.toHaveProperty('personAsking')
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId })
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'mcp')).not.toHaveProperty('personAsking')
   }))
 
   it('the request that sent a turn is kept on it and rides on its grant; a turn no request sent (a routine, a job) carries its own id', () => inAgent(async h => {
@@ -136,9 +132,8 @@ describe('admission (4.3)', () => {
     await settle()
     expect(h.turn(a.turnId).request_id).toBe('req-1')
     expect(h.turn(b.turnId).request_id).toBe(b.turnId)
-    const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, requestId: 'req-1' })
-    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).toMatchObject({ turnId: b.turnId, requestId: b.turnId })
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, requestId: 'req-1' })
+    expect(h.core.checkRunToken(hashOf(h, b.turnId), 'mcp')).toMatchObject({ turnId: b.turnId, requestId: b.turnId })
   }))
 
   it('another person on the same chat id is not found', () => inAgent(async h => {
@@ -179,38 +174,28 @@ describe('claim before await (4.2.1, 4.4)', () => {
     expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
   }))
 
-  it('a stop while the prompt is built (P5): no reserve, nothing placed, the turn ended stopped with no start', () => inAgent(async h => {
-    // The reads in a row: the hold is asked for after the prompt. Side by side it is asked for beside it (below).
-    h.core.startParallel = false
-    const gate = deferred()
-    h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
-    const a = ok(await h.submit('c1', 'key-bar05'))
-    await settle()
-    expect(h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
-    gate.resolve()
-    await settle()
-    await h.tick(0)
-    expect(h.placed()).toEqual([])
-    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'stopped', start_json: null })
-    expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
-    expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
-  }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
-
-  it('a pause while the prompt is built (P5): no reserve, nothing placed, the turn cancelled cleanly', () => inAgent(async h => {
-    h.core.startParallel = false
-    const gate = deferred()
-    h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
-    const a = ok(await h.submit('c1', 'key-bar06'))
-    await settle()
-    h.core.pause({ kind: 'person', memberId: 'm_admin' })
-    gate.resolve()
-    await settle()
-    await h.tick(0)
-    expect(h.placed()).toEqual([])
-    expect(h.turn(a.turnId).state).toBe('cancelled')
-    expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
-    expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
-  }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
+  for (const [end, title] of [
+    ['stop', 'a stop while the prompt is built (P5): no reserve, nothing placed, the turn ended stopped with no start'],
+    ['pause', 'a pause while the prompt is built (P5): no reserve, nothing placed, the turn cancelled cleanly'],
+  ] as const) {
+    it(title, () => inAgent(async h => {
+      // The reads in a row: the hold is asked for after the prompt. Side by side it is asked for beside it (below).
+      h.core.startParallel = false
+      const gate = deferred()
+      h.core.beforeStep = async step => { if (step === 'prompt') await gate.promise }
+      const a = ok(await h.submit('c1', `key-row-${end}`))
+      await settle()
+      if (end === 'stop') expect(h.core.stop(a.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+      else h.core.pause({ kind: 'person', memberId: 'm_admin' })
+      gate.resolve()
+      await settle()
+      await h.tick(0)
+      expect(h.placed()).toEqual([])
+      expect(h.turn(a.turnId)).toMatchObject(end === 'stop' ? { state: 'ended', outcome: 'stopped', start_json: null } : { state: 'cancelled' })
+      expect(h.usage.calls.map(c => c.method)).not.toContain('reserve')
+      expect(h.usage.holds.get(a.turnId) ?? 0).toBe(0)
+    }, { systemPrompt: async () => ({ text: 'built', version: 3, apps: ['Shopify'] }) }))
+  }
 
   for (const end of ['stop', 'pause'] as const) {
     it(`a ${end} while the prompt is built, the reads side by side: the hold asked for beside it goes back, nothing placed`, () => inAgent(async h => {
@@ -346,7 +331,7 @@ describe('placement answers (obligations 6, 7, 9)', () => {
     h.push(a.turnId, ev.started())
     answer.resolve({ queued: true })
     await settle()
-    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', a.turnId).one().token_hash
+    const hash = hashOf(h, a.turnId)
     expect(h.core.checkRunToken(hash, 'model')).toMatchObject({ turnId: a.turnId })
     expect(h.turn(a.turnId)).toMatchObject({ state: 'live', pool_queued: 0 })
     expect(h.events(a.runId).filter(e => e.type === 'notice')).toEqual([])
@@ -1231,7 +1216,7 @@ describe('round 1 lows (#153: L2, L4, L5)', () => {
   it('onMemberRemoved fences a live turn and revokes its token', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-rem02'))
     await settle()
-    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', a.turnId).one().token_hash
+    const hash = hashOf(h, a.turnId)
     h.core.onMemberRemoved(MEMBER)
     expect(h.turn(a.turnId)).toMatchObject({ state: 'ending', fenced: 1, cancel_why: 'removed' })
     expect(h.core.checkRunToken(hash, 'events')).toEqual({ refused: 'revoked' })
@@ -1253,7 +1238,7 @@ describe('tokens, count_tokens and the audit row', () => {
   it('a live turn has an open token; at ended every route is closed; long-expired rows are pruned (obligation 4)', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-tok01'))
     await settle()
-    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', a.turnId).one().token_hash
+    const hash = hashOf(h, a.turnId)
     expect(h.core.checkRunToken(hash, 'model')).toMatchObject({ turnId: a.turnId, chatId: 'c1', memberId: MEMBER })
     h.push(a.turnId, ev.started(), ev.success())
     expect(h.core.checkRunToken(hash, 'model')).toEqual({ refused: 'closed' })
@@ -1278,26 +1263,25 @@ describe('tokens, count_tokens and the audit row', () => {
 
   // Off, the route closes with model at the terminal event or a fence (the other test above), and the start says nothing.
   it.runIf(SPEED_SWITCHES.AUDIT_BACKGROUND)('a turn that ended or was fenced still stores its late audit records until released', () => inAgent(async h => {
-    const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
     const entry = { hook: 'PreToolUse', toolName: 'Bash', toolUseId: 'tu_late', decision: 'allow', input: { cut: false, value: {} } } as const
     const stored = async (turnId: string) => (await env.DB.prepare('SELECT n, tool FROM tool_calls WHERE turn_id = ?').bind(turnId).all()).results
     const a = ok(await h.submit('c1', 'key-aud01'))
     await settle()
     h.push(a.turnId, ev.started(), ev.success())
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'model')).toEqual({ refused: 'closed' })
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'audit')).toMatchObject({ turnId: a.turnId })
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'model')).toEqual({ refused: 'closed' })
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'audit')).toMatchObject({ turnId: a.turnId })
     await h.core.writeToolCall(a.turnId, 0, entry)
     expect(await stored(a.turnId)).toEqual([{ n: 0, tool: 'Bash' }])
     h.push(a.turnId, ev.released(null, false))
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'audit')).toEqual({ refused: 'closed' })
+    expect(h.core.checkRunToken(hashOf(h, a.turnId), 'audit')).toEqual({ refused: 'closed' })
 
     const b = ok(await h.submit('c2', 'key-aud02'))
     await settle()
     h.push(b.turnId, ev.started())
     expect(h.core.stop(b.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
     expect(h.turn(b.turnId)).toMatchObject({ state: 'ending', fenced: 1 })
-    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).toEqual({ refused: 'closed' })
-    expect(h.core.checkRunToken(hashOf(b.turnId), 'audit')).toMatchObject({ turnId: b.turnId })
+    expect(h.core.checkRunToken(hashOf(h, b.turnId), 'mcp')).toEqual({ refused: 'closed' })
+    expect(h.core.checkRunToken(hashOf(h, b.turnId), 'audit')).toMatchObject({ turnId: b.turnId })
     await h.core.writeToolCall(b.turnId, 0, entry)
     expect(await stored(b.turnId)).toEqual([{ n: 0, tool: 'Bash' }])
   }))

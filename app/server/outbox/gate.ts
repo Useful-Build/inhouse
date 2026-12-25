@@ -137,7 +137,7 @@ export async function syncGate(d: { db: D1Database; state: () => PauseState; now
 
 /**
  * Creates the object's one-row record of a gate left behind (a sync that failed). Run once per object from compose.ts
- * (`p6Hooks`, in the constructor), so the reads and writes below, the `outboxLag()` RPC among them, do no DDL. The
+ * (`wireP6`, in the constructor), so the reads and writes below, the `outboxLag()` RPC among them, do no DDL. The
  * registry's class-level `BrandAgent` entry covers it (no person key: a time and a generation).
  */
 export function createLagTable(sql: SqlStorage): void {

@@ -10,18 +10,12 @@
 //     the watchdog should have ended; `session_damaged` misses damage in the last 24 h; a quarantined task isn't red.
 import { describe, expect, it, vi } from 'vitest'
 import { createAgentTables } from './schema.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import type { Refusal } from './ports.ts'
-import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import type { TraceStep } from '../../../shared/contract/trace.ts'
 import { ACTION_WORDS } from '../../egress/actions.ts'
 import { SERVER_TURN_SOURCES, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const uses = (...calls: [string, string][]): RunEventBody =>
   ({ type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: calls.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
 const results = (...blocks: Record<string, unknown>[]): RunEventBody =>

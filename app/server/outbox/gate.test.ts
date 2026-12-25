@@ -6,8 +6,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { inAgent } from '../testing/brand-agent/core-harness.ts'
-import { p6Hooks } from '../do/brand-agent/compose.ts'
-import type { BrandAgentParts } from '../do/brand-agent/ports.ts'
+import { wireP6 } from '../do/brand-agent/compose.ts'
 import { runInDurableObject } from 'cloudflare:test'
 import { createLagTable, doPauseState, lagSince, noteLag, outboxPauseHook, readGate } from './gate.ts'
 import { sweepOutbox } from './sweep.ts'
@@ -46,9 +45,7 @@ describe('the hook (failures 2 and 3)', () => {
   }))
 
   it('is the pause hook compose.ts gives every BrandAgent', () => inAgent(async h => {
-    const hooks = p6Hooks(env as unknown as Env, { sql: h.sql } as unknown as BrandAgentParts)
-    expect(hooks.pause).toHaveLength(1)
-    for (const hook of hooks.pause) h.core.registerPauseHook(hook)
+    wireP6(h.core, env as unknown as Env, { sql: h.sql })
     await h.core.pause(ADMIN)
     expect(await readGate(db)).toMatchObject({ paused: 1, do_gen: 1 })
   }))

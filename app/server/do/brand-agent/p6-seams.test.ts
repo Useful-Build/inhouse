@@ -17,11 +17,11 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import { MEMBER, MIN, OTHER, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, SEC, d1Chat, ev, fullAnswer, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import { p6Hooks, wireP6 } from './compose.ts'
+import { wireP6 } from './compose.ts'
 import { questionOnDeferred } from '../../questions/ask.ts'
-import type { DeferredQuestion, InternalSubmit, PauseEvent, Refusal } from './ports.ts'
+import type { DeferredQuestion, InternalSubmit, PauseEvent } from './ports.ts'
 import { withSeed } from './scheduler.ts'
 import type { TaskContext, TaskHandler } from './scheduler.ts'
 import { revive } from './task-ops.ts'
@@ -29,10 +29,6 @@ import { internalSubmit } from './task-ops.ts'
 
 const SYSTEM = { kind: 'service' as const, memberId: 'm_system' }
 const ADMIN = { kind: 'person' as const, memberId: 'm_admin' }
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const released = (n = 2) => ev.released({ mainEntries: n, lastUuid: null, lastUuidIndex: null })
 
 /** Every end task the test kind received, in order (the scheduler ran them). */
@@ -123,9 +119,10 @@ describe('pause hooks (P6 ask 3, failure 2)', () => {
   }))
 
   it("P6's anchor: the outbox's one pause hook and M2-Q's onDeferred (questions on in this build since M2-H); an anchor returning one throwing hook makes pause() throw with the flag kept", () => inAgent(async h => {
-    expect(p6Hooks(env, { sql: h.sql, scheduler: h.sched, now: () => h.clock.now, hooks: { retryPlacement: () => {}, placementExpired: () => {} } }))
-      .toEqual({ pause: [{ onPause: expect.any(Function), onResume: expect.any(Function) }], onDeferred: questionOnDeferred })
-    wireP6(h.core, { pause: [{ onPause: async () => { throw new Error('T10 failed') }, onResume: async () => {} }], onDeferred: null })
+    const wiredHooks: unknown[] = []
+    wireP6({ registerPauseHook: hook => { wiredHooks.push(hook) }, setOnDeferred: hook => { wiredHooks.push(hook) } }, env, { sql: h.sql })
+    expect(wiredHooks).toEqual([{ onPause: expect.any(Function), onResume: expect.any(Function) }, questionOnDeferred])
+    h.core.registerPauseHook({ onPause: async () => { throw new Error('T10 failed') }, onResume: async () => {} })
     await expect(h.core.pause(ADMIN)).rejects.toThrow('T10 failed')
     expect(h.core.pauseState().paused).toBe(true)
     expect(await h.submit('c-anchor', 'key-anch01')).toEqual({ refused: { code: 'forbidden', reason: 'paused' } })

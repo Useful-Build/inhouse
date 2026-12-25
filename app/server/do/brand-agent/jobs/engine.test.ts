@@ -16,7 +16,7 @@ import { setTimings } from '@test-controls'
 import { GRACE_MS } from '../core.ts'
 import { MEMBER, MIN, OTHER, SEC, d1Chat, deferred, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../../testing/brand-agent/core-harness.ts'
-import { AFTER_CUT_OFF, CARRY_ON, allEvents, fakeJobDeps, jobsOf, wireJobs } from '../../../testing/brand-agent/job-kit.ts'
+import { AFTER_CUT_OFF, CARRY_ON, allEvents, fakeJobDeps, jobsOf, wireJobs, cp, maxTurns } from '../../../testing/brand-agent/job-kit.ts'
 import type { FakeJobDeps } from '../../../testing/brand-agent/job-kit.ts'
 import { createAgentTables } from '../schema.ts'
 import { JOB_DONE_LINE, MAX_UNFINISHED } from './rules.ts'
@@ -32,8 +32,6 @@ let chats = 0
 beforeEach(() => { CHAT = `c_job${++chats}_${Math.random().toString(36).slice(2, 8)}` })
 const HOUR = 60 * MIN
 
-const cp = (n: number) => ({ mainEntries: n, lastUuid: `u${n}`, lastUuidIndex: n - 1 })
-const maxTurns = (n: number): RunEventBody[] => [ev.started(), ev.tool('Bash'), ev.text('working'), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n))]
 const idleMax = (n: number): RunEventBody[] => [ev.started(), ev.checkpoint(n, `u${n}`, n - 1), ev.finished('error_max_turns'), ev.released(cp(n), true)]
 
 const liveTurn = (h: Harness) => h.turns().find(t => t.chat_id === CHAT && t.state === 'live')

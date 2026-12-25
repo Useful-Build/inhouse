@@ -1,7 +1,7 @@
 // AgentCore, part 2 of 4: submit, advance, start and the placement hooks.
 import type { SendTurnResult, StartStep } from '../../../shared/contract/runs.ts'
 import { RunStart as RunStartSchema, type OutputFormat } from '../../../shared/protocol/index.ts'
-import type { BrandAgentPorts, ChatFile, OnEnd, Refusal, SubmitTurn } from './ports.ts'
+import type { BrandAgentPorts, ChatFile, Refusal, SubmitTurn } from './ports.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
@@ -17,10 +17,8 @@ import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { ownLines } from './start-notes.ts'
-import type { JobSubmit } from './jobs/engine.ts'
-import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
+import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, LAST_ROUTES, LATE_DRAWN_MAX, turnAttrs, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
 import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
-import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { eager, once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
@@ -29,17 +27,17 @@ import { reservedByOther, takeReserved } from './prestart-hold.ts'
 export class AgentCoreStart extends AgentCoreState {
   // ---------- submit (4.3) ----------
 
-  /**
-   * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
-   * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
-   */
   /** The job a question's resume picks up: the parked turn's own, or the one that turn was a resume of. */
   private parkedJobOf(parkedTurnId: string): string | null {
     const parked = this.turn(parkedTurnId)
     return parked?.job_id ?? parked?.asked_job_id ?? null
   }
 
-  async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal> {
+  /**
+   * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
+   * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
+   */
+  async submitTurn(t: SubmitTurn, extra?: Omit<Extra, 'resume'>): Promise<SendTurnResult | Refusal> {
     const who = submitterRefusal(t.by)
     if (who) return who
     // An internal submit into a person's chat reads D1 first, as route 29 does: the object's own state can say live
@@ -767,7 +765,7 @@ export class AgentCoreStart extends AgentCoreState {
       const strings = agentStrings(ev, own)
       let stored: DrawnEvent
       if (e.drawn !== null) stored = { drawn: e.drawn, undrawable: e.undrawable === 1 }
-      else if (heldLate > AgentCore.LATE_DRAWN_MAX) stored = { drawn: '', undrawable: true }
+      else if (heldLate > LATE_DRAWN_MAX) stored = { drawn: '', undrawable: true }
       else {
         // Stored before the column, or in a step whose budget had no room left for it: drawn now and kept. One this
         // send's budget or its allowance of held text had no room left for is tried again on the next send (it counts

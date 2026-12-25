@@ -24,21 +24,14 @@ import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { RunStart, type RunEventBody } from '../../../shared/protocol/index.ts'
 import { SpareStart } from '../../../shared/protocol/spare.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import { MEMBER, MIN, OTHER, T0, d1Chat, ev, inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, T0, d1Chat, ev, inAgent, settle, type Harness, ok } from '../../testing/brand-agent/core-harness.ts'
 import type { SocketPrincipal } from './sockets.ts'
-import type { Refusal } from './ports.ts'
 import { PREPARE_BURST, PREPARE_EVERY_MS, PRESTART_HOLD_MS } from './prestart-hold.ts'
 import { hashRunToken, PRESTART_TOKEN_TTL_MS } from './tokens.ts'
 
 const HOUR = 60 * MIN
 const person = (memberId: string): SocketPrincipal => ({ kind: 'person', memberId, role: 'member', expMs: T0 + 2 * HOUR })
 const smoke: SocketPrincipal = { kind: 'smoke', memberId: 'm_smoke', role: null, expMs: null }
-
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 
 /** The browser's `prepare` on a socket at this version; the outcome, or null when the hub passed nothing on. */
 async function prepare(h: Harness, chatId: unknown, o: { p?: SocketPrincipal; v?: string } = {}) {

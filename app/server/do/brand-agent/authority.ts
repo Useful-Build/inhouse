@@ -3,7 +3,6 @@
 // every 5 minutes while any socket or unfinished turn exists, so a lost call is repaired within 5 minutes (the lease
 // bounds the rest). Idempotent by task id: each run reads D1 as it is and applies only what the set lacks.
 //
-// Settled here (each in the PR body):
 // - `ensureSeeds()` is synchronous and can't read D1, so it ensures the sweep at once.
 // - The sweep reads from its cursor less 15 minutes (a removal committed while the last sweep's read was in flight is
 //   seen by the next one); ids already in a set are skipped, so the overlap changes nothing twice.

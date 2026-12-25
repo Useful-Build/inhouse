@@ -4,16 +4,9 @@
 // rides the same way, so a run started after the switch went off makes no live frames.
 import { describe, expect, it } from 'vitest'
 import { RunStart } from '../../../shared/protocol/index.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
-import { inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
-import type { Refusal } from './ports.ts'
-
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
+import { inAgent, settle, type Harness, ok } from '../../testing/brand-agent/core-harness.ts'
 
 describe('the start of a turn and the kept session', () => {
   it('says keepSession exactly when the SESSION_KEEP switch is on', () => inAgent(async h => {

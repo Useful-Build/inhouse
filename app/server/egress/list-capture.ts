@@ -15,6 +15,7 @@
 //
 // A part with more tokens than one capture holds (`TaintOverflowError`) is left out of the answer, never shown
 // uncaptured; every other part's tools stay, and the answer is still a valid `tools/list` result.
+import { sha256Hex } from './http.ts'
 import { TaintOverflowError, type CaptureTaint } from './taint.ts'
 
 /** The longest a part's capture is trusted to still be in the store before it is captured again. */
@@ -65,17 +66,14 @@ export type ListCaptureOutcome = {
   /** One per part left out for holding too many tokens. */
   leftOut: { accountId: string | null; tools: number }[]
   /**
-   * The connections whose part was captured whole now (not served by the memo): their tools are offered again, so a
-   * left-out mark the copy holds for them can go.
+   * The connections whose part was captured whole, now or earlier (served by the memo): their tools are offered again, so
+   * a left-out mark the copy holds for them can go.
    */
   fit: string[]
   tokens: number
   memoHit: boolean
   storeMs: number
 }
-
-const sha256 = async (text: string): Promise<string> =>
-  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('')
 
 /**
  * Captures each connection's part of a list (its entries and raw descriptions as JSON) under that connection's account, skipping a part the
@@ -100,7 +98,7 @@ export async function captureListParts(
   let memoHit = true
   for (const [accountId, part] of parts) {
     const text = JSON.stringify({ tools: part.map(e => e.entry), descriptions: part.map(e => e.description) })
-    const key = JSON.stringify([accountId, await sha256(text)])
+    const key = JSON.stringify([accountId, await sha256Hex(text)])
     // A part the memo serves fit when it was captured, so it fits now: it clears a mark an overflow in between left.
     if (memo?.has(key, now())) {
       if (accountId !== null) fit.push(accountId)

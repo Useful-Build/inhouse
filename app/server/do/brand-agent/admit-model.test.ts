@@ -14,20 +14,15 @@
 //     while storage is down, or renews its own lease with no money held; a reach trusted long after other turns spent the
 //     room, or kept from a read taken while the turn's own write was out.
 import { describe, expect, it } from 'vitest'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { admitModel } from './admit-model.ts'
 import { createAgentTables } from './schema.ts'
-import type { LeaseAnswer, ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst, Refusal } from './ports.ts'
+import type { LeaseAnswer, ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { LEDGER_RETRY_MS, REACH_FRESH_MS } from './gate.ts'
-import { SEC, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
+import { SEC, ev, inAgent, settle, ok } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 
-const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
-  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
-  return r
-}
 const SONNET = 'claude-sonnet-5-6'
 const W = (micro: number, maxTokens = 32_000): ModelCallWorst => ({ model: SONNET, inputTokens: 1000, maxTokens, modifiers: {}, micro })
 const U = (micro: number): ModelCallUsage => ({ inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })

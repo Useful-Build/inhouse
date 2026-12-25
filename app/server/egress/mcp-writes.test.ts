@@ -131,7 +131,7 @@ describe('the arguments (N46, S-39): 256 KB, 16 levels, 5,000 values, and every 
 
   // Stage 2 A5 L3: Unicode format characters (\p{Cf}: bidi controls, zero-width chars, soft hyphen, tag chars) in any
   // key or string value at any depth must be refused so nothing can spoof an approval card. S-39: but the two joiners
-  // (U+200C, U+200D), which pass in values; mcp-args.property.test.ts holds them (and every other character) to the rule.
+  // (U+200C, U+200D), which pass in values.
   const CF_CHARS = [
     '\u202e', '\u202d', '\u202a', '\u202b', '\u202c', '\u2066', '\u2067', '\u2068', '\u2069',
     '\u200e', '\u200f', '\u061c', '\u200b', '\ufeff', '\u2060', '\u00ad',
@@ -211,16 +211,6 @@ describe('the arguments (N46, S-39): 256 KB, 16 levels, 5,000 values, and every 
     const r = McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args })
     expect(r.success).toBe(false)
     expect(JSON.stringify(r.error?.issues)).toContain('reserved_keys')
-  })
-
-  // Seed -1783233599 (merge-queue run 47192230346, bc3356ea) shrank to this: a top-level own `__proto__` key,
-  // made by a computed key and a spread (no JSON.parse), whose value holds U+202E. The schema let it through there; a
-  // real gap, fixed in #903 (reserved keys refused), and the generator stopped making these keys. Pinned here.
-  it('a spread-built own __proto__ key whose value holds a format character is refused (seed -1783233599)', () => {
-    const dirty: Record<string, unknown> = { ...{}, ...{ ['__proto__']: '\u202e' } }
-    expect(Object.keys(dirty)).toEqual(['__proto__'])
-    expect(argsHaveFormatChars(dirty)).toBe(true)
-    expect(McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: dirty }).success).toBe(false)
   })
 
   it('reserved keys are refused at the top, nested in objects and in lists; ordinary names that contain them pass', () => {

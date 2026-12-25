@@ -23,8 +23,9 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { fakeJobDeps, jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import {
   CHECK_BACK_CHAIN_MAX, CHECK_BACK_GIVE_UP_MS, CHECK_BACK_KIND, CHECK_BACK_MAX_TRIES, CHECK_BACK_NOTE_MAX, CHECK_BACK_RETRY_MS, CheckBacks,
-  checkBackKey, checkBackKeyParts, checkBackTaskId,
+  checkBackTaskId,
 } from './check-back.ts'
+import { checkBackKey, checkBackKeyParts } from './called-off.ts'
 import type { CheckBackCore, CheckBackDeps, CheckBackTexts } from './check-back.ts'
 import type { SubmitTurn } from './ports.ts'
 import { storedProjection } from './projection.ts'

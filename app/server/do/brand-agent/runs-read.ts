@@ -18,6 +18,7 @@
 //   45-minute turn life); `session_damaged` counts chats damaged in the last 24 hours; `scheduler` counts quarantined
 //   due tasks. Counts only.
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
+import { capUtf8 } from '../../../shared/cap-utf8.ts'
 import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
 import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage, type TraceOutcome } from '../../../shared/contract/trace.ts'
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
@@ -26,7 +27,7 @@ import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
 import { HIDDEN_TURN_SOURCES, isServerTurnSource, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { capUtf8, helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
+import { helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
