@@ -170,7 +170,7 @@ export async function allPages<T>(
   let pages = 0
   do {
     const q: string = `limit=${limit}${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`
-    const r = await call(request, who, 'GET', `${path}?${q}`)
+    const r = await call(request, who, 'GET', `${path}${path.includes('?') ? '&' : '?'}${q}`)
     expect(r.status, r.text).toBe(200)
     items.push(...r.json.items)
     cursor = r.json.nextCursor
@@ -255,6 +255,13 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** A setting's rev as the scope's list shows it (0: never set). */
+/** A setting's value now (undefined when never set). */
+export async function settingValue(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand' | 'technical', key: string): Promise<unknown> {
+  const r = await call(request, who, 'GET', `/api/settings/${scope}`)
+  expect(r.status, r.text).toBe(200)
+  return (r.json.items as { key: string; value: unknown }[]).find(i => i.key === key)?.value
+}
+
 export async function settingRev(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand' | 'technical', key: string): Promise<number> {
   const r = await call(request, who, 'GET', `/api/settings/${scope}`)
   expect(r.status, r.text).toBe(200)

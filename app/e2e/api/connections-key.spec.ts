@@ -17,7 +17,7 @@ import { HOSTS, wireEvidenceLost } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
 import type { Reply } from './kit.ts'
 import { auditAfter, auditMax, readSql } from './db.ts'
-import { fakeState, hook, logMark, workerLogs } from './fakes-kit.ts'
+import { fakeState, hook, logMark, workerLogs, removeConnection } from './fakes-kit.ts'
 
 const admin = actor('admin')
 const member = actor('memberA')
@@ -57,10 +57,6 @@ async function prepare(request: APIRequestContext, slug: string, mcp: string, ke
   made.push(`mcp:${slug}`)
   return r.json as Record<string, any>
 }
-const remove = async (request: APIRequestContext, id: string) => {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
-}
 const put = async (request: APIRequestContext, id: string, json: unknown, who = admin) => noted(await call(request, who, 'PUT', `/api/tools/connections/${id}/credential`, { json }))
 const giveKey = (request: APIRequestContext, id: string, key: string, who = admin) => put(request, id, { kind: 'key', key }, who)
 const detail = async (request: APIRequestContext, id: string) => {
@@ -89,7 +85,6 @@ type LogLine = { seq: number; host: string; path: string; method: string; creden
  * its length stops growing and a slice by length reads nothing, which makes every "nothing happened" check pass vacuously.
  */
 const fixtureMark = async (request: APIRequestContext): Promise<number> => ((await fakeState(request)) as unknown as { fixtures: { logSeq: number } }).fixtures.logSeq
-/** The requests at one address since `from`, as `METHOD rpc credential`. */
 /**
  * The lines since a mark. Fails loud when the log lost evidence after the mark (a fakes reset or restart: a gap, or a lower
  * number), so a "nothing happened" check can't pass on a log that was emptied under it.
@@ -147,7 +142,7 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
     const page = await call(request, member, 'GET', '/api/tools')
     expect(page.json.details[id]).toMatchObject({ connection: { id, state: 'live' } })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -167,7 +162,7 @@ test('a wrong key is refused before it is saved: 400 with its one listed reason,
     expect(good.status, good.text).toBe(204)
     expect(await detail(request, id)).toMatchObject({ state: 'needs_review', generation: 2 })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -191,7 +186,7 @@ test('a replacement is saved only after its own check: a wrong one changes nothi
     const kept = await snapshot(request, id)
     expect(kept.tools.find(t => t.name === 'tickets_search')).toMatchObject({ mode: 'read', hidden: null })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -225,7 +220,7 @@ test('a key the server revokes turns the tool `needs_key`; nothing leaves after 
     expectError(await giveKey(request, id, MODERN_BEARER_KEY), 400, 'invalid', 'credential_rejected')
     expect(await detail(request, id)).toMatchObject({ state: 'needs_key' })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -242,7 +237,7 @@ test('a key goes in only for a connection that waits for one: a connection with 
     expectError(await giveKey(request, id, HELPDESK_KEY), 400, 'invalid')
     expect(await detail(request, id)).toMatchObject({ path: 'none', generation: 1 })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 

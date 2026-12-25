@@ -55,8 +55,3 @@ test('a photo carries its own CSP and `private, no-cache`, and every other heade
     await call(request, dana, 'DELETE', '/api/photo')
   }
 })
-
-test('the CSV export carries them, and a members list read does too', async ({ request }) => {
-  expectSecure(await call(request, admin, 'GET', '/api/audit/export.csv'), 'csv')
-  expectSecure(await call(request, actor('admin'), 'GET', '/api/members'), 'members')
-})

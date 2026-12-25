@@ -3503,3 +3503,7 @@ desktop|e2e/edge-cases.spec.ts|Usage: a saved cap below this month's spend shows
 desktop|e2e/edge-cases.spec.ts|Members: Invite adds a person, Remove asks first and names them, and says nothing about approval rules -- retitled "...Remove asks first and names them"; the removal note is now checked in the dialog, and the approval-rule checks were for a removed feature
 
 real-desktop|real/ceiling-ui.spec.ts|Actions and limits › an admin is offered the edit on every action, with no note that someone else sets them -- retitled "an admin is offered the edit on every action"; the absent note is text no source renders
+
+api|api/connections.spec.ts|a Member can't prepare, edit, remove or read -- covered by "a Member is refused on every step" in the same spec, which sends the same calls and more, and now checks the name and rev are unchanged
+
+api|api/headers.spec.ts|the CSV export carries them, and a members list read does too -- duplicate: the matrix loop in the same spec runs the same headers check on GET /api/audit/export.csv and GET /api/members as the admin
