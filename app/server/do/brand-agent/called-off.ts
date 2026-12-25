@@ -88,7 +88,7 @@ export function owe(sql: SqlStorage, chatId: string, actionId: string, nowMs: nu
   sql.exec('INSERT INTO ask_owed (action_id, chat_id, at_ms) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', actionId, chatId, nowMs)
 }
 
-/** When the action was called off (the Stop, or when it was filed after one), or null. */
+/** When the action was last called off (the latest Stop or Cancel of its task, or when it was filed after one), or null. */
 export const calledOffAt = (sql: SqlStorage, actionId: string): number | null =>
   sql.exec<{ at_ms: number }>('SELECT at_ms FROM ask_owed WHERE action_id = ?', actionId).toArray()[0]?.at_ms ?? null
 
@@ -105,11 +105,19 @@ export function draftsAgain(sql: SqlStorage, t: Pick<TaskTurn, 'source' | 'clien
   return at !== null && t.created_at_ms > at
 }
 
-/** A Stop or a Cancel, in its own step: each of the chat's actions it called off, one on its way out now too. */
-export function oweCalledOff(sql: SqlStorage, chatId: string, nowMs: number): void {
+/**
+ * A Stop or a Cancel, in its own step: each of the chat's actions it called off, one on its way out now too. One asked for
+ * in a task that runs through an `ended` turn is called off from now, though an earlier Stop had called it off: what was
+ * asked to change between the two goes with this one.
+ */
+export function oweCalledOff(sql: SqlStorage, chatId: string, nowMs: number, ended: ReadonlySet<string>): void {
   const ids = sql.exec<{ action_id: string }>(
     'SELECT DISTINCT p.action_id FROM ask_parts p JOIN turns t ON t.turn_id = p.turn_id WHERE t.chat_id = ?', chatId).toArray()
-  for (const { action_id: id } of ids) if (actionOff(sql, id)) owe(sql, chatId, id, nowMs)
+  for (const { action_id: id } of ids) {
+    if (!actionOff(sql, id)) continue
+    owe(sql, chatId, id, nowMs)
+    if (askersOf(sql, id).some(a => taskOf(sql, a).some(u => ended.has(u.turn_id)))) sql.exec('UPDATE ask_owed SET at_ms = ? WHERE action_id = ?', nowMs, id)
+  }
 }
 
 /** `told` (the turn `ask_owed.told_in` names) kept nothing of what its start said: it never got that far, or its session wasn't saved. */
@@ -120,8 +128,48 @@ export const owedIn = (sql: SqlStorage, chatId: string): string[] => sql.exec<{ 
   `SELECT o.action_id FROM ask_owed o LEFT JOIN turns told ON told.turn_id = o.told_in
    WHERE o.chat_id = ? AND (o.told_in IS NULL OR ${UNSAVED}) ORDER BY o.at_ms, o.rowid`, chatId).toArray().map(r => r.action_id)
 
+/**
+ * The turn whose start was to tell of the action: `running` while it may still come to hold that, `held` once it ended
+ * with its session holding it. Null: no turn, or one that kept nothing.
+ */
+export function toldBy(sql: SqlStorage, actionId: string): 'running' | 'held' | null {
+  const t = sql.exec<{ state: string; unsaved: number }>(
+    `SELECT told.state, ${UNSAVED} AS unsaved FROM ask_owed o JOIN turns told ON told.turn_id = o.told_in WHERE o.action_id = ?`, actionId).toArray()[0]
+  if (t === undefined) return null
+  if (t.state !== 'ended' && t.state !== 'cancelled') return 'running'
+  return t.unsaved === 1 ? null : 'held'
+}
+
 export function markTold(sql: SqlStorage, actionId: string, turnId: string): void {
   sql.exec('UPDATE ask_owed SET told_in = ? WHERE action_id = ?', turnId, actionId)
+}
+
+/** How much one start says of called-off changes; the first is said whatever its length. */
+const OWED_MAX_CHARS = 2_000
+const stillWaiting = (n: number): string => `And ${n} more ${n === 1 ? 'action still waits' : 'actions still wait'}.`
+
+/**
+ * The line a turn's start carries, within `room` characters of its prompt, and the settled actions it tells. The settled
+ * ones are said first; one that doesn't fit waits for the next turn, and those still open are counted. '' when none is due.
+ */
+export function fitOwed(due: readonly { id: string; words: string; settled: boolean }[], room: number): { line: string; told: string[] } {
+  // Kept back for the count, at its longest.
+  const kept = due.some(d => !d.settled) ? stillWaiting(due.length).length + 1 : 0
+  let left = room - '\n[Inhouse: ]'.length - kept
+  const said: string[] = []
+  const told: string[] = []
+  let open = 0
+  for (const d of [...due].sort((a, b) => Number(b.settled) - Number(a.settled))) {
+    if (d.words.length + 1 > left || (said.length > 0 && said.join(' ').length + d.words.length > OWED_MAX_CHARS - kept)) {
+      if (!d.settled) open++
+      continue
+    }
+    left -= d.words.length + 1
+    said.push(d.words)
+    if (d.settled) told.push(d.id)
+  }
+  if (open > 0 && left + kept >= stillWaiting(open).length + 1) said.push(stillWaiting(open))
+  return { line: said.length === 0 ? '' : `\n[Inhouse: ${said.join(' ')}]`, told }
 }
 
 /** Those told of before `beforeMs` go; one still owed is kept until a turn tells it. */

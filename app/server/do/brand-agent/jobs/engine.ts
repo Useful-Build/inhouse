@@ -278,7 +278,9 @@ export class JobEngine {
   personStopped(t: TurnRow, spare: boolean): void {
     const task = taskOf(this.h.sql, t)
     for (const u of task) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
-    this.callOff(t.chat_id, "state = 'queued'")
+    // A job of the task may have been cancelled before this Stop: its turns are of the task all the same.
+    const ended = [...task, ...task.flatMap(u => (u.job_id === null ? [] : this.turnsOf(u.job_id)))]
+    this.callOff(t.chat_id, "state = 'queued'", ended)
     for (const u of task) if (u.job_id !== null) this.endJob(u.job_id, 'cancelled', spare ? t.turn_id : undefined)
   }
 
@@ -286,8 +288,8 @@ export class JobEngine {
    * After a Stop or a Cancel, in the same step: the chat's called-off actions are owed to its next turn (called-off.ts),
    * and the turns in `states` that would carry on from one's result are stopped. `spare`: as `personStopped`'s.
    */
-  private callOff(chatId: string, states: string, spare?: string): void {
-    oweCalledOff(this.h.sql, chatId, this.h.now())
+  private callOff(chatId: string, states: string, ended: readonly { turn_id: string }[], spare?: string): void {
+    oweCalledOff(this.h.sql, chatId, this.h.now(), new Set(ended.map(t => t.turn_id)))
     const turns = this.h.sql.exec<{ turn_id: string }>(`SELECT turn_id FROM turns WHERE chat_id = ? AND source = 'action' AND fenced = 0 AND ${states}`, chatId).toArray()
     for (const { turn_id: id } of turns) {
       // Read now: stopping one may have let the next start.
@@ -360,7 +362,7 @@ export class JobEngine {
       else this.h.stop(t)
     }
     // A result asked before the job existed comes back in a turn that is none of the job's own: cancelled, it ends too.
-    if (outcome === 'cancelled') this.callOff(job.chat_id, "state IN ('queued', 'starting', 'live')", spare)
+    if (outcome === 'cancelled') this.callOff(job.chat_id, "state IN ('queued', 'starting', 'live')", turns, spare)
     // The job's question closes with it, whatever ended it and whatever the job's state said (its deferred turn may sit
     // between its checkpoint and `released`): a later answer can't resume an ended job, and the chat takes messages again.
     if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`)

@@ -3,7 +3,10 @@
 //  7. a change that went out around a Stop is never told to the agent, which makes it again; or it's told twice, told of a
 //     result the agent has already, or lost with a turn that never ran or a restart;
 //  9. a change the person asks for on a card the Stop left open is lost, though they were promised a new card; or the turn
-//     that drafts it carries the stopped task on.
+//     that drafts it carries the stopped task on;
+// 10. a Stop on such a draft's turn lets the next draft start; a change is drafted twice, by a message's turn and its own;
+//     open cards crowd a settled one out of the line; the draft's turn takes a check-back that is dropped unsaid; or an
+//     upgrade has a result an older turn was given told again.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { OWN_OPERATION } from '../../../shared/packs/installed.ts'
 import { ASKER, rowOf, world } from '../../outbox/test-support.ts'
@@ -14,7 +17,10 @@ import { ACTION_TEXTS } from '../../prompt/actions.ts'
 import { changeAskedWords } from '../../prompt/change-asked.ts'
 import { d1Reports, owedWords } from './asks.ts'
 import { resumeKey } from './called-off.ts'
-import { db, by, cp, maxTurns, asksOf, send, liveTurn, filed, asked, settled, waited, told, finish, stopped, wireOwed, results } from '../../testing/brand-agent/stop-kit.ts'
+import { CheckBacks } from './check-back.ts'
+import type { CheckBackCore } from './check-back.ts'
+import { createAgentTables } from './schema.ts'
+import { SETTINGS, db, by, cp, maxTurns, asksOf, send, liveTurn, filed, asked, settled, waited, told, finish, stopped, wireOwed, results } from '../../testing/brand-agent/stop-kit.ts'
 
 beforeEach(async () => { await world(db) })
 
@@ -134,6 +140,56 @@ describe('a change that went out around a Stop (failure 7)', () => {
     const next = await send(h, chat)
     expect(told(h, next)).toEqual([LINE(await titleOf(id), 'went out (vip)')])
     await finish(h, next, 5)
+    expect(told(h, await send(h, chat))).toEqual([])
+  }))
+
+  it('a change that went out is said before the cards still waiting, and those that do not fit are counted', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    const open: string[] = []
+    for (const order of [1, 2, 3, 4]) open.push(await asked(h, turnId, chat, order))
+    await stopped(h, turnId, 2)
+    h.clock.now += 1_000
+    const later = await send(h, chat)
+    const went = await asked(h, later, chat, 5)
+    await stopped(h, later, 3)
+    const retitle = (id: string, title: string) => db.prepare("UPDATE outbox_actions SET card_json = json_set(card_json, '$.title', ?) WHERE id = ?").bind(title, id).run()
+    for (const [i, id] of [...open, went].entries()) await retitle(id, `Card ${i + 1} ${'x'.repeat(500)}`)
+    await settled(went)
+    await asksOf(h).deliver(went)
+    const next = await send(h, chat)
+    const line = told(h, next)[0]!
+    expect(line.startsWith('[Inhouse: An action you asked for earlier has a result: "Card 5 ')).toBe(true)
+    expect(line).toContain('went out (vip)')
+    const said = line.match(/is still waiting for an answer/g)!.length
+    expect(said).toBeLessThan(4)
+    expect(line).toContain(`And ${4 - said} more ${4 - said === 1 ? 'action still waits' : 'actions still wait'}.]`)
+    expect(line.length).toBeLessThanOrEqual(2_100)
+    await finish(h, next, 4)
+    expect(told(h, await send(h, chat))[0]).not.toContain('went out')
+  }))
+
+  it('a result an older turn was given is not told again once the object holds what each start said', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    await d1Reports(db).set(id, 'later', [null])
+    await finish(h, turnId, 2)
+    await settled(id)
+    await asksOf(h).deliver(id)
+    await settle()
+    const result = results(h, chat)[0]!.turn_id
+    await finish(h, result, 3)
+    // As an earlier release left it: a result turn that ran though its asking turn was stopped, and no column for what it held.
+    h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', turnId)
+    h.sql.exec('ALTER TABLE turns DROP COLUMN held_prompt')
+    createAgentTables(h.sql)
+    expect(h.turn(result).held_prompt).toBe(1)
+    // Filled once, when the column is added: a later start leaves what turns have recorded since.
+    h.sql.exec('UPDATE turns SET held_prompt = 0 WHERE turn_id = ?', turnId)
+    createAgentTables(h.sql)
+    expect(h.turn(turnId).held_prompt).toBe(0)
+    await stopped(h, await send(h, chat), 4)
     expect(told(h, await send(h, chat))).toEqual([])
   }))
 
@@ -315,6 +371,111 @@ describe('"Change something" on a card a Stop left open (failure 9)', () => {
     await stopped(h, results(h, chat)[0]!.turn_id, 3)
     await asksOf(h).deliver(x)
     expect(results(h, chat)).toHaveLength(1)
+  }))
+
+  const going = (h: Harness, chat: string) => results(h, chat).filter(t => t.state !== 'ended' && t.state !== 'cancelled')
+
+  it('a Stop on its turn also ends the draft queued behind it, which the next message is told of', () => inAgent(async h => {
+    const { chat, x, y } = await open(h)
+    await sentBack(h, x, 'make it 12')
+    await sentBack(h, y, 'make it 30')
+    expect(results(h, chat)).toMatchObject([{ state: 'live' }, { state: 'queued' }])
+    h.clock.now += 1_000
+    await stopped(h, results(h, chat)[0]!.turn_id, 3)
+    await asksOf(h).deliver(y)
+    expect(going(h, chat)).toEqual([])
+    expect(told(h, await send(h, chat))[0]).toContain('The approver asked for a change: "make it 30"')
+  }))
+
+  it('a new card sent back while its draft is still at work goes with a Stop on that draft', () => inAgent(async h => {
+    const { chat, x } = await open(h)
+    await sentBack(h, x)
+    const redraft = results(h, chat)[0]!.turn_id
+    const again = await asked(h, redraft, chat, 3)
+    // Its waiter gave up, so the answer comes back in a turn of its own, behind the draft.
+    await d1Reports(db).set(again, 'later', [null])
+    await sentBack(h, again, 'make it 30')
+    expect(going(h, chat)).toHaveLength(2)
+    h.clock.now += 1_000
+    await stopped(h, redraft, 3)
+    await asksOf(h).deliver(again)
+    expect(going(h, chat)).toEqual([])
+    expect(told(h, await send(h, chat))[0]).toContain('The approver asked for a change: "make it 30"')
+  }))
+
+  it("after a job's Cancel, a Stop on one draft ends the draft of a card another of the job's turns asked for", () => inAgent(async h => {
+    wireJobs(h)
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    const x = await asked(h, turnId, chat, 1)
+    h.push(turnId, ...maxTurns(3))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(t => t.chat_id === chat && t.state === 'live')!.turn_id
+    const y = await asked(h, step, chat, 2)
+    h.core.cancelJob(jobsOf(h)[0]!.job_id, by)
+    h.push(step, ev.released(cp(5)))
+    await settle()
+    await sentBack(h, x)
+    await sentBack(h, y)
+    expect(going(h, chat)).toHaveLength(2)
+    h.clock.now += 1_000
+    await stopped(h, going(h, chat)[0]!.turn_id, 6)
+    expect(going(h, chat)).toEqual([])
+  }))
+
+  /** The change is asked for while the brand is paused, so its turn waits out the minute; the person writes first. */
+  async function writtenFirst(h: Harness) {
+    const { chat, x } = await open(h)
+    await h.core.pause(by)
+    await sentBack(h, x)
+    await h.core.resume(by)
+    expect(results(h, chat)).toEqual([])
+    const message = await send(h, chat)
+    expect(told(h, message)[0]).toContain('The approver asked for a change')
+    return { chat, x, message }
+  }
+
+  it("a change a message's turn was told of is not drafted a second time by a turn of its own", () => inAgent(async h => {
+    const { chat, x, message } = await writtenFirst(h)
+    // The retry comes due while that turn is still at work, and again once it has ended.
+    await asksOf(h).deliver(x)
+    expect(results(h, chat)).toEqual([])
+    await finish(h, message, 3)
+    await asksOf(h).deliver(x)
+    expect(results(h, chat)).toEqual([])
+    expect(told(h, await send(h, chat))[0]).not.toContain('The approver asked for a change')
+  }))
+
+  it('a change is still owed when the turn that was to tell it ended during start-up', () => inAgent(async h => {
+    const { chat, x, message } = await writtenFirst(h)
+    h.push(message, ev.started(), ev.checkpoint(2, 'u2', 1), ev.failed('protocol'), ev.released(cp(2)))
+    await settle()
+    await asksOf(h).deliver(x)
+    await settle()
+    expect(results(h, chat)).toMatchObject([{ client_key: resumeKey(x), state: 'live' }])
+  }))
+
+  it('a change whose own turn started first is not told to the next message', () => inAgent(async h => {
+    const { chat, x } = await open(h)
+    await sentBack(h, x)
+    const message = await send(h, chat)
+    await finish(h, results(h, chat)[0]!.turn_id, 3)
+    await settle()
+    expect(told(h, message)[0]).not.toContain('The approver asked for a change')
+    await finish(h, message, 4)
+    expect(told(h, await send(h, chat))[0]).not.toContain('The approver asked for a change')
+  }))
+
+  it('a check-back asked for in its turn is refused, not set and then dropped', () => inAgent(async h => {
+    const { chat, x } = await open(h)
+    await sentBack(h, x)
+    const checkBacks = new CheckBacks({
+      sql: h.sql, scheduler: h.sched, core: h.core as unknown as CheckBackCore, now: () => h.clock.now,
+      deps: { texts: { turn: p => p.note }, settings: async () => SETTINGS, defaultSettings: async () => SETTINGS },
+    })
+    expect(checkBacks.set(results(h, chat)[0]!.turn_id, { minutes: 2, note: 'Image job gen_41.' })).toEqual({ set: false, why: 'off' })
+    expect(checkBacks.waits(chat)).toBe(false)
   }))
 
   it('it never becomes a long job, which would carry the stopped task on', () => inAgent(async h => {

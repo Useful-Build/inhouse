@@ -15,8 +15,11 @@ Chat: ask a question
             answer that failed still gets that one turn). The agent hears how such a change came out at the start of the
             next turn that reads it, once it's settled; until then each turn's start says it's still waiting for an
             answer (with its approval id), on its way out, or can't be confirmed until someone checks it, and the same
-            after a job's Cancel. "Change something" on such a card starts one turn, for the new draft only, never the
-            rest of the task. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
+            after a job's Cancel. A change that has settled is said before those still open, and when not all fit, the
+            line says how many more still wait. "Change something" on such a card starts one turn, for the new draft only,
+            never the rest of the task, and a Stop on that turn ends it and what's queued behind it. When that turn can't
+            start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
+            time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
             whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. A
             card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
@@ -29,7 +32,8 @@ Chat: ask a question
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
             damaged session; a Stop on a turn that carries a task on; a shared card), asks-owed.test.ts beside it (what the
-            next turn is told; "Change something" after a Stop),
+            next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
+            in that turn, and results kept by older turns),
             src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
   Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept
 
@@ -1919,7 +1923,8 @@ Chat: a job a connected tool started comes back on its own (check-back)
             agent says plainly the job is still running and that the person can ask again; a person's new message
             starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
             instead). The person's Stop on the turn that set one cancels it, and so does one on the turn that carried its
-            task on, or Cancel on its long job; a turn that fails keeps it. Any new
+            task on, or Cancel on its long job; a turn that fails keeps it. A turn that only drafts a change again after
+            a Stop or a Cancel can't set one, and is told so. Any new
             message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
             agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
             and one can't be set while their next message already waits behind the turn. A Stop or a new message that

@@ -50,7 +50,7 @@ import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
 import { inSlack } from '../../slack/shared.ts'
 import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
-import { actionOff, askersOf, calledOffAt, createOwedTable, markTold, owe, owedIn, pruneOwed, resumeKey, resumeKeyParts, turnOff, unowe } from './called-off.ts'
+import { actionOff, askersOf, calledOffAt, createOwedTable, fitOwed, markTold, owe, owedIn, pruneOwed, resumeKey, resumeKeyParts, toldBy, turnOff, unowe } from './called-off.ts'
 export { resumeKey, resumeKeyParts } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
@@ -261,9 +261,6 @@ export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operati
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
   return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note }
 }
-
-/** How much one start says of called-off changes; the first is said whatever its length. */
-const OWED_MAX_CHARS = 2_000
 
 /**
  * What came of a called-off action, in the sentence the resume turn's note opens with (prompt/actions.ts `ACTION_TEXTS`),
@@ -584,6 +581,9 @@ export class Asks {
     if ('done' in next) return next.done
     // Called off since the resume was claimed (a try held back by a pause or a damaged session).
     if (this.calledOff(row)) return 'gone'
+    // A message's turn was told of the change this would draft: it is drafted once, there or here.
+    const elsewhere = toldBy(this.p.sql, row.id)
+    if (elsewhere !== null) return elsewhere === 'held' ? 'gone' : 'retry'
     const n = next.n
     const text = await this.resumeText(full, owner, actionOff(this.p.sql, row.id, row))
     const turn: SubmitTurn = {
@@ -602,7 +602,7 @@ export class Asks {
     let answer: SendTurnResult | Refusal
     try {
       // The job it is the tail of (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
-      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: this.jobOf(row), admitIf: () => !this.calledOff(row) })
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: this.jobOf(row), admitIf: () => !this.calledOff(row) && toldBy(this.p.sql, row.id) === null })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'
@@ -610,6 +610,7 @@ export class Asks {
     if (!('refused' in answer)) return 'submitted'
     // A Stop or a Cancel landed while it was being submitted.
     if (this.calledOff(row)) return 'gone'
+    if (toldBy(this.p.sql, row.id) !== null) return 'retry'
     const { code, reason } = answer.refused
     if (reason !== undefined && RETRY_REFUSALS.has(reason)) return 'retry'
     if (reason === 'session_damaged') return 'parked'
@@ -622,7 +623,8 @@ export class Asks {
    * What a turn's start says of the changes the person's Stop or Cancel called off, after its own lines (`context`): no turn
    * was started for them, so this is where the agent hears that one went out, was declined, failed or needs a check. Each
    * is told once it has settled, by the first turn whose session keeps it; one that still waits, is on its way out or needs
-   * a check is told as that at every start until then, so a Retry doesn't make it again. What doesn't fit the prompt waits for the turn after. '' when nothing is owed.
+   * a check is told as that at every start until then, so a Retry doesn't make it again. Settled ones are said first; one
+   * that doesn't fit waits for the next turn, and those still open are counted. '' when nothing is owed.
    */
   async owedLine(t: TurnRow, context: string): Promise<string> {
     const { sql, db } = this.p
@@ -630,33 +632,28 @@ export class Asks {
     const read = (id: string) => (this.wait(id)?.delivered === true ? 1 : 0)
     const owed = owedIn(sql, t.chat_id).sort((a, b) => read(a) - read(b))
     if (owed.length === 0) return ''
-    let room = PROMPT_MAX_CHARS - '\n[Inhouse: ]'.length
-      - composeTurnPrompt({ text: t.text, quote: t.quote ?? undefined, attachments: JSON.parse(t.attachments_json) as StoredAttachment[], context }).length
-    const said: string[] = []
-    const settled: string[] = []
+    const found: { row: OutboxActionRow; words: string }[] = []
     try {
       const rows = new Map((await cardRows(db, ['c.id IN (SELECT value FROM json_each(?))'], [JSON.stringify(owed)], owed.length)).map(r => [r.id, r]))
       for (const id of owed) {
         const row = rows.get(id)
-        if (row === undefined || this.heard(row)) {
-          markTold(sql, id, '')
-          continue
-        }
-        // Asked for again since by a turn that will get its result, or sent back for a change that a turn of its own drafts.
-        if (!actionOff(sql, id, { turnId: row.turn_id, jobId: row.job_id }) || this.triesOf(row.chat_id, id).some(x => x.state !== 'ended' && x.state !== 'cancelled')) continue
-        const words = owedWords(...await this.owedOf(row, t.owner_id))
-        if (words.length + 1 > room || (said.length > 0 && said.join(' ').length + words.length > OWED_MAX_CHARS)) continue
-        room -= words.length + 1
-        said.push(words)
-        if (isFinal(row.state)) settled.push(id)
+        if (row === undefined || this.heard(row)) markTold(sql, id, '')
+        else found.push({ row, words: owedWords(...await this.owedOf(row, t.owner_id)) })
       }
     } catch (err) {
       // Still owed: the next turn's start reads them again.
       console.error({ event: 'turn_owed_unread', turnId: t.turn_id, error: safeError(err) })
       return ''
     }
-    for (const id of settled) markTold(sql, id, t.turn_id)
-    return said.length === 0 ? '' : `\n[Inhouse: ${said.join(' ')}]`
+    // One step from here to the marks, so no draft's turn is admitted between. Left out: one asked for again since by a turn
+    // that will get its result, or sent back for a change that a turn of its own drafts.
+    const due = found.filter(({ row }) => actionOff(sql, row.id, { turnId: row.turn_id, jobId: row.job_id })
+      && !this.triesOf(row.chat_id, row.id).some(x => x.state !== 'ended' && x.state !== 'cancelled'))
+      .map(({ row, words }) => ({ id: row.id, words, settled: isFinal(row.state) }))
+    const prompt = composeTurnPrompt({ text: t.text, quote: t.quote ?? undefined, attachments: JSON.parse(t.attachments_json) as StoredAttachment[], context })
+    const { line, told } = fitOwed(due, PROMPT_MAX_CHARS - prompt.length)
+    for (const id of told) markTold(sql, id, t.turn_id)
+    return line
   }
 
   /** The agent has the called-off action's end already: a turn that finished read it, or a turn of its own told it and kept it. */

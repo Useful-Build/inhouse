@@ -95,7 +95,8 @@ export interface CheckBackAsk { minutes: number; note: string }
  * `set`: the chat opens again at `dueAtMs`; this is check-back `n`, and the turn it opens may set `left` more.
  * `pending`: one already waits for this chat, due at `dueAtMs`. `cap`: this turn was the last of its chain.
  * `routine`, `job`: not from a routine's run or a long job's step. `message`: the person's next message already waits
- * behind this turn, and its reply is where one is set. `off`: the texts port is null.
+ * behind this turn, and its reply is where one is set. `off`: the texts port is null, or the turn belongs to a task the
+ * person ended (it only drafts a change again, and a check-back would carry the task on).
  */
 export type CheckBackAnswer =
   | { set: true; dueAtMs: number; n: number; left: number }
@@ -144,6 +145,11 @@ export class CheckBacks {
     return r ? { dueAtMs: r.due_at_ms, payload: r.payload_json === null ? null : payloadOf(JSON.parse(r.payload_json)) } : null
   }
 
+  /** The person ended the task of the turn that sets one, or of the turn its chain began with. */
+  private ended(from: TurnRow | null, rootTurnId: string): boolean {
+    return [from, this.p.core.turn(rootTurnId)].some(t => t !== null && turnOff(this.p.sql, t))
+  }
+
   /** Whether one waits for this chat. */
   waits(chatId: string): boolean { return this.pending(chatId) !== null }
 
@@ -159,13 +165,15 @@ export class CheckBacks {
     if (t === null || t.state !== 'live' || t.fenced !== 0) return { set: false, why: 'turn_not_live' }
     if (t.job_id !== null || t.source === 'job') return { set: false, why: 'job' }
     if (t.owner_id === SYSTEM_MEMBER_ID || !CHAT_SOURCES.has(t.source ?? '')) return { set: false, why: 'routine' }
+    // A check-back turn's own key says where it stands; one that can't be read is taken for the last (never a longer chain).
+    const chain = t.source === 'check_back' ? checkBackKeyParts(t.client_key) ?? { rootTurnId: turnId, n: CHECK_BACK_CHAIN_MAX } : { rootTurnId: turnId, n: 0 }
+    // It would be dropped when it came due, so the agent is told now and can say so.
+    if (this.ended(t, chain.rootTurnId)) return { set: false, why: 'off' }
     const waits = this.pending(t.chat_id)
     if (waits !== null) return { set: false, why: 'pending', dueAtMs: waits.dueAtMs }
     // Their next message was admitted before this call, so it can't cancel what is set now (`onPersonMessage`).
     const queued = this.p.sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND source = 'person' AND state IN ('queued', 'starting') LIMIT 1", t.chat_id).toArray().length > 0
     if (queued) return { set: false, why: 'message' }
-    // A check-back turn's own key says where it stands; one that can't be read is taken for the last (never a longer chain).
-    const chain = t.source === 'check_back' ? checkBackKeyParts(t.client_key) ?? { rootTurnId: turnId, n: CHECK_BACK_CHAIN_MAX } : { rootTurnId: turnId, n: 0 }
     const n = chain.n + 1
     if (n > CHECK_BACK_CHAIN_MAX) return { set: false, why: 'cap' }
     const now = this.p.now()
@@ -260,7 +268,7 @@ export class CheckBacks {
       text = texts.turn({ note: payload.note, n: payload.n, left: CHECK_BACK_CHAIN_MAX - payload.n, minutes })
     }
     // The person ended the task since the turn that set it did: with a Stop on a turn that carried it on, or its job's Cancel.
-    const off = (): boolean => [from, this.p.core.turn(root)].some(t => t !== null && turnOff(this.p.sql, t))
+    const off = (): boolean => this.ended(from, root)
     if (off()) return drop('stopped')
     const owner = from?.owner_id
       ?? this.p.sql.exec<{ owner_id: string }>('SELECT owner_id FROM chat_state WHERE chat_id = ?', payload.chatId).toArray()[0]?.owner_id
