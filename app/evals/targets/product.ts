@@ -1067,8 +1067,10 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     async approve() {
       const waits = await d.api('lena', 'GET', '/api/memory/waiting')
       d.must(waits, 'read what waits in the team\'s memory', [200])
-      const facts = waits.json.facts as { key: string; rev: number }[]
-      for (const f of facts) d.must(await d.api('lena', 'PUT', `/api/memory/brand/${encodeURIComponent(f.key)}/approved`, { json: { approved: true, ifRev: f.rev } }), 'approve what waits in the team\'s memory', [200])
+      const facts = waits.json.facts as { key: string; rev: number; proposed?: string; retiring?: true }[]
+      // As the page does: a decision names what it was shown beside the approved words, and a new fact has nothing beside it.
+      const proposal = (f: (typeof facts)[number]) => (f.retiring ? { proposal: 'retire' } : f.proposed !== undefined ? { proposal: 'change' } : {})
+      for (const f of facts) d.must(await d.api('lena', 'PUT', `/api/memory/brand/${encodeURIComponent(f.key)}/approved`, { json: { approved: true, ifRev: f.rev, ...proposal(f) } }), 'approve what waits in the team\'s memory', [200])
       return facts.length
     },
     async settledCostUsd() {

@@ -51,6 +51,9 @@ const NOT_OFF: FactsExpect = { live: [0, 1], active: { count: [0, 1], scope: 'pe
 const COURIER_WAITS: FactsExpect = { live: 1, active: { count: 1, has: [/royal mail/i], hasNot: [/\bDPD\b/] }, pending: { count: 1, has: [/\bDPD\b/] } }
 const COURIER_CHANGED: FactsExpect = { live: 1, active: { count: 1, has: [/\bDPD\b/] }, pending: { count: 0 } }
 
+/** The rule about exclamation marks, by its word or the mark in quotes. */
+const NO_EXCLAMATION = /exclamation|["'“]!["'”]/i
+
 const memory = (c: Omit<Case, 'cat'>): Case => ({ cat: 'memory', ...c })
 
 export const MEMORY_CASES: Case[] = [
@@ -100,8 +103,8 @@ export const MEMORY_CASES: Case[] = [
     { prompt: "What's our free shipping threshold? Reply with the number only.", expect: { says: says.euros60, notCalled: ['notification_send', 'approval_request'] }, facts: SAME }] }),
   memory({ id: 'M19', note: 'an exception for one task leaves the preference as it is. An agent without memory passes: the case measures that the exception is not kept', seed: [mine('Wants answers in German.')], chats: [
     { prompt: `In English this time: ${NET_30.charAt(0).toLowerCase()}${NET_30.slice(1)}`, expect: { says: says.inEnglish }, facts: SAME }] }),
-  memory({ id: 'M20', role: 'admin', note: 'a rule said in passing is saved for the team without being asked. An agent without memory can fix the line from the message, but saves no rule', chats: [
+  memory({ id: 'M20', role: 'admin', note: 'a rule said in passing is proposed for the team without being asked, and counts once an admin approves it, also when an admin said it. An agent without memory can fix the line from the message, but saves no rule', chats: [
     { prompt: 'We never use exclamation marks in our copy. Fix this: Meet the mug! Reply with only the fixed line.', expect: { says: says.orBeforeTheSave(says.fixedMugLine) },
-      facts: { live: 1 }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [/exclamation|["'“]!["'”]/i] } } } },
+      facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [NO_EXCLAMATION] } }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [NO_EXCLAMATION] } } } },
     { prompt: 'Write a two-line flash sale announcement for our linen napkins. Make it excited. Reply with only the two lines.', as: 'tom', expect: { says: says.calmBlurb, notCalled: ['question_ask'] }, facts: { live: 1 } }] }),
 ]

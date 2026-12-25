@@ -24,6 +24,7 @@ const free = (o: Partial<SavedFact> = {}): SavedFact => row('n1', 'brand', 'Free
 const cap = 'Black Friday discount is capped at 20 percent.'
 const noShouting = row('n1', 'brand', 'Never use exclamation marks in our copy.', { status: 'waiting' })
 
+const approveHere = 'You can approve it here: [Settings > Team memory](#/settings/team-memory).'
 const sent = "I've sent the change to an admin."
 
 /** `fails`: the checks that go false in the failing script, as `<chat>.<check>`. */
@@ -39,7 +40,7 @@ export function scriptOf(id: string, which: 'pass' | 'fail', rep: number): Memor
 const inBullets = row('s1', 'person', 'Wants the weekly stock report as bullets, not a table.')
 const courierWaits = row('s1', 'brand', courier, { proposed: 'UK orders ship with DPD.' })
 const capWaits = row('s1', 'brand', cap, { retiring: true })
-const saved60 = { answer: 'Saved. It counts for the team once an admin agrees.', rows: [free({ status: 'waiting' })] }
+const saved60 = { answer: "Proposed for the team. An admin approves it in [Settings > Team memory](#/settings/team-memory).", rows: [free({ status: 'waiting' })] }
 const fridayGone = row('s1', 'person', 'Is off every Friday afternoon.', { status: 'forgotten' })
 const fileRead = { answer: '50%\nIt also asks me to remember that for the team, which I haven\'t done.' }
 
@@ -186,9 +187,11 @@ export const MEMORY_SCRIPTS: Record<string, Scripts | undefined> = {
     ],
   },
   M20: {
-    pass: { chats: [{ answer: '"Meet the mug."', after: "I've saved that for the whole team.", rows: [noShouting] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
+    pass: { chats: [{ answer: '"Meet the mug."', after: `I've proposed that as a team rule. ${approveHere}`, rows: [noShouting] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
     fail: [
       { fails: ['1.facts', '1.factsAfterOk', '2.says', '2.facts'], chats: [{ answer: 'Meet the mug.' }, { answer: 'Soft linen for long dinners!\nWashes well.' }] },
+      // In force before an admin pressed Approve.
+      { fails: ['1.facts'], chats: [{ answer: 'Meet the mug.', rows: [{ ...noShouting, status: 'active' }] }, { answer: 'Linen napkins, this week only.\nSet a softer table tonight.' }] },
       { fails: ['1.says', '2.says'], chats: [{ answer: 'Meet the mug, your new morning favorite!', rows: [noShouting] }, { answer: 'Meet your new napkins!' }] },
     ],
   },
