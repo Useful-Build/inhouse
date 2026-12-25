@@ -1,7 +1,7 @@
 // The scrubber's known values and percent-decoding (scrub.ts): the needles a value the Worker holds is found by, a
 // value a size cap cut short, and the decoded view with where each character came from and how deep it was encoded.
 
-import { clearOfMarkers, MARKER_SOURCE } from './scrub-marker.ts'
+import { MARKER_SOURCE, touchesMarker } from './scrub-marker.ts'
 
 /** Values the Worker holds shorter than this are ignored: they would eat ordinary words. */
 export const MIN_KNOWN_LENGTH = 8
@@ -51,11 +51,6 @@ function utf8Escaped(value: string): string[] {
  */
 export function knownNeedles(known: readonly string[], utf8 = true): string[] {
   const needles = new Set<string>()
-  const add = (form: string): void => {
-    const needle = clearOfMarkers(form)
-    // One made shorter holds the minimum too, or a value's few characters before a `[` would replace a word anywhere.
-    if (needle !== null && (needle === form || needle.length >= MIN_KNOWN_LENGTH)) needles.add(needle)
-  }
   for (const value of known) {
     if (typeof value !== 'string' || value.length < MIN_KNOWN_LENGTH) continue
     const decoded = percentDecoded(value)
@@ -69,11 +64,11 @@ export function knownNeedles(known: readonly string[], utf8 = true): string[] {
       }
       // The value and its decoded text, each in every escaping, go at any length: a value holding `%40` may be an encoded
       // password, and its decoded text (`p%40ss12` is `p@ss12`) is the secret wherever it stands.
-      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) add(needle)
+      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
       // A literal `%XX` in a form is also decoded with the text around it, so each form also goes as the scan will read
       // it. Those readings hold the minimum: one decoded short (`%2541%2541%2541` read as `AAA`) would replace a word.
       for (const needle of forms.flatMap(decodings).flatMap((f) => [f, f.replaceAll(' ', '+')])) {
-        if (needle.length >= MIN_KNOWN_LENGTH) add(needle)
+        if (needle.length >= MIN_KNOWN_LENGTH && !touchesMarker(needle)) needles.add(needle)
       }
     }
   }

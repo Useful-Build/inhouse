@@ -6,10 +6,8 @@ export const KINDS = ['known', 'private_key', 'jwt', 'anthropic', 'api_key', 'oa
 
 export type Kind = (typeof KINDS)[number]
 
-export const marker = (kind: Kind): string => `[secret:${kind}]`
-
-/** Every marker the scrubber writes. */
-const MARKERS: readonly string[] = KINDS.map(marker)
+export const MARKER_START = '[secret:'
+export const marker = (kind: Kind): string => `${MARKER_START}${kind}]`
 
 /** A regular expression source that matches any one marker whole, and nothing else. */
 export const MARKER_SOURCE = String.raw`\[secret:(?:${KINDS.join('|')})\]`
@@ -23,12 +21,11 @@ export function markerAt(text: string, at: number): boolean {
 }
 
 /**
- * `needle` as it can be looked for in a scrubbed text: without the start of a marker it ends in, which would match into
- * the marker standing after it. Null for one that holds a whole marker.
+ * Whether `needle` holds the start of a marker, or ends in part of one: found in a scrubbed text, it could match into the
+ * marker standing after it. Such a needle is never looked for.
  */
-export function clearOfMarkers(needle: string): string | null {
-  if (MARKERS.some((m) => needle.includes(m))) return null
-  let end = needle.length
-  for (let i = end - 1; i >= 0; i--) if (needle[i] === '[' && MARKERS.some((m) => m.startsWith(needle.slice(i, end)))) end = i
-  return needle.slice(0, end)
+export function touchesMarker(needle: string): boolean {
+  if (needle.includes(MARKER_START)) return true
+  for (let i = 1; i < MARKER_START.length; i++) if (needle.endsWith(MARKER_START.slice(0, i))) return true
+  return false
 }

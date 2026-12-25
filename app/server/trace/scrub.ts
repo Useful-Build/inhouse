@@ -31,7 +31,7 @@
 
 import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, merged, needleIndex, needleReach } from './scrub-known.ts'
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
-import { marker, markerAt, MARKER_SOURCE } from './scrub-marker.ts'
+import { marker, markerAt, MARKER_SOURCE, MARKER_START } from './scrub-marker.ts'
 import type { Kind } from './scrub-marker.ts'
 import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, oauthContext, QUERY_BOUNDARY, queryHasOAuth } from './scrub-names.ts'
 import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
@@ -241,9 +241,10 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
       AUTH_WORD.lastIndex = start
       const word = AUTH_WORD.exec(text)
       // After an unlisted word, prose ("required for all requests") is told from a credential by the next word alone.
-      // A secret there (`ok Bearer <token>`) is the credential too, as the marker it becomes is on the next scrub.
+      // A secret there (`ok Bearer <token>`) is the credential too, as the marker it becomes is on the next scrub, and
+      // so is anything that starts as a marker does, whatever its word: no sentence holds one.
       const next = word?.[1]
-      if (next !== undefined && (next.length >= 12 || credentialShaped(next, name) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
+      if (next !== undefined && (next.length >= 12 || next.startsWith(MARKER_START) || credentialShaped(next, name) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
       AUTH_WORD_ONLY.lastIndex = start
       if (word === null && AUTH_WORD_ONLY.test(text) && contexts.hitAt(AUTH_WORD_ONLY.lastIndex)) credential = AUTH_WORD_ONLY.lastIndex
     }

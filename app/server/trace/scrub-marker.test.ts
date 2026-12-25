@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { baselineSpans } from './scrub-baseline.ts'
 import { gluedCase, seeded } from './scrub-glued.ts'
-import { knownNeedles } from './scrub-known.ts'
 import { KINDS, marker } from './scrub-marker.ts'
 import { scrubDeep, scrubSecrets, secretSpans } from './scrub.ts'
 
@@ -32,11 +31,17 @@ describe('a marker counts only when it names a kind the scrubber writes', () => 
     ['a value that runs past the bracket', `${open(SPLIT)} end`, [SPLIT], `${open(CREDENTIAL)} end`],
     ['a value that runs past the bracket, beside a `%`', `100% ${open(SPLIT)} end`, [SPLIT], `100% ${open(KNOWN)} end`],
     ['a value cut short after the bracket', fake(HEAD), [SPLIT], open(KNOWN)],
+    ['a short word before an Authorization credential', `Authorization: ok ${fake('a')} Zq9wP3mN7vB2x`, [], `Authorization: ${marker('bearer')}`],
+    ['a short word glued to a known value', `Authorization: ok ${fake('ab')}Plum-4821-lane rest`, ['Plum-4821-lane'], `Authorization: ${marker('bearer')}`],
     ['a quoted credential', `{"password":"${fake('plum')}"}`, [], `{"password":"${CREDENTIAL}"}`],
   ])('replaces a value in brackets with another word: %s', (_label, text, known, expected) => {
     const once = scrubSecrets(text, known)
     expect(once).toBe(expected)
     expect(scrubSecrets(once, known)).toBe(once)
+  })
+
+  it.each(['Authorization: see [note] below', 'Authorization: ask [a] or [b] first', 'authorization: read [the guide](https://example.test/a) now'])('leaves other brackets in a sentence alone: %s', (text) => {
+    expect(scrubSecrets(text, [])).toBe(text)
   })
 
   it.each(KINDS)('leaves a real %s marker alone, also when its word is a known value', (kind) => {
@@ -80,28 +85,5 @@ describe('a marker counts only when it names a kind the scrubber writes', () => 
     const once = scrubSecrets(text, all)
     expect(once).not.toContain(WORD)
     expect(scrubSecrets(once, all), text).toBe(once)
-  })
-})
-
-describe('a known value that ends in the start of a marker', () => {
-  it.each(['[', '[s', '[secret', open(''), open('kn'), '[['])('is replaced up to that end: %s', (tail) => {
-    const value = `Plum-4821-lane${tail}`
-    for (const [text, expected] of [
-      [`the key is ${value} today`, `the key is ${KNOWN}${tail} today`],
-      [`${value}${marker('oauth')}`, `${KNOWN}${tail}${marker('oauth')}`],
-      [`${value} and ${value}`, `${KNOWN}${tail} and ${KNOWN}${tail}`],
-    ] as const) {
-      const once = scrubSecrets(text, [value])
-      expect(once, text).toBe(expected)
-      expect(scrubSecrets(once, [value]), text).toBe(once)
-    }
-  })
-
-  it.each(['K#!0_"!+', 'hunter2-hunter2/ab+c', 'G3pVxo%L7k', 'K#Ab%41%42%43%44', 'pässwörd-secret'])('is looked for exactly as the value without that end is: %s', (value) => {
-    for (const tail of ['[', open(''), open('credentia')]) expect(new Set(knownNeedles([value + tail]))).toEqual(new Set(knownNeedles([value])))
-  })
-
-  it('is left out when what comes before is under the minimum length, which would replace ordinary words', () => {
-    expect(scrubSecrets('an orchard, orchard[', ['orchard['])).toBe('an orchard, orchard[')
   })
 })
