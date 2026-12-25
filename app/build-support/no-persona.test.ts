@@ -1,5 +1,4 @@
-// No persona name and no morning email, as a text scan. e2e/no-persona.spec.ts walks every
-// Demo scenario, route and overlay in a browser and reads the page's text. This scan reads everything the app can say:
+// No persona name and no morning email, as a text scan. It reads everything the app can say:
 // every shipped source file, the demo's sample data, the prompt and the static pages, outside tests. A string a screen
 // shows has to be written down in one of those files, so a persona word that reaches a screen is in the scan's reach,
 // in milliseconds and without a browser. What it can't see is saved browser storage from an old version: e2e/state.spec.ts
@@ -52,7 +51,7 @@ function personaHits(root: string, roots: string[], allowed: { file: string; lin
 }
 
 describe('no persona name and no morning email, in what the app can say', () => {
-  it('the shipped tree has neither (e2e/no-persona.spec.ts reads the rendered page; this reads its source and data)', () => {
+  it('the shipped tree has neither', () => {
     expect(personaHits(APP, ROOTS, ALLOWED)).toEqual([])
   })
 
