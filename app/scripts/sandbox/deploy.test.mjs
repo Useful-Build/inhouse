@@ -4,7 +4,7 @@
 //  3. it deploys before migrating and seeding, seeds the wrong database, or passes wrangler anything that changes the
 //     checked config (--name, --route, --var, --env);
 //  4. it deploys onto an old database (no teardown first).
-// Oracles: config.mjs's own output for a literal artifact (config.test.mjs pins it), a literal listing, and fakes that
+// Oracles: deploy-config.mjs's own output for a literal artifact (deploy-config.test.mjs pins it), a literal listing, and fakes that
 // record every call in order.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,12 +13,12 @@ import { join } from 'node:path'
 import { describe, test } from 'vitest'
 import { main as writeConfig } from './deploy-config.mjs'
 import { checkHub, deploy, mainParts, pushedImageTag } from './deploy.mjs'
-import { ACCOUNT, APP_DIR, ZONE, app } from './test-support.mjs'
+import { ACCOUNT, APP_DIR, ZONE, app, three } from './test-support.mjs'
 
 const ENV = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, SBX_ZONE: ZONE }
 
-/** PR 12's deploy folder, written by config.mjs from a minimal literal artifact. */
-async function deployDir(pr = 12) {
+/** PR `pr`'s deploy folder, written by deploy-config.mjs from a minimal literal artifact, with a hub when `hub` is set. */
+async function deployDir(pr = 12, { hub = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'deploy-test-'))
   const art = join(root, 'artifact')
   const files = {
@@ -27,12 +27,14 @@ async function deployDir(pr = 12) {
       assets: { binding: 'ASSETS', directory: '../client' },
       d1_databases: [{ binding: 'DB', database_name: 'inhouse-test', database_id: '00000000-0000-4000-8000-000000000001', migrations_dir: '../../server/migrations' }],
       r2_buckets: [{ binding: 'FILES', bucket_name: 'inhouse-test-files' }],
+      ...(hub ? { services: [HUB_ENTRY] } : {}),
       vars: { INHOUSE_TEST_BUILD: '1', AUDIT_HASH_KEY: 'test-only', INHOUSE_ACCESS: JSON.stringify({ teamDomain: 'https://test-issuer.invalid', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64), serviceTokens: {} }) },
       workers_dev: false, preview_urls: false,
     }),
     'dist/inhouse_product/index.js': 'export default {}',
     'dist/client/index.html': '<!doctype html>',
     'migrations/0001_members.sql': 'CREATE TABLE t (id TEXT);',
+    ...(hub ? { 'hub/index.js': 'export default {}', 'hub/wrangler.jsonc': HUB_TEST_SOURCE } : {}),
   }
   for (const [p, text] of Object.entries(files)) {
     mkdirSync(join(art, p, '..'), { recursive: true })
@@ -42,6 +44,14 @@ async function deployDir(pr = 12) {
   writeFileSync(jwks, JSON.stringify({ keys: [{ kty: 'RSA', n: 'abc', e: 'AQAB', kid: 'k1', alg: 'RS256' }] }))
   await writeConfig(['--app', APP_DIR, '--pr', String(pr), '--artifact', art, '--out', join(root, 'deploy'), '--jwks', jwks], ENV)
   return join(root, 'deploy')
+}
+
+const productConfig = dir => join(dir, 'inhouse_product/wrangler.json')
+/** Rewrites a JSON config in place. */
+const edit = (file, change) => {
+  const c = JSON.parse(readFileSync(file, 'utf8'))
+  change(c)
+  writeFileSync(file, JSON.stringify(c))
 }
 
 const LISTING = {
@@ -114,12 +124,6 @@ describe('deploy.mjs (failures 2 to 4)', () => {
 })
 
 describe('deploy.mjs refuses before any call (failure 1)', () => {
-  const edit = (dir, change) => {
-    const f = join(dir, 'inhouse_product/wrangler.json')
-    const c = JSON.parse(readFileSync(f, 'utf8'))
-    change(c)
-    writeFileSync(f, JSON.stringify(c))
-  }
   const cases = [
     ['a config edited after config.mjs to bind a live D1', c => { c.d1_databases[0].database_name = 'live-product-db' }, /fails the lock/],
     ['a config edited to add a service binding', c => { c.services = [{ binding: 'X', service: 'live-product' }] }, /fails the lock/],
@@ -128,7 +132,7 @@ describe('deploy.mjs refuses before any call (failure 1)', () => {
   for (const [name, change, message] of cases) {
     test(name, async () => {
       const dir = await deployDir()
-      edit(dir, change)
+      edit(productConfig(dir), change)
       const w = world()
       await assert.rejects(deploy({ app, pr: 12, dir, accountId: ACCOUNT, zone: ZONE, ...w }), message)
       assert.deepEqual(w.calls, [])
@@ -182,39 +186,10 @@ const HUB_TEST_SOURCE = JSON.stringify({
 })
 const HUB_ENTRY = { binding: 'HUB', service: 'inhouse-hub', entrypoint: 'ReadGateway' }
 
-/** PR `pr`'s deploy folder with a hub (its test config in the artifact), written by deploy-config.mjs. */
-async function hubDeployDir({ pr = 12 } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'hub-deploy-test-'))
-  const art = join(root, 'artifact')
-  const access = JSON.stringify({ teamDomain: 'https://test-issuer.invalid', origin: 'http://brand.localhost:8787', aud: 'b'.repeat(64), serviceTokens: {} })
-  const product = {
-    name: 'inhouse-product', main: 'index.js', compatibility_date: '2026-11-13', compatibility_flags: ['enable_request_signal', 'global_fetch_strictly_public'],
-    d1_databases: [{ binding: 'DB', database_name: 'inhouse' }], r2_buckets: [{ binding: 'FILES', bucket_name: 'inhouse-files' }],
-    services: [HUB_ENTRY],
-    vars: { INHOUSE_TEST_BUILD: '1', INHOUSE_ACCESS: access },
-    workers_dev: false, preview_urls: false,
-  }
-  const files = {
-    'dist/inhouse_product/wrangler.json': JSON.stringify(product),
-    'dist/inhouse_product/index.js': 'export default {}',
-    'hub/index.js': 'export default {}',
-    'hub/wrangler.jsonc': HUB_TEST_SOURCE,
-    'migrations/0001_members.sql': 'CREATE TABLE t (id TEXT);',
-  }
-  for (const [p, text] of Object.entries(files)) {
-    mkdirSync(join(art, p, '..'), { recursive: true })
-    writeFileSync(join(art, p), text)
-  }
-  const jwks = join(root, 'jwks.json')
-  writeFileSync(jwks, JSON.stringify({ keys: [{ kty: 'RSA', n: 'abc', e: 'AQAB', kid: 'k1', alg: 'RS256' }] }))
-  await writeConfig(['--app', APP_DIR, '--pr', String(pr), '--artifact', art, '--out', join(root, 'deploy'), '--jwks', jwks], ENV)
-  return join(root, 'deploy')
-}
-
 describe('(P4) deploy.mjs and the hub (failures 5 to 7)', () => {
   const HUB_LISTING = { ...LISTING, workers: [...LISTING.workers, 'inhouse-sbx-pr12-hub', 'inhouse-sbx-pr13-hub', 'inhouse-sbx-hub'] }
   test('per-PR: tears the product down before its hub, then deploys the hub before the product', async () => {
-    const dir = await hubDeployDir()
+    const dir = await deployDir(12, { hub: true })
     const w = world(HUB_LISTING)
     await deploy({ app, pr: 12, dir, accountId: ACCOUNT, zone: ZONE, ...w })
     const worker = join(dir, 'inhouse_product/wrangler.json')
@@ -227,22 +202,17 @@ describe('(P4) deploy.mjs and the hub (failures 5 to 7)', () => {
       ['wrangler', 'deploy', '--config', worker, '--containers-rollout=immediate'],
     ])
   })
-  const edit = (file, change) => {
-    const c = JSON.parse(readFileSync(file, 'utf8'))
-    change(c)
-    writeFileSync(file, JSON.stringify(c))
-  }
   const refusals = [
-    ['the product bound to another PR\'s hub', dir => edit(join(dir, 'inhouse_product/wrangler.json'), c => { c.services[0].service = 'inhouse-sbx-pr13-hub' }), /fails the lock/],
-    ['the product bound to the house hub', dir => edit(join(dir, 'inhouse_product/wrangler.json'), c => { c.services[0].service = 'inhouse-hub' }), /fails the lock/],
-    ['the product with no binding beside a hub', dir => edit(join(dir, 'inhouse_product/wrangler.json'), c => { c.services = [] }), /the product doesn't bind inhouse-sbx-pr12-hub/],
+    ['the product bound to another PR\'s hub', dir => edit(productConfig(dir), c => { c.services[0].service = 'inhouse-sbx-pr13-hub' }), /fails the lock/],
+    ['the product bound to the house hub', dir => edit(productConfig(dir), c => { c.services[0].service = 'inhouse-hub' }), /fails the lock/],
+    ['the product with no binding beside a hub', dir => edit(productConfig(dir), c => { c.services = [] }), /the product doesn't bind inhouse-sbx-pr12-hub/],
     ['a hub that is gone while the product binds it', dir => rmSync(join(dir, 'hub'), { recursive: true }), /the product binds a hub, but the deploy folder has none/],
     ['a hub config edited to add a route', dir => edit(join(dir, 'hub/wrangler.json'), c => { c.routes = [`inhouse-sbx-pr12-brand.${ZONE}`] }), /hub\/wrangler\.json fails the lock/],
     ['a hub config that keeps secrets.required', dir => edit(join(dir, 'hub/wrangler.json'), c => { c.secrets = { required: ['HUB_TOKEN_KEYS'] } }), /hub\/wrangler\.json fails the lock/],
   ]
   for (const [name, change, message] of refusals) {
     test(`per-PR: refuses ${name}, before any call`, async () => {
-      const dir = await hubDeployDir()
+      const dir = await deployDir(12, { hub: true })
       change(dir)
       const w = world(HUB_LISTING)
       await assert.rejects(deploy({ app, pr: 12, dir, accountId: ACCOUNT, zone: ZONE, ...w }), message)
@@ -253,24 +223,16 @@ describe('(P4) deploy.mjs and the hub (failures 5 to 7)', () => {
 
 describe('(P5) deploy.mjs: every hub entry names the folder\'s hub', () => {
   const HUB_LISTING = { ...LISTING, workers: [...LISTING.workers, 'inhouse-sbx-pr12-hub'] }
-  const three = hub => [
-    { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
-    { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
-    { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
-  ]
-  const setServices = (dir, services) => {
-    const f = join(dir, 'inhouse_product/wrangler.json')
-    writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), services }))
-  }
+  const setServices = (dir, services) => edit(productConfig(dir), c => { c.services = services })
   test('the three, all to PR 12\'s hub, deploy the hub then the product', async () => {
-    const dir = await hubDeployDir()
+    const dir = await deployDir(12, { hub: true })
     setServices(dir, three('inhouse-sbx-pr12-hub'))
     const w = world(HUB_LISTING)
     await deploy({ app, pr: 12, dir, accountId: ACCOUNT, zone: ZONE, ...w })
     assert.deepEqual(w.calls.filter(c => c[1] === 'deploy').map(c => c[3]), [join(dir, 'hub/wrangler.json'), join(dir, 'inhouse_product/wrangler.json')])
   })
   test('one entry to another PR\'s hub is refused before any call', async () => {
-    const dir = await hubDeployDir()
+    const dir = await deployDir(12, { hub: true })
     const services = three('inhouse-sbx-pr12-hub')
     services[2] = { ...services[2], service: 'inhouse-sbx-pr13-hub' }
     setServices(dir, services)
@@ -284,13 +246,8 @@ describe('(P5) checkHub, its own guard (the app lock stubbed to pass everything)
   // The app lock refuses a wrong hub first in a real run, so this proves deploy.mjs's own check: with a lock that passes
   // anything, an entry naming another PR's hub still stops the deploy. (Mutation-checked: with the old
   // `services[0]?.service !== hubName` guard, the entry 1 and entry 2 cases pass.)
-  const three = hub => [
-    { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
-    { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
-    { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
-  ]
   const passAll = { readSandboxConfig: app.readSandboxConfig, checkSandboxConfig: () => [] }
-  const run = async services => checkHub({ app: passAll, dir: await hubDeployDir(), product: { services }, hubName: 'inhouse-sbx-pr12-hub', accountId: ACCOUNT, zone: ZONE, mode: { perPr: 12 } })
+  const run = async services => checkHub({ app: passAll, dir: await deployDir(12, { hub: true }), product: { services }, hubName: 'inhouse-sbx-pr12-hub', accountId: ACCOUNT, zone: ZONE, mode: { perPr: 12 } })
   test('all three naming the folder\'s hub pass', async () => {
     assert.match(await run(three('inhouse-sbx-pr12-hub')), /hub\/wrangler\.json$/)
   })

@@ -1,4 +1,4 @@
-// scripts/lib/cloudflare.mjs at the URL level. Ways it could fail, written down first:
+// cloudflare.mjs at the URL level. Ways it could fail, written down first:
 //  1. an R2 key with slashes is sent with %2F (the docs: slashes MUST be literal), so a photo's delete misses it, or a
 //     reserved character in a segment isn't encoded;
 //  2. a listing stops after the first page, or never stops (a last page whose cursor the docs don't describe);

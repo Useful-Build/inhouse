@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'vitest'
 import { HUB_WORKER_LOADERS, bindHub, hubDeployConfig, isHubSet, main } from './deploy-config.mjs'
-import { ACCOUNT, APP_DIR, ZONE } from './test-support.mjs'
+import { ACCOUNT, APP_DIR, ZONE, three } from './test-support.mjs'
 
 const ENV = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, SBX_ZONE: ZONE }
 const JWKS = { keys: [{ kty: 'RSA', n: 'abc', e: 'AQAB', kid: '0011223344556677', alg: 'RS256', use: 'sig' }] }
@@ -260,9 +260,9 @@ describe('usage', () => {
   })
 })
 
-// (P4) The connector hub. The hub's configs in the JSONC shape of app/wrangler.hub.jsonc and wrangler.hub.test.jsonc
-// (comments included), with invented values.
-const HUB_SOURCE = `/** The connector hub. */
+// The connector hub's test config, in the JSONC shape of app/wrangler.hub.test.jsonc (comments included), with invented
+// values.
+const HUB_TEST_SOURCE = `/** The connector hub. */
 {
 	"$schema": "./hub/node_modules/wrangler/config-schema.json",
 	"name": "inhouse-hub",
@@ -275,21 +275,16 @@ const HUB_SOURCE = `/** The connector hub. */
 	"observability": { "enabled": true },
 	"durable_objects": { "bindings": [{ "name": "SIGNIN", "class_name": "SignIn" }] },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["SignIn"] }],
-	"define": { "__INHOUSE_HUB_TEST__": "false" },
-	"vars": { "SHOPIFY_SHOP": "", "SHOPIFY_CLIENT_ID": "" },
-	"secrets": { "required": ["HUB_TOKEN_KEYS", "SHOPIFY_CLIENT_SECRET"] }
+	"define": { "__INHOUSE_HUB_TEST__": "true" },
+	"vars": { "INHOUSE_TEST_BUILD": "1", "SHOPIFY_SHOP": "example-fixture", "SHOPIFY_CLIENT_ID": "test-client" }
 }
 `
-const HUB_TEST_SOURCE = HUB_SOURCE
-  .replace('"__INHOUSE_HUB_TEST__": "false"', '"__INHOUSE_HUB_TEST__": "true"')
-  .replace('"vars": { "SHOPIFY_SHOP": "", "SHOPIFY_CLIENT_ID": "" },', '"vars": { "INHOUSE_TEST_BUILD": "1", "SHOPIFY_SHOP": "example-fixture", "SHOPIFY_CLIENT_ID": "test-client" },')
-  .replace(',\n\t"secrets": { "required": ["HUB_TOKEN_KEYS", "SHOPIFY_CLIENT_SECRET"] }', '')
 const HUB = { binding: 'HUB', service: 'inhouse-hub', entrypoint: 'ReadGateway' }
 const withHub = (c = generated()) => ({ ...c, services: [{ ...HUB }] })
 const hubFiles = (config = HUB_TEST_SOURCE) => ({ 'hub/index.js': 'export default {}\n', ...(config === null ? {} : { 'hub/wrangler.jsonc': config }) })
-/** The hub deploy config both modes write, but for name and vars. */
-const hubConfig = (name, vars) => ({
-  name,
+/** The hub deploy config written for PR 12. */
+const HUB_CONFIG = {
+  name: 'inhouse-sbx-pr12-hub',
   account_id: ACCOUNT,
   main: 'index.js',
   no_bundle: true,
@@ -300,15 +295,15 @@ const hubConfig = (name, vars) => ({
   observability: { enabled: true },
   durable_objects: { bindings: [{ name: 'SIGNIN', class_name: 'SignIn' }] },
   migrations: [{ tag: 'v1', new_sqlite_classes: ['SignIn'] }],
-  vars,
-})
+  vars: { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' },
+}
 
 describe('(P4) config.mjs and the hub, per-PR (failure 6)', () => {
   test('writes PR 12\'s hub from the PR\'s test config, and the product binds it', async () => {
     const out = outDir()
     await main(args(artifact(withHub(), hubFiles()), out), ENV)
     assert.deepEqual(read(join(out, 'inhouse_product/wrangler.json')).services, [{ binding: 'HUB', service: 'inhouse-sbx-pr12-hub', entrypoint: 'ReadGateway' }])
-    assert.deepEqual(read(join(out, 'hub/wrangler.json')), hubConfig('inhouse-sbx-pr12-hub', { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' }))
+    assert.deepEqual(read(join(out, 'hub/wrangler.json')), HUB_CONFIG)
     assert.deepEqual(listAll(join(out, 'hub')), ['index.js', 'wrangler.json'])
   })
   test('a build without a hub writes no hub folder', async () => {
@@ -341,11 +336,6 @@ describe('(P4) config.mjs and the hub, per-PR (failure 6)', () => {
 })
 
 describe('(P5) the three hub bindings: exact sets, not any subset (failure 6)', () => {
-  const three = hub => [
-    { binding: 'HUB', service: hub, entrypoint: 'ReadGateway' },
-    { binding: 'HUB_CONNECT', service: hub, entrypoint: 'ConnectGateway' },
-    { binding: 'HUB_DELIVERY', service: hub, entrypoint: 'DeliveryGateway' },
-  ]
   test('per-PR: all three, in any order, are rewritten to PR 12\'s hub and pass the lock', async () => {
     for (const services of [three('inhouse-hub'), three('inhouse-hub').reverse()]) {
       const out = outDir()
@@ -445,9 +435,6 @@ describe('(P5) the hub\'s Worker Loader (failures 12 to 14)', () => {
     assert.notEqual(withLoader, HUB_TEST_SOURCE)
     const out = outDir()
     await main(args(artifact(withHub(), hubFiles(withLoader)), out), ENV)
-    assert.deepEqual(read(join(out, 'hub/wrangler.json')), {
-      ...hubConfig('inhouse-sbx-pr12-hub', { INHOUSE_TEST_BUILD: '1', SHOPIFY_SHOP: 'example-fixture', SHOPIFY_CLIENT_ID: 'test-client' }),
-      worker_loaders: [{ binding: 'LOADER' }],
-    })
+    assert.deepEqual(read(join(out, 'hub/wrangler.json')), { ...HUB_CONFIG, worker_loaders: [{ binding: 'LOADER' }] })
   })
 })
