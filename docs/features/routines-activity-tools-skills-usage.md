@@ -474,7 +474,9 @@ Tools: list and pages
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again; in the
             product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
-            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect);
+            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect; the app-wide
+            "<name> is disconnected." banner carries the same line with no button there, and offers Reconnect only where
+            the app can start the login, as the demo can);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
@@ -505,6 +507,7 @@ Tools: list and pages
             row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
             clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
   Covered:  e2e/tools-list.spec.ts (rows show logo, name and status only; descriptions still match the search),
+            src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
             the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),

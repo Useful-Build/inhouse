@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../agent'
 import { mayPause, showChatExport } from '../lib/product-flow'
+import { LOGIN_BY_US } from '../../shared/support-contact'
 import { capStatus, flags, lostTool, toolDetail } from '../state/derive'
 import { fmtTime } from '../lib/format'
 import { display } from '../state/display'
@@ -130,8 +131,10 @@ export function Banner() {
   // The disconnected tool, its time and the cap's amounts come from the agent's data and Settings.
   const lost = lostTool(ctx)
   const lostName = lost ? toolDetail(ctx.data, lost.key).name : ''
+  // Only a built-in tool is ever `lost`. Where the app can't start its login, the banner says who does and offers nothing.
+  const signsIn = agent.signsInBuiltIns()
   const b = lost
-    ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired at ${fmtTime(lost.since, display())}. Your Inhouse agent can't read ${lostName} until it's reconnected.`, cta: 'Reconnect', go: () => openTool(lost.key) }
+    ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired at ${fmtTime(lost.since, display())}. Your Inhouse agent can't read ${lostName}${signsIn ? ` until it's reconnected.` : `. ${LOGIN_BY_US}`}`, ...(signsIn ? { cta: 'Reconnect', go: () => openTool(lost.key) } : {}) }
     : f.cap
       ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, cta: 'Raise spending limit', go: () => openSettings('team-spend') }
       : null
@@ -141,7 +144,7 @@ export function Banner() {
       <div role="alert" className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl py-2.5 pr-3 pl-3.5 text-sm', b.cls)}>
         <Icon name={b.icon} size={18} weight={400} />
         <span className="min-w-0 grow basis-65"><b className="font-semibold">{b.title}</b> {b.text}</span>
-        <Button variant="surface" onClick={b.go}>{b.cta}</Button>
+        {b.cta && <Button variant="surface" onClick={b.go}>{b.cta}</Button>}
       </div>
     </div>
   )

@@ -21,7 +21,8 @@ vi.stubGlobal('localStorage', {
 
 const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
-const { TopBar } = await import('./TopBar')
+const { LOGIN_BY_US } = await import('../../shared/support-contact')
+const { Banner, TopBar } = await import('./TopBar')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -88,4 +89,31 @@ test("a chat the list doesn't name whose own read failed (deleted, not found) ke
   const title = await barOn(id, 'ready', false, [], 'ready', { [id]: { messages: [], files: [], next: null, state: 'error' } })
   expect(title.hasAttribute('data-naming')).toBe(false)
   expect(title.className).not.toContain('animate-pulse')
+})
+
+/** The banner over a Shopify login that failed, where the app can or can't start that login (`signsIn`). */
+async function bannerOnLostShopify(signsIn: boolean) {
+  const data = agent.read()
+  const since = { iso: new Date(5000).toISOString(), ms: 5000 }
+  const tools = { ...data.tools, connected: ['shopify'], connection: { ...data.tools.connection, shopify: { status: 'disconnected' as const, since } } }
+  vi.spyOn(agent, 'read').mockReturnValue({ ...data, tools })
+  vi.spyOn(agent, 'signsInBuiltIns').mockReturnValue(signsIn)
+  act(() => useUi.setState({ page: 'app', appKey: 'shopify', phone: false }))
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(Banner)))
+  return host.querySelector<HTMLElement>('[role="alert"]')!
+}
+
+test('a lost built-in login the app cannot start says who fixes it and offers no Reconnect', async () => {
+  const banner = await bannerOnLostShopify(false)
+  expect(banner.textContent).toContain('Shopify is disconnected.')
+  expect(banner.textContent).toContain(LOGIN_BY_US)
+  expect(banner.textContent).not.toContain('reconnected')
+  expect(banner.querySelector('button')).toBeNull()
+})
+
+test('where the app can start the login, the banner keeps its Reconnect', async () => {
+  const banner = await bannerOnLostShopify(true)
+  expect(banner.textContent).toContain("until it's reconnected.")
+  expect(banner.querySelector('button')!.textContent).toBe('Reconnect')
 })
