@@ -57,7 +57,10 @@ function render(shown: SavedNotes['facts'], hidden: number): string {
   ].join('\n')}]`
 }
 
-/** The notes in at most `max` characters, the facts that don't fit counted; null when not even that fits. */
+/**
+ * The notes in at most `max` characters, the facts that don't fit counted; null when not even that fits. The person's own
+ * facts take at most half before the team's get their room, then what the team's leave.
+ */
 export function notesText(notes: SavedNotes, max: number): string | null {
   if (notes.total === 0) {
     const none = `[Inhouse: nothing is saved yet about this brand${notes.person ? ' or this person' : ''}.]`
@@ -65,12 +68,19 @@ export function notesText(notes: SavedNotes, max: number): string | null {
   }
   let shown: SavedNotes['facts'] = []
   let text = render(shown, notes.total)
-  for (const f of notes.facts) {
-    if (staysOut(f.text)) continue
-    const next = render([...shown, f], notes.total - shown.length - 1)
-    if (next.length > max) break
-    shown = [...shown, f]
-    text = next
+  /** Shows the facts that fit in `limit`, in order; gives those from the first that doesn't. */
+  const add = (facts: SavedNotes['facts'], limit: number): SavedNotes['facts'] => {
+    for (const [i, f] of facts.entries()) {
+      if (staysOut(f.text)) continue
+      const next = render([...shown, f], notes.total - shown.length - 1)
+      if (next.length > limit) return facts.slice(i)
+      shown = [...shown, f]
+      text = next
+    }
+    return []
   }
+  const own = add(notes.facts.filter(f => f.scope === 'person'), max / 2)
+  add(notes.facts.filter(f => f.scope === 'brand'), max)
+  add(own, max)
   return text.length <= max ? text : null
 }

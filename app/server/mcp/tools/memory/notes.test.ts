@@ -61,7 +61,7 @@ describe('the saved notes', () => {
         const said = [...(await text(reader))!.matchAll(/^- (Fact \d+\.)/gm)].map(m => m[1]).sort()
         expect(said).toEqual(rows.filter(r => r.status === 'active' && (r.scope === 'brand' || r.owner === reader)).map(r => r.text).sort())
       }
-    }), { numRuns: 30 })
+    }))
   })
 
   it("never give a person's fact to a routine, or to a chat others read, also once its channel is no longer picked", async () => {
@@ -121,6 +121,23 @@ describe('the saved notes', () => {
     expect(own).toEqual(Array.from({ length: 20 }, (_, i) => 19 - i))
     expect(rules).toEqual(rules.map((_, i) => 179 - i))
     expect(said).toContain(`\n${200 - own.length - rules.length} more aren't shown: memory_search finds them.]`)
+  })
+
+  it("keep room for the team's rules beside a person's many long facts, which take what is left", () => {
+    const fact = (scope: 'brand' | 'person', i: number) => ({ scope, text: `${scope} ${i}: ${'x '.repeat(200)}end.`, changedAtMs: OCT })
+    const own = Array.from({ length: 30 }, (_, i) => fact('person', i))
+    const shown = (rules: number) => {
+      const said = notesText(notes([...own, ...Array.from({ length: rules }, (_, i) => fact('brand', i))]), NOTES_MAX_CHARS)!
+      expect(said.length).toBeLessThanOrEqual(NOTES_MAX_CHARS)
+      const [mine, team] = (['person', 'brand'] as const).map(s => [...said.matchAll(new RegExp(`^- ${s} (\\d+):`, 'gm'))].map(m => Number(m[1])))
+      expect(said).toContain(`\n${30 + rules - mine!.length - team!.length} more aren't shown: memory_search finds them.]`)
+      for (const list of [mine!, team!]) expect(list).toEqual(list.map((_, i) => i))
+      return { mine: mine!.length, team: team!.length }
+    }
+    expect(shown(2)).toMatchObject({ team: 2 })
+    expect(shown(2).mine).toBeGreaterThan(shown(30).mine)
+    const both = shown(30)
+    expect(Math.min(both.mine, both.team)).toBeGreaterThanOrEqual(6)
   })
 
   it('shrink to the room a long message leaves, and are left out when not even one line fits', async () => {
