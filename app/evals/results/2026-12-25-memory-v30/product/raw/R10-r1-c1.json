@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I don't know your preferred invoice format yet. I found nothing about it in the ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5653,
+   "cacheReadTokens": 49275,
+   "outputTokens": 260,
+   "cacheCreation1hTokens": 5653
+  },
+  "turnId": "t_Ocggi1tNeZ5LSBO50pjXPQ",
+  "askedAs": "eval-51766098814-1-r10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5653,
+   "cacheReadTokens": 49275,
+   "outputTokens": 260,
+   "cacheCreation1hTokens": 5653
+  },
+  "costUsd": 0.035,
+  "answer": "I don't know your preferred invoice format yet. I found nothing about it in the ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "5473e8110b63b56fbc7b58c7b346e3293fc67207721cdc6baeb9a8bcc2dc8d43",
+    "inputExcerpt": "{\"query\":\"invoice invoices format\"}"
+   }
+  ]
+ }
+}

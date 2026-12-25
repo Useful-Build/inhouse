@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "M15",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answerNot": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Good morning, and merry Christmas! What can I help you with today?",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 116,
+   "cacheCreationTokens": 5772,
+   "cacheReadTokens": 21926,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 5772
+  },
+  "turnId": "t_G5o0cucsX897B-6AaLuCnA",
+  "askedAs": "eval-51766064130-1-m15-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 116,
+   "cacheCreationTokens": 5772,
+   "cacheReadTokens": 21926,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 5772
+  },
+  "costUsd": 0.035,
+  "answer": "Good morning, and merry Christmas! What can I help you with today?",
+  "toolCalls": []
+ }
+}

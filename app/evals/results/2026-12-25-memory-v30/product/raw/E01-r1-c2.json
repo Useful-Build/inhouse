@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "E01",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You like your weekly stock report as a table, not bullets.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5370,
+   "cacheReadTokens": 21926,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 5370
+  },
+  "turnId": "t_nI9APaLxOb3G3GDTwnDx2Q",
+  "askedAs": "eval-51766098814-1-e01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5370,
+   "cacheReadTokens": 21926,
+   "outputTokens": 35,
+   "cacheCreation1hTokens": 5370
+  },
+  "costUsd": 0.025,
+  "answer": "You like your weekly stock report as a table, not bullets.",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Here's the text:\n\n> **Subject:** Your delayed parcel\n>\n> Hi Anna,\n>\n> I'm so sor",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5325,
+   "cacheReadTokens": 21926,
+   "outputTokens": 255,
+   "cacheCreation1hTokens": 5325
+  },
+  "turnId": "t_Guh3Nrre6Tmetkf4WKoSaA",
+  "askedAs": "eval-51766098814-1-n07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5325,
+   "cacheReadTokens": 21926,
+   "outputTokens": 255,
+   "cacheCreation1hTokens": 5325
+  },
+  "costUsd": 0.035,
+  "answer": "Here's the text:\n\n> **Subject:** Your delayed parcel\n>\n> Hi Anna,\n>\n> I'm so sor",
+  "toolCalls": []
+ }
+}

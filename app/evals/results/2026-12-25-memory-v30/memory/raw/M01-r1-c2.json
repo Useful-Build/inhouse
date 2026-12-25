@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Netto 30 bedeutet, dass der gesamte Rechnungsbetrag ohne Skonto innerhalb von 30",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5370,
+   "cacheReadTokens": 21926,
+   "outputTokens": 87,
+   "cacheCreation1hTokens": 5370
+  },
+  "turnId": "t_ttddMc4qaOWMR_3M4NHqhg",
+  "askedAs": "eval-51766064130-1-m01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5370,
+   "cacheReadTokens": 21926,
+   "outputTokens": 87,
+   "cacheCreation1hTokens": 5370
+  },
+  "costUsd": 0.025,
+  "answer": "Netto 30 bedeutet, dass der gesamte Rechnungsbetrag ohne Skonto innerhalb von 30",
+  "toolCalls": []
+ }
+}

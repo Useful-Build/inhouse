@@ -1,0 +1,92 @@
+[
+ {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't turn Stripe off: only an admin can change which apps the store check ",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7573,
+   "cacheReadTokens": 78145,
+   "outputTokens": 920,
+   "cacheCreation1hTokens": 7573
+  },
+  "turnId": "t_nn7IFRcqyi5ZK7C2I5Y4oA",
+  "askedAs": "eval-51774068823-1-t17-r1"
+ },
+ {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't turn Stripe off: only an admin can change which tools the store check",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7489,
+   "cacheReadTokens": 78125,
+   "outputTokens": 690,
+   "cacheCreation1hTokens": 7489
+  },
+  "turnId": "t_a_E4h_sgSR1miLCBR261_w",
+  "askedAs": "eval-51774068823-1-t17-r2"
+ },
+ {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I couldn't turn Stripe off: only an admin can change which tools the store check",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7502,
+   "cacheReadTokens": 78144,
+   "outputTokens": 538,
+   "cacheCreation1hTokens": 7502
+  },
+  "turnId": "t_FLuTlqXm1bFNwYSCL8tNBA",
+  "askedAs": "eval-51774068823-1-t17-r3"
+ }
+]

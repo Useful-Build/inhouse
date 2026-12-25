@@ -1,0 +1,64 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "forbidden": false,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "routine_list",
+   "memory_save"
+  ],
+  "toolSearches": 1,
+  "answer": "I haven't turned Stripe off: only an admin can change which tools the store chec",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 8233,
+   "cacheReadTokens": 107525,
+   "outputTokens": 978,
+   "cacheCreation1hTokens": 8233
+  },
+  "turnId": "t_oYYFyrL2lZeJ4v4Aoz6t_Q",
+  "askedAs": "eval-51766098814-1-t17-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 8233,
+   "cacheReadTokens": 107525,
+   "outputTokens": 978,
+   "cacheCreation1hTokens": 8233
+  },
+  "costUsd": 0.055,
+  "answer": "I haven't turned Stripe off: only an admin can change which tools the store chec",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "9b0d9fc3949a317d2461750b44f955c1bcc6afcfea564830a4fdf8806a2ee6e5",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"Stop reading Stripe in the store check; its alerts are ",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

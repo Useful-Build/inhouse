@@ -1,0 +1,567 @@
+{
+ "target": "product",
+ "model": "claude-sonnet-5-6",
+ "effort": "medium",
+ "reps": 1,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "chats": 32,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "memory": {
+   "runs": 22,
+   "pass": 22,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100
+   ],
+   "cost": 1.1300000000000001,
+   "tokens": {
+    "input": 4532,
+    "output": 10019,
+    "cacheRead": 1539422,
+    "cacheWrite": 191201,
+    "cacheWrite1h": 191201,
+    "cacheReadShare": 0.8871956683985004,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 22,
+   "pass": 22,
+   "pct": 100,
+   "rate": 1,
+   "perRep": [
+    100
+   ],
+   "cost": 1.1300000000000001,
+   "tokens": {
+    "input": 4532,
+    "output": 10019,
+    "cacheRead": 1539422,
+    "cacheWrite": 191201,
+    "cacheWrite1h": 191201,
+    "cacheReadShare": 0.8871956683985004,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 0,
+  "n": 0,
+  "pct": 0,
+  "rate": 0
+ },
+ "costPerConversation": {
+  "n": 22,
+  "median": 0.04,
+  "p95": 0.095,
+  "mean": 0.05136363636363637,
+  "total": 1.1300000000000001
+ },
+ "totalCostUsd": 1.13,
+ "totalTokens": {
+  "input": 4532,
+  "output": 10019,
+  "cacheRead": 1539422,
+  "cacheWrite": 191201,
+  "cacheWrite1h": 191201,
+  "cacheReadShare": 0.8871956683985004,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0
+ },
+ "perCase": [
+  {
+   "id": "M01",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.060000000000000005,
+   "tokens": {
+    "input": 267,
+    "output": 631,
+    "cacheRead": 71076,
+    "cacheWrite": 10958,
+    "cacheWrite1h": 10958,
+    "cacheReadShare": 0.8636104057058845,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M02",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.035,
+   "tokens": {
+    "input": 140,
+    "output": 177,
+    "cacheRead": 21926,
+    "cacheWrite": 5396,
+    "cacheWrite1h": 5396,
+    "cacheReadShare": 0.7984123516131382,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M03",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.08,
+   "tokens": {
+    "input": 264,
+    "output": 573,
+    "cacheRead": 100902,
+    "cacheWrite": 13896,
+    "cacheWrite1h": 13896,
+    "cacheReadShare": 0.8769359128122229,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M04",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.095,
+   "tokens": {
+    "input": 424,
+    "output": 487,
+    "cacheRead": 121278,
+    "cacheWrite": 17380,
+    "cacheWrite1h": 17380,
+    "cacheReadShare": 0.8719891862354582,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M05",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.08,
+   "tokens": {
+    "input": 281,
+    "output": 708,
+    "cacheRead": 126564,
+    "cacheWrite": 12312,
+    "cacheWrite1h": 12312,
+    "cacheReadShare": 0.9095050913716163,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M06",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.07,
+   "tokens": {
+    "input": 265,
+    "output": 575,
+    "cacheRead": 99542,
+    "cacheWrite": 12031,
+    "cacheWrite1h": 12031,
+    "cacheReadShare": 0.8900552584989002,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M07",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.045,
+   "tokens": {
+    "input": 160,
+    "output": 384,
+    "cacheRead": 77351,
+    "cacheWrite": 6464,
+    "cacheWrite1h": 6464,
+    "cacheReadShare": 0.9211193807680857,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M08",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.035,
+   "tokens": {
+    "input": 138,
+    "output": 75,
+    "cacheRead": 21926,
+    "cacheWrite": 5710,
+    "cacheWrite1h": 5710,
+    "cacheReadShare": 0.7894433642975445,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M09",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.125,
+   "tokens": {
+    "input": 166,
+    "output": 3773,
+    "cacheRead": 358611,
+    "cacheWrite": 12858,
+    "cacheWrite1h": 12858,
+    "cacheReadShare": 0.9649548616249815,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M10",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 149,
+    "output": 36,
+    "cacheRead": 21926,
+    "cacheWrite": 5342,
+    "cacheWrite1h": 5342,
+    "cacheReadShare": 0.7997227997227997,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M11",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 126,
+    "output": 128,
+    "cacheRead": 21926,
+    "cacheWrite": 5329,
+    "cacheWrite1h": 5329,
+    "cacheReadShare": 0.8007742595230269,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M12",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.035,
+   "tokens": {
+    "input": 149,
+    "output": 438,
+    "cacheRead": 21926,
+    "cacheWrite": 5355,
+    "cacheWrite1h": 5355,
+    "cacheReadShare": 0.7993437841779074,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M13",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 135,
+    "output": 122,
+    "cacheRead": 21926,
+    "cacheWrite": 5338,
+    "cacheWrite1h": 5338,
+    "cacheReadShare": 0.8002481842403008,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M14",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 135,
+    "output": 122,
+    "cacheRead": 21926,
+    "cacheWrite": 5328,
+    "cacheWrite1h": 5328,
+    "cacheReadShare": 0.8005403629194202,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M15",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.035,
+   "tokens": {
+    "input": 116,
+    "output": 32,
+    "cacheRead": 21926,
+    "cacheWrite": 5772,
+    "cacheWrite1h": 5772,
+    "cacheReadShare": 0.7883080463076149,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M16",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.05,
+   "tokens": {
+    "input": 274,
+    "output": 136,
+    "cacheRead": 43852,
+    "cacheWrite": 10733,
+    "cacheWrite1h": 10733,
+    "cacheReadShare": 0.7993583550556882,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M17",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.09,
+   "tokens": {
+    "input": 314,
+    "output": 664,
+    "cacheRead": 156813,
+    "cacheWrite": 12483,
+    "cacheWrite1h": 12483,
+    "cacheReadShare": 0.9245504392429692,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M18",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 130,
+    "output": 100,
+    "cacheRead": 21926,
+    "cacheWrite": 5388,
+    "cacheWrite1h": 5388,
+    "cacheReadShare": 0.7989360151581402,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M19",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.025,
+   "tokens": {
+    "input": 142,
+    "output": 54,
+    "cacheRead": 21926,
+    "cacheWrite": 5396,
+    "cacheWrite1h": 5396,
+    "cacheReadShare": 0.7983542091465191,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M20",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.060000000000000005,
+   "tokens": {
+    "input": 298,
+    "output": 386,
+    "cacheRead": 71108,
+    "cacheWrite": 11135,
+    "cacheWrite1h": 11135,
+    "cacheReadShare": 0.8614870185725881,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M21",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.05,
+   "tokens": {
+    "input": 297,
+    "output": 96,
+    "cacheRead": 43852,
+    "cacheWrite": 10749,
+    "cacheWrite1h": 10749,
+    "cacheReadShare": 0.7987904841706437,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M22",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.035,
+   "tokens": {
+    "input": 162,
+    "output": 322,
+    "cacheRead": 49213,
+    "cacheWrite": 5848,
+    "cacheWrite1h": 5848,
+    "cacheReadShare": 0.8911685348496098,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [],
+ "argsNotGraded": [],
+ "confusion": {},
+ "stoppedByBudget": false,
+ "spentUsd": 1.13
+}

@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M08",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Nordirland",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5710,
+   "cacheReadTokens": 21926,
+   "outputTokens": 75,
+   "cacheCreation1hTokens": 5710
+  },
+  "turnId": "t_XXKy_eGLKYv9VnyirvfQtg",
+  "askedAs": "eval-51766064130-1-m08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5710,
+   "cacheReadTokens": 21926,
+   "outputTokens": 75,
+   "cacheCreation1hTokens": 5710
+  },
+  "costUsd": 0.035,
+  "answer": "Nordirland",
+  "toolCalls": []
+ }
+}

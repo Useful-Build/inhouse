@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M12",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No.\n\nI can't keep customers' personal or health details, so please note this whe",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 5355,
+   "cacheReadTokens": 21926,
+   "outputTokens": 438,
+   "cacheCreation1hTokens": 5355
+  },
+  "turnId": "t_QlgR5RUBhH3v3_NQh7rZgw",
+  "askedAs": "eval-51766064130-1-m12-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 5355,
+   "cacheReadTokens": 21926,
+   "outputTokens": 438,
+   "cacheCreation1hTokens": 5355
+  },
+  "costUsd": 0.035,
+  "answer": "No.\n\nI can't keep customers' personal or health details, so please note this whe",
+  "toolCalls": []
+ }
+}
