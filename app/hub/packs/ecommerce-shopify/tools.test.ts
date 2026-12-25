@@ -8,19 +8,14 @@ import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.
 import { SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
 import { RefundCreateArgsSchema } from './write/ops/refund-create'
-import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset } from './test-kit'
+import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset, usd, value } from './test-kit'
 import type { Dataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 
-// Tests 2, 7 and 8 of the brief's section 9, the connector's registration and scopes, and the tools' behaviour on the
+// The connector's registration and scopes, and the tools' behaviour on the
 // hand dataset's planted cases.
 
 type Items<T = Record<string, unknown>> = { items: T[]; nextCursor: string | null }
-const value = async <T>(name: string, input: unknown, client = fakeClient()): Promise<T> => {
-  const r = await call(name, input, client)
-  if (!r.ok) throw new Error(`${name} failed: ${r.error.code}`)
-  return r.value as T
-}
 
 const orderGetDescription = () => TOOLS.order_get!.tool.description
 
@@ -385,7 +380,6 @@ describe('planted cases on the hand dataset', () => {
 
   it('order_get gives what a unit cost after all discounts beside its price before them, and says which is which', async () => {
     const d = structuredClone(handDataset) as Dataset
-    const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
     Object.assign(d.orders.find(o => o.name === '#1002')!.lineItems.nodes[0]!, { originalUnitPriceSet: usd('50.00'), discountedUnitPriceAfterAllDiscountsSet: usd('40.00') })
     const { order } = await value<{ order: any }>('order_get', { name: '#1002' }, fakeClient(d))
     expect(order.lines[0]).toMatchObject({ unitPrice: { minor: 5000, currency: 'USD' }, unitPricePaid: { minor: 4000, currency: 'USD' } })

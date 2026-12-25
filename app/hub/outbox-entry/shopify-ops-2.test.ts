@@ -16,14 +16,14 @@ import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
-import { ok } from '../index/errors'
 import { parseKeyRing, type KeyRingResult } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { CURRENCY_MAX_AGE_MS, CURRENCY_RETRY_AFTER_MS, ShopifyWriteCore, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
+import { CURRENCY_MAX_AGE_MS, CURRENCY_RETRY_AFTER_MS, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
 import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
 import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
 import { decideRefund, REFUND_CREATE_MUTATION, RefundCreateArgsSchema } from '../packs/ecommerce-shopify/write/ops/refund-create'
+import { writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import {
   createShopifyWriteUpstream,
   SHOPIFY_WRITE_SHOP,
@@ -39,21 +39,6 @@ const LINE = (n: number) => `gid://shopify/LineItem/${n}`
 const ITEM = (n: number) => `gid://shopify/InventoryItem/${n}`
 const LOCATION = (n: number) => `gid://shopify/Location/${n}`
 const KEY = 'ac_AAAAAAAAAAAAAAAAAAAAAA:1'
-
-const status = (): AccountStatus => ({
-  accountId: SHOPIFY_WRITE_ACCOUNT,
-  state: 'active',
-  kid: 'k1',
-  expiresAt: { iso: new Date(START_MS + 3600_000).toISOString(), ms: START_MS + 3600_000 },
-  scopes: ['read_orders'],
-  lastError: null,
-  paused: false,
-  kind: 'client_credentials',
-  connectedBy: null,
-  connectedAt: { iso: new Date(CONNECTED_AT_MS).toISOString(), ms: CONNECTED_AT_MS },
-  revokeFailedAt: null,
-  needsReconnect: false,
-})
 
 const restock = (o: Record<string, unknown> = {}) => ({ inventoryItemId: ITEM(8001), locationId: LOCATION(601), quantity: 20, reason: 'restock', ...o })
 const reduce = (o: Record<string, unknown> = {}) => ({ inventoryItemId: ITEM(8001), locationId: LOCATION(601), quantity: 3, reason: 'damaged', ...o })
@@ -98,18 +83,15 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
   const fake = createShopifyWriteUpstream()
   const store = new MemStore()
   let now = START_MS
-  // One key ring for the world's life, so a stored token opens on the next call (as the DO's keys do).
-  const ring = parseKeyRing(ringJson(['k1'], 'k1'))
-  const core = new ShopifyWriteCore({
+  const core = writeCore(fake, {
     store,
     now: () => now,
-    upstream: async () => fake.fetch,
-    keyring: opts.keyring ?? (async () => ring),
+    keyring: opts.keyring,
     config: () => {
       const shop = opts.shop ? opts.shop() : SHOPIFY_WRITE_SHOP
-      return shop === null ? null : { shop, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: (typeof opts.refuseGrant === 'function' ? opts.refuseGrant() : opts.refuseGrant) ? 'not-the-registered-value' : SHOPIFY_WRITE_TEST_CLIENT_SECRET }
+      return shop === null ? null : writeConfig({ shop, ...((typeof opts.refuseGrant === 'function' ? opts.refuseGrant() : opts.refuseGrant) ? { clientSecret: 'not-the-registered-value' } : {}) })
     },
-    accountStatus: opts.status ?? (async () => ok(status())),
+    accountStatus: opts.status,
     writeTimeoutMs: opts.writeTimeoutMs,
   })
   const deps: WriteGatewayDeps = {

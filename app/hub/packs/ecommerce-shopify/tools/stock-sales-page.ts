@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { LIMITS, STOCK_SALES_PAGE, type Clause } from '../documents'
+import { LIMITS, STOCK_SALES_PAGE, VARIANT_GID, type Clause } from '../documents'
 import { localDate, rangeInstants, rangeVariables, zLocalDate, zZone } from '../figures'
 import { buildQuery, minuteBound, rangeClauses } from '../search'
 import { fail, instant, nextCursor, runQuery, within, zCount, zCursor, zId, zPage } from '../shape'
@@ -9,7 +9,6 @@ const L = LIMITS.stock
 
 const NUMERIC = /^[0-9]{1,20}$/
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[0-9]{1,20}$/
-export const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[0-9]{1,20}$/
 export const numberOf = (gid: string): string => gid.slice(gid.lastIndexOf('/') + 1)
 
 const input = z.strictObject({
