@@ -45,7 +45,7 @@ const uid = () => crypto.randomUUID().slice(0, 8)
 const newRef = () => `fx${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`
 
 // What the product says, copied (a spec reads no product string by import).
-const APPROVED_TOAST = 'Approved. Your Inhouse agent will use this.'
+const APPROVED_TOAST = 'Approved. Your Inhouse agent will use this: '
 const SKILL = BRAND_SKILL_SAVE_INPUT.name
 /** The line the saved skill's body ends with, once its frontmatter is dropped. */
 const SKILL_BODY_LINE = 'Read the wholesale orders.'

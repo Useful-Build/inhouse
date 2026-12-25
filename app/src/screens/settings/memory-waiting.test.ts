@@ -103,6 +103,16 @@ it('a change shows the rule as it is now and the words it would have; a retireme
   ])
 })
 
+it('a row whose words changed since the page opened says so first, and its buttons send the revision it was opened at', () => {
+  const sent: [number, boolean][] = []
+  const changed = { ...fact('mem_change', 'We restock on Fridays'), proposed: 'We restock on Mondays', changed: true as const }
+  const [row] = page({ waiting: list([changed], { decide: (_key, rev, approved) => { sent.push([rev, approved]) } }) }).sections[0].rows
+  expect(row.desc).toMatch(/^Changed since you opened this · Change to: We restock on Mondays · Priya told/)
+  row.onClick!()
+  row.also!.go()
+  expect(sent).toEqual([[2, true], [2, false]])
+})
+
 it('the page says when a team rule counts, and has no switch for it', () => {
   const rows = page().sections.at(-1)!.rows
   expect(rows.map(r => r.key ?? r.title)).toEqual(['Add a team rule'])
