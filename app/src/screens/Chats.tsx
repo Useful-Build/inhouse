@@ -35,7 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
-import { answerText, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, askedAgain, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
@@ -606,7 +606,7 @@ function Thread() {
                         <span>{m.text}</span>
                         {stopped && (
                           <Button variant="soft" size="sm" disabled={thinking} className={cn('-my-0.5', phone && TAP)}
-                            onClick={() => regenerate([stopped.q.id, ...stopped.between, m.id], { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
+                            onClick={() => regenerate(askedAgain(msgs.slice(msgs.indexOf(stopped.q), b.at + 1)), { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
                             <Icon name="refresh" size={16} />Retry
                           </Button>
                         )}

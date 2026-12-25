@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { answerText, mayBeAnswer, noteGroups, ownCard, rowNotesOf, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
+import { answerText, askedAgain, mayBeAnswer, noteGroups, ownCard, rowNotesOf, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import type { LiveFrame } from '../../agent/types'
 import { withFrames, withStored, type LiveTurn } from '../../state/live-words'
@@ -227,6 +227,13 @@ describe('the steps row', () => {
     expect(g.map(x => [x.note?.id ?? null, x.steps.map(s => s.id), x.cards.map(c => c.id)])).toEqual([
       [null, ['a'], ['t1.3']], ['t1.0', ['b'], ['t1.1']], ['t1.2', [], []],
     ])
+  })
+})
+
+describe('asking a stopped answer again', () => {
+  test('hides its words and note, and keeps the card of a change it already asked for', () => {
+    const msgs = [{ id: 'q', role: 'user' as const, text: 'Tag them' }, text(0), ask(1), text(2), { id: 't1.x', role: 'event' as const, text: 'You stopped your Inhouse agent.' }]
+    expect(askedAgain(msgs)).toEqual(['q', 't1.0', 't1.2', 't1.x'])
   })
 })
 

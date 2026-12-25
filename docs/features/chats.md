@@ -8,13 +8,34 @@ this section.
 Chat: ask a question
   Path:     Today or a chat -> composer -> Send
   Selector: composer field, Send, Stop
-  Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
-            was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
+  Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says
+            "You stopped your Inhouse agent.", as no end of an answer claims that nothing was changed (it may have made
+            a change, or have one going out); a change the stopped answer asked for keeps its card, which says how it
+            went, and never starts a turn that carries the task on, whether it settled before the Stop or after it (an
+            answer that failed still gets that one turn). The agent hears how such a change came out at the start of the
+            next turn that reads it, once it's settled; until then each turn's start says it's still waiting for an
+            answer (with its approval id), on its way out, or can't be confirmed until someone checks it, and the same
+            after a job's Cancel. A change that has settled is said before those still open, and when not all fit, the
+            line says how many more still wait. "Change something" on such a card starts one turn, for the new draft only,
+            never the rest of the task, and a Stop on that turn ends it and what's queued behind it. When that turn can't
+            start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
+            time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
+            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. A
+            card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
+            being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
+            while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
             it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
             with its top fade, and shrinks back as soon as the text is deleted even while the field keeps focus; the
             composer is one 720px column (`--app-composer-width`), centred under the 880px messages
-  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
+  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and history.test.ts (the words of each
+            end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
+            server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
+            damaged session; a Stop on a turn that carries a task on; a shared card), asks-owed.test.ts beside it (what the
+            next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
+            in that turn, and results kept by older turns),
+            src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
+  Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept
 
 Chat: its title in the top bar
   Path:     Today or New Task -> ask a question -> the chat's top bar
@@ -1831,7 +1852,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             Cancel job) and `[data-job-status="ended"]` (heading "Long job finished" or "Long job stopped") above the
             composer
   Expected: while the job runs, the row shows its last progress (or that it keeps going on its own, or waits for an
-            answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, the row
+            answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, with any
+            turn waiting to carry on from a change's result, and a card its task left open starts none when answered; the row
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
@@ -1902,7 +1924,9 @@ Chat: a job a connected tool started comes back on its own (check-back)
             is told when the first is due, which covers every job started there); at most 3 in a row, after which the
             agent says plainly the job is still running and that the person can ask again; a person's new message
             starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
-            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
+            instead). The person's Stop on the turn that set one cancels it, and so does one on the turn that carried its
+            task on, or Cancel on its long job; a turn that fails keeps it. A turn that only drafts a change again after
+            a Stop or a Cancel can't set one, and is told so. Any new
             message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
             agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
             and one can't be set while their next message already waits behind the turn. A Stop or a new message that
@@ -1998,7 +2022,9 @@ Chat: the product's chat (real client)
 Chat: a turn that can't start or whose runner dies (the product)
   Path:     a chat -> send while every runner is busy, during a restart, or as the runner's container dies
   Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
-            saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh); a message
+            saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh, which
+            also tells the agent, once, how any change that settled meanwhile came out, when it was asked for in the
+            last 8 days: past that only its card says so); a message
             waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
             ahead of it doesn't count against them, however many wait; the answer to a question isn't lost to a full
             runner pool, a busy budget, a Pause or a restart: it waits up to 45 minutes (a Pause doesn't count, and

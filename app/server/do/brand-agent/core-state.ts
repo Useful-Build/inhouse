@@ -450,6 +450,10 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly finalHooks: ((t: TurnRow) => void)[] = []
   /** Hooks run in the admission's synchronous step, for a person's own new message only (never a retried send). */
   protected readonly personMessageHooks: ((chatId: string) => void)[] = []
+  /** Hooks run in the synchronous step of the owner's session reset (route 49). */
+  protected readonly sessionResetHooks: ((chatId: string) => void)[] = []
+  /** What a start says, after its own lines, of the changes a Stop called off (asks.ts `owedLine`; index.ts wires it). */
+  owedLine: (t: TurnRow, context: string) => Promise<string> = async () => ''
 
   /**
    * Writes the turn's fixed rows to D1 (idempotent: the same ids and positions every time). True once they're in; a
@@ -492,7 +496,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
 
   /**
    * The fence (4.6): `gen++`, the outcome fixed now (terminal once), `model|mcp|files|audit` closed, the runner asked to
-   * stop; its `checkpoint`, `mirror_error` and `released` are still ingested for a 60 s grace, then it's `ended`. A turn
+   * stop; its session's end and its unsaved files (`GRACE_EVENTS`) are still ingested for a 60 s grace, then it's `ended`. A turn
    * that never reached a runner just ends. `by`: as `failUnstarted`'s.
    */
   fence(t: TurnRow, end: TurnOutcome | { cancel: CancelWhy }, by?: WorkerEnd): void {

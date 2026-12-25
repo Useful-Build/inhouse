@@ -305,6 +305,7 @@ export class AgentCore extends AgentCoreIngest {
     this.fireParked(cs, 'session_reset')
     this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
       checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, chatId)
+    for (const h of this.sessionResetHooks) h(chatId)
     return { ok: true }
   }
 

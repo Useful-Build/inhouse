@@ -7,7 +7,8 @@
 //
 // Invariants, once everything settles (the turn ended, every action final, every wait past its deadline, the turn-end
 // step and the deliver task run):
-//  1. never zero reports: each action is `tool` (its waiter returned the final result inline and the turn ended `done`),
+//  1. never zero reports: each action is `tool` (its waiter returned the final result inline and the turn ended `done`, or
+//     at its limit with its session saved),
 //     `resume` (a resume turn was submitted for it), or `none` (no one to tell: its chat was deleted);
 //  2. a resume turn is only ever submitted with the key `act_<id>`, only for an action whose report is `resume`;
 //  3. while resumes are off (the action texts port is null until M2-G), nothing is submitted and nothing is lost: the
@@ -45,7 +46,7 @@ type Step =
   | { k: 'poll'; i: number }
   | { k: 'deadline'; i: number }
   | { k: 'die'; i: number }
-  | { k: 'turnEnd'; outcome: 'done' | 'failed' | 'interrupted' | 'stopped' }
+  | { k: 'turnEnd'; outcome: 'done' | 'limit' | 'failed' | 'interrupted' | 'stopped' }
   | { k: 'deliver'; i: number }
   | { k: 'clock'; ms: number }
 
@@ -58,7 +59,7 @@ const stepArb = (n: number): fc.Arbitrary<Step> => {
     i.map(i => ({ k: 'poll' as const, i })),
     i.map(i => ({ k: 'deadline' as const, i })),
     i.map(i => ({ k: 'die' as const, i })),
-    fc.constantFrom('done', 'failed', 'interrupted', 'stopped').map(outcome => ({ k: 'turnEnd' as const, outcome })),
+    fc.constantFrom('done', 'limit', 'failed', 'interrupted', 'stopped').map(outcome => ({ k: 'turnEnd' as const, outcome })),
     i.map(i => ({ k: 'deliver' as const, i })),
     fc.integer({ min: 1_000, max: 200_000 }).map(ms => ({ k: 'clock' as const, ms })),
   )
@@ -70,11 +71,11 @@ const world = fc.integer({ min: 1, max: 4 }).chain(n => fc.record({
   gone: fc.array(fc.boolean(), { minLength: n, maxLength: n }),
   /** How many times a resume submit is refused (paused, a full queue) before it goes in. */
   refusals: fc.integer({ min: 0, max: 2 }),
-  finalOutcome: fc.constantFrom('done', 'failed'),
+  finalOutcome: fc.constantFrom('done', 'limit', 'failed'),
   resumes: fc.boolean(),
 }))
 
-async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: number; finalOutcome: 'done' | 'failed'; resumes: boolean }) {
+async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: number; finalOutcome: 'done' | 'limit' | 'failed'; resumes: boolean }) {
   const store = new MemStore()
   const ids = Array.from({ length: w.n }, (_, i) => `ac_prop${i}`)
   for (const id of ids) store.rows.set(id, { id, state: 'waiting', report: null, turnId: TURN, chatId: 'c_prop', askedBy: 'm_prop', jobId: null })
@@ -86,11 +87,13 @@ async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: num
   let refusals = w.refusals
   let now = 0
 
+  // `limit`: a turn that ended at its limit with its session saved, which holds what was delivered to it.
+  const ended = (outcome: string | null) => turnEndedReports(store, ids, outcome, id => outcome === 'limit' && waits.get(id)?.delivered === true)
   const endTurn = async (outcome: string) => {
     if (!turn.live) return
     turn.live = false
     turn.outcome = outcome
-    await turnEndedReports(store, ids, outcome)
+    await ended(outcome)
   }
   const liveWaits = () => [...waits.values()].filter(x => !x.finished && now < x.untilMs).length
   const finish = (id: string, delivered: boolean) => {
@@ -183,7 +186,7 @@ async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: num
   for (const id of ids) store.rows.get(id)!.state = 'sent'
   now += WAIT_SPAN + 1
   for (let round = 0; round < 2 + w.refusals; round++) {
-    await turnEndedReports(store, ids, turn.outcome)
+    await ended(turn.outcome)
     for (const id of ids) await deliver(id)
   }
 
@@ -193,7 +196,7 @@ async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: num
     if (!w.resumes) {
       // 3. Resumes off: nothing submitted, and the report waits for M2-G (or says there's no one / it was told inline).
       expect(submits).toEqual([])
-      if (r === 'tool') expect(inline.has(id) && turn.outcome === 'done', `${id}: tool without an inline result`).toBe(true)
+      if (r === 'tool') expect(inline.has(id) && (turn.outcome === 'done' || turn.outcome === 'limit'), `${id}: tool without an inline result`).toBe(true)
       else if (r === 'none') expect(w.gone[i], `${id}: none, but its chat is there`).toBe(true)
       else expect(r === null || r === 'later', `${id}: ${String(r)} with resumes off`).toBe(true)
       continue
@@ -201,7 +204,7 @@ async function run(w: { n: number; steps: Step[]; gone: boolean[]; refusals: num
     // 1. Never zero reports.
     expect(r, `${id}: no one tells the agent`).not.toBeNull()
     expect(r, `${id}: left at later`).not.toBe('later')
-    if (r === 'tool') expect(inline.has(id) && turn.outcome === 'done', `${id}: tool, but the agent never got it`).toBe(true)
+    if (r === 'tool') expect(inline.has(id) && (turn.outcome === 'done' || turn.outcome === 'limit'), `${id}: tool, but the agent never got it`).toBe(true)
     if (r === 'resume') expect(mine.length, `${id}: resume claimed, none submitted`).toBeGreaterThan(0)
     if (r === 'none') expect(w.gone[i], `${id}: none, but its chat is there`).toBe(true)
   }
