@@ -640,7 +640,7 @@ jobs:
       # Beside the default reporter, the shard's test inventory (scripts/test-inventory.mjs), kept as its unit-inventory-<n>
       # artifact: the inventory job reads the head's ids from the four, and a layout diff compares them. The check after it
       # fails a shard in which either project ran nothing. And the shard's metrics
-      # (scripts/unit-metrics-vitest-reporter.mjs): setup count and time, SQL, workers, time by project and peak memory,
+      # (scripts/unit-metrics-vitest-reporter.mjs): setup count and time, workers, time by project and peak memory,
       # in this job's summary and its unit-metrics-<n> artifact.
       # PROP_SEED: the queue's pin when it's on (QUEUE_PROP_SEED above), else empty and the shard draws its own; printed first.
       - env:

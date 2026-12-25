@@ -15,13 +15,13 @@
 //   - a failed merge-queue group: a merge_group run that concluded failure, over those that concluded success or failure.
 //
 // Commands (in app/, `gh` signed in; GITHUB_REPOSITORY or --repo names the repo):
-//   scorecard --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>]
+//   scorecard --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--json <file>] [--cache <dir>]
 //       every ci.yml run created in the window (UTC days, both included), and the shadow selection's misses:
 //       for each failed PR or merge-queue run whose unit, runner or e2e job failed, the selection its changes job printed
 //       (app/scripts/shadow-select.mjs) against what failed. A miss is a failure in something the selector would have
 //       skipped: a unit test of a skipped project, an eval harness test with evals skipped, the runner's image steps
 //       with the image skipped, a Firefox or WebKit diagram test with the engines skipped.
-//   ledger --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--markdown <file>] [--json <file>] [--cache <dir>] [--write-issues]
+//   ledger --since <YYYY-MM-DD> --until <YYYY-MM-DD> [--json <file>] [--cache <dir>] [--write-issues]
 //       every failed merge-queue group in the window: its first failed job and step, the tests that failed (from the
 //       failed jobs' logs) with the job's run seed (`Property seed <n> (replay: PROP_SEED=<n>)`, the one to replay with,
 //       targeted.yml's prop_seed) and any property's own seed and path, and what happened next to its PR: requeued unchanged and
@@ -228,7 +228,7 @@ export function nextForPr(failed, queueRuns, prRuns) {
 const IMAGE_STEP = /^(Run docker build|The image starts|Probe setup|The guards in the container)/
 // The unit suite's one job, or a shard of it (`unit (1/4)`).
 const isUnit = name => /^unit( \(\d\/\d\))?$/.test(name)
-/** The failed jobs a shadow selection could have skipped part of: unit, runner and the e2e quarters. */
+/** The failed jobs a shadow selection could have skipped part of: unit, runner and the e2e shards. */
 export const shadowRelevant = failedJob => isUnit(failedJob.name) || failedJob.name === 'runner' || /^e2e \(\d\/\d\)$/.test(failedJob.name)
 
 /**
@@ -560,7 +560,6 @@ function args(argv) {
 }
 
 function emit(o, md, data, log) {
-  if (o.markdown) writeFileSync(o.markdown, md)
   if (o.json) writeFileSync(o.json, JSON.stringify(data, null, 2) + '\n')
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
   log(md)

@@ -182,7 +182,6 @@ describe('check-weakening patterns in added lines, in any file', () => {
       const r = classify({ files: [file(path, { patch: hunk([], [line]) })] })
       expect(r.lane, `${path}: ${line}`).toBe('Lane 4')
       expect(r.lane4[0].reason, line).toBe(`check-weakening: adds ${why} (line 11)`)
-      expect(r.lane4[0].reason).toMatch(/ \(line 11\)$/)
     }
   })
   // Conditional skips: a first argument that isn't a literal, whatever follows it (reasons). VERIFY.md asks deploy-only
@@ -201,6 +200,7 @@ describe('check-weakening patterns in added lines, in any file', () => {
     '      test.skip(!!process.env.E2E_TEST_BUILD_REMOTE && bad.remoteSkip !== undefined, bad.remoteSkip)',
     "test.fail(isWebkit, 'known bug')",
     '  ;(t.seedAction ? only(...ACTIONS) : test.skip)(\'an action: listed\', async () => {',
+    "(t.seedAction && t.failNextSend ? only(...ACTIONS) : test.skip)('x', fn)",
     "(cond ? test : test.skip)('x', fn)",
     "const t = ready ? describe : describe.skip",
     "it.skipIf(win)('x', fn)",
@@ -234,14 +234,6 @@ describe('check-weakening patterns in added lines, in any file', () => {
   })
   test('a call that still does not close in the hunk is flagged', () => {
     expect(reasons([file('app/e2e/a.spec.ts', { patch: hunk([], ['  test.skip(', '    !cond,']) })])).toEqual(["check-weakening: adds a .skip( call (kept: its arguments don't close where the diff shows them, so it can't be read as conditional) (line 11)"])
-  })
-  test('the #442 lines are conditional', () => {
-    const lines = [
-      "  test.skip(!phone(page), 'the phone project only')",
-      "    ;(t.seedAction ? only(...ACTIONS) : test.skip)('an action: listed, Allow once starts the hold from the server clock, Undo takes it back, a stale answer is refused', async () => {",
-      "    ;(t.seedAction && t.failNextSend ? only(...ACTIONS) : test.skip)('a send whose result is unclear needs a check, and its approver says it did not go out', async () => {",
-    ]
-    expect(laneOf([file('app/e2e/real/actions-ui.spec.ts', { patch: hunk([], lines) })])).toBe('Lane 3')
   })
   test('one item per line, even when two patterns match it', () => {
     expect(reasons([file('a.ts', { patch: hunk([], ["test.skip('x') // eslint-disable-line"]) })])).toHaveLength(1)

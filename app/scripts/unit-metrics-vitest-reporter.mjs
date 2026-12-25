@@ -2,8 +2,7 @@
 // run records what the unit-internals A/Bs compare: per project, how many files ran their setup and how long it
 // took (p50, p90, max, sum), the time to set up the environment, prepare, collect and run the tests, and the project's
 // wall time (its first file queued to its last file's end; the two projects run side by side, so these overlap); the workers Vitest resolved and the most it used at once;
-// the migration SQL each server file applies (derived from the files in server/migrations/, the setup's input: counted
-// from the files and the setup's code, not measured from D1); and the machine's peak
+// and the machine's peak
 // memory in use while the run lasted (total minus available, sampled once a second; meaningful on Linux, where Node
 // reads MemAvailable), with this process's own peak RSS. Setup times overlap: files set up side by side on one runtime.
 // Use it beside the default reporter:
@@ -12,11 +11,9 @@
 // summary). It reads and reports only: once constructed it never fails a run. An error while measuring writes
 // { "error": <message> } to UNIT_METRICS_OUT, a `::warning::` line and a one-line summary note instead (the run's own result
 // stands). Unset UNIT_METRICS_OUT is a setup mistake and does throw.
-import { readD1Migrations } from '@cloudflare/vitest-plugin'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 /** Nearest-rank percentile; undefined for no values. */
 export function percentile(values, p) {
@@ -30,10 +27,9 @@ const sum = xs => xs.reduce((a, b) => a + b, 0)
 
 /**
  * The metrics from plain data: `files` are { project, setup, environment, prepare, collect, tests, start, end, worker }
- * (milliseconds; start and end epoch milliseconds), `memory` the samples' peak and baseline (bytes), `sql` the
- * migrations' size. Exported for scripts/unit-metrics-vitest-reporter.test.mjs.
+ * (milliseconds; start and end epoch milliseconds), `memory` the samples' peak and baseline (bytes). Exported for scripts/unit-metrics-vitest-reporter.test.mjs.
  */
-export function summarize({ files, wall, maxWorkers, availableParallelism, memory, sql }) {
+export function summarize({ files, wall, maxWorkers, availableParallelism, memory }) {
   const projects = {}
   for (const name of [...new Set(files.map(f => f.project))].sort()) {
     const fs = files.filter(f => f.project === name)
@@ -51,20 +47,11 @@ export function summarize({ files, wall, maxWorkers, availableParallelism, memor
       workersUsed: new Set(fs.map(f => f.worker).filter(w => w > 0)).size,
     }
   }
-  const serverFiles = projects.server?.files ?? 0
   return {
     wall: s(wall),
     maxWorkers,
     availableParallelism,
     projects,
-    // Per server file: every statement, one ledger row per migration, the ledger's CREATE and SELECT. Round trips: one
-    // batch for all of them (CH-45's setup) against one per migration (the plugin's applyD1Migrations).
-    sql: sql && {
-      migrations: sql.migrations,
-      statementsPerFile: sql.statements + sql.migrations + 2,
-      statementsTotal: serverFiles * (sql.statements + sql.migrations + 2),
-      roundTripsPerFile: { oneBatch: 3, perMigration: sql.migrations + 2 },
-    },
     memory: memory && {
       peakInUseMb: Math.round(memory.peakInUse / 2 ** 20),
       baselineInUseMb: Math.round(memory.baselineInUse / 2 ** 20),
@@ -94,7 +81,6 @@ export function metricsMarkdown(m) {
     `| Measure | ${names.join(' | ')} |`, `|---|${names.map(() => '---:').join('|')}|`,
     ...rows.map(([label, f]) => `| ${label} | ${names.map(n => f(m.projects[n])).join(' | ')} |`), '',
   ]
-  if (m.sql) lines.push(`Migrations: ${m.sql.migrations}. SQL per server file, derived from the migration files (not measured): ${m.sql.statementsPerFile} statements in ${m.sql.roundTripsPerFile.oneBatch} round trips (${m.sql.roundTripsPerFile.perMigration} one migration at a time), ${m.sql.statementsTotal} in all.`, '')
   if (m.memory) lines.push(`Memory in use: peak ${m.memory.peakInUseMb} MB of ${m.memory.totalMb} MB (${m.memory.baselineInUseMb} MB at the start, ${m.memory.samples} samples). This reporter's process: peak RSS ${m.memory.reporterPeakRssMb} MB.`, '')
   return lines.join('\n')
 }
@@ -146,14 +132,12 @@ export default class UnitMetricsReporter {
         start: this.starts.get(mod.moduleId), end: this.ends.get(mod.moduleId), worker: d.concurrencyId,
       }
     })
-    const migrations = await readD1Migrations(fileURLToPath(new URL('../server/migrations', import.meta.url)))
     const metrics = summarize({
       files,
       wall: Date.now() - this.t0,
       maxWorkers: this.vitest.config.maxWorkers,
       availableParallelism: os.availableParallelism(),
       memory: this.memory,
-      sql: { migrations: migrations.length, statements: sum(migrations.map(m => m.queries.length)) },
     })
     // Each file's own time, for the next runs' unit shards (scripts/unit-shards.mjs balances them by it).
     const fileTimes = files.map(f => ({ project: f.project, file: f.file, ms: Math.round(sum([f.setup, f.environment, f.prepare, f.collect, f.tests].map(x => x ?? 0))) }))
