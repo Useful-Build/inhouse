@@ -28,6 +28,9 @@ const ORIGIN = 'https://app.invalid'
 
 const NO_HOSTS: readonly string[] = []
 const single = (markdown: string) => [markdown]
+// Streamdown's memo compares these two by identity: made once here, or every redraw of the thread parses every answer again.
+const LINK_SAFETY = { enabled: false }
+const NO_AUTOLINK = ['mailto']
 
 export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly string[]; toolLinks?: readonly string[]; live?: boolean; unchecked?: boolean; linksChecked?: boolean; diagramsBefore?: number }
 
@@ -86,7 +89,7 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, toolLinks 
           // `static` mode is a different tree, so switching to it when the answer finishes would remount the whole answer (a
           // drawn diagram would draw again). Once the text is done, `parseIncompleteMarkdown` off leaves it as it is.
           mode="streaming" isAnimating={live} parseIncompleteMarkdown={live} parseMarkdownIntoBlocksFn={single}
-          skipHtml controls={false} lineNumbers={false} linkSafety={{ enabled: false }} disableAutolinkProtocols={['mailto']}
+          skipHtml controls={false} lineNumbers={false} linkSafety={LINK_SAFETY} disableAutolinkProtocols={NO_AUTOLINK}
           remarkPlugins={REMARK} rehypePlugins={rehype as never} components={components}
           // Streamdown's memo compares the text, the components and `data-*` props, not the rehype plugins: the host list
           // (the checked mark and the diagram count too) as a `data-*` prop makes a new list (and so a new `harden` step) render.

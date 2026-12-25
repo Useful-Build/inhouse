@@ -150,7 +150,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             end (done or cancelled) or the person's Stop drops them at once (in the demo too: Stop while the words come
             ends the turn there, with "You stopped" and none of the rest of the answer). Each batch of words redraws only
             the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
-            blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
+            blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. A step, a part or the
+            turn's end redraws the thread, but no finished answer's words are parsed again unless its own words, links or
+            diagram numbers change. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a step says the work and the tool, with the tool's logo: "Reading orders in Shopify" while it runs, "Read
@@ -210,7 +212,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             (every frame: the clock on every frame of the line from its first second and never back, through a
             question's wait and the resumed turn; from the click on an answer to the whole reply, on every frame the
             line or the start of the reply, live or stored, no blank frame allowed), src/screens/chat/live-render-counts.test.ts (count
-            guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
+            guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows; a whole answer parses none
+            of the 25 finished ones above it, which still follow the website list and their diagrams' numbers),
             e2e/chat-writing.spec.ts (the dots' move and seam at each state, the check at the end; the demo's Stop while
             the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
