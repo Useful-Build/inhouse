@@ -71,10 +71,10 @@ async function approve(request: APIRequestContext, key: string): Promise<void> {
   const r = await call(request, admin, 'PUT', `/api/memory/brand/${key}/approved`, { json: { approved: true, ifRev: f!.rev, ...(f!.proposed === undefined ? {} : { proposal: 'change' }) } })
   expect(r.status, r.text).toBe(200)
 }
-/** One scripted turn as `who` (default Dana), run to its answer. `says`: the message. */
-async function turn(request: APIRequestContext, scenario: string, who: Actor = dana, says = 'please remember that'): Promise<string> {
+/** One scripted turn as `who` (default Dana), run to its answer. */
+async function turn(request: APIRequestContext, scenario: string, who: Actor = dana): Promise<string> {
   const chat = await createChat(request, who)
-  const sent = await send(request, who, chat, `scenario:${scenario} ${says}`)
+  const sent = await send(request, who, chat, `scenario:${scenario} please remember that`)
   return textOf(await answerOf(request, who, chat, sent.turnId, 150_000))
 }
 const factRow = (id: string) => readSql<{ status: string; rev: number; text: string }>('SELECT status, rev, text FROM memories WHERE id = ?', id)[0]
@@ -128,7 +128,7 @@ test('a team save waits for an admin whatever `m:ask` holds, an admin\'s own too
   try {
     for (const [value, who] of [[null, dana], [false, dana], [false, admin]] as const) {
       await put(request, admin, 'brand', 'm:ask', value)
-      expect(await turn(request, 'memory-save-team', who, TEAM_FACT)).toBe('Saved for the team.')
+      expect(await turn(request, 'memory-save-team', who)).toBe('Saved for the team.')
       const [waited] = await waitingLines(request, TEAM_FACT)
       expect(waited, `${value}: the team fact waits`).toBeTruthy()
       expect(waited!.rev).toBe(1)
@@ -223,7 +223,7 @@ test('a team reword waits beside the approved words, by an admin\'s agent, a mem
   try {
     await put(request, admin, 'brand', 'm:ask', false)
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
-    expect(await turn(request, 'memory-save-reword-team', admin, MEMORY_REWORD_TEAM_TEXT)).toBe('Reworded.')
+    expect(await turn(request, 'memory-save-reword-team', admin)).toBe('Reworded.')
     expect(factRow(MEMORY_REWORD_TEAM_ID), 'an admin\'s agent\'s reword waits beside the approved words').toEqual({ status: 'active', rev: 2, text: old })
     expect(proposedOn(MEMORY_REWORD_TEAM_ID)).toBe(MEMORY_REWORD_TEAM_TEXT)
     await approve(request, MEMORY_REWORD_TEAM_ID)
