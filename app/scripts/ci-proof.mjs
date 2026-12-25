@@ -9,7 +9,8 @@
 //   - it's a run of .github/workflows/ci.yml, in this repository, from this repository's code (never a fork's);
 //   - it's completed and passed (its latest attempt: a re-run that failed, or one still going, doesn't count);
 //   - it was a whole-suite run: every job in FULL_JOBS ran and passed in its latest attempt (a fast-set, docs-only,
-//     covered or proven run skipped them), and it has the test-ids artifact later runs read as their base's ids;
+//     covered or proven run skipped them), and it has the one whole test-ids artifact later runs read as their base's
+//     ids (listRefusal);
 //   - what it tested has this run's tree and base tree, worked out here:
 //       push, workflow_dispatch: its head commit is what it checked out; its base is that commit's merge base with main.
 //       pull_request: it checked out GitHub's merge of its head into its target branch, and only GitHub can say which
@@ -150,12 +151,31 @@ function notOurs(run, repo) {
   return null
 }
 
-/** Why the latest attempt of run `id` didn't pass every job in `names`, or has no test ids to read; null when it did and has. */
-async function noIds(id, names, read) {
-  const short = notFull((await read(`actions/runs/${id}/jobs?filter=latest&per_page=100`)).jobs, names)
-  if (short) return short
-  if (!(await read(`actions/runs/${id}/artifacts?name=test-ids&per_page=10`)).artifacts.some(a => a.name === 'test-ids' && !a.expired)) return 'it has no unexpired test-ids artifact'
+/**
+ * Why a run's test-ids can't be read as one whole list, or null when they can: exactly one artifact, uploaded while the
+ * job that made it ran, and that job passed in the latest attempt (`inventory` with the lists and every unit shard, or
+ * the proof job that carried a proving run's). A run keeps one artifact per attempt under the same name, a download by
+ * name takes the highest id, and ids don't follow time, so with two of them a failed attempt's short list can win.
+ */
+export function listRefusal(jobs, artifacts) {
+  const ids = artifacts.filter(a => a.name === 'test-ids')
+  if (ids.length > 1) return `it has ${ids.length} test-ids artifacts, one per attempt, and a download can't tell them apart`
+  if (!ids.length || ids[0].expired) return 'it has no unexpired test-ids artifact'
+  const short = notFull(jobs, IDS_JOBS)
+  const maker = short
+    ? jobs.find(j => j.name === 'proof' && j.conclusion === 'success' && j.steps?.some(s => s.name === CARRY_STEP && s.conclusion === 'success'))
+    : jobs.find(j => j.name === 'inventory')
+  if (!maker) return `no passed job made its test-ids: ${short}`
+  const [made, from, to] = [ids[0].created_at, maker.started_at, maker.completed_at].map(Date.parse)
+  // Not `made < from || made > to`: a missing time is NaN, and must refuse.
+  if (!(made >= from && made <= to)) return `its test-ids artifact (${ids[0].created_at}) isn't from its passed ${maker.name} job (${maker.started_at} to ${maker.completed_at})`
   return null
+}
+
+/** Why the latest attempt of run `id` didn't pass every job in `names`, or has no whole list of test ids; null when it did and has. */
+export async function noIds(id, names, read) {
+  const { jobs } = await read(`actions/runs/${id}/jobs?filter=latest&per_page=100`)
+  return notFull(jobs, names) ?? listRefusal(jobs, (await read(`actions/runs/${id}/artifacts?name=test-ids&per_page=10`)).artifacts)
 }
 
 /** `what()`, or the reason it can't be worked out as a refusal (`{ no }`). */
@@ -246,7 +266,7 @@ export async function idsRun(tree, deps) {
 }
 
 // A hung connection must end as a miss before the job's own time limit turns the queue red.
-const FETCH_MS = 20_000
+export const FETCH_MS = 20_000
 const DOWNLOAD_MS = 60_000
 
 function sh(cmd, args, cwd, timeout) {

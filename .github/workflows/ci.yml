@@ -686,7 +686,7 @@ jobs:
   # title's fast-check seed or UUID (read as one id).
   # The base, by event (the proof job works it out, so a proof's base is this one): a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
   # base_sha (the entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed
-  # merge-queue run that put the base on main, or the push run of that fleet tip, or a passed PR run that tested exactly
+  # merge-queue run that put the base on main, the passed push run of that fleet tip, or a passed PR run that tested exactly
   # the base's tree (its test-ids artifact; app/scripts/inventory-base.mjs says when and why not). Otherwise, and the
   # log says which path ran and why, the base is listed here with the head's scripts (about 8 more minutes), and with
   # the head's install of each package (app, hub, runner) whose lockfile matches, else with its own. Every run but a
@@ -736,9 +736,6 @@ jobs:
           git cat-file -e "$base^{commit}" || { echo "::error::The base $base isn't in this checkout"; exit 1; }
           echo "Base $base, head $(git rev-parse HEAD)"
           echo "sha=$base" >> "$GITHUB_OUTPUT"
-      # Before the lookup: these take a minute or two, in which a base run still going may finish its own list.
-      - name: The head's test ids (the unit suite's apart)
-        run: node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
       - name: Where the base's ids come from
         id: reuse
         env:
@@ -770,15 +767,17 @@ jobs:
               (cd "$RUNNER_TEMP/base/app/$pkg" && npm ci)
             fi
           done
-      - name: The base's test ids
+      - name: Test ids, the base's and the head's (the unit suite's apart)
         env:
           REUSED_FROM: ${{ steps.reuse.outputs.run }}
         run: |
           set -euo pipefail
+          node scripts/test-ids.mjs . "$RUNNER_TEMP/ids/head" --without-unit
           if [[ -n "$REUSED_FROM" ]]; then
             for s in vitest playwright hub runner; do
               [[ -s "$GITHUB_WORKSPACE/inventory-base/head/$s.json" ]] || { echo "::error::Run $REUSED_FROM's test-ids artifact has no head/$s.json"; exit 1; }
             done
+            mkdir -p "$RUNNER_TEMP/ids"
             cp -R "$GITHUB_WORKSPACE/inventory-base/head" "$RUNNER_TEMP/ids/base"
             echo "Base ids: reused from run $REUSED_FROM" | tee -a "$GITHUB_STEP_SUMMARY"
           else
@@ -837,8 +836,10 @@ jobs:
           node scripts/test-inventory.mjs removed "${args[@]}" --declared "$RUNNER_TEMP/ids/declared.txt" --markdown "$RUNNER_TEMP/ids/removed.md" || rc=$?
           { echo "### Test inventory"; cat "$RUNNER_TEMP/ids/removed.md"; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
-      # What a later run reuses as its base's ids (head/), and what a layout diff compares.
-      - if: ${{ !cancelled() }}
+      # What a later run reuses as its base's ids (head/), and what a layout diff compares. Only from a whole pass: a unit
+      # shard that failed can report short, and a re-run doesn't replace an earlier attempt's artifact. A failed run's
+      # lists are in the inventory-lists and unit-inventory-<n> artifacts.
+      - if: ${{ success() && needs.unit.result == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-ids

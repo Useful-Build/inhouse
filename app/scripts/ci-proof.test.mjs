@@ -43,8 +43,9 @@ beforeAll(() => {
   git = gitAt(dir)
 })
 
-const fullJobs = () => [...FULL_JOBS.flatMap(n => (['e2e', 'unit'].includes(n) ? [1, 2, 3, 4].map(s => `${n} (${s}/4)`) : n === 'test-build' ? ['test-build (api)', 'test-build (real)'] : [n])).map(name => ({ name, status: 'completed', conclusion: 'success' })), { name: 'pr-gates', conclusion: 'success' }]
+const fullJobs = () => [...FULL_JOBS.flatMap(n => (['e2e', 'unit'].includes(n) ? [1, 2, 3, 4].map(s => `${n} (${s}/4)`) : n === 'test-build' ? ['test-build (api)', 'test-build (real)'] : [n])).map(name => ({ name, status: 'completed', conclusion: 'success', started_at: '2026-01-01T00:00:00Z', completed_at: '2026-01-01T00:10:00Z' })), { name: 'pr-gates', conclusion: 'success' }]
 const ghRun = (id, over = {}) => ({ id, path: '.github/workflows/ci.yml', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: c.h, html_url: `u/${id}`, repository: { full_name: REPO }, head_repository: { full_name: REPO }, ...over })
+const testIds = (over = {}) => ({ name: 'test-ids', expired: false, created_at: '2026-01-01T00:09:00Z', ...over })
 const art = (runId, tree, over = {}) => ({ name: artifactName(tree), expired: false, workflow_run: { id: runId, repository_id: 1, head_repository_id: 1 }, ...over })
 
 // GitHub's OIDC signing key, faked: tokens are real RS256 JWTs, checked against this JWKS.
@@ -73,7 +74,7 @@ function fake(arts, runs, { jobs = {}, ids = {}, records = {} } = {}) {
     let m
     if (route.startsWith('actions/artifacts?')) return { artifacts: arts }
     if ((m = route.match(/^actions\/runs\/(\d+)\/jobs/))) return { jobs: jobs[m[1]] ?? fullJobs() }
-    if ((m = route.match(/^actions\/runs\/(\d+)\/artifacts/))) return { artifacts: ids[m[1]] ?? [{ name: 'test-ids', expired: false }] }
+    if ((m = route.match(/^actions\/runs\/(\d+)\/artifacts/))) return { artifacts: ids[m[1]] ?? [testIds()] }
     if ((m = route.match(/^actions\/runs\/(\d+)$/))) return runs.find(r => String(r.id) === m[1]) ?? Promise.reject(new Error(`GET ${route}: 404`))
     if ((m = route.match(/^git\/commits\/(\S+)$/))) return ghCommit(m[1])
     throw new Error(`unexpected ${route}`)
@@ -175,6 +176,11 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
   })
   test('a run without its test-ids artifact is refused (later runs read it as their base ids)', async () => {
     expect(await refused([ghRun(7)], { ids: { 7: [{ name: 'test-ids', expired: true }] } })).toContain('no unexpired test-ids')
+  })
+  test("a run with a list per attempt, or only its failed first attempt's, is refused", async () => {
+    const old = testIds({ id: 20, created_at: '2025-12-31T23:50:00Z' })
+    expect(await refused([ghRun(7)], { ids: { 7: [testIds({ id: 10 }), old] } })).toContain('2 test-ids artifacts')
+    expect(await refused([ghRun(7)], { ids: { 7: [old] } })).toContain("isn't from its passed inventory job")
   })
   test('a merge_group run is never a proof', async () => {
     expect(await refused([ghRun(7, { event: 'merge_group', head_sha: c.q })])).toContain('a merge_group run is never a proof')
@@ -287,6 +293,7 @@ describe("idsRun: only a passed PR run that tested exactly the base's tree lends
       await refused(`its ${name} job is skipped`, {}, { jobs: fleetJobs().map(j => (j.name === name ? { ...j, conclusion: 'skipped' } : j)) })
     }
     await refused('no unexpired test-ids', {}, { ids: { 7: [{ name: 'test-ids', expired: true }] } })
+    await refused('2 test-ids artifacts', {}, { ids: { 7: [testIds({ id: 10 }), testIds({ id: 20, created_at: '2025-12-31T23:50:00Z' })] } })
   })
   test('no record is no run; an API error is no run with a warning', async () => {
     expect((await idsRun(tree(), fake([], []))).why).toMatch(/no run has recorded/)
