@@ -460,6 +460,22 @@ describe("a runner's held copy (x-inhouse-sha256 on a GET)", () => {
     expect(unread.map(typeOf).sort()).toEqual(['application/pdf', ...FILE_CAPS.allowedTypes.filter(t => t.includes('openxmlformats')), ...TOOL_VIDEO_TYPES].sort())
   })
 
+  it('a stored value that is not a hash is left out of the listing and logged: that file is asked for, the others keep theirs', async () => {
+    const { grant, h } = await setup()
+    const good = await sha('good')
+    const stored: Record<string, string> = { good, empty: '', short: 'abc123', upper: good.toUpperCase(), long: `${good}0` }
+    for (const [name, value] of Object.entries(stored)) {
+      const id = `f_h_${uniq()}`
+      await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', ?, ?, 'application/pdf', 4, ?, ?, 'saved', ?, 1)")
+        .bind(id, grant.chatId, `outputs/${name}.pdf`, `${name}.pdf`, value, `files/${grant.chatId}/${id}`, grant.turnId).run()
+    }
+    const res = await handleEgress(egressRequest('/files/', { method: 'GET', headers: { 'x-inhouse-probe': '1' } }), h.deps, NO_CAPTURE)
+    const { files: listed } = await res.json<{ files: { path: string; sha256?: string }[] }>()
+    expect(listed.map(f => f.path).sort()).toEqual(Object.keys(stored).map(n => `outputs/${n}.pdf`).sort())
+    expect(listed.filter(f => 'sha256' in f)).toEqual([{ path: 'outputs/good.pdf', bytes: 4, sha256: good }])
+    expect(h.logs.filter(l => l.event === 'egress_file_hash_malformed')).toHaveLength(4)
+  })
+
   it('an HTML or SVG file is text to the leak check: served and captured even with its own hash, never 304', async () => {
     const { grant, h } = await setup()
     const html = `<!DOCTYPE html>${HTML_STAMP}<p>orders@kestrel-supply-example.net</p>`
