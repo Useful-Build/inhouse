@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 // Test kit for connections (tests only, never imported by hub code, so never bundled). One in-memory
 // SignIn core per account over a MemStore, the `__connections__` index as one more core, and the gateway's deps over
 // them, with a seam (`around`) a test uses to schedule, delay or crash any object call.
@@ -11,7 +12,11 @@ import type { HubConnector } from '../../registry/registry'
 import { SignInCore } from '../../signin/core'
 import { FakeAlarm, MemStore, ringJson } from '../../signin/testing/kit'
 import { MODERN } from '../../testing/fixtures/kit'
+import * as G from '../gateway'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../gateway'
+import { callFresh } from '../snapshot'
+import { preparedRecord, type ConnectionRecord } from '../record'
+import type { ConnectorTransport } from '../call'
 import { connectionHooks, methodHooks, type ConnectionHooks, type ObjectOps } from '../hooks'
 import { INDEX_OBJECT } from '../index'
 import type { ResolvePublic } from '../destinations'
@@ -74,6 +79,10 @@ export class ConnWorld {
   /** Every object and index call, in order. */
   readonly calls: string[] = []
   modules: readonly HubConnector[] = connectors as readonly HubConnector[]
+  /** The built connectors' transport; unset, none. */
+  connectors: ConnectorTransport | undefined = undefined
+  /** Awaited at each key-ring read (a test lands a change there). */
+  onKeyring: (() => Promise<void>) | undefined = undefined
   upstream: Upstream
   constructor(upstream: Upstream) {
     this.upstream = upstream
@@ -98,7 +107,11 @@ export class ConnWorld {
         now: () => this.clock.ms,
         alarm,
         upstream: async () => this.upstream,
-        keyring: () => parseKeyRing(this.ringJson),
+        keyring: async () => {
+          await this.onKeyring?.()
+          return parseKeyRing(this.ringJson)
+        },
+        ...(this.connectors !== undefined ? { connectors: this.connectors } : {}),
         shopify: () => null,
         readProvider: shopifyReadProvider,
         scopesFor: async () => null,
@@ -171,4 +184,38 @@ export const answering = (fields: Record<string, unknown>) => async (req: Reques
   const body = (await res.json()) as { result: Record<string, unknown> }
   Object.assign(body.result, fields)
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+}
+
+type Modes = Record<string, 'read' | 'write' | 'ask' | 'off'>
+
+/** Route 169 for the tools named, on the record the connection's object holds now. */
+export function confirmModes(w: ConnWorld, accountId: string, modes: Modes, actor = firstAdmin) {
+  const r = w.raw(accountId) as ConnectionRecord
+  const tools = Object.entries(modes).map(([name, mode]) => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode }))
+  return G.confirmConnectionTools(w.deps(), server, { actor, accountId, generation: r.generation, ifRev: r.policyRev, tools })
+}
+
+/** Prepared, listed and the tools named confirmed, each step asserted. */
+export async function connectTools(w: ConnWorld, o: { slug: string; url: string; modes: Modes; personal?: boolean; actor?: ConnectionActor }) {
+  const actor = o.actor ?? firstAdmin
+  const accountId = `mcp:${o.slug}`
+  const p = await G.prepareConnection(w.deps(), server, { actor, slug: o.slug, binding: binding(o.url), ...(o.personal ? { personal: true } : {}) })
+  expect(p.ok, JSON.stringify(p)).toBe(true)
+  const t = await G.listConnectionTools(w.deps(), server, { actor, accountId })
+  expect(t.ok, JSON.stringify(t)).toBe(true)
+  const c = await confirmModes(w, accountId, o.modes, actor)
+  expect(c.ok, JSON.stringify(c)).toBe(true)
+}
+
+/** A read as the read path makes it: the list refreshed first when stale, then the call. */
+export function freshRead(w: ConnWorld, accountId: string, tool: string, args: Record<string, unknown>) {
+  const core = w.core(accountId)
+  return callFresh({ read: () => w.raw(accountId) as ConnectionRecord, now: () => w.clock.ms, call: req => core.connectionCall(accountId, req), commit: () => null }, { kind: 'read', tool, args })
+}
+
+/** A built connector's connection as a prepare would write it (these deps carry no connector catalog). */
+export function putBuiltRecord(w: ConnWorld, accountId: string, connector: string): void {
+  const slug = accountId.slice('mcp:'.length)
+  const base = preparedRecord({ slug, input: { transport: 'connector', connector, settings: {} }, memberId: firstAdmin.memberId, nowMs: w.clock.ms, after: null })
+  w.store(accountId).put('record', { ...base, listed: true })
 }

@@ -2,6 +2,7 @@
 // login (test/upstreams/mcp/server.ts) and the fake Slack Web API (test/upstreams/slack/server.ts) behind one upstream,
 // a connection world over them, and Slack connected by its address as an Admin would: detect, prepare, the brand's own
 // app, the sign-in and (`connectSlack`) the defaults.
+import { expect } from 'vitest'
 import type { HubResult } from '../../../index/contract'
 import type { Upstream } from '../../../oauth/http'
 import { prepareConnection } from '../../../connections/gateway'
@@ -52,40 +53,48 @@ export function slackWorld(opts: { policies?: readonly string[] } = {}): SlackWo
   return { w, mcp, web }
 }
 
+/** `signedInFrom`: the fake MCP server's request log once the connection is detected and holds the brand's app. */
+export type SignedIn = { authorizeUrl: string; done: HubResult<{ accountId: string }>; signedInFrom: number }
+
 /**
  * Slack added by its address under `slug` and signed in once. `team`: the workspace the person picks (default the fake's
  * own); `grant`: the scopes Slack grants from the ones asked (default exactly those). A second call on the same slug
  * signs in again (giving the app again when a disconnect dropped it). Answers the sign-in's own result.
  */
-export async function signInSlack(s: SlackWorld, opts: { slug?: string; team?: string; grant?: (asked: string[]) => string[]; personal?: boolean } = {}): Promise<{ authorizeUrl: string; done: HubResult<{ accountId: string }> }> {
+export async function signInSlack(s: SlackWorld, opts: { slug?: string; team?: string; grant?: (asked: string[]) => string[]; personal?: boolean } = {}): Promise<SignedIn> {
   const { w } = s
   const slug = opts.slug ?? SLACK_SLUG
   const id = `mcp:${slug}`
   const ctx = { deps: w.deps() }
   if (w.raw(id) === undefined) {
     const found = must(await w.deps().hooks.detectConnection(ctx, { actor: firstAdmin, url: SLACK_MANIFEST.endpoint }))
+    // No Dynamic Client Registration: the brand's own registered app.
+    expect(found.outcome).toBe('signin_needs_app')
     must(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} }, ...(opts.personal ? { personal: true } : {}) }))
   }
   // The brand's own app: given once, and again after a disconnect (which drops every credential).
   if ((w.raw(id) as ConnectionRecord).client === null) {
     must(await w.deps().hooks.setConnectionCredential(ctx, { actor: firstAdmin, accountId: id, credential: { kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret } }))
   }
+  const signedInFrom = s.mcp.requests.length
   const started = must(await w.deps().hooks.startConnectionSignIn(ctx, { actor: firstAdmin, accountId: id }))
   const asked = new URL(started.authorizeUrl).searchParams.get('scope')!.split(' ')
   const minted = new URL((await mintTestCode(started.authorizeUrl, { ...(opts.grant ? { scope: opts.grant(asked) } : {}), ...(opts.team !== undefined ? { team: opts.team } : {}) })).callbackUrl)
   const done = await w.core(id).completeConnect({ state: minted.searchParams.get('state')!, code: minted.searchParams.get('code')!, memberId: firstAdmin.memberId, iss: null })
-  return { authorizeUrl: started.authorizeUrl, done }
+  return { authorizeUrl: started.authorizeUrl, done, signedInFrom }
 }
 
 /** Signed in, then the defaults (reads On, the send Ask, other writes Off): Slack connected as an Admin would. */
-export async function connectSlack(s: SlackWorld, slug = SLACK_SLUG, opts: { personal?: boolean } = {}): Promise<void> {
-  must((await signInSlack(s, { slug, ...opts })).done)
+export async function connectSlack(s: SlackWorld, slug = SLACK_SLUG, opts: { personal?: boolean } = {}): Promise<SignedIn> {
+  const signedIn = await signInSlack(s, { slug, ...opts })
+  must(signedIn.done)
   const { w } = s
   const id = `mcp:${slug}`
   const ctx = { deps: w.deps() }
   const tools = must(await w.deps().hooks.listConnectionTools(ctx, { actor: firstAdmin, accountId: id }))
   const seen = tools.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash }))
   must(await w.deps().hooks.applyConnectionDefaults(ctx, { actor: firstAdmin, accountId: id, generation: tools.generation, ifRev: tools.policyRev, tools: seen }))
+  return signedIn
 }
 
 /** A connection's SignIn as DeliveryGateway's stub. */

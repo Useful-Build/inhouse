@@ -20,62 +20,38 @@
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
-import { mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
+import { SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
 import type { FakeSlackWeb } from '../../test/upstreams/slack/server'
-import { signInSlack, slackWorld } from '../connectors/slack/testing/kit'
-import { SYNC_JOB, type CallerScope, type HubResult } from '../index/contract'
+import { connectSlack, must, signInSlack, slackWorld } from '../connectors/slack/testing/kit'
+import { SYNC_JOB, type CallerScope } from '../index/contract'
 import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withWords, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
-import { listConnections, prepareConnection } from './gateway'
+import { listConnections } from './gateway'
 import { connectionReads, READ_CALL, READ_TOOLS, refusedArgOf } from './read'
 import { buildRegistry, callReadyTool, type ReadyGatewayDeps } from '../registry/registry'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { readList, withList } from './snapshot'
-import { firstAdmin, server, type ConnWorld } from './testing/kit'
+import { confirmModes, firstAdmin, type ConnWorld } from './testing/kit'
 
 const ENDPOINT = 'https://mcp.slack.com/mcp'
 const ID = 'mcp:teamslack'
 const DM_SCOPES = /^(im:|mpim:|search:read\.(im|mpim)$)/
 const POLICY_SETS = [[], ['privateSearch']] as const
 
-const must = <T>(r: HubResult<T>): T => {
-  if (!r.ok) throw new Error(JSON.stringify(r.error))
-  return r.value
-}
-
 type Connected = { w: ConnWorld; slack: FakeMcpServer; web: FakeSlackWeb; authorize: URL; signedInFrom: number }
-type SignedIn = Omit<Connected, 'authorize'> & { started: { authorizeUrl: string }; done: HubResult<unknown> }
 
-/**
- * Detect, prepare, the brand's own app and the sign-in, as an Admin would by Slack's address. `grant`: the scopes Slack
- * grants, from the ones asked (default: exactly those). `signedInFrom`: the fake's request log once detect is done.
- */
-async function signIn(policies: readonly string[], grant?: (asked: string[]) => string[]): Promise<SignedIn> {
-  const { w, mcp: slack, web } = slackWorld({ policies })
-  const ctx = { deps: w.deps() }
-  const found = must(await w.deps().hooks.detectConnection(ctx, { actor: firstAdmin, url: ENDPOINT }))
-  // No Dynamic Client Registration: the brand's own registered app.
-  expect(found.outcome).toBe('signin_needs_app')
-  must(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'teamslack', binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} } }))
-  must(await w.deps().hooks.setConnectionCredential(ctx, { actor: firstAdmin, accountId: ID, credential: { kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret } }))
-  const signedInFrom = slack.requests.length
-  const started = must(await w.deps().hooks.startConnectionSignIn(ctx, { actor: firstAdmin, accountId: ID }))
-  const asked = new URL(started.authorizeUrl).searchParams.get('scope')!.split(' ')
-  const minted = new URL((await mintTestCode(started.authorizeUrl, grant ? { scope: grant(asked) } : {})).callbackUrl)
-  const done = await w.core(ID).completeConnect({ state: minted.searchParams.get('state')!, code: minted.searchParams.get('code')!, memberId: firstAdmin.memberId, iss: null })
-  return { w, slack, web, started, done, signedInFrom }
+/** Signed in as an Admin would by Slack's address. `grant`: the scopes Slack grants, from the ones asked. */
+async function signIn(policies: readonly string[], grant?: (asked: string[]) => string[]) {
+  const s = slackWorld({ policies })
+  return { w: s.w, slack: s.mcp, web: s.web, ...(await signInSlack(s, grant ? { grant } : {})) }
 }
 
-/** Signed in, then the defaults: Slack connected as an Admin would, by its address. */
+/** Signed in, then the defaults. */
 async function connect(policies: readonly string[] = []): Promise<Connected> {
-  const { w, slack, web, started, done, signedInFrom } = await signIn(policies)
-  must(done)
-  const ctx = { deps: w.deps() }
-  const tools = must(await w.deps().hooks.listConnectionTools(ctx, { actor: firstAdmin, accountId: ID }))
-  const seen = tools.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash }))
-  must(await w.deps().hooks.applyConnectionDefaults(ctx, { actor: firstAdmin, accountId: ID, generation: tools.generation, ifRev: tools.policyRev, tools: seen }))
-  return { w, slack, web, authorize: new URL(started.authorizeUrl), signedInFrom }
+  const s = slackWorld({ policies })
+  const { authorizeUrl, signedInFrom } = await connectSlack(s)
+  return { w: s.w, slack: s.mcp, web: s.web, authorize: new URL(authorizeUrl), signedInFrom }
 }
 
 const record = (w: ConnWorld) => w.raw(ID) as ConnectionRecord
@@ -332,9 +308,7 @@ describe('Slack connected on the runtime model', () => {
     for (const id of ['D0TEST00001', 'U0TEST00001', 'G0TEST00001']) expect(codeOf(await write(w, 'slack_send_message', { ...msg, channel_id: id }, 'approval')), id).toBe('invalid_args')
     expect(reached(slack, 'slack_send_message')).toHaveLength(1)
     // An Admin sets it On: the switch now runs it, once.
-    const r = record(w)
-    const t = r.tools.find(x => x.name === 'slack_send_message')!
-    must(await w.deps().hooks.confirmConnectionTools({ deps: w.deps() }, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'write' }] }))
+    must(await confirmModes(w, ID, { slack_send_message: 'write' }))
     expect(codeOf(await write(w, 'slack_send_message', msg, 'switch'))).toBe('ok')
     expect(reached(slack, 'slack_send_message')).toHaveLength(2)
   })
@@ -347,18 +321,14 @@ describe('Slack connected on the runtime model', () => {
     expect(reached(slack, 'slack_add_reaction')).toEqual([])
     expect(codeOf(await write(w, 'slack_add_reaction', args, 'approval'))).toBe('ok')
     expect(reached(slack, 'slack_add_reaction')).toHaveLength(1)
-    const r = record(w)
-    const t = r.tools.find(x => x.name === 'slack_add_reaction')!
-    must(await w.deps().hooks.confirmConnectionTools({ deps: w.deps() }, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'off' }] }))
+    must(await confirmModes(w, ID, { slack_add_reaction: 'off' }))
     for (const a of ['switch', 'approval'] as const) expect(codeOf(await write(w, 'slack_add_reaction', args, a)), a).toBe('unknown_tool')
     expect(reached(slack, 'slack_add_reaction')).toHaveLength(1)
   })
 
   it('the confirm never takes a Slack write as a read', async () => {
     const { w } = await connect([])
-    const r = record(w)
-    const t = r.tools.find(x => x.name === 'slack_send_message')!
-    const res = await w.deps().hooks.confirmConnectionTools({ deps: w.deps() }, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'read' }] })
+    const res = await confirmModes(w, ID, { slack_send_message: 'read' })
     expect(res).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
@@ -438,9 +408,7 @@ describe('Slack connected on the runtime model', () => {
     // Nothing was listed again to get there: the stored snapshot still holds it, the projection hides it.
     expect(record(w).list).toEqual(listsBefore)
     expect(record(w).tools.map(t => t.name)).toContain('slack_search_public_and_private')
-    const r = record(w)
-    const t = r.tools.find(x => x.name === 'slack_search_public_and_private')!
-    const res = await w.deps().hooks.confirmConnectionTools(ctx, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'read' }] })
+    const res = await confirmModes(w, ID, { slack_search_public_and_private: 'read' })
     expect(res).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 

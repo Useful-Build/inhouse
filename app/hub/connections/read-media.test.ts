@@ -8,12 +8,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
-import * as G from './gateway'
 import { objectOps } from './hooks'
 import { connectionReads } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
-import type { ConnectionRecord } from './record'
-import { binding, ConnWorld, firstAdmin, server, answering } from './testing/kit'
+
+import { ConnWorld, answering, connectTools } from './testing/kit'
 
 const REVIEWED = `https://${HOSTS.modern}/open/mcp`
 const BUCKET = 'media-bucket.storage.example'
@@ -36,13 +35,7 @@ beforeEach(() => {
   w.ops = objectOps
 })
 
-const record = (slug: string): ConnectionRecord => w.raw(`mcp:${slug}`) as ConnectionRecord
-async function ready(slug: string, url: string) {
-  expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding(url) })).ok).toBe(true)
-  expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: `mcp:${slug}` })).ok).toBe(true)
-  const r = record(slug)
-  expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: `mcp:${slug}`, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
-}
+const ready = (slug: string, url: string) => connectTools(w, { slug, url, modes: { notes_search: 'read' } })
 const reads = () => connectionReads(w.deps(), undefined)
 const file = (n: number) => ({ url: `https://${BUCKET}/runs/7/${n}.thumb.jpg?sig=a`, full_url: `https://${BUCKET}/runs/7/${n}.png?sig=a` })
 const both = (data: Record<string, unknown>) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data })

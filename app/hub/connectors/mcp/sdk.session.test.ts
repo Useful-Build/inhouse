@@ -4,35 +4,26 @@
 // from itself (a server never probed again); a stale verdict kept after a list it failed; a session offered under
 // another credential, generation or endpoint, past its idle limit or its lifetime; a read asked `once` sent twice for
 // anything but a reused session the server refused without answering the request; a write sent twice at all.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
-import { EraCache, ERA_TTL_MS, sdkCallTool, sdkListTools, SESSION_IDLE_MS, type LegacySession, type McpTarget, type SdkDeps } from './sdk'
+import { EraCache, ERA_TTL_MS, sdkCallTool, sdkListTools, SESSION_IDLE_MS, type LegacySession, type SdkDeps } from './sdk'
+import { expectSilentConsole, target, wireOf } from '../../testing/fixtures/sdk-kit'
 
 let fx: McpFixtures
 let clock: number
 let deps: SdkDeps
-const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const
-let spies: ReturnType<typeof vi.spyOn>[]
 
 beforeEach(() => {
   fx = fixtures()
   clock = 1_000_000
   deps = { upstream: fx.fetch, now: () => clock, eras: new EraCache(), timeoutMs: 2_000 }
-  spies = CONSOLE.map(m => vi.spyOn(console, m).mockImplementation(() => {}))
 })
 
-afterEach(() => {
-  for (const [i, s] of spies.entries()) expect(s, `console.${CONSOLE[i]}`).not.toHaveBeenCalled()
-  vi.restoreAllMocks()
-})
+expectSilentConsole()
 
 const URL_2025 = `${LEGACY}/mcp`
-const target = (endpoint: string): McpTarget => ({ endpoint, generation: 1, credential: null })
-const wire = (url: string) => {
-  const u = new URL(url)
-  return fx.log.for(u.host, u.pathname).map(e => (e.method === 'POST' ? (e.rpc ?? 'POST') : e.method))
-}
+const wire = (url: string) => wireOf(fx, url)
 const NOTE = { name: 'notes_read', inputSchema: { type: 'object' as const } }
 
 describe('a list uses the era in the cache, as a call does', () => {

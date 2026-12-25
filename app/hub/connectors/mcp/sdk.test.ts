@@ -5,47 +5,43 @@
 // sent twice (the lossy write count); the SDK left to list and retry on HeaderMismatch (the header-drift write count and
 // its "no tools/list"); any console line (the spies); the stream read to its end (the open-stream deadline).
 // Control for all of them: a lost read is sent once more. A read call left at a list's or a write's 20 s.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
-import { clientOptions, EraCache, ERA_TTL_MS, failureOf, FIRST_HANDSHAKE_SHARE, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
+import { clientOptions, EraCache, ERA_TTL_MS, failureOf, FIRST_HANDSHAKE_SHARE, sdkCallTool, sdkListTools, transportOptions, type SdkDeps } from './sdk'
+import { def, expectSilentConsole, target, wireOf, withDeadlines, WRITE } from '../../testing/fixtures/sdk-kit'
 
 let fx: McpFixtures
 let clock: number
 let deps: SdkDeps
-const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const
-let spies: ReturnType<typeof vi.spyOn>[]
 
 beforeEach(() => {
   fx = fixtures()
   clock = 1_000_000
   deps = { upstream: fx.fetch, now: () => clock, eras: new EraCache(), timeoutMs: 2_000 }
-  spies = CONSOLE.map(m => vi.spyOn(console, m).mockImplementation(() => {}))
 })
 
-afterEach(() => {
-  // No console output from the hub or the SDK in any test here: a connect, a call and every planted bad answer.
-  for (const [i, s] of spies.entries()) expect(s, `console.${CONSOLE[i]}`).not.toHaveBeenCalled()
-  vi.restoreAllMocks()
-})
+expectSilentConsole()
 
 /**
  * A deadline past any test's own timeout, for what must answer without waiting for it: a call that did wait fails its
  * test, with no clock to read.
  */
 const NEVER_MS = 60_000
-const target = (endpoint: string, extra: Partial<McpTarget> = {}): McpTarget => ({ endpoint, generation: 1, credential: null, ...extra })
-/** The JSON-RPC methods (and other HTTP methods) that reached a fixture endpoint, in order. */
-const wire = (url: string) => {
-  const u = new URL(url)
-  return fx.log.for(u.host, u.pathname).map(e => (e.method === 'POST' ? (e.rpc ?? 'POST') : e.method))
-}
+const wire = (url: string) => wireOf(fx, url)
 const calls = (url: string) => wire(url).filter(m => m === 'tools/call').length
-const def = (name: string, inputSchema: Record<string, unknown> = { type: 'object' }) => ({ name, inputSchema: inputSchema as { type: 'object' } })
 const REGION = def('region_lookup', { type: 'object', properties: { region: { type: 'string', 'x-mcp-header': 'Region' }, query: { type: 'string' } }, required: ['region'] })
-const WRITE = def('notes_write', { type: 'object', properties: { folder: { type: 'string', 'x-mcp-header': 'Folder' }, text: { type: 'string' } }, required: ['folder', 'text'] })
+
+/** The fixtures, with `answer` in place of theirs for one JSON-RPC method. */
+const answeringRpc = (method: string, answer: (body: { id?: unknown; method?: string; params?: { cursor?: string } }, req: Request) => Response | Promise<Response>): SdkDeps => ({
+  ...deps,
+  upstream: async req => {
+    const body = (await req.clone().json()) as { id?: unknown; method?: string; params?: { cursor?: string } }
+    return body.method === method ? answer(body, req) : fx.fetch(req)
+  },
+})
 
 describe('both eras answer a list and a call', () => {
   it('modern (2026-07-28): a probe, every page, then a call on the cached era with no probe', async () => {
@@ -99,15 +95,10 @@ describe('both eras answer a list and a call', () => {
 describe('#646: a 2025 server that answers the probe in-band over an event stream', () => {
   // Plant (F's legacy fixture checks the session first, so it answers a probe 400 over JSON): the probe gets what a 2025
   // server answers an unknown method with, in band, over an event stream; everything else is the legacy fixture's /sse/mcp.
-  const inband = (code: number, id: 'same' | 'null'): SdkDeps => ({
-    ...deps,
-    upstream: async req => {
-      const body = (await req.clone().json()) as { id?: unknown; method?: string }
-      if (body.method !== 'server/discover') return fx.fetch(req)
-      const msg = { jsonrpc: '2.0', id: id === 'same' ? body.id : null, error: { code, message: 'Method not found' } }
-      return new Response(`id: ev-0\ndata: \n\nevent: message\nid: ev-1\ndata: ${JSON.stringify(msg)}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-    },
-  })
+  const inband = (code: number, id: 'same' | 'null'): SdkDeps => (answeringRpc('server/discover', async (body) => {
+    const msg = { jsonrpc: '2.0', id: id === 'same' ? body.id : null, error: { code, message: 'Method not found' } }
+    return new Response(`id: ev-0\ndata: \n\nevent: message\nid: ev-1\ndata: ${JSON.stringify(msg)}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+  }))
 
   it('falls back to initialize and lists', async () => {
     const url = `${LEGACY}/sse/mcp`
@@ -125,14 +116,9 @@ describe('#646: a 2025 server that answers the probe in-band over an event strea
 
   it('the same answer over JSON (200, in band) falls back too', async () => {
     const url = `${LEGACY}/mcp`
-    const json: SdkDeps = {
-      ...deps,
-      upstream: async req => {
-        const body = (await req.clone().json()) as { id?: unknown; method?: string }
-        if (body.method !== 'server/discover') return fx.fetch(req)
-        return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'Method not found' } })
-      },
-    }
+    const json: SdkDeps = answeringRpc('server/discover', async (body) => {
+      return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'Method not found' } })
+    })
     expect(await sdkListTools(json, target(url))).toMatchObject({ kind: 'ok', era: 'legacy' })
     expect(wire(url)).toEqual(['initialize', 'notifications/initialized', 'tools/list', 'tools/list'])
   })
@@ -212,15 +198,10 @@ describe('#647: any 2026-07-28 error marks the server modern, whatever its id or
     ['in a 200', 200],
   ] as const)('a -32022 naming only 2025 versions (%s) is followed by initialize, and the list reads', async (_name, status) => {
     const url = `${LEGACY}/mcp`
-    const legacyOnly: SdkDeps = {
-      ...deps,
-      upstream: async req => {
-        const body = (await req.clone().json()) as { id?: unknown; method?: string }
-        if (body.method !== 'server/discover') return fx.fetch(req)
-        fx.log.add({ host: new URL(req.url).host, path: new URL(req.url).pathname, method: 'POST', credential: 'none', rpc: body.method })
-        return new Response(err(body.id, -32022, { supported: ['2025-06-18', '2025-03-26'], requested: '2026-07-28' }), { status, headers: { 'Content-Type': 'application/json' } })
-      },
-    }
+    const legacyOnly: SdkDeps = answeringRpc('server/discover', async (body, req) => {
+      fx.log.add({ host: new URL(req.url).host, path: new URL(req.url).pathname, method: 'POST', credential: 'none', rpc: body.method })
+      return new Response(err(body.id, -32022, { supported: ['2025-06-18', '2025-03-26'], requested: '2026-07-28' }), { status, headers: { 'Content-Type': 'application/json' } })
+    })
     const out = await sdkListTools(legacyOnly, target(url))
     expect(out).toMatchObject({ kind: 'ok', era: 'legacy' })
     expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(['notes_search', 'notes_read', 'notes_write', 'region_lookup'])
@@ -300,15 +281,10 @@ describe('#650: a tool with an invalid x-mcp-header declaration is left out of t
     ['under items', { a: { type: 'array', items: { type: 'string', 'x-mcp-header': 'A' } } }],
   ])('%s', async (_name, properties) => {
     const url = `${MODERN}/open/mcp`
-    const plant: SdkDeps = {
-      ...deps,
-      upstream: async req => {
-        const body = (await req.clone().json()) as { id?: unknown; method?: string }
-        if (body.method !== 'tools/list') return fx.fetch(req)
-        const good = { name: 'good', description: 'ok', inputSchema: { type: 'object', properties: { r: { type: 'string', 'x-mcp-header': 'Region' } } } }
-        return Response.json({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', ttlMs: 0, cacheScope: 'public', tools: [good, { name: 'bad', description: 'x', inputSchema: { type: 'object', properties } }] } })
-      },
-    }
+    const plant: SdkDeps = answeringRpc('tools/list', async (body) => {
+      const good = { name: 'good', description: 'ok', inputSchema: { type: 'object', properties: { r: { type: 'string', 'x-mcp-header': 'Region' } } } }
+      return Response.json({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', ttlMs: 0, cacheScope: 'public', tools: [good, { name: 'bad', description: 'x', inputSchema: { type: 'object', properties } }] } })
+    })
     const out = await sdkListTools(plant, target(url))
     expect(out).toMatchObject({ kind: 'ok', era: 'modern' })
     expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(['good'])
@@ -323,16 +299,11 @@ describe('#650: a tool with an invalid x-mcp-header declaration is left out of t
   it('on a 2025-11-25 server the rule does not apply (as in the SDK): the same tool is listed, nothing excluded', async () => {
     const url = `${LEGACY}/mcp`
     const bad = { name: 'bad', description: 'x', inputSchema: { type: 'object', properties: { a: { type: 'number', 'x-mcp-header': 'A' } } } }
-    const plant: SdkDeps = {
-      ...deps,
-      upstream: async req => {
-        const body = (await req.clone().json()) as { id?: unknown; method?: string }
-        if (body.method !== 'tools/list') return fx.fetch(req)
-        const answer = await fx.fetch(req)
-        const page = (await answer.json()) as { result: { tools: unknown[] } }
-        return Response.json({ jsonrpc: '2.0', id: body.id, result: { ...page.result, tools: [...page.result.tools, bad] } }, { headers: answer.headers })
-      },
-    }
+    const plant: SdkDeps = answeringRpc('tools/list', async (body, req) => {
+      const answer = await fx.fetch(req)
+      const page = (await answer.json()) as { result: { tools: unknown[] } }
+      return Response.json({ jsonrpc: '2.0', id: body.id, result: { ...page.result, tools: [...page.result.tools, bad] } }, { headers: answer.headers })
+    })
     const out = await sdkListTools(plant, target(url))
     expect(out).toMatchObject({ kind: 'ok', era: 'legacy', excluded: [], ttlMs: null })
     expect(out.kind === 'ok' && out.tools.map(t => t.name)).toContain('bad')
@@ -340,19 +311,14 @@ describe('#650: a tool with an invalid x-mcp-header declaration is left out of t
 })
 
 describe('N43: a list carries its freshness, the shortest any page said', () => {
-  const pages = (ttls: (number | undefined)[]): SdkDeps => ({
-    ...deps,
-    upstream: async req => {
-      const body = (await req.clone().json()) as { id?: unknown; method?: string; params?: { cursor?: string } }
-      if (body.method !== 'tools/list') return fx.fetch(req)
-      const n = body.params?.cursor === undefined ? 0 : Number(body.params.cursor)
-      const ttl = ttls[n]
-      return Response.json({ jsonrpc: '2.0', id: body.id, result: {
-        resultType: 'complete', cacheScope: 'public', ...(ttl === undefined ? {} : { ttlMs: ttl }),
-        tools: [{ name: `t${n}`, description: 'x', inputSchema: { type: 'object' } }], ...(n + 1 < ttls.length ? { nextCursor: String(n + 1) } : {}),
-      } })
-    },
-  })
+  const pages = (ttls: (number | undefined)[]): SdkDeps => (answeringRpc('tools/list', async (body) => {
+    const n = body.params?.cursor === undefined ? 0 : Number(body.params.cursor)
+    const ttl = ttls[n]
+    return Response.json({ jsonrpc: '2.0', id: body.id, result: {
+      resultType: 'complete', cacheScope: 'public', ...(ttl === undefined ? {} : { ttlMs: ttl }),
+      tools: [{ name: `t${n}`, description: 'x', inputSchema: { type: 'object' } }], ...(n + 1 < ttls.length ? { nextCursor: String(n + 1) } : {}),
+    } })
+  }))
 
   it.each([
     ['one page', [60_000], 60_000],
@@ -764,12 +730,7 @@ describe('planted bad answers write nothing to the console and carry no upstream
 describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; its handshake and lists keep 20 s', () => {
   /** Every timer delay set while `fn` runs, with the hub's default timeouts (no `timeoutMs` in the deps). */
   async function delaysOf(fn: (d: SdkDeps) => Promise<unknown>): Promise<number[]> {
-    const spy = vi.spyOn(globalThis, 'setTimeout')
-    const d: SdkDeps = { upstream: fx.fetch, now: () => clock, eras: new EraCache() }
-    await fn(d)
-    const delays = spy.mock.calls.map(c => c[1]).filter((ms): ms is number => typeof ms === 'number')
-    spy.mockRestore()
-    return delays
+    return (await withDeadlines(() => fn({ upstream: fx.fetch, now: () => clock, eras: new EraCache() }))).delays
   }
 
   it('a read\'s and a write\'s tools/call get MCP_CALL_TIMEOUT_MS; the handshake and a list get MCP_TIMEOUT_MS', async () => {
