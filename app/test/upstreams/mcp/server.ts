@@ -3,10 +3,10 @@
 // (time from the injected `now`, else a fixed epoch), no randomness (ids from counters). Bundled into the hub's TEST
 // build only: relative imports and runtime globals, no npm package. Every id, name and secret here is invented.
 //
-// Switches (each one drives a named hub test): `cumulative` grants, `sameToken` re-authorization, refresh modes
-// (`unreachable`, `ratelimited`, `lost`), `missingScope` (`hide` or `fail`), `staleSessions()`, `revokeFails`,
-// `sse` answers, PRM `resource` and S256 overrides, the 401's `resource_metadata` header, `notes_export` appearing
-// after a number of `tools/list` calls.
+// Switches: `sameToken` re-authorization, rotation, `missingScope` (`hide` or `fail`), `staleSessions()`, `revokeFails`,
+// `notes_export` appearing after a number of `tools/list` calls.
+
+import { b64url, json, s256 } from './wire.ts'
 
 /** Found in the hub's test bundle only (the bundle scan looks for this exact value). */
 export const MCP_UPSTREAM_CANARY = 'INHOUSE_MCP_UPSTREAM_CANARY_7c2d'
@@ -32,7 +32,6 @@ export const NOTES_TEST = { mcpHost: 'notes.example.com', authHost: 'auth.notes.
 export const SLACK_OAUTH_PATHS = ['/api/oauth.v2.user.access', '/api/auth.revoke'] as const
 
 export type Profile = 'slack' | 'notes'
-export type RefreshMode = 'ok' | 'unreachable' | 'ratelimited' | 'lost' | 'invalid'
 
 type TokenInfo = { clientId: string; user: string; team: string; scopes: string[]; expiresAtMs: number | null; revoked: boolean; refresh: string | null }
 type RefreshInfo = { clientId: string; access: string; used: boolean; sends: number }
@@ -69,12 +68,6 @@ export const isIssuedToken = (token: string): boolean => issued.has(token)
 
 const enc = new TextEncoder()
 
-function b64url(bytes: Uint8Array): string {
-  let bin = ''
-  for (const b of bytes) bin += String.fromCharCode(b)
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
 function fromB64url(text: string): string | null {
   try {
     const b64 = text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4)
@@ -87,10 +80,6 @@ function fromB64url(text: string): string | null {
 async function hmac(payload: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', enc.encode(TEST_CODE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(payload))))
-}
-
-async function s256(verifier: string): Promise<string> {
-  return b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(verifier))))
 }
 
 type CodePayload = { c: string; r: string; ch: string; s: string[]; res: string | null; u: string; t: string; e: number; n: number }
@@ -229,22 +218,12 @@ export class FakeMcpServer {
   readonly profile: Profile
   now: () => number
   // ---- switches ----
-  cumulative = false
   sameToken = false
   rotation = false
-  refreshModes: RefreshMode[] = []
   missingScope: 'hide' | 'fail' = 'hide'
   revokeFails = false
-  sse = false
-  prmResource: string | null = null
-  noS256 = false
-  headerMetadata = true
-  /** Retry-After (seconds) on a rate-limited refresh. */
-  retryAfterS = 30
   /** Lifetime of a rotation token (`expires_in`), seconds: a short one makes the hub's proactive refresh due at half of it. */
   expiresInS = 43_200
-  /** Overrides the AS metadata's `issuer` (RFC 8414 section 3.3 mismatch). */
-  asIssuer: string | null = null
   /** `notes_export` is listed from this `tools/list` call on (deterministic "added mid-test"). */
   exportAfterLists = 2
   /** Wraps each token-endpoint answer (fast-check's scheduler, in interleaving tests). */
@@ -258,7 +237,6 @@ export class FakeMcpServer {
   tokens = new Map<string, TokenInfo>()
   refreshes = new Map<string, RefreshInfo>()
   clients = new Map<string, { secret: string; redirectUris: string[] }>()
-  pastGrants = new Map<string, Set<string>>()
   sessions = new Map<string, { token: string; stale: boolean }>()
   /**
    * The workspace the Slack profile serves: null serves the fixture (SLACK_CHANNELS, SLACK_MESSAGES and
@@ -355,7 +333,7 @@ export class FakeMcpServer {
 
   #prm(): Record<string, unknown> {
     const issuer = this.profile === 'slack' ? 'https://mcp.slack.com' : `https://${NOTES_TEST.authHost}`
-    return { resource: this.prmResource ?? this.resource, authorization_servers: [issuer] }
+    return { resource: this.resource, authorization_servers: [issuer] }
   }
 
   #asMeta(): Record<string, unknown> {
@@ -381,8 +359,7 @@ export class FakeMcpServer {
           response_types_supported: ['code'],
           token_endpoint_auth_methods_supported: ['client_secret_post'],
         }
-    if (!this.noS256) meta.code_challenge_methods_supported = ['S256']
-    if (this.asIssuer !== null) meta.issuer = this.asIssuer
+    meta.code_challenge_methods_supported = ['S256']
     return meta
   }
 
@@ -422,11 +399,7 @@ export class FakeMcpServer {
     if ((await s256(form.get('code_verifier') ?? '')) !== p.ch) return this.#fail('invalid_code_verifier', 'invalid_grant')
     if (p.res !== null && p.res !== form.get('resource')) return this.#fail('invalid_resource', 'invalid_target')
     usedCodes.add(code)
-    const key = `${p.c}|${p.u}`
-    const past = this.pastGrants.get(key) ?? new Set<string>()
-    const scopes = this.cumulative ? [...new Set([...past, ...p.s])] : [...p.s]
-    for (const s of scopes) past.add(s)
-    this.pastGrants.set(key, past)
+    const scopes = [...p.s]
     let access: string | null = null
     if (this.sameToken) access = [...this.tokens].find(([, t]) => t.clientId === p.c && t.user === p.u && !t.revoked)?.[0] ?? null
     if (access) {
@@ -456,34 +429,14 @@ export class FakeMcpServer {
   }
 
   async #refreshGrant(form: URLSearchParams): Promise<Response> {
-    const mode = this.refreshModes.shift() ?? 'ok'
     const token = form.get('refresh_token') ?? ''
     this.refreshSends.push(token)
-    if (mode === 'unreachable') return this.deliver(Promise.reject(new TypeError('connect failed')), 'refresh')
-    if (mode === 'ratelimited') {
-      const ra = String(this.retryAfterS)
-      const res = this.profile === 'slack' ? json({ ok: false, error: 'ratelimited' }, 200, { 'Retry-After': ra }) : json({ error: 'slow_down' }, 429, { 'Retry-After': ra })
-      return this.deliver(Promise.resolve(res), 'refresh')
-    }
     const r = this.refreshes.get(token)
-    const broken = () => {
-      // The answer breaks mid-body: the hub can't tell whether it went through.
-      const body = new ReadableStream<Uint8Array>({
-        start(c) {
-          c.enqueue(enc.encode('{"ok":true,"access_tok'))
-          c.error(new TypeError('connection reset'))
-        },
-      })
-      return this.deliver(Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } })), 'refresh')
-    }
-    // A lost answer is lost whatever happened upstream: an already spent token gets no readable answer either.
-    if (mode === 'lost' && (!r || r.used)) return broken()
-    if (mode === 'invalid' || !r || r.used) return this.deliver(Promise.resolve(this.#fail('invalid_refresh_token', 'invalid_grant')), 'refresh')
+    if (!r || r.used) return this.deliver(Promise.resolve(this.#fail('invalid_refresh_token', 'invalid_grant')), 'refresh')
     r.used = true
     r.sends++
     const old = this.tokens.get(r.access)!
     const access = this.#issue(r.clientId, old.user, old.team, old.scopes)
-    if (mode === 'lost') return broken()
     return this.deliver(Promise.resolve(this.#tokenAnswer(access)), 'refresh')
   }
 
@@ -509,15 +462,8 @@ export class FakeMcpServer {
   // ---------- MCP ----------
 
   #unauthorized(): Response {
-    const headers: Record<string, string> = {}
-    if (this.headerMetadata) headers['WWW-Authenticate'] = `Bearer resource_metadata="https://${this.profile === 'slack' ? 'mcp.slack.com' : NOTES_TEST.mcpHost}/.well-known/oauth-protected-resource${this.profile === 'slack' ? '' : '/mcp'}"`
-    else headers['WWW-Authenticate'] = 'Bearer'
+    const headers = { 'WWW-Authenticate': `Bearer resource_metadata="https://${this.profile === 'slack' ? 'mcp.slack.com' : NOTES_TEST.mcpHost}/.well-known/oauth-protected-resource${this.profile === 'slack' ? '' : '/mcp'}"` }
     return new Response(null, { status: 401, headers })
-  }
-
-  #answer(body: Record<string, unknown>, headers: Record<string, string> = {}): Response {
-    if (this.sse) return new Response(`event: message\ndata: ${JSON.stringify(body)}\n\n`, { status: 200, headers: { 'Content-Type': 'text/event-stream', ...headers } })
-    return json(body, 200, headers)
   }
 
   async #mcp(req: Request, entry: RequestLogEntry): Promise<Response> {
@@ -541,10 +487,10 @@ export class FakeMcpServer {
     if (msg.method === 'initialize') {
       const session = this.#id('sess-')
       this.sessions.set(session, { token: bearer!, stale: false })
-      return this.#answer({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: `fake-${this.profile}`, version: '1.0.0' } } }, { 'Mcp-Session-Id': session })
+      return json({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: `fake-${this.profile}`, version: '1.0.0' } } }, 200, { 'Mcp-Session-Id': session })
     }
     if (msg.method === 'notifications/initialized') return new Response(null, { status: 202 })
-    if (msg.method === 'tools/list') return this.#answer({ jsonrpc: '2.0', id, result: { tools: this.#toolList(t) } })
+    if (msg.method === 'tools/list') return json({ jsonrpc: '2.0', id, result: { tools: this.#toolList(t) } })
     if (msg.method === 'tools/call') {
       const name = typeof msg.params?.name === 'string' ? msg.params.name : ''
       const args = (typeof msg.params?.arguments === 'object' && msg.params.arguments !== null ? msg.params.arguments : {}) as Record<string, unknown>
@@ -552,7 +498,7 @@ export class FakeMcpServer {
       this.toolCalls.push({ name, args })
       return this.#call(id, name, args, t)
     }
-    return this.#answer({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method not found' } })
+    return json({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method not found' } })
   }
 
   #toolNames(t: TokenInfo): string[] {
@@ -573,11 +519,11 @@ export class FakeMcpServer {
   }
 
   #text(id: unknown, value: unknown): Response {
-    return this.#answer({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value) }] } })
+    return json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value) }] } })
   }
 
   #isError(id: unknown, text: string): Response {
-    return this.#answer({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text }] } })
+    return json({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text }] } })
   }
 
   #call(id: unknown, name: string, args: Record<string, unknown>, t: TokenInfo): Response {
@@ -585,12 +531,12 @@ export class FakeMcpServer {
       if (name === 'notes_search') return this.#text(id, NOTES.filter(n => n.text.toLowerCase().includes(String(args.query ?? '').toLowerCase())))
       if (name === 'notes_read') return this.#text(id, NOTES.find(n => n.id === args.id) ?? null)
       if (name === 'notes_delete') return this.#text(id, { deleted: args.id })
-      return this.#answer({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
+      return json({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
     }
     const need = SLACK_TOOL_SCOPES[name]
-    if (!need) return this.#answer({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
+    if (!need) return json({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
     if (!t.scopes.includes(need)) {
-      if (this.missingScope === 'hide') return this.#answer({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
+      if (this.missingScope === 'hide') return json({ jsonrpc: '2.0', id, error: { code: -32602, message: `UPSTREAM unknown tool ${name}` } })
       return new Response(null, { status: 403, headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${need}"` } })
     }
     // As Slack answers a list sent as text: an error in the tool's own result.
@@ -631,10 +577,6 @@ export class FakeMcpServer {
         return this.#text(id, { ok: true, tool: name })
     }
   }
-}
-
-function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 }
 
 /** The seam's upstream for a profile (orchestrator lines register these by host in app/hub/testing/index.ts). */

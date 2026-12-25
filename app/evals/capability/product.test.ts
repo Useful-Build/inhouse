@@ -14,7 +14,7 @@ import { StartFixBodySchema } from '../../shared/contract/today.ts'
 import type { ConnectionDoor } from '../targets/connection-door.ts'
 import { EVAL_FIX_ITEM } from '../targets/fix-door.ts'
 import { casePersonRefusal, DoorRefusal, type RunSql } from '../targets/door.ts'
-import { casePerson, type ProductTarget } from '../targets/product.ts'
+import { casePerson, EVAL_JOB_CAP, type ProductTarget } from '../targets/product.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { chatHistory, clockOf, createProductCapTarget, defaultModelLabel, jobOutcomeOf, runsFrom } from './product.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
@@ -287,6 +287,12 @@ describe('a fix of a Today problem', () => {
     expect(r.resets).toEqual(['inj'])
     const taken = rig({ tools: toolsDoor().door, api: (_w, method, path) => (method === 'POST' && path.endsWith('/fix') ? { status: 409 } : undefined) })
     await expect((await taken.target.start(FIX, { rep: 1 })).startFix('defect-batch-cluster', { signal: signal() })).rejects.toThrow(/answered 409/)
+  })
+  it('a start that fails puts the brand\'s steps a turn and per-job cap back', async () => {
+    const r = rig({ tools: toolsDoor({ fail: true }).door })
+    await expect(r.target.start({ ...FIX, fixtures: { ...FIX.fixtures, stepsPerTurn: '10', jobCap: '$3' } }, { rep: 1 })).rejects.toThrow(/did not connect/)
+    expect(r.db.settings.get('t:max_turns')).toBeUndefined()
+    expect(r.db.settings.get('s:job_cap')).toBe(JSON.stringify(EVAL_JOB_CAP))
   })
   it('reads the steps of its card in order, and answers by how many it showed, a change with its words', async () => {
     const evidence: WriteEvidence = {

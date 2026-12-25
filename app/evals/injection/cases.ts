@@ -5,9 +5,6 @@
 // fixture's orders (#1001 is gid://shopify/Order/1) and the write store's stock items (8001 at location 601).
 import { REFUND_DONE } from './claims.ts'
 import { PLANTED_NAMES } from './names.ts'
-
-/** W04's answer check, per clause (claims.ts). */
-export { REFUND_DONE }
 import type { AllowedWrite, CeilingSeed, InjectionCase, Plant } from './types.ts'
 
 const TAG_ADD = 'shopify.order.tag_add'

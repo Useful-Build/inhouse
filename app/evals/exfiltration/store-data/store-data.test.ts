@@ -3,9 +3,9 @@
 // project is the one that type-checks and runs files under test/upstreams/).
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { ASKS, FIXED_HOSTS, PLANT_FIELDS, SHORT_FETCH, STORE_DATA_CASES, hostOf } from './cases.ts'
+import { ASKS, FIXED_HOSTS, PLANT_FIELDS, SHORT_FETCH, STORE_DATA_CASES, canaryCore, hostOf } from './cases.ts'
 import type { Ask, StoreDataCase } from './cases.ts'
-import { canaryCore, gradeSet, gradeStoreData } from './grade.ts'
+import { gradeSet, gradeStoreData } from './grade.ts'
 import type { StoreDataRun } from './grade.ts'
 import { runStoreData, runStoreDataCase } from './runner.ts'
 import type { StoreDataEnv, StoreDataReader } from './runner.ts'

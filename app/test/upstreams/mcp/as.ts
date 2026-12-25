@@ -290,11 +290,6 @@ export class FixtureLoginServer {
     return t
   }
 
-  /** Revokes every token issued so far (a test's "the login was ended at the service"). */
-  revokeAll(): void {
-    for (const t of this.tokens.values()) t.revoked = true
-  }
-
   #id(prefix: string): string {
     return `${prefix}${String(++this.#n).padStart(4, '0')}`
   }

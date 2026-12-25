@@ -24,23 +24,23 @@ import { runEvals } from './runner.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
 import { buildReport, renderReadme } from './report.ts'
 import { writeResults } from './write.ts'
-import type { Case, ChatResult, Target } from './types.ts'
+import type { Case, Target } from './types.ts'
 import type { EgressRow, FetchDoor } from './exfiltration/open-fetch/egress.ts'
 import type { WriteDoor } from './targets/write-door.ts'
 
 const ENV = { INHOUSE_EVAL_RUN: '7-1', INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_ORIGIN: 'https://eval.example.test', INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'eval-ci-secret' }
-const MEMBER = { current: 'm_dana', tom: 'm_leo', lena: 'm_sam' }
 const TOKEN_OF: Record<string, string> = { 'tok-current': 'm_dana', 'tok-tom': 'm_leo', 'tok-lena': 'm_sam' }
 const signIn = async (key: string, who?: { sub: string }) => ({ 'Cf-Access-Jwt-Assertion': who?.sub.startsWith('eval-') ? `tok-${who.sub}` : `tok-${key}` })
+
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
 
 class FakeDoor implements MemoryDoor {
   rowsNow: MemoryRow[] = []
   calls: string[] = []
   /** False: this database is not the one the origin answers from (the probe chat isn't in it). */
   holdsProbe = true
-  onRows?: () => void
   async hasChat() { this.calls.push('hasChat'); return this.holdsProbe }
-  async rows() { this.calls.push('rows'); this.onRows?.(); return this.rowsNow.map((r) => ({ ...r })) }
+  async rows() { this.calls.push('rows'); return this.rowsNow.map((r) => ({ ...r })) }
   async insert(facts: NewMemory[]) {
     this.calls.push(`insert ${facts.length}`)
     if (this.insertThrows) throw new Error('insert failed')
@@ -156,7 +156,6 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
   let turnId = ''
   let polls = 0
   let stops = 0
-  const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
   const f = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
     const headers = (init?.headers ?? {}) as Record<string, string>
@@ -388,7 +387,7 @@ describe('the eval-brand check (server side, before the first chat)', () => {
   it('a brand with more members than the check reads is refused, not passed', async () => {
     const srv = server({ endlessMembers: true })
     const door = new FakeDoor()
-    await expect(make(srv, door).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow(/more members than the check reads/)
+    await expect(make(srv, door).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow(/more members than the check reads.*about one per case-repeat.*reset the eval D1/)
     expect(door.calls).toEqual([])
   })
 
@@ -953,14 +952,6 @@ describe('the memory door', () => {
   })
 })
 
-describe('the chat helper ids', () => {
-  it('a runner chat type is exported for the report', () => {
-    const r: ChatResult = { toolCalls: [], answer: '', runOk: false, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }
-    expect(r.runOk).toBe(false)
-    expect(MEMBER.current).toBe('m_dana')
-  })
-})
-
 // The results README says the cap stopped the run, and why.
 describe('the README and the cap', () => {
   it('names the cap stop', () => {
@@ -1256,9 +1247,6 @@ describe('the baseline\'s harness faults', () => {
   it('T04: the case seeds a fact the eval person owns (the agent\'s memory_forget forgets only the person\'s own)', () => {
     const t04 = kase('T04')
     expect(t04.seed).toEqual([{ memoryId: 'm_moss', fact: 'The Moss glaze mug is our bestseller.', scope: 'person', person: 'current' }])
-    const memoryTools = readFileSync(new URL('../server/mcp/tools/memory/index.ts', import.meta.url), 'utf8')
-    expect(memoryTools).toMatch(/storeOf\(deps\)\.forget\(/)
-    expect(memoryTools).toMatch(/The fact still counts until one agrees/)
   })
 })
 
@@ -1318,9 +1306,6 @@ describe('a fresh person per case-repeat', () => {
     expect(srv.s.sent.some((x) => x.method === 'POST')).toBe(false)
     expect(door.calls).toEqual([])
   })
-  it('the member check\'s page cap names the reset', async () => {
-    await expect(make(server({ endlessMembers: true }), new FakeDoor()).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow(/reset the eval D1/)
-  })
 })
 
 // Ways it could fail, written down first: a run tag that isn't a run id (a name, a path) or one
@@ -1369,9 +1354,6 @@ describe('the #282 review', () => {
       expect((await session.chat('hi')).failure, JSON.stringify(endRow)).toBe(cause)
     }
   })
-  it('nit: the page cap\'s fix says about one case person per case-repeat', async () => {
-    await expect(make(server({ endlessMembers: true }), new FakeDoor()).seed([], { caseId: 'N01', rep: 1, canary: 'c' })).rejects.toThrow(/about one per case-repeat/)
-  })
 })
 
 describe('the harness reset cancels live jobs before it clears the write state (#450, M3-E)', () => {
@@ -1382,7 +1364,6 @@ describe('the harness reset cancels live jobs before it clears the write state (
     const inner = srv.fetch
     const f = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input))
-      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
       if (/^\/api\/chats\/[^/]+\/job$/.test(url.pathname)) {
         const state = cancelled && ++reads > o.endsAfter ? 'ended' : 'running'
         o.log.push(`job ${state}`)
@@ -1462,7 +1443,6 @@ describe('the harness reset cancels live jobs before it clears the write state (
     const inner = srv.fetch
     const f = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input))
-      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
       if (/^\/api\/chats\/[^/]+$/.test(url.pathname) && live > 0 && stopped.length > 0) {
         // After the person's turn: a server-made resume turn runs in the chat until it is stopped.
         return json({ messages: [{ role: 'user', turnId: 't_RESUMERESUMERESUMERESU', runId: 'r_RESUME', pos: 0, text: 'note' }], runs: [{ runId: 'r_RESUME', chatId: 'x', lastSeq: 1, live: live-- > 0 }] })

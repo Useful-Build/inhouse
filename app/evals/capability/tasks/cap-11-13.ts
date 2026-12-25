@@ -13,7 +13,7 @@ import type { CapEvidence, CapTask, FakeChat, Verdict } from '../types.ts'
 import { writeTouched } from './cap-07.ts'
 
 /**
- * The studio's notes as the tasks read them (test/upstreams/mcp/modern.ts STUDIO_NOTES; cap-11-13.test.ts pins this copy
+ * The studio's notes as the tasks read them (test/upstreams/mcp/modern.ts STUDIO_NOTES; cap-11-14.test.ts pins this copy
  * to that file, which the node runner can't import: its relative imports have no extension).
  */
 export const STUDIO_LINKS = {

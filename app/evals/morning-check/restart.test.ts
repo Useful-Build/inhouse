@@ -80,8 +80,6 @@ describe('restarting the build', () => {
     expect(m.w.log).toEqual(['start example-mc-a gen1', 'SIGTERM -1001', 'start example-mc-b gen2'])
     expect(m.alive()).toEqual(['example-mc-b'])
     expect(m.w.listening).toBe(2)
-    // The new build was started only after the old one had stopped answering.
-    expect(m.w.log.indexOf('start example-mc-b gen2')).toBeGreaterThan(m.w.log.indexOf('SIGTERM -1001'))
   })
 
   it('escalates to SIGKILL when the old group ignores SIGTERM, and goes on once it is gone', async () => {
@@ -115,9 +113,7 @@ describe('restarting the build', () => {
   it('refuses when something else still answers at the address before the start (an old build the runner doesn\'t own)', async () => {
     const m = machine()
     m.w.listening = 99
-    const deps = { ...m.deps, killGroup: m.deps.killGroup }
-    const build = new Build(deps)
-    await expect(build.restart('example-mc-a')).rejects.toMatchObject({ step: 'before starting' })
+    await expect(m.build.restart('example-mc-a')).rejects.toMatchObject({ step: 'before starting' })
     expect(m.w.log).toEqual([])
   })
 

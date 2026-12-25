@@ -112,7 +112,6 @@ type Shape = {
   object?: { keys: Record<string, Shape> }
 }
 
-const GID_TYPE = /^gid:\/\/shopify\/([A-Za-z]+)\/\d+$/
 
 const emptyShape = (): Shape => ({ null: false, scalars: new Set() })
 
@@ -135,7 +134,7 @@ function addValue(shape: Shape, value: unknown): void {
     return
   }
   if (typeof value === 'string') {
-    const gid = GID_TYPE.exec(value)
+    const gid = GID.exec(value)
     shape.scalars.add(gid ? `gid:${gid[1]}` : 'string')
     return
   }

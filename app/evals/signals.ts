@@ -20,3 +20,35 @@ export const signalHost = (proc: Pick<NodeJS.Process, 'on' | 'exit'> = process):
   exit: (code) => proc.exit(code),
   error: (line) => console.error(line),
 })
+
+/** Runs `run` with a deadline; a cancel (`cancel` aborting) ends it at once too, its turn's signal aborted. */
+export async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, cancel?: AbortSignal): Promise<T> {
+  const ac = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onCancel: (() => void) | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`timeout after ${ms} ms`))
+      ac.abort()
+    }, ms)
+    onCancel = () => {
+      reject(new Error('cancelled'))
+      ac.abort()
+    }
+    if (cancel?.aborted) onCancel()
+    else cancel?.addEventListener('abort', onCancel, { once: true })
+  })
+  try {
+    return await Promise.race([run(ac.signal), deadline])
+  } finally {
+    clearTimeout(timer)
+    if (onCancel) cancel?.removeEventListener('abort', onCancel)
+  }
+}
+
+/** The target with a close that runs once: every later call gets the first call's promise. */
+export function onceClose<T extends { close?(): Promise<void> }>(target: T): T {
+  let closing: Promise<void> | undefined
+  // Through then(): a close that throws at once still becomes the one promise every caller gets.
+  return { ...target, close: () => (closing ??= Promise.resolve().then(() => target.close?.())) }
+}

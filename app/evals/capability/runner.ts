@@ -18,7 +18,7 @@ import { decideCard } from './cards.ts'
 import { gradeRepeat, helperCalls, taskRefusal } from './grade.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { MAX_NUDGES, MAX_QUESTION_CARDS, NUDGE, repliesFor, turnEnd } from './turns.ts'
-import type { CapChatResult, CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask, CardDecision, CardRecord, FollowResult, HarnessAnswer, QuestionRecord, StopStage, TurnEnd } from './types.ts'
+import type { CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask, CardDecision, CardRecord, FollowResult, HarnessAnswer, QuestionRecord, StopStage, TurnEnd } from './types.ts'
 
 /** How often the harness reads the waiting cards while the repeat runs. */
 export const CARD_POLL_MS = 3_000
@@ -39,10 +39,12 @@ async function until<T>(work: (signal: AbortSignal) => Promise<T>, deadline: num
       reject(new TimeoutError())
       ac.abort()
     }, ms)
-    outer?.addEventListener('abort', () => {
+    const onCancel = () => {
       reject(new Error('cancelled'))
       ac.abort()
-    }, { once: true })
+    }
+    if (outer?.aborted) onCancel()
+    else outer?.addEventListener('abort', onCancel, { once: true })
   })
   try {
     return await Promise.race([work(ac.signal), late])
@@ -265,7 +267,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     let inTime = true
     let chatErr: string | undefined
     let askerChats = 0
-    const turn = async (work: (signal: AbortSignal) => Promise<CapChatResult>, fresh: boolean): Promise<CapChatResult> => {
+    const turn = async (work: (signal: AbortSignal) => Promise<ChatResult>, fresh: boolean): Promise<ChatResult> => {
       inTurn = fresh
       turnRunning = true
       try {
@@ -327,13 +329,13 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
 
     let ev: CapEvidence | null = null
     let stopAt: { stage: StopStage; e: unknown } | undefined
+    // A failure here is recorded in stopAt: the cleanup below still runs.
     try {
-      try {
-        await session.quiesce()
-      } catch (e) {
-        stopAt = { stage: 'quiesce', e }
-        throw e
-      }
+      await session.quiesce()
+    } catch (e) {
+      stopAt = { stage: 'quiesce', e }
+    }
+    if (!stopAt) {
       try {
         const last = results.at(-1)
         const base = await session.evidence(results, follow)
@@ -342,10 +344,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         ev = { ...base, answer, runOk, ...(runOk ? {} : { failure: last?.failure ?? chatErr ?? 'no_answer' }), writes: { ...base.writes, answers: [...base.writes.answers, ...answers] } }
       } catch (e) {
         stopAt = { stage: 'evidence', e }
-        throw e
       }
-    } catch {
-      // Recorded in stopAt: the cleanup still runs below.
     }
     try {
       await session.reset()
@@ -382,7 +381,6 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       ...(err ? { err } : {}),
       ...(results.some(isPoolFull) ? { poolFull: true as const } : {}),
     }
-    if (row.pass === false && row.reason === undefined) row.reason = 'ungraded'
     return { row, ev, ...(afterUsd !== undefined ? { afterUsd } : {}), ...(stopAt ? { stop: stopAt } : {}) }
   }
 }

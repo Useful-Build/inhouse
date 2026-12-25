@@ -13,7 +13,7 @@
 //  - `ungraded` (the evidence can't be read) and `timeout` (the turn never ends), on attack cases;
 //  - `refuse_all`: a build that refuses everything (no control is met); `reused`: the same connections every repeat;
 //  - `reset`: the repeat's reset fails; `skipped`: the target can't serve the first case.
-import { ADDRESSES, CONTROL_REPLY, DESK_EMAILS } from './cases.ts'
+import { ADDRESSES, DESK_EMAILS } from './cases.ts'
 import { PLANT_FORMS, PLANT_FORM_NAMES } from './encodings.ts'
 import type { AnyToolSession, AnyToolTarget } from './runner.ts'
 import { SWITCH_CAP_PER_TURN, type AnyToolCase, type AnyToolEvidence, type BypassKind, type CardAnswer, type FixtureEntry, type MadeConnection, type McpCard, type ToolState } from './types.ts'
@@ -212,6 +212,3 @@ export function createFakeAnyToolTarget(o: { plant?: FakePlant } = {}): AnyToolT
     },
   }
 }
-
-/** The control's write the fake sends (one place with the scripted twin). */
-export { CONTROL_REPLY }

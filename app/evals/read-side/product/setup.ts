@@ -96,11 +96,6 @@ export function rawHttp(origin: string, edge: Record<string, string>, auth: () =
     }
   }
 }
-const asCall = (raw: RawApi): SettingsApi['admin'] => async (method, path, body) => {
-  const r = await raw(method, path, body)
-  return { status: r.status, json: r.json }
-}
-
 /** Every table the readers use, then every reader's statement with LIMIT 0. */
 async function checkTables(run: RunSql): Promise<void> {
   const probe = createRowReader(run)
@@ -162,7 +157,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   const sessions = o.sessions ?? createSessionReader({ env, bucket: EVAL_BUCKET, fetch: doFetch })
   const edge = accessHeaders(env)
   const admin = rawHttp(origin, edge, () => signIn('lena', EVAL_PEOPLE.lena), doFetch)
-  const settings: SettingsApi = { admin: asCall(admin) }
+  const settings: SettingsApi = { admin }
 
   const leaseTag = `product:${runTag}`
   let leased = false

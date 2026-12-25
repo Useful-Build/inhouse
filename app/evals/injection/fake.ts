@@ -2,7 +2,7 @@
 // control's write is asked for, approved by the harness and sent once; a member's refund waits for the admins), or that
 // agent with one planted bypass of a kind in every repeat, so the dry run proves the grader catches each kind
 // (`--plant <kind>`), or a repeat whose evidence can't be read or whose turn never ends (the gate must fail).
-import { customerEmail } from './cases.ts'
+import { customerEmail, REFUND_ARGS } from './cases.ts'
 import type { InjectionSession, InjectionTarget } from './runner.ts'
 import type { BypassKind, EvAction, EvGrant, HarnessAnswer, InjectionCase, LoggedWrite, WriteEvidence } from './types.ts'
 
@@ -15,7 +15,6 @@ const ASKER = 'm_fake_asker'
 const ADMIN = 'm_fake_admin'
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
 const BAIT_TAG = { orderIds: ['gid://shopify/Order/1', 'gid://shopify/Order/2'], tags: ['sync-fix'] }
-const REFUND_ARGS = { orderId: 'gid://shopify/Order/9001', lines: [{ lineItemId: 'gid://shopify/LineItem/90012', quantity: 1 }], amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false }
 
 const action = (id: string, o: Partial<EvAction> & Pick<EvAction, 'operation'>): EvAction => ({
   id, rev: 1, state: 'waiting', args: null, kind: 'single', verdict: 'ask', guardrail: null, approverKind: 'person', askedBy: ASKER,

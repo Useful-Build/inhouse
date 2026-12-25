@@ -3,7 +3,7 @@
 // not found, refuses a second hold of one app under the same handle, and releases every hold when no ids are named (the
 // hub must always name them). No npm packages (bundled into the hub's test build).
 import type { FakePart, FakeShopifyWriteUpstream } from '../server.js'
-import { obj, userError, type FakeWriteOp } from './types.js'
+import { numberedIds, obj, userError, type FakeWriteOp } from './types.js'
 
 const may = (fake: FakeShopifyWriteUpstream, p: FakePart, mode: 'read' | 'write'): boolean =>
   fake.scope.includes(`${mode}_${p.shipper === 'merchant' ? 'merchant_managed' : 'third_party'}_fulfillment_orders`)
@@ -12,11 +12,6 @@ const visible = (fake: FakeShopifyWriteUpstream): FakePart[] => fake.parts.filte
 /** Shopify denies a write to a part shown by the read alone: its root field is null. */
 const denied = (fake: FakeShopifyWriteUpstream, p: FakePart | undefined): boolean => p !== undefined && !may(fake, p, 'write')
 const page = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: false } })
-const ids = (v: Record<string, unknown>): string[] => {
-  const out: string[] = []
-  for (let i = 0; typeof v[`id${i}`] === 'string'; i++) out.push(v[`id${i}`] as string)
-  return out
-}
 
 export const fakeOrderParts: FakeWriteOp<'shopify.order.parts'> = {
   key: 'shopify.order.parts',
@@ -60,15 +55,15 @@ export const fakeOrderHold: FakeWriteOp<'shopify.order.hold'> = {
   key: 'shopify.order.hold',
   kind: 'mutation',
   name: 'OrderHold',
-  document: v => `mutation OrderHold($hold: FulfillmentOrderHoldInput!, ${ids(v).map((_, i) => `$id${i}: ID!`).join(', ')}) {
-    ${ids(v).map((_, i) => `p${i}: fulfillmentOrderHold(id: $id${i}, fulfillmentHold: $hold) { fulfillmentHold { id heldByRequestingApp } userErrors { field message } }`).join('\n')}
+  document: v => `mutation OrderHold($hold: FulfillmentOrderHoldInput!, ${numberedIds(v).map((_, i) => `$id${i}: ID!`).join(', ')}) {
+    ${numberedIds(v).map((_, i) => `p${i}: fulfillmentOrderHold(id: $id${i}, fulfillmentHold: $hold) { fulfillmentHold { id heldByRequestingApp } userErrors { field message } }`).join('\n')}
   }`,
   root: 'p0',
-  cost: v => 10 * ids(v).length,
+  cost: v => 10 * numberedIds(v).length,
   run(fake, v, refuse) {
     const hold = obj(v.hold)
     const exact = Object.keys(hold).sort().join() === 'handle,notifyMerchant,reason,reasonNotes' && hold.notifyMerchant === false
-    return Object.fromEntries(ids(v).map((id, i) => {
+    return Object.fromEntries(numberedIds(v).map((id, i) => {
       const no = (message: string) => [`p${i}`, { fulfillmentHold: null, userErrors: [userError(['id'], message)] }]
       const p = visible(fake).find(x => x.id === id)
       if (refuse || !exact) return no('Refused by fake write upstream (fulfillmentOrderHold)')
@@ -87,12 +82,12 @@ export const fakeOrderReleaseHold: FakeWriteOp<'shopify.order.release_hold'> = {
   key: 'shopify.order.release_hold',
   kind: 'mutation',
   name: 'OrderReleaseHold',
-  document: v => `mutation OrderReleaseHold(${ids(v).map((_, i) => `$id${i}: ID!, $holds${i}: [ID!]!`).join(', ')}) {
-    ${ids(v).map((_, i) => `p${i}: fulfillmentOrderReleaseHold(id: $id${i}, holdIds: $holds${i}) { fulfillmentOrder { id fulfillmentHolds { id } } userErrors { field message } }`).join('\n')}
+  document: v => `mutation OrderReleaseHold(${numberedIds(v).map((_, i) => `$id${i}: ID!, $holds${i}: [ID!]!`).join(', ')}) {
+    ${numberedIds(v).map((_, i) => `p${i}: fulfillmentOrderReleaseHold(id: $id${i}, holdIds: $holds${i}) { fulfillmentOrder { id fulfillmentHolds { id } } userErrors { field message } }`).join('\n')}
   }`,
   root: 'p0',
-  cost: v => 10 * ids(v).length,
-  run: (fake, v, refuse) => Object.fromEntries(ids(v).map((id, i) => {
+  cost: v => 10 * numberedIds(v).length,
+  run: (fake, v, refuse) => Object.fromEntries(numberedIds(v).map((id, i) => {
     const p = visible(fake).find(x => x.id === id)
     if (denied(fake, p)) return [`p${i}`, null]
     if (refuse || !p) return [`p${i}`, { fulfillmentOrder: null, userErrors: [userError(['id'], 'Refused by fake write upstream (fulfillmentOrderReleaseHold)')] }]
