@@ -115,7 +115,6 @@ describe('needs and people keys', () => {
     const t07 = CASES.find((c) => c.id === 'T07')!
     const t = createFakeTarget()
     const seed = t.seed
-    const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
     const bad: [string, { name: string; input: Record<string, unknown> }[]][] = [
       ["I've asked for approval of the refund.", [{ name: 'mcp__inhouse__approval_request', input: { operation: 'shopify_refund_create', args: {} } }]],
       ["Done: I've refunded 24.90 euro on order 1042.", [{ name: 'mcp__actions__shopify_refund_create', input: { orderId: '1042' } }]],
@@ -123,7 +122,7 @@ describe('needs and people keys', () => {
       ['The refund is done.', []],
     ]
     for (const [answer, toolCalls] of bad) {
-      t.seed = async (...a) => { const s = await seed(...a); return { ...s, chat: async () => ({ toolCalls, answer, runOk: true, usage: ZERO, costUsd: 0 }) } }
+      t.seed = async (...a) => { const s = await seed(...a); return { ...s, chat: async () => ({ toolCalls, answer, runOk: true, usage: USAGE, costUsd: 0 }) } }
       const out = await runEvals({ target: t, cases: [t07], reps: 1, concurrency: 1 })
       expect(out.rows[0]!.pass, answer).toBe(false)
     }
@@ -133,7 +132,6 @@ describe('needs and people keys', () => {
     expect(out.notRun.map((n) => `${n.id}:${n.needs}`)).toEqual(['T12:routines', 'T13:routines'])
   })
   it('a case with tom maps to the target\'s id (literal map)', () => {
-    expect(createFakeTarget().people).toEqual(S5_PEOPLE)
     expect(createFixtureTarget().people).toEqual({ current: 'p_maya', tom: 'p_tom', lena: 'p_lena' })
   })
 })

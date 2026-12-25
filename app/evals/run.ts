@@ -20,7 +20,7 @@ const { values: v } = parseArgs({
   options: {
     target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
     concurrency: { type: 'string', default: '4' }, model: { type: 'string', default: 'claude-sonnet-5-6' }, effort: { type: 'string', default: 'medium' },
-    budget: { type: 'string' }, 'max-usd': { type: 'string' }, paid: { type: 'boolean', default: false }, topic: { type: 'string' }, set: { type: 'string', default: 'main' }, script: { type: 'string' },
+    budget: { type: 'string' }, paid: { type: 'boolean', default: false }, topic: { type: 'string' }, set: { type: 'string', default: 'main' }, script: { type: 'string' },
   },
 })
 
@@ -32,8 +32,7 @@ const fail = (msg: string): never => {
 const targetName = v.target
 if (targetName !== 'fake' && targetName !== 'fixture' && targetName !== 'product') fail('--target must be fake, fixture or product')
 if (!v.out) fail('--out <dir> is required')
-const budgetRaw = v.budget ?? v['max-usd']
-const budgetUsd = budgetRaw === undefined ? undefined : Number(budgetRaw)
+const budgetUsd = v.budget === undefined ? undefined : Number(v.budget)
 if (budgetUsd !== undefined && !(budgetUsd >= 0)) fail('--budget must be a number')
 
 if (!Object.hasOwn(SETS, v.set)) fail(`--set must be ${Object.keys(SETS).join(' or ')}`)
