@@ -441,7 +441,7 @@ describe('versions', () => {
     expect(startForPeer({ runId: 'r' }, 8)).toEqual({ start: { runId: 'r' }, dropped: [] })
   })
 
-  it.each(['auditLate', 'storeDelta'])('startForPeer and RunStart.%s: true or absent, and a v9 peer gets none', (field) => {
+  it.each(['auditLate', 'storeDelta'])('startForPeer and RunStart.%s: true or absent, and a peer at v9 gets none', (field) => {
     const start = { runId: 'r', [field]: true }
     expect(startForPeer(start, SPEED_VERSION)).toEqual({ start, dropped: [] })
     expect(startForPeer(start, 9)).toEqual({ start: { runId: 'r' }, dropped: [field] })

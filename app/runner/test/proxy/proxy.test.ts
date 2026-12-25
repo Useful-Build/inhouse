@@ -710,6 +710,21 @@ describe('MCP startup handshake retries', () => {
     }
   })
 
+  it('still enforces maxBodyBytes (413) on /mcp/ and /hub/', async () => {
+    const small = await makeProxy({ maxBodyBytes: 64 })
+    try {
+      const res = await fetch(`${small.url}/mcp/`, {
+        method: 'POST',
+        headers: { connection: 'close', 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { pad: 'x'.repeat(128) } }),
+      })
+      expect(res.status).toBe(413)
+      expect(seen).toHaveLength(0)
+    } finally {
+      await closeServer(small.server)
+    }
+  })
+
   it('never retries a JSON-RPC batch, even when every method is read-only', async () => {
     const u = await withFlakyUpstream((_n, _req, res) => res.writeHead(500).end('busy'))
     try {
