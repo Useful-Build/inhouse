@@ -15,7 +15,7 @@ export interface InhouseTool {
   readonly category: ToolCategory
   /** What the model reads: what it does, when to use it, when not to. Search words first. */
   readonly description: string
-  /** In context on every turn (the nine); the rest are found through tool search. */
+  /** In context on every turn; the rest are found through tool search. */
   readonly alwaysLoad: boolean
   /** MCP tool annotations: reads can run in parallel; forget, delete and withdraw are destructive. */
   readonly annotations: { readonly readOnlyHint?: true; readonly destructiveHint?: true }

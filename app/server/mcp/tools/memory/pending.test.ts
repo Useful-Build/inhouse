@@ -160,7 +160,7 @@ describe('a fact that still waits for its first OK (failure 6)', () => {
     const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'Gift orders go in the blue box' }))
     const elses = `That fact waits for an admin's OK, so it can't be changed here. Don't save a second one: an admin can reject it in ${LINK}.`
     for (const r of [await call(TOM, 'memory_update', { memory_id: id, text: 'Gift orders go in the red box' }), await call(TOM, 'memory_forget', { memory_id: id })]) expect(r).toMatchObject({ isError: true, text: elses })
-    expect((await call(LEO, 'memory_update', { memory_id: id, text: 'Gift orders go in the green box' })).text).toBe(`Proposed for the team with the new words (memory_id: ${id}). ${ADMIN_DECIDES} Don't rely on it until then.`)
+    expect((await call(LEO, 'memory_update', { memory_id: id, text: 'Gift orders go in the green box' })).text).toBe(`Proposed for the team with the new words (memory_id: ${id}). ${ADMIN_DECIDES} It isn't the team's rule until then. In this task, go by what the person told you.`)
     expect(await row(id)).toMatchObject({ status: 'waiting', text: 'Gift orders go in the green box', pending_text: null })
     expect((await call(LEO, 'memory_forget', { memory_id: id })).text).toBe(`Withdrawn (memory_id: ${id}). The admins won't be asked.`)
     expect(await store.waiting(200)).toEqual([])
@@ -394,7 +394,7 @@ describe('nothing about a team rule changes without a record (failure 12)', () =
 })
 
 describe('only the proposer and the admins see a proposal (failure 13)', () => {
-  const ELSES = `A change to that fact already waits for an admin's OK, so it can't be changed here. In this task, go by what the person told you. An admin decides on it in ${LINK}.`
+  const elses = (who: string) => `A change to that fact already waits for an admin's OK, so it can't be changed here.${who === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.'} An admin decides on it in ${LINK}.`
   const SHARED: Turn = { personAsking: true, othersRead: true }
   it.each<[string, string | null]>([['new words', 'UK orders ship with DPD'], ['a retirement', null]])('%s proposed by a member: nobody else, an admin included, can replace it, clear it or hear its words', async (_what, words) => {
     const id = await approved('UK orders ship with Royal Mail')
@@ -407,7 +407,7 @@ describe('only the proposer and the admins see a proposal (failure 13)', () => {
         await call(who, 'memory_update', { memory_id: id, text: 'UK orders ship with DPD' }, turn),
         await call(who, 'memory_update', { memory_id: id, text: 'UK orders ship with Royal Mail' }, turn),
         await call(who, 'memory_forget', { memory_id: id }, turn),
-      ]) expect(r).toEqual({ text: ELSES, data: { error: 'waiting_for_admin', message: ELSES }, isError: true })
+      ]) expect(r).toEqual({ text: elses(who), data: { error: 'waiting_for_admin', message: elses(who) }, isError: true })
     }
     expect(await store.byId(id)).toEqual(before)
     expect([await notices('memory_waiting'), await unread(DANA), await notices('memory_decided')]).toEqual([bellsBefore, 1, []])
@@ -452,7 +452,7 @@ describe('only the proposer and the admins see a proposal (failure 13)', () => {
 describe('words that wait already (failure 14)', () => {
   it('a member who says them again hears that they still wait, for a save and for a change', async () => {
     const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' }))
-    const still = `Proposed for the team already (memory_id: ${id}). It still waits. ${ADMIN_DECIDES} Don't rely on it until then.`
+    const still = `Proposed for the team already (memory_id: ${id}). It still waits. ${ADMIN_DECIDES} It isn't the team's rule until then. In this task, go by what the person told you.`
     expect((await call(TOM, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' })).text).toBe(still)
     expect((await call(LEO, 'memory_update', { memory_id: id, text: 'We never ship to PO boxes' })).text).toBe(still)
     expect(await row(id)).toMatchObject({ status: 'waiting' })
@@ -461,7 +461,7 @@ describe('words that wait already (failure 14)', () => {
     const id = idOf(await call(LEO, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' }))
     const before = await store.byId(id)
     expect((await call(DANA, 'memory_save', { scope: 'brand', text: 'We never ship to PO boxes' })).text)
-      .toBe(`Proposed for the team already (memory_id: ${id}). It still waits. ${YOURS} Don't rely on it until then.`)
+      .toBe(`Proposed for the team already (memory_id: ${id}). It still waits. ${YOURS} It isn't the team's rule until then. In this task, go by what the person told you.`)
     expect(await store.byId(id)).toEqual(before)
     expect(await notices('memory_decided')).toEqual([])
   })
@@ -473,7 +473,7 @@ describe('a waiting answer says who approves and where (failure 15)', () => {
     const answers = async (who: string, turn: Turn, words: string) => {
       const saved = await call(who, 'memory_save', { scope: 'brand', text: `Rule ${++k}` }, turn)
       expect(saved.text).toMatch(new RegExp(`^Proposed for the team \\(memory_id: ${idOf(saved)}\\)\\. `))
-      expect(saved.text).toContain(`). ${words} Don't rely on it until then.`)
+      expect(saved.text).toContain(`). ${words} It isn't the team's rule until then.${who === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.'}`)
       const id = await approved(`Approved rule ${k}`)
       expect((await call(who, 'memory_update', { memory_id: id, text: `Changed rule ${k}` }, turn)).text)
         .toBe(`Proposed (memory_id: ${id}). The approved words still count for the team until an admin agrees: "Approved rule ${k}". ${words}${who === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.'}`)
@@ -506,7 +506,7 @@ describe('whose proposal ends, and what is left behind (failures 16 and 17)', ()
     for (const forgotten of [true, false]) await store.setBrandForgotten({ id, forgotten, ifRev: (await store.byId(id))!.rev }, at())
     const source = async () => factLine((await store.byId(id))!).source
     expect(await source()).toBe('Dana told your Inhouse agent in a task')
-    expect((await call(LEO, 'memory_update', { memory_id: id, text: 'We close at two' })).text).toBe(`Proposed for the team with the new words (memory_id: ${id}). ${ADMIN_DECIDES} Don't rely on it until then.`)
+    expect((await call(LEO, 'memory_update', { memory_id: id, text: 'We close at two' })).text).toBe(`Proposed for the team with the new words (memory_id: ${id}). ${ADMIN_DECIDES} It isn't the team's rule until then. In this task, go by what the person told you.`)
     expect(await source()).toBe('Leo told your Inhouse agent in a task')
     await store.setBrandApproved({ id, approved: true, ifRev: (await store.byId(id))!.rev }, at())
     expect(factLine((await store.byId(id))!)).toMatchObject({ text: 'We close at two', source: 'Leo told your Inhouse agent in a task' })

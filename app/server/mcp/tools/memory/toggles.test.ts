@@ -158,7 +158,7 @@ describe('the literal cases (failures 1 to 4)', () => {
   it('the waiting answer for a save says who approves it and where', async () => {
     await reset()
     const r = await call(P1, 'memory_save', { scope: 'brand', text: 'Waiting answer fact' })
-    expect(r.content[0].text).toMatch(new RegExp(`^Proposed for the team \\(memory_id: ${savedId(r)}\\)\\. An admin approves it in \\[Settings > Team memory\\]\\(#/settings/team-memory\\)\\. Don't rely on it until then\\.`))
+    expect(r.content[0].text).toMatch(new RegExp(`^Proposed for the team \\(memory_id: ${savedId(r)}\\)\\. An admin approves it in \\[Settings > Team memory\\]\\(#/settings/team-memory\\)\\. It isn't the team's rule until then\\.`))
   })
 
   it('an admin\'s restore sends a fact to waiting; waiting facts are never found', async () => {

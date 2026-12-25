@@ -32,9 +32,11 @@ const CONFLICT = refusal('conflict', 'That fact changed while you were working o
 /** Where an admin approves what waits, newest first: the page the admins' bell opens, as a link the chat draws. It's the app's own page, no web address. */
 const TEAM_MEMORY = '[Settings > Team memory](#/settings/team-memory)'
 const SOMEONE_ELSES = refusal('waiting_for_admin', `That fact waits for an admin's OK, so it can't be changed here. Don't save a second one: an admin can reject it in ${TEAM_MEMORY}.`)
-const SOMEONE_ELSES_CHANGE = refusal('waiting_for_admin', `A change to that fact already waits for an admin's OK, so it can't be changed here. In this task, go by what the person told you. An admin decides on it in ${TEAM_MEMORY}.`)
-const waits = (what: 'fact' | 'proposal') => (what === 'fact' ? SOMEONE_ELSES : SOMEONE_ELSES_CHANGE)
-const UNTIL_THEN = "Don't rely on it until then."
+/** What to go by while a proposal waits. A routine has no person who told it anything. */
+const goBy = (scope: ToolScope) => (scope.memberId === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.')
+const untilThen = (scope: ToolScope) => `It isn't the team's rule until then.${goBy(scope)}`
+const waits = (what: 'fact' | 'proposal', scope: ToolScope) => (what === 'fact' ? SOMEONE_ELSES
+  : refusal('waiting_for_admin', `A change to that fact already waits for an admin's OK, so it can't be changed here.${goBy(scope)} An admin decides on it in ${TEAM_MEMORY}.`))
 const hasContact = (text: string) => (personalDataIn(text) !== null ? ' It has contact details.' : '')
 /** `: "the words"` of an earlier proposal, or that it was to retire the fact. */
 const earlier = (p: Pending) => (p.text === null ? ' to retire it' : `: "${p.text}"`)
@@ -69,7 +71,7 @@ const writerOf = (scope: ToolScope) => ({ memberId: scope.memberId, othersRead: 
 const whoApproves = async (scope: ToolScope, deps: ToolDeps) => (scope.othersRead !== true && await storeOf(deps).approves(scope.memberId)
   ? `Tell the person: "You can approve it here: ${TEAM_MEMORY}."`
   : `An admin approves it in ${TEAM_MEMORY}.`)
-const stillWaits = async (f: Fact, scope: ToolScope, deps: ToolDeps) => `Proposed for the team already (memory_id: ${f.id}). It still waits. ${await whoApproves(scope, deps)} ${UNTIL_THEN}`
+const stillWaits = async (f: Fact, scope: ToolScope, deps: ToolDeps) => `Proposed for the team already (memory_id: ${f.id}). It still waits. ${await whoApproves(scope, deps)} ${untilThen(scope)}`
 
 /** The memory area's handlers (composed in ../index.ts). */
 export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
@@ -107,7 +109,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const close = closestWords(await storeOf(deps).closest(scope.othersRead ? null : scope.memberId, f))
       return answer(
         (f.scope === 'brand'
-          ? `Proposed for the team (memory_id: ${f.id}).${hasContact(f.text)} ${await whoApproves(scope, deps)} ${UNTIL_THEN}`
+          ? `Proposed for the team (memory_id: ${f.id}).${hasContact(f.text)} ${await whoApproves(scope, deps)} ${untilThen(scope)}`
           : `Saved (memory_id: ${f.id}). It counts from now, for this person only.`) + close,
         { fact: shown(f) },
       )
@@ -122,7 +124,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('refused' in r) return refused(r, false)
       if ('notFound' in r) return NOT_FOUND(memory_id)
       if ('conflict' in r) return CONFLICT
-      if ('waitsForAdmin' in r) return waits(r.waitsForAdmin)
+      if ('waitsForAdmin' in r) return waits(r.waitsForAdmin, scope)
       if ('unchanged' in r) {
         if (r.unchanged.status === 'waiting') return answer(await stillWaits(r.unchanged, scope, deps), { fact: shown(r.unchanged) })
         if (r.replaced === null) return answer(`It already says that, nothing changed (memory_id: ${memory_id}).`, { fact: shown(r.unchanged) })
@@ -132,14 +134,14 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('proposed' in r) {
         await bells(deps).somethingWaits(scope.nowMs)
         return answer(
-          `Proposed (memory_id: ${memory_id}). The approved words still count for the team until an admin agrees: "${r.proposed.text}". ${await whoApproves(scope, deps)}${scope.memberId === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.'}${replacedBy(r.replaced)}${hasContact(t)}`,
+          `Proposed (memory_id: ${memory_id}). The approved words still count for the team until an admin agrees: "${r.proposed.text}". ${await whoApproves(scope, deps)}${goBy(scope)}${replacedBy(r.replaced)}${hasContact(t)}`,
           { fact: { ...shown(r.proposed), proposed: t } },
         )
       }
       const f = r.updated
       return answer(f.scope === 'person'
         ? `Changed (memory_id: ${f.id}).`
-        : `Proposed for the team with the new words (memory_id: ${f.id}). ${await whoApproves(scope, deps)} ${UNTIL_THEN}`, { fact: shown(f) })
+        : `Proposed for the team with the new words (memory_id: ${f.id}). ${await whoApproves(scope, deps)} ${untilThen(scope)}`, { fact: shown(f) })
     },
   }),
 
@@ -150,7 +152,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const r = await storeOf(deps).forget({ ...writerOf(scope), id: memory_id })
       if ('notFound' in r) return NOT_FOUND(memory_id)
       if ('conflict' in r) return CONFLICT
-      if ('waitsForAdmin' in r) return waits(r.waitsForAdmin)
+      if ('waitsForAdmin' in r) return waits(r.waitsForAdmin, scope)
       if ('proposed' in r) {
         await bells(deps).somethingWaits(scope.nowMs)
         return answer(
