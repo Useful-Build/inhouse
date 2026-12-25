@@ -382,6 +382,12 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     expect(out).toBe('See [secret:known]')
     expect(out).not.toContain('example.test')
   })
+  it('reads brackets around a word that names no scrub kind as ordinary text', () => {
+    const KNOWN = 'plum_orchard_lane'
+    expect(helperSummary(`The note says [secret:${KNOWN}] here. More.`, [KNOWN])).toBe('The note says [secret:[secret:credential]] here.')
+    expect(helperSummary('See [secret:garden](https://example.test/private) here. More.')).toBe('See secret:garden here.')
+    expect(helperSummary('See [secret:known](https://example.test/a) here. More.')).toBe('See [secret:known](https://example.test/a) here.')
+  })
   it('scrubs a known secret split by markdown before taking its first sentence', () => {
     const KNOWN = 'top! secretvalue-9f8e7d6c5b'
     const out = helperSummary('Leaked top! **secretvalue-9f8e7d6c5b** here. More.', [KNOWN])!

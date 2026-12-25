@@ -1,7 +1,8 @@
 // The scrubber's known values and percent-decoding (scrub.ts): the needles a value the Worker holds is found by, a
 // value a size cap cut short, and the decoded view with where each character came from and how deep it was encoded.
 
-export const MARKER_START = '[secret:'
+import { clearOfMarkers, MARKER_SOURCE } from './scrub-marker.ts'
+
 /** Values the Worker holds shorter than this are ignored: they would eat ordinary words. */
 export const MIN_KNOWN_LENGTH = 8
 /** Percent-encoding undone at most this many times: an encoded value in a redirect URL inside a redirect URL. */
@@ -20,13 +21,6 @@ export interface CutNeedle {
 }
 
 // ---------- known values ----------
-
-/** A needle that ends with the start of a marker could match across one on the next scrub. Never a real secret. */
-const touchesMarker = (needle: string): boolean => {
-  if (needle.includes(MARKER_START)) return true
-  for (let i = 1; i < MARKER_START.length; i++) if (needle.endsWith(MARKER_START.slice(0, i))) return true
-  return false
-}
 
 /** What decoding `text` once, twice and three times makes of it, as the scan's decoded view would. */
 function decodings(text: string): string[] {
@@ -57,6 +51,11 @@ function utf8Escaped(value: string): string[] {
  */
 export function knownNeedles(known: readonly string[], utf8 = true): string[] {
   const needles = new Set<string>()
+  const add = (form: string): void => {
+    const needle = clearOfMarkers(form)
+    // One made shorter holds the minimum too, or a value's few characters before a `[` would replace a word anywhere.
+    if (needle !== null && (needle === form || needle.length >= MIN_KNOWN_LENGTH)) needles.add(needle)
+  }
   for (const value of known) {
     if (typeof value !== 'string' || value.length < MIN_KNOWN_LENGTH) continue
     const decoded = percentDecoded(value)
@@ -70,11 +69,11 @@ export function knownNeedles(known: readonly string[], utf8 = true): string[] {
       }
       // The value and its decoded text, each in every escaping, go at any length: a value holding `%40` may be an encoded
       // password, and its decoded text (`p%40ss12` is `p@ss12`) is the secret wherever it stands.
-      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
+      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) add(needle)
       // A literal `%XX` in a form is also decoded with the text around it, so each form also goes as the scan will read
       // it. Those readings hold the minimum: one decoded short (`%2541%2541%2541` read as `AAA`) would replace a word.
       for (const needle of forms.flatMap(decodings).flatMap((f) => [f, f.replaceAll(' ', '+')])) {
-        if (needle.length >= MIN_KNOWN_LENGTH && !touchesMarker(needle)) needles.add(needle)
+        if (needle.length >= MIN_KNOWN_LENGTH) add(needle)
       }
     }
   }
@@ -140,7 +139,7 @@ export function needleIndex(needles: readonly string[]): NeedleIndex {
   return index
 }
 
-const MARKER = /\[secret:[a-z_]{1,24}\]/g
+const MARKER = new RegExp(MARKER_SOURCE, 'g')
 
 /**
  * For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). A needle
@@ -160,7 +159,7 @@ export function needleReach(text: string, index: NeedleIndex): Int32Array {
     // The longest needle ending here starts first; later ends are further, so each write only raises a start's reach.
     if (index.longest[node]! > 0) reach[i + 1 - index.longest[node]!] = i + 1
   }
-  if (text.includes(MARKER_START)) for (const m of text.matchAll(MARKER)) reach.fill(0, m.index + 1, m.index + m[0].length)
+  for (const m of text.matchAll(MARKER)) reach.fill(0, m.index + 1, m.index + m[0].length)
   for (let i = 1; i < text.length; i++) reach[i] = Math.max(reach[i]!, reach[i - 1]!)
   return reach
 }
@@ -193,7 +192,7 @@ export function merged<S extends { start: number; end: number; kind: string }>(s
   return out
 }
 
-const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
+const TRAILING_MARKER = new RegExp(`${MARKER_SOURCE}$`)
 const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
 
 /**
