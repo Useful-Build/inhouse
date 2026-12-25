@@ -1,0 +1,68 @@
+// The runner's real root and real session processes (keep-session fixture) on a clock that can jump: a new chat's first
+// message sent N seconds after its first key, asked for once ("before") or again every 35 s ("after").
+// Run: copy to runner/test/run/zz-real-root.test.ts, then in runner/: OUT=<file> npx vitest run test/run/zz-real-root.test.ts
+import { appendFileSync } from 'node:fs'
+import { afterEach, it } from 'vitest'
+import { PROTOCOL_VERSION, type RunStart } from '../../../shared/protocol/index.ts'
+import { COLD_WHY_HEADER, PRESTART_TOKEN_HEADER, PRESTART_STAMP_HEADER } from '../../../shared/protocol/spare.ts'
+import { protocolHeaders, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { spawnFixture } from './support/test-seams.ts'
+
+function jumpClock() {
+  let offset = 0
+  const now = () => Date.now() + offset
+  const live = new Map<number, { at: number; fn: () => void; h: NodeJS.Timeout }>()
+  let id = 0
+  const arm = (k: number, at: number, fn: () => void) => live.set(k, { at, fn, h: setTimeout(() => { live.delete(k); fn() }, Math.max(0, at - now())) })
+  return { now, timers: { now, setTimeout: (fn: () => void, ms: number) => (arm(++id, now() + ms, fn), id), clearTimeout: (h: unknown) => { const t = live.get(h as number); if (t) { clearTimeout(t.h); live.delete(h as number) } } },
+    jump(ms: number) {
+      const end = now() + ms
+      for (;;) {
+        const next = [...live].filter(([, t]) => t.at <= end).sort(([, a], [, b]) => a.at - b.at)[0]
+        if (!next) break
+        offset += Math.max(0, next[1].at - now()); clearTimeout(next[1].h); live.delete(next[0]); next[1].fn()
+      }
+      offset += Math.max(0, end - now())
+      for (const [k, t] of [...live]) { clearTimeout(t.h); arm(k, t.at, t.fn) }
+    } }
+}
+const OUT = process.env.OUT!
+const say = (o: unknown) => appendFileSync(OUT, JSON.stringify(o) + '\n')
+const roots: TestRoot[] = []
+afterEach(async () => { for (const r of roots.splice(0)) await r.close() })
+const STAMP = 'a'.repeat(64)
+async function make() {
+  const c = jumpClock(); let spawned = 0
+  const root = await startTestRoot(spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ }), { sessionKeep: true, sessionPrestart: true, timers: c.timers, runTimeoutMs: 3_600_000 })
+  roots.push(root)
+  const launch = (s: RunStart, expect?: RunStart['expect']) => {
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, toolStamp: _s, ...l } = s
+    return { ...l, ...(expect ? { expect } : {}) }
+  }
+  const signal = async (s: RunStart, expect?: RunStart['expect']) => {
+    const n = root.logs.filter(l => l.type === 'spare_started').length; const rf = root.logs.filter(l => l.type === 'spare_refreshed').length
+    const res = await fetch(`${root.url}/spares`, { method: 'POST', headers: { ...protocolHeaders, [PRESTART_TOKEN_HEADER]: 'tok_prestart_0123456789', [PRESTART_STAMP_HEADER]: STAMP }, body: JSON.stringify(launch(s, expect)) })
+    const a = await res.json() as Record<string, unknown>
+    if (a.started && root.logs.filter(l => l.type === 'spare_refreshed').length === rf) await waitFor(() => root.logs.filter(l => l.type === 'spare_started').length > n, 'spare')
+    return a
+  }
+  const send = async (s: RunStart) => {
+    const sp = spawned; const reads = root.egress.listReads.length; const us = root.users.allocated.length
+    const ev = await postRun(root, s, PROTOCOL_VERSION, { [COLD_WHY_HEADER]: '1' })
+    const t = (ev.at(-1) as { timing?: Record<string, unknown> }).timing
+    return { cold: spawned > sp, users: root.users.allocated.length - us, reads: root.egress.listReads.length - reads, spare_why: t?.spare_why, cold_why: t?.cold_why, end: ev.at(-1)!.type }
+  }
+  return { root, c, signal, send, spawned: () => spawned }
+}
+
+it('sends after N seconds', async () => {
+  for (let run = 1; run <= 5; run++) for (const kind of ['before', 'after']) for (const secs of [10, 55, 61, 90, 180, 300]) {
+    const m = await make()
+    const s = runStart({ prompt: 'one', keepSession: true, toolStamp: STAMP })
+    await m.signal(s)
+    let left = secs
+    if (kind === 'after') for (; left > 35; left -= 35) { m.c.jump(35_000); await m.signal(s) }
+    m.c.jump(left * 1000)
+    say({ case: 'real root', run, kind, secs, ...await m.send(s), processes: m.spawned(), refreshed: m.root.logs.filter(l => l.type === 'spare_refreshed').length })
+  }
+}, 240_000)

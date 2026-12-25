@@ -1,0 +1,39 @@
+// What one `prepare` signal costs in the brand's object: D1 round trips over the shipped reads, and the object's rows written.
+// Run: copy to server/do/brand-agent/zz-signal.test.ts, then in app/: npx vitest run server/do/brand-agent/zz-signal.test.ts
+import { env } from 'cloudflare:workers'
+import { it } from 'vitest'
+import { skillFiles } from '../../brand-skills/store.ts'
+import { chatStore } from '../../db/chats.ts'
+import { openStores } from '../../db/stores.ts'
+import { resolveTurnSettings } from '../../api/runs.ts'
+import { turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
+import { countingD1 } from '../../testing/counting-d1.ts'
+import { inAgent, MEMBER, OTHER, settle } from '../../testing/brand-agent/core-harness.ts'
+import { actionsOn } from './asks.ts'
+
+const hub = { listAccounts: async () => ({ ok: true as const, value: [] }), listWriteTools: async () => ({ ok: true as const, value: [] }), listConnections: async () => ({ ok: true as const, value: [] }) }
+it('one signal', async () => {
+  const d1 = countingD1(env.DB)
+  const stores = openStores({ DB: d1.db, FILES: env.FILES, AUDIT_HASH_KEY: env.AUDIT_HASH_KEY })
+  const read = { ownerOf: (id: string) => chatStore({ db: d1.db }).ownerOf(id), settings: (id: string) => resolveTurnSettings(stores.settings, id) }
+  await inAgent(async h => {
+    const one = async (what: string, member = MEMBER) => {
+      const b = { ...d1.n }; const calls = h.pool.calls.length; const tokens = h.sql.exec('SELECT 1 FROM run_tokens').toArray().length
+      const outcome = await h.core.prepareChat(member, 'c-new', 'sonnet', read)
+      console.log('@@', JSON.stringify({ case: 'signal cost', what, outcome, d1: d1.n.reads - b.reads, inARow: d1.n.inARow - b.inARow, d1Writes: d1.n.writes - b.writes, toRunner: h.pool.calls.slice(calls).filter(c => c.method === 'prestart').length, tokensMinted: h.sql.exec('SELECT 1 FROM run_tokens').toArray().length - tokens }))
+    }
+    await one('first')
+    await one('again within 30 s (dropped)')
+    h.clock.now += 35_000
+    await one('35 s later')
+    // The person's allowance spent elsewhere, then a real send: admitted and placed at once.
+    for (let i = 0; i < 6; i++) await h.core.prepareChat(OTHER, `c-other-${i}`, 'sonnet', read)
+    await one('allowance spent', OTHER)
+    const sent = await h.submit('c-send', 'key-send0001', { member: OTHER })
+    await settle()
+    console.log('@@', JSON.stringify({ case: 'send with the allowance spent', admitted: 'turnId' in sent, placed: 'turnId' in sent && h.pool.calls.some(c => c.method === 'place' && (c.args[0] as { runId: string }).runId === sent.turnId) }))
+  }, {
+    systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps({ DB: d1.db, HUB_CONNECT: hub }, run ?? null), turnId, web),
+    brandSkills: ownerId => skillFiles(d1.db, ownerId), actionsOn: () => actionsOn(d1.db),
+  })
+})

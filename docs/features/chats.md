@@ -2270,8 +2270,11 @@ Chat: a chat's session starts before its next message
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
-            nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s for
-            each chat from a tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
+            nothing typed) on the open socket when the page opens and while the person types, at most once per 35 s for
+            each chat from a tab (over the server's 30 s, so none is dropped for arriving early). A new chat's session so
+            stays for as long as its first message is being written; one left untouched for over 60 s after its last signal is
+            gone, and the first question starts fresh unless a later key has asked again. A started chat's page asks on
+            open and on the first key only (its session waits 15 min). A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s for each chat and, per person, 4 in a row and then one per 30 s
             (so three tasks opened in a row are each started ahead), only for an id with no chat or the caller's own chat with no
             turn, asks a runner already up to start a spare (the chat's first launch, with a prestart token that only connects
             and lists its tool servers) and, once one started, holds the id for that person for 60 s (another person's first send naming it
@@ -2297,7 +2300,7 @@ Chat: a chat's session starts before its next message
             as a kept process would (15 min). Off: as before
   Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
             cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
-            stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, the caps, whose place a new task takes, short memory, one process a
+            stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, a message written for up to 5 minutes, the caps, whose place a new task takes, short memory, one process a
             chat, the launch, keep and resume rules, switch off), runner/test/run/kept-table.property.test.ts (opens, sends, finishes, expiries, displacements and restarts in any order:
             never over a cap, never a busy process ended, never another task's), runner/test/run/session-spare.test.ts (the session core's
             spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
@@ -2305,8 +2308,9 @@ Chat: a chat's session starts before its next message
             start's, v1 and smoke sockets, a bad id, once per 30 s a chat and 4 in a row a person, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
             the hold refusing another's send, no chat row left, the switch off; the tool stamp sent with the page's ask, none with a released answer's), runner/test/run/kept-lists.test.ts and spare.test.ts (an equal stamp reads no list at the first turn: each server listed once; any other reads them), server/do/runner/pool.test.ts and
             runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped; a container the keep-warm started
-            is asked at once, up and exit reports in any order), server/do/brand-agent/prestart-hold.property.test.ts (a person's signals over any gaps), src/state/prestart.test.ts
-            (the id the first question takes, once per 30 s a chat, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
+            is asked at once, up and exit reports in any order), server/do/brand-agent/prestart-hold.property.test.ts (a person's signals over any gaps), src/components/Composer.test.ts (five minutes of typing asks every 35 s, none while idle or on
+            an emptied field, a started chat once), src/state/prestart.test.ts
+            (the id the first question takes, once per 35 s a chat, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
             after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
             `container.launch_differs`) and, on every turn, whether a session was ready and why not (`ready`, `container.cold_why`) in
@@ -2322,9 +2326,11 @@ Chat: a chat's session starts before its next message
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
             a test; new chats opened faster than the person's signals come back (4 in a row, then one per 30 s), or past the 3 sessions a person may have waiting, start fresh; a first send that is
             admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a kept
-            process pushed out of a full container (16 waiting) gets no resumed spare; a resumed spare outlives its 60 s
+            process pushed out of a full container (16 waiting) gets no resumed spare; a resumed spare, or a
+            new chat's kept waiting by typing, outlives its 60 s
             prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
-            connects that server again under the turn's token
+            connects that server again under the turn's token; with 4 people each writing a new task for minutes, a fifth
+            person's new task starts fresh until one of them sends (4 sessions started ahead per container)
 
 Chat: what the agent says about searches, files, paid steps and its own work
   Path:     any task -> the agent's answer; a request that needs an approval -> the card

@@ -8,7 +8,10 @@
 //  - typed words close the box (or spaces alone open it);
 //  - a card restored without its words ('' until they load) takes focus when they arrive, or lets a send out bare;
 //  - a press on a file's remove in the open box lets the field blur (Safari, which won't focus the button, then closes
-//    the empty box and takes the row away before the click).
+//    the empty box and takes the row away before the click);
+//  - a first message that takes minutes to write asks for its session once, so the session is gone by Send (it waits
+//    60 s); or it asks on every key, on an emptied field, or while nobody types; or a started chat, whose session waits
+//    15 minutes, asks again and again.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -22,7 +25,7 @@ vi.stubGlobal('localStorage', {
 vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 
-const { demo } = await import('../agent')
+const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { Composer } = await import('./Composer')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
@@ -182,5 +185,67 @@ describe('focus requests while mounted', () => {
     act(() => { useUi.getState().setComposerText('Second question', { focus: true }) })
     expect(document.activeElement).toBe(field())
     expect([field().selectionStart, field().selectionEnd]).toEqual(['Second question'.length, 'Second question'.length])
+  })
+})
+
+describe('the session asked for ahead while a message is written', () => {
+  const SECOND = 1_000
+  let now = 1_800_000_000_000
+  let began = 0
+  let asked: number[] = []
+  const at = () => asked.map(t => (t - began) / SECOND)
+  beforeEach(() => {
+    // Past every earlier ask: prestart.ts remembers them between tests.
+    now += 3_600_000
+    began = now
+    asked = []
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    // The demo client has none.
+    Object.assign(agent, { prepareChat: () => { asked.push(now); return true } })
+  })
+  afterEach(() => { Object.assign(agent, { prepareChat: undefined }) })
+
+  const setField = (v: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), v)
+    field().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  /** One key a second, `seconds` of them, after what's in the field. */
+  const type = (seconds: number) => { for (let i = 0; i < seconds; i++) { setField(`${field().value}x`); now += SECOND } }
+  async function mountChat() {
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Composer, { variant: 'chat', showToolsLabel: true }))))
+  }
+
+  test("five minutes of typing on Today asks every 35 s, so the new chat's 60 s session never runs out", async () => {
+    await mount()
+    expect(at()).toEqual([])
+    type(300)
+    expect(at()).toEqual([0, 35, 70, 105, 140, 175, 210, 245, 280])
+  })
+
+  test('a new task asks on open and every 35 s of typing', async () => {
+    act(() => useUi.setState({ page: 'chats', fresh: true, chatDraft: '' }))
+    await mountChat()
+    expect(at()).toEqual([0])
+    type(100)
+    expect(at()).toEqual([0, 35, 70])
+  })
+
+  test('nothing is asked while nobody types, nor by emptying the field; the next key asks', async () => {
+    await mount()
+    type(5)
+    now += 300 * SECOND
+    expect(at()).toEqual([0])
+    setField('')
+    expect(at()).toEqual([0])
+    type(1)
+    expect(at()).toEqual([0, 305])
+  })
+
+  test("a started chat's session waits 15 minutes: typing in it asks once", async () => {
+    act(() => useUi.setState({ page: 'chats', fresh: false, chatId: agent.read().chat.chats[0]!.id, chatDraft: '' }))
+    await mountChat()
+    type(100)
+    expect(at()).toEqual([0])
   })
 })

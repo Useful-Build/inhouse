@@ -1,0 +1,5 @@
+{"case":"signal cost","what":"first","outcome":"started","d1":8,"inARow":2,"d1Writes":0,"toRunner":1,"tokensMinted":1}
+{"case":"signal cost","what":"again within 30 s (dropped)","outcome":"rate_limited","d1":0,"inARow":0,"d1Writes":0,"toRunner":0,"tokensMinted":0}
+{"case":"signal cost","what":"35 s later","outcome":"started","d1":8,"inARow":2,"d1Writes":0,"toRunner":1,"tokensMinted":1}
+{"case":"signal cost","what":"allowance spent","outcome":"rate_limited","d1":0,"inARow":0,"d1Writes":0,"toRunner":0,"tokensMinted":0}
+{"case":"send with the allowance spent","admitted":true,"placed":true}
