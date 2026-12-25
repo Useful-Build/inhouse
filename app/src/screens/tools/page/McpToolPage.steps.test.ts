@@ -56,7 +56,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
-const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
 const NOW = Date.now()
 const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
 const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
@@ -561,4 +561,37 @@ describe('Remove', () => {
     expect(host.querySelector('[data-mcp-tool="mcp:larkdesk"]')).not.toBeNull()
     expect(button('Remove')?.disabled).toBe(false)
   })
+})
+
+test('a sign-in that also goes to another host opens the connect dialog, which names it, from Sign in again and Sign in to alike', async () => {
+  const destinations = { ...SIGNIN, token: 'https://tokens.example.net/token' }
+  for (const [state, action] of [['waiting_signin', 'Sign in to Kestrel Desk'], ['sign_in_again', 'Sign in again']] as const) {
+    fake.go.mockClear()
+    fake.read.mockResolvedValue(detailOf({ state, destinations }))
+    await show({ state })
+    await press(action)
+    expect(fake.go, action).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+  }
+  expect(fake.startSignIn).not.toHaveBeenCalled()
+  expect(fake.toast).not.toHaveBeenCalled()
+})
+
+test('a connected tool that needs one more permission signs in again: at once, or in the connect dialog when another host is to be named', async () => {
+  const { takeSignInAgain } = await import('../connect/pending')
+  takeSignInAgain('')
+  fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+  fake.read.mockResolvedValue(detailOf({ state: 'live' }))
+  await show({ state: 'live', stepUp: true })
+  await press('Sign in again')
+  expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
+  expect(fake.go).not.toHaveBeenCalled()
+  expect(takeSignInAgain('kestreldesk')).toBe(false)
+  act(() => root.unmount()); root = createRoot(host)
+  fake.leave.mockClear()
+  fake.read.mockResolvedValue(detailOf({ state: 'live', destinations: { ...SIGNIN, token: 'https://tokens.example.net/token' } }))
+  await show({ state: 'live', stepUp: true })
+  await press('Sign in again')
+  expect(fake.leave).not.toHaveBeenCalled()
+  expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+  expect(takeSignInAgain('kestreldesk')).toBe(true)
 })

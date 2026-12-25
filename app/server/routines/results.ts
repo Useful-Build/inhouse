@@ -6,7 +6,7 @@ import type { ModelStop } from '../../shared/today-cards.ts'
 import { PACK_ROUTINES } from '../packs/routines.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import type { FieldValues } from '../activity/fields.ts'
-import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
+import type { BrandAgentRpc, TurnEndPayload } from '../do/brand-agent/ports.ts'
 import type { ConnectGateway, ReadGateway } from '../../hub/index/contract.ts'
 import type { SlotRow } from './rows.ts'
 import type { FiguresRepick } from '../today/figures-task.ts'
@@ -100,6 +100,8 @@ export interface ResultContext {
   runId: string
   /** Which tasks have the agent at work, for the fixes a check may close; needed as soon as one is open. */
   tasks?: FixTasks
+  /** The BrandAgent's record of which of a turn's tools never answered; without it, no call is known to have failed. */
+  outcomes?: Pick<BrandAgentRpc, 'failedTools'>
 }
 
 /** A pack's system routine, by its saved names (`prompt_ref` and result kind). */

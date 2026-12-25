@@ -448,6 +448,8 @@ export interface BrandAgentRpc {
   submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
   /** Which of these chats the agent is at work in: a live run (a turn, or a job between two), or a check-back that is due. */
   busyChats(chatIds: string[]): Promise<string[]>
+  /** The tools a turn called without one answer: a call of it failed, and none is known to have worked. By the SDK's names. */
+  failedTools(turnId: string): Promise<string[]>
   interrupt(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   stop(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   pause(by: Actor): Promise<PauseState>
@@ -474,8 +476,8 @@ export interface BrandAgentRpc {
   warmup(): Promise<{ ok: true } | Refusal>
   /** The egress's audit route (8.7): the redacted `tool_calls` row, keyed `(turnId, n)`. */
   writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void>
-  /** Whether this memory write came from the person alone, nothing from outside read before it (said.ts). True once. */
-  saidAlone(turnId: string, toolUseId: string): Promise<boolean>
+  /** What the person typed, when this memory write came from them alone, nothing from outside read before it (said.ts); else null. Given once. */
+  saidAlone(turnId: string, toolUseId: string): Promise<string | null>
   /**
    * Schedules `{ id, kind, dueAtMs: dueAtMs ?? now }` (a past `dueAtMs` means now; `schedule()`, so any payload the task
    * had is dropped). Throws for an unregistered kind, or an id another kind's task holds.

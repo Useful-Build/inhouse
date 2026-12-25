@@ -32,7 +32,7 @@ const CONFLICT = refusal('conflict', 'That fact changed while you were working o
 const SOMEONE_ELSES = refusal('waiting_for_admin', "That fact waits for an admin's OK, so it can't be changed here. Don't save a second one: an admin can reject it in Settings > Team memory.")
 const SOMEONE_ELSES_CHANGE = refusal('waiting_for_admin', "A change to that fact already waits for an admin's OK, so it can't be changed here. In this task, go by what the person told you. An admin decides on it in Settings > Team memory.")
 const waits = (what: 'fact' | 'proposal') => (what === 'fact' ? SOMEONE_ELSES : SOMEONE_ELSES_CHANGE)
-const STILL_WAITS = (f: Fact) => `It's saved already and still waits for an admin's OK (memory_id: ${f.id}), so don't rely on it until then.`
+const STILL_WAITS = (f: Fact) => `Proposed for the team already (memory_id: ${f.id}). It still waits for an admin's OK in Settings > Team memory, so don't rely on it until then.`
 /** `: "the words"` of an earlier proposal, or that it was to retire the fact. */
 const earlier = (p: Pending) => (p.text === null ? ' to retire it' : `: "${p.text}"`)
 const replacedBy = (p: Pending | null) => (p === null ? '' : ` It replaces an earlier proposal${earlier(p)}.`)
@@ -61,16 +61,16 @@ const bells = (deps: ToolDeps) => memoryNotices({ db: deps.db })
 const readerOf = (scope: ToolScope) => (scope.othersRead ? SYSTEM_MEMBER_ID : scope.memberId)
 const hidden = async (scope: ToolScope, deps: ToolDeps, id: string) => scope.othersRead === true && (await storeOf(deps).byId(id))?.scope !== 'brand'
 /**
- * Who writes. Their own words: the person's own message (no check-back, job step or routine), in a chat nobody else reads,
- * with nothing from outside read before this call.
+ * Who writes. `typed`: the person's own message (no check-back, job step or routine), in a chat nobody else reads, with
+ * nothing from outside read before this call.
  */
 const writerOf = async (scope: ToolScope, deps: ToolDeps) => ({
   memberId: scope.memberId, othersRead: scope.othersRead === true, nowMs: scope.nowMs, requestId: scope.requestId,
-  ownWords: scope.personAsking === true && scope.othersRead !== true && deps.saidAlone !== undefined && await deps.saidAlone(scope),
+  typed: (scope.personAsking === true && scope.othersRead !== true ? await deps.saidAlone?.(scope) : null) ?? undefined,
 })
-/** After a team write: the admins' bell settles if nothing waits any more, and whoever's proposal it ended hears how (`approved`: it is what they asked for). */
-async function settled(scope: ToolScope, deps: ToolDeps, was: Fact, now: Fact, approved: boolean): Promise<void> {
-  if (was.status === 'waiting' || was.pending !== null) await bells(deps).decided(was, { approved, by: scope.memberId, nowMs: scope.nowMs, now })
+/** After a team write: the admins' bell settles if nothing waits any more, and whoever's proposal it ended hears how (`ended`: whether it is what they asked for, or that a newer proposal took its place). */
+async function settled(scope: ToolScope, deps: ToolDeps, was: Fact, now: Fact, ended: boolean | 'replaced'): Promise<void> {
+  if (was.status === 'waiting' || was.pending !== null) await bells(deps).decided(was, { approved: ended, by: scope.memberId, nowMs: scope.nowMs, now })
   await bells(deps).settleWaiting(scope.nowMs)
 }
 
@@ -115,8 +115,8 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
           ? f.status === 'active'
             ? `Saved for the team (memory_id: ${f.id}). It counts from now.`
             : hasContact
-              ? `Saved for the team (memory_id: ${f.id}). It has contact details, so it waits for an admin's OK; don't rely on it until then.`
-              : `Saved for the team (memory_id: ${f.id}). It waits for an admin's OK, so don't rely on it until then.`
+              ? `Proposed for the team (memory_id: ${f.id}). It has contact details, so it waits for an admin's OK in Settings > Team memory; don't rely on it until then.`
+              : `Proposed for the team (memory_id: ${f.id}). It waits for an admin's OK in Settings > Team memory, so don't rely on it until then.`
           : `Saved (memory_id: ${f.id}). It counts from now, for this person only.`) + close,
         { fact: shown(f) },
       )
@@ -139,7 +139,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         return answer(`It already says that (memory_id: ${memory_id}), so the earlier proposal is taken back${earlier(r.replaced)}.`, { fact: shown(r.unchanged) })
       }
       if ('proposed' in r) {
-        if (r.replaced !== null) await settled(scope, deps, r.was, r.proposed, false)
+        if (r.replaced !== null) await settled(scope, deps, r.was, r.proposed, 'replaced')
         await bells(deps).somethingWaits(scope.nowMs)
         const contact = personalDataIn(t) !== null ? ' It has contact details, so an admin always checks it.' : ''
         return answer(
@@ -148,7 +148,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         )
       }
       const f = r.updated
-      if (f.status === 'waiting') return answer(`Changed (memory_id: ${f.id}). It still waits for an admin's OK.`, { fact: shown(f) })
+      if (f.status === 'waiting') return answer(`Proposed for the team with the new words (memory_id: ${f.id}). It still waits for an admin's OK in Settings > Team memory.`, { fact: shown(f) })
       if (f.scope === 'person') return answer(`Changed (memory_id: ${f.id}).`, { fact: shown(f) })
       await settled(scope, deps, r.was, f, r.was.pending === null || r.was.pending.text === f.text)
       return answer(`Changed (memory_id: ${f.id}). It counts from now.${r.replaced?.text === f.text ? '' : replacedBy(r.replaced)}`, { fact: shown(f) })
@@ -164,7 +164,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('conflict' in r) return CONFLICT
       if ('waitsForAdmin' in r) return waits(r.waitsForAdmin)
       if ('proposed' in r) {
-        if (r.replaced !== null) await settled(scope, deps, r.was, r.proposed, false)
+        if (r.replaced !== null) await settled(scope, deps, r.was, r.proposed, 'replaced')
         await bells(deps).somethingWaits(scope.nowMs)
         return answer(
           `Proposed to the admins (memory_id: ${memory_id}). The fact still counts until one agrees. Tell the person so in a few words.${replacedBy(r.replaced)}`,

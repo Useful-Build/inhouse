@@ -33,7 +33,7 @@ import { openOutbox } from '../outbox/store.ts'
 import { pendingRetry } from '../routines/retry.ts'
 import { intlZone } from '../routines/slots.ts'
 import { MORNING_CHECK_ROUTINE, SUMMARY_CHAT } from './ids.ts'
-import { brandZone } from './result.ts'
+import { brandZone, isKept, keptWords } from './result.ts'
 import { todayStore } from './store.ts'
 import { storedSkippedTools } from './view.ts'
 import { gapsOfSummary } from './words.ts'
@@ -64,7 +64,7 @@ export type CheckEnd = { state: 'read'; unread: readonly string[]; partial: bool
 
 /**
  * The post: the count as its bold line and a line each; a quiet day is one plain line (its title and text are the same).
- * `lines` are what the day's check found. A fix still open from an earlier day (`openFixes`) isn't, so it's only counted
+ * `lines` are what the day's check found and the cards it kept unread. A fix still open from an earlier day (`openFixes`) isn't, so it's only counted
  * at the end, and a check with no result has no lines. What the team's rules left out of the check (`leftOut`) is the last
  * line, and a day a rule left out something urgent never reads as a quiet one.
  */
@@ -124,7 +124,8 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
     log('too_late')
     return { done: true }
   }
-  if (intlZone(await brandZone(db))(nowMs).date !== date) return late()
+  const zone = intlZone(await brandZone(db))
+  if (zone(nowMs).date !== date) return late()
   const again = (why: string, waitedToMs: number | undefined): TaskResult => {
     log('waiting', { why })
     ctx.scheduler.schedule({ id: task.id, kind: SUMMARY_TASK, dueAtMs: Math.max(nowMs, waitedToMs ?? 0) + AGAIN_MS, ...(waitedToMs === undefined ? {} : { payload: { waitedToMs } satisfies Waited }) })
@@ -158,13 +159,19 @@ export async function todaySummary(task: DueTask, ctx: SummaryContext): Promise<
 
   // Which cards are on Today is Today's own answer. What each fix is doing isn't part of it, so nobody is asked.
   const today = await todayStore({ db, tasks: { busyChats: async () => [] } }).read(nowMs)
-  const stored = await all<{ id: string; local_date: string; item_json: string }>(db, stmt('SELECT id, local_date, item_json FROM today_items WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(today.items.map(i => i.id))))
+  const stored = await all<{ id: string; local_date: string; item_json: string; claimed_at_ms: number; found_claimed_at_ms: number | null }>(db, stmt('SELECT id, local_date, item_json, claimed_at_ms, found_claimed_at_ms FROM today_items WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(today.items.map(i => i.id))))
   const byId = new Map(stored.map(r => [r.id, r]))
   // A status card has no stored item: `checkEnd` says what it says.
   const cards = today.items.flatMap(i => byId.get(i.id) ?? [])
-  const lines = cards.filter(c => c.local_date === date).map(c => problemLine(StoredTodayItemSchema.parse(JSON.parse(c.item_json))))
+  const itemOf = (c: (typeof cards)[number]) => StoredTodayItemSchema.parse(JSON.parse(c.item_json))
+  // A card kept because its tool couldn't be read still needs the team: it says from when, and leaves out its old number.
+  const kept = cards.filter(isKept)
+  const lines = [
+    ...cards.filter(c => !isKept(c) && (c.local_date === date || today.fixes?.[c.id] === undefined)).map(c => problemLine(itemOf(c))),
+    ...kept.map(c => `${problemLine({ key: itemOf(c).key, number: null })} (${keptWords(c.found_claimed_at_ms!, date, zone)})`),
+  ]
   // Today keeps an earlier day's card for as long as its fix is open. A card found again today is today's, fix or not.
-  const openFixes = cards.filter(c => c.local_date !== date && today.fixes?.[c.id] !== undefined).length
+  const openFixes = cards.filter(c => c.local_date !== date && !isKept(c) && today.fixes?.[c.id] !== undefined).length
   const post = summaryPost(lines, end, openFixes, today.leftOut)
 
   const requestId = `today-summary-${crypto.randomUUID()}`

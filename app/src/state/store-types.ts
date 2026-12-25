@@ -113,8 +113,10 @@ export const openAnswering = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs' | 'vi
   return key !== null && chatAnswering(s, key)
 }
 /** A message typed while its chat was answering: it waits above the composer until the answer ends, or goes now.
- *  `paused`: Stop (or a reload) stopped the answer it waited for, so it goes only by Send now (D). */
-export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true }
+ *  `paused`: its send failed, or Stop or a reload stopped the answer it waited for, so it goes only by Send now (D).
+ *  `sending`: the agent is being told (its files are up), or is taking it out of its own queue: nothing can be done with it until it answers.
+ *  `lostFiles`, `lostQuote`: it had files or a quote that a reload of the product didn't keep. */
+export interface QueuedMsg { id: string; text: string; quote?: string; atts?: Attachment[]; model: string | null; paused?: true; sending?: true; lostFiles?: true; lostQuote?: true }
 /** Editing a question already sent (M11): it goes in place of the question and its answer. `saved` is what the composer
  *  held before, put back on cancel and after sending. */
 export interface EditingMsg { chatId: string; id: string; hide: string[]; saved: { text: string; atts: Attachment[]; replyTo: string | null } }
@@ -203,6 +205,8 @@ export interface UiState {
   todayAbout: AttachedCard | null
   chatDraft: string
   atts: Attachment[]
+  /** New Task's words came back without the files added with them: said over its composer until the words go or a file is added. Not saved. */
+  draftLostFiles: boolean
   /** Chosen model id, or null for the agent data's default. */
   modelSel: string | null
   /**
@@ -232,7 +236,7 @@ export interface UiState {
   views: Record<string, ChatView>
   /** What the agent holds of a chat's past (`getChat`), by chat id: read when a chat that has no seed turns opens. Not saved. */
   history: Record<string, ChatHistory>
-  /** Messages waiting for a chat's answer to end, by chat id, oldest first. Saved (D7): after a reload they wait paused. */
+  /** Messages waiting for a chat's answer to end that the agent doesn't hold (it hasn't answered their send, or it failed), by chat id, oldest first. Saved (D7): after a reload they wait paused. */
   queued: Record<string, QueuedMsg[]>
   /** The question being edited in the composer, or null. */
   editMsg: EditingMsg | null
@@ -291,6 +295,7 @@ export interface UiActions {
   /** For an undo closure: removes the toast whose Undo is running. Does nothing outside an Undo; never clears the stack. */
   clearToast(): void
   openTrace(id: string): void
+  /** Opens New Task, with the words left in it, or with `prefill` in their place. */
   newChat(prefill?: string): void
   /** Open one of the chats in the sidebar or in See all. */
   openChat(id: string): void
@@ -300,7 +305,7 @@ export interface UiActions {
    *  `fromComposer`: the open composer's Send, which sends its quote and files and clears it. Any other ask (a suggestion,
    *  Try again) sends only its own `quote` and `atts` and leaves the composer's draft, files and quote as they are; a
    *  composer send takes `quote` when it has no reply quote of its own; Today's takes only `quote` (a card attached there). */
-  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[] }): Promise<void>
+  ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[]; priority?: 'now' }): Promise<void>
   /** Stops one chat's answer (the open chat's by default) and notes it in that chat. */
   stopRun(chatId?: string): void
   /** Switches a tool on or off in one chat's composer (`scope`, as `toolsScope` gives it). */
@@ -381,9 +386,9 @@ export const without = <T,>(o: Record<string, T>, key: string): Record<string, T
 // ---------- composer drafts (PR 4) ----------
 // Each composer keeps its own text and files: Today, and every chat by id. The open one lives in todayDraft,
 // chatDraft and atts (what the screens and ask() read); the others wait in `drafts` until their composer opens again.
-// A new chat isn't kept, like its messages (see stashed()).
 
-export interface ComposerDraft { text: string; atts: Attachment[] }
+/** `lostFiles`: New Task's, whose files don't wait with its words. */
+export interface ComposerDraft { text: string; atts: Attachment[]; lostFiles?: true }
 /** The card attached to Today's composer by Ask Inhouse: its short question fills the field, its facts go as the quote. `task` is the task open in the app when it was attached. */
 export interface AttachedCard {
   id: string
@@ -426,9 +431,11 @@ export interface UiActions {
   setComposerText(text: string, opts?: { focus?: boolean }): void
 }
 
-/** Which composer is open: 'today', a chat's id, or null (a new chat, the list of chats, or a page without one). */
+/** New Task's composer, by the word its address uses (`#/chats/new`), so no chat's id is ever this. */
+export const NEW_TASK = 'new'
+/** Which composer is open: 'today', a chat's id, New Task's, or null (the list of chats, or a page without one). */
 export const composerKey = (s: UiState): string | null =>
-  s.page === 'today' ? 'today' : s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null
+  s.page === 'today' ? 'today' : s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) ?? NEW_TASK : null
 
 /** The drafts without the one under `key`. */
 export const dropDraft = (drafts: UiState['drafts'], key: string | null): UiState['drafts'] => {

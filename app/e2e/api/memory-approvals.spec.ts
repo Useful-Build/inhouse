@@ -36,7 +36,7 @@ let adminId = ''
 // The helpers use the running test's `request`, which each test stores first.
 let holder: Parameters<typeof call>[0]
 const request0 = () => holder
-const approve = (who: Actor, id: string, approved: boolean, ifRev: number): Promise<Reply> => call(request0(), who, 'PUT', `/api/memory/brand/${id}/approved`, { json: { approved, ifRev } })
+const approve = (who: Actor, id: string, approved: boolean, ifRev: number, proposal?: 'change' | 'retire'): Promise<Reply> => call(request0(), who, 'PUT', `/api/memory/brand/${id}/approved`, { json: { approved, ifRev, ...(proposal && { proposal }) } })
 const waiting = async (who: Actor = admin): Promise<{ facts: { key: string; text: string; source: string; rev: number; kind: string; at: { ms: number } }[] }> => {
   const r = await call(request0(), who, 'GET', '/api/memory/waiting')
   expect(r.status, r.text).toBe(200)
@@ -175,7 +175,7 @@ test('a person\'s fact, an unknown id and a malformed id are 404; a body that is
   expect(row(ids.w1)).toMatchObject({ status: 'waiting', rev: 1 })
 })
 
-test('an agent\'s reword sends an approved team fact back to waiting; approving the old revision is a conflict that shows the new wording', async ({ request }) => {
+test('an agent\'s reword of an approved team fact waits beside it; approving the old revision is a conflict that shows the new wording', async ({ request }) => {
   needsWatchBuild()
   holder = request
   test.setTimeout(300_000)
@@ -192,7 +192,7 @@ test('an agent\'s reword sends an approved team fact back to waiting; approving 
   // An admin's page from before the reword still holds rev 1.
   const stale = expectConflict(await approve(admin, MEMORY_REWORD_TEAM_ID, true, 1))
   expect(stale).toMatchObject({ key: MEMORY_REWORD_TEAM_ID, text: old, proposed: MEMORY_REWORD_TEAM_TEXT, rev: 2 })
-  expect((await approve(admin, MEMORY_REWORD_TEAM_ID, true, 2)).status).toBe(200)
+  expect((await approve(admin, MEMORY_REWORD_TEAM_ID, true, 2, 'change')).status).toBe(200)
   expect(row(MEMORY_REWORD_TEAM_ID)).toMatchObject({ status: 'active', rev: 3, text: MEMORY_REWORD_TEAM_TEXT })
   expect(await teamKeys(dana)).toContain(MEMORY_REWORD_TEAM_ID)
 })

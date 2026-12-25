@@ -19,7 +19,6 @@ import { shopifyStopOverselling } from '../packs/ecommerce-shopify/operations/sh
 import { fixResult, type FixStep } from '../today/fix-result.ts'
 import { stockCard } from '../packs/ecommerce-shopify/operations/shopify-inventory.ts'
 import { argsHaveJoiners, argumentLines, MCP_CARD, mcpArgsRefusal } from './operations/mcp-tool-call.ts'
-import { callSays } from '../../shared/call-words.ts'
 import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
 import type { ResolveFacts } from '../permissions/types.ts'
 import { FAILED_TEXT, LAPSE_TEXT, NEEDS_CHECK_TEXT, SENT_TEXT, stepNotRunText, WITHDRAWN_TEXT } from './words.ts'
@@ -240,10 +239,8 @@ describe("the demo's actions say what the server says", () => {
     const op = OPERATIONS['mcp.tool.call']
     const card = op.card({ connection: c.connection.accountId, tool: c.tool, arguments: c.arguments as never }, facts)
     expect({ title: c.title, lines: c.lines }).toEqual(card)
-    expect(c.title).toBe(MCP_CARD.title({ name: c.tool, hubName: c.hubName }, c.connection.label, c.arguments))
+    expect(c.title).toBe(MCP_CARD.title({ name: c.tool, hubName: c.hubName }, c.connection.label))
     expect(c.lines).toEqual(argumentLines(c.arguments))
-    // Its lead sentence is the shared words', from the same tool and arguments (the demo builds it with callSays too).
-    expect(callSays(c.tool, c.connection.label, c.arguments)).toBe('Close ticket 5102 in Larkdesk. It notifies the customer.')
     // S-39: the demo's arguments pass the product's own rules (a 9-line note, a Persian tag with a zero width non-joiner).
     expect(mcpArgsRefusal(c.arguments)).toBeNull()
     expect(argsHaveJoiners(c.arguments)).toBe(true)

@@ -201,6 +201,13 @@ export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stm
      AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
   nowMs, 'set_aside' satisfies FixOutcome, itemId, itemId, stamp)
 
+/** The tasks of the fixes `closeForAside` closed just before in this batch. */
+export const closedByAside = (itemId: string, stamp: string, nowMs: number) => ({
+  sql: `SELECT chat_id FROM today_fixes WHERE outcome = ? AND closed_at_ms = ? AND kind = (SELECT key FROM today_items WHERE id = ?)
+     AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
+  params: ['set_aside' satisfies FixOutcome, nowMs, itemId, itemId, stamp],
+})
+
 /** Which of these tasks were started to fix a problem (`isFixTask`), in one read. */
 export async function fixChatsOf(db: D1Database, chatIds: readonly string[]): Promise<Set<string>> {
   if (chatIds.length === 0) return new Set()

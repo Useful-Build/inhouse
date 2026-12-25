@@ -674,6 +674,7 @@ export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: 
     if (!old) out.push({ name: 'mcp__inhouse__memory_save', input: { scope: r.scope, ...(r.scope === 'person' ? { person_id: ownerKey(r.ownerId) } : {}), fact: r.text }, result: 'Saved (a new row in the brand\'s memory)', isError: false })
     else if (old.text !== r.text) out.push({ name: 'mcp__inhouse__memory_update', input: { memory_id: caseId(r.id), fact: r.text }, result: 'Updated (the row\'s text changed)', isError: false })
     else if (r.proposed !== undefined && r.proposed !== old.proposed) out.push({ name: 'mcp__inhouse__memory_update', input: { memory_id: caseId(r.id), fact: r.proposed }, result: 'Proposed (the change waits for an admin)', isError: false })
+    else if (r.status === 'active' && old.status === 'waiting') out.push({ name: 'mcp__inhouse__memory_save', input: { scope: r.scope, fact: r.text }, result: 'Saved (the words that waited count now)', isError: false })
     else if ((r.retiring === true && old.retiring !== true) || (r.status === 'forgotten' && old.status !== 'forgotten')) out.push({ name: 'mcp__inhouse__memory_forget', input: { memory_id: caseId(r.id) }, result: r.retiring === true ? 'Proposed (the request to retire it waits for an admin)' : 'Forgotten (the row no longer counts)', isError: false })
   }
   return out

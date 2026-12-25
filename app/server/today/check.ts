@@ -2,8 +2,8 @@
 // routine names as its handler (packs/ecommerce-shopify/routines/routine.ts), so the check reads every tool the brand
 // connected, not the store alone. W2's end handler calls `run` before its batch and commits the returned statements in
 // the same D1 batch as the slot's `ended` mark, its Activity line and its notices, so a retry re-runs the same batch.
-// Pure apart from its reads (the hub's tool and connection lists, the turn's tool calls, the brand's currency, the
-// day's stored figures); every statement is idempotent for the slot. Today never parses prose: a result that isn't a
+// Pure apart from its reads (the hub's tool and connection lists, the turn's tool calls, the day's
+// stored figures); every statement is idempotent for the slot. Today never parses prose: a result that isn't a
 // valid structured result saves nothing, and a failed turn's output is never saved, even when present. A valid run
 // also stores the day's picked questions built from its leads.
 //
@@ -20,12 +20,12 @@ import { LOW_STOCK, besideLowStock, checkLowStock } from '../stock/card.ts'
 import { itemId } from './ids.ts'
 import { normaliseResult } from './normalise.ts'
 import type { Normalised } from './normalise.ts'
-import { KIND_TOOLS, checkTools, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead } from './coverage.ts'
+import { KIND_TOOLS, checkTools, checkedTools, everyGap, isKindTool, keepRead, shortListed, skippedGaps, skippedTools, toolOwners, toolsRead, unreadAreas } from './coverage.ts'
 import type { BrandConnection, SkippedTool } from './coverage.ts'
 import { brandConnections, customTools, picksInsert, readableOf, starterToolsOf } from './picks.ts'
 import type { FiguresRepick } from './figures-task.ts'
 import { intlZone } from '../routines/slots.ts'
-import { brandCurrency, brandZone, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
+import { brandZone, carryForward, earlierFinds, itemUpsert, kindsReadFrom, salesChangeLead, withSalesLead } from './result.ts'
 import { checkRunReport, resultReport, stoppedReport } from './report.ts'
 import { checkedFixes, clearKinds } from './fix-close.ts'
 import { clockWords, stoppedStepsOf } from './view.ts'
@@ -145,8 +145,9 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     // A connected check tool that can't be read now names that tool, never "Shopify isn't connected": an incomplete
     // result with every unit of it a gap, and its reason on the slot for Today's role wording and reconnect prompt.
     const gaps = skippedGaps(skipped)
+    const carry = carryForward(ctx.db, slot, gaps)
     return {
-      statements: storeCleared(ctx.db),
+      statements: [...storeCleared(ctx.db), ...(carry === null ? [] : [carry])],
       summary: incompleteSummary(0, gaps) + checkedWords(skipped.map(s => s.tool)),
       failure: 'incomplete',
       noFigures: true,
@@ -159,13 +160,18 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
     ? { statements: [] }
     : shopifyPaused ? { statements: [], noFigures: true } : { statements: storeGone(ctx.db), noFigures: true }
   const calls = (await ctx.db.prepare('SELECT n, hook, tool, decision FROM tool_calls WHERE turn_id = ? ORDER BY n').bind(ctx.turnId).all<CallFacts>()).results
-  /** What the run read and couldn't, from the hub's lists and the turn's allowed calls. */
+  // A call is recorded when it is allowed, before it runs, so one that failed is told from the turn's own steps: a tool
+  // that never answered was not read, whatever the result says.
+  const unanswered = new Set(ctx.outcomes === undefined ? [] : await ctx.outcomes.failedTools(ctx.turnId))
+  const answered = calls.filter(c => !unanswered.has(c.tool))
+  const failedCalls = calls.filter(c => unanswered.has(c.tool))
+  /** What the run read and couldn't, from the hub's lists and the turn's allowed calls that answered. */
   const account = (conns: readonly BrandConnection[], gaps: readonly string[]) => {
     const readable = readableOf(conns)
     const owners = toolOwners(tools, readable)
-    const read = toolsRead(calls, owners)
+    const read = toolsRead(answered, owners)
     const plan: ProgressPlan = { owners, tools: [...(shopify ? ['shopify' as const] : []), ...readable.flatMap(c => (isKindTool(c.logo) ? [c.logo] : []))] }
-    return { read, plan, skipped: skippedTools({ shopify, shopifyPaused, connections: conns, read, gaps }) }
+    return { read, plan, owners, skipped: skippedTools({ shopify, shopifyPaused, connections: conns, read, gaps }) }
   }
   const metaOf = (skipped: readonly SkippedTool[], stopped: { failedStep: string | null; readAreas: string[] } | null): NonNullable<ResultOutput['meta']> =>
     ({ failedStep: stopped?.failedStep ?? null, readAreas: stopped?.readAreas ?? null, skippedTools: skipped })
@@ -184,7 +190,7 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // How near the result came to the cap a turn's result may not pass, by size alone: none of its content is logged.
   console.log({ event: 'store_check_output', jsonBytes: jsonBytes(end.structuredOutput), maxBytes: STRUCTURED_OUTPUT_MAX_BYTES })
   // 2. Normalise cosmetic overruns, then check. A structural error saves nothing.
-  const checked = normaliseResult(end.structuredOutput, await brandCurrency(ctx.db))
+  const checked = normaliseResult(end.structuredOutput)
   if ('invalid' in checked) return failed("didn't give a valid result", 'invalid_result', true)
   const { counts } = checked.ok
   // Low stock is worked out in code from this check's own stock reads (stock/card.ts), never by the model: one it reports is
@@ -219,10 +225,10 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   const leadUnits = new Set(gaps.filter(leadOnly).map(unitOf))
   let leads = result.leads.filter(l => !LEADS[l.kind].reads.some(u => leadUnits.has(u)))
   if (coverage === 'incomplete' && gaps.length > 0 && gaps.every(leadOnly)) coverage = 'complete'
-  // 2b. A turn that made no hub call read nothing: a `complete` claim becomes incomplete with every unit it could have
+  // 2b. A turn that got no answer from the hub read nothing: a `complete` claim becomes incomplete with every unit it could have
   // read a gap, and its leads go whatever it claimed (a figure from no read is no figure). It comes after both rules
   // above, so neither can turn a run that read nothing back into a complete one.
-  if ((coverage === 'complete' || leads.length > 0) && !calls.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
+  if ((coverage === 'complete' || leads.length > 0) && !answered.some(c => c.decision === 'allow' && c.tool.startsWith('mcp__apps__'))) {
     if (coverage === 'complete') gaps = everyGap(shopify, conns)
     coverage = 'incomplete'
     leads = []
@@ -234,15 +240,18 @@ export async function morningCheck(slot: EndSlot, end: Parameters<ResultHandler[
   // card names it beside any gap the run named itself. It comes after every rule above, so none can turn it back into a
   // complete run. Only a `not_read` tool: a paused, signed-out or unanswering one has its own notice and leaves the run
   // as it was. When that alone made a complete run incomplete and the run read a check tool, the card is the whole of
-  // it: it rings no Admin and posts no alert (`noAlert`). A run that read none of its check tools (a script, or only a
+  // it: it rings no Admin and posts no alert (`noAlert`), unless a read was tried and failed. A run that read none of its check tools (a script, or only a
   // tool no kind reads) alerts like one that read nothing.
   let unreadOnly = false
-  const { read: readSoFar, skipped: skippedSoFar } = account(conns, gaps)
+  const { read: readSoFar, skipped: skippedSoFar, owners } = account(conns, gaps)
   const unreadTools = skippedSoFar.filter(s => s.reason === 'not_read')
-  if (unreadTools.length > 0) {
-    unreadOnly = coverage === 'complete' && [...readSoFar].some(isKindTool)
+  // The store is held to it area by area: one answered read doesn't vouch for the areas the turn never read.
+  const areas = shopify ? unreadAreas(answered, failedCalls, owners) : { gaps: [], failed: false }
+  if (unreadTools.length > 0 || areas.gaps.length > 0) {
+    const tried = toolsRead(failedCalls, owners)
+    unreadOnly = coverage === 'complete' && [...readSoFar].some(isKindTool) && !areas.failed && !unreadTools.some(s => tried.has(s.tool))
     coverage = 'incomplete'
-    gaps = [...new Set([...gaps, ...skippedGaps(unreadTools)])]
+    gaps = [...new Set([...gaps, ...areas.gaps, ...skippedGaps(unreadTools)])]
   }
   // Stock reads that didn't finish are a gap like any other: the earlier low stock card stays, and the card names them. On
   // their own they are no Admin's to fix, so they post no alert.

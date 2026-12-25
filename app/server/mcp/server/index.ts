@@ -51,7 +51,7 @@ export interface McpDeps {
   routineCard?: ToolDeps['routineCard']
   /** check_back's hop to the BrandAgent, passed on to the tool as it is. */
   checkBack?: ToolDeps['checkBack']
-  /** Whether a memory write came from the person alone, passed on to the memory tools as it is. */
+  /** What the person typed, when a memory write came from them alone, passed on to the memory tools as it is. */
   saidAlone?: ToolDeps['saidAlone']
   /** The store check's tools setting, passed on to the routine tools as it is. */
   checkOff?: ToolDeps['checkOff']

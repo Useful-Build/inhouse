@@ -9,6 +9,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { brandAgent } from '../do/brand-agent/client.ts'
+import { JOB_STOPPED_BODY, MONTH_CAP_BODY } from '../do/brand-agent/jobs/notice.ts'
 import type { TaskContext } from '../do/brand-agent/scheduler.ts'
 import { taintStore } from '../egress/taint.ts'
 import { inboxDeps } from './inbox.ts'
@@ -528,6 +529,57 @@ describe('the end of a turn (failure 6)', () => {
     })
     for (let i = 0; i < 2; i++) expect(await ends(chatId, { jobId: 'j_1', deferred: true, waits: false })).toEqual([])
     expect(said(ts)).toEqual(['Go on?', expect.stringContaining('stopped')])
+  })
+
+  it.each([['month_cap', MONTH_CAP_BODY], [null, JOB_STOPPED_BODY.budget]])('a job that ran out of budget (%s) names the limit that stopped it', async (cause, words) => {
+    const { ts, chatId } = await ask()
+    const jobId = `j_${chatId.slice(-20)}`
+    await runInDurableObject(brandAgent(env), async (_i, st) => {
+      st.storage.sql.exec(`INSERT INTO jobs (job_id, chat_id, owner_id, root_turn_id, last_turn_id, state, outcome, end_cause, pending_n, started_at_ms, deadline_ms, ended_at_ms)
+        VALUES (?, ?, ?, 't_root', ?, 'ended', 'budget', ?, 1, 1, 2, 2)`, jobId, chatId, ada, turnOf(chatId), cause)
+    })
+    await ends(chatId, { jobId, deferred: true, waits: false })
+    expect(said(ts)).toEqual([words])
+  })
+
+  /** The note a turn's rows keep for a file that wasn't saved (projection.ts `noteRow`). */
+  const notSaved = (chatId: string, turnId: string, name: string, atMs = 1) =>
+    db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, extra_json, at_ms) VALUES (?, ?, 'r', ?, ?, 'event', ?, ?)")
+      .bind(`${turnId}.r.${name}`, chatId, turnId, ++n * 100 + 50, JSON.stringify({ refused: { name, reason: 'type_not_allowed' } }), atMs).run()
+
+  it('a file Inhouse didn’t save is named, with the answer or alone, and never as "Done."', async () => {
+    for (const texts of [['The bundle is attached.'], []]) {
+      const { ts, chatId } = await ask()
+      await notSaved(chatId, turnOf(chatId), 'bundle.zip')
+      await ends(chatId, { texts })
+      expect(inThread(ts)).toHaveLength(1)
+      const blocks = JSON.stringify(inThread(ts)[0]!.blocks)
+      expect(blocks).toContain('Inhouse couldn’t save bundle.zip, so it isn’t here. The task in Inhouse says why.')
+      expect(blocks).not.toContain('Done.')
+      expect(said(ts)).toEqual([texts[0] ?? expect.stringContaining('bundle.zip')])
+    }
+  })
+
+  it('a job names what is still not saved at its end: not at a question on the way, nor a file a later step saved', async () => {
+    const { ts, chatId } = await ask()
+    const jobId = `j_${chatId.slice(-20)}`
+    await notSaved(chatId, turnOf(chatId), 'stock.csv', 10)
+    await notSaved(chatId, turnOf(chatId), 'tool.sh', 10)
+    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms)
+      VALUES (?, ?, ?, 'tu', ?, 'owner', 'Go on?', '["Yes","No"]', 'open', 1, 9e15)`).bind(`q_${chatId.slice(-22)}`, chatId, turnOf(chatId), ada).run()
+    await ends(chatId, { jobId, deferred: true })
+    expect(JSON.stringify(inThread(ts))).not.toContain('couldn’t save')
+    const key = `files/${chatId}/stock`
+    await env.FILES.put(key, 'x')
+    await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms) VALUES (?, ?, 'output', 'outputs/stock.csv', 'stock.csv', 'text/csv', 1, 'x', ?, 'saved', ?, 20)").bind(`f_${chatId.slice(-20)}`, chatId, key, turnOf(chatId)).run()
+    await runInDurableObject(brandAgent(env), async (_i, st) => {
+      st.storage.sql.exec(`INSERT INTO jobs (job_id, chat_id, owner_id, root_turn_id, last_turn_id, state, outcome, pending_n, started_at_ms, deadline_ms, ended_at_ms)
+        VALUES (?, ?, ?, 't_root', ?, 'ended', 'cancelled', 1, 1, 2, 2)`, jobId, chatId, ada, turnOf(chatId))
+    })
+    await ends(chatId, { jobId, deferred: true, waits: false })
+    const all = JSON.stringify(inThread(ts))
+    expect(all).toContain('Inhouse couldn’t save tool.sh, so it isn’t here.')
+    expect(all).not.toContain('save stock.csv')
   })
 
   it('a task that is not from Slack is left alone', async () => {

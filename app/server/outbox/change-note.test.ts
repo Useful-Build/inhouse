@@ -174,6 +174,18 @@ describe('a change asked for on a card', () => {
     expect(await rowOf(db, idOf(again))).toMatchObject({ state: 'waiting', change_note: null, change_note_by: null })
   })
 
+  it("an Admin's plain No on a Member's card, while the turn waits: the answer says an admin said no, not the person the agent is talking to", async () => {
+    const w = waitingTurn()
+    w.onSleep = async now => {
+      const row = await db.prepare("SELECT id, rev FROM outbox_actions WHERE state = 'waiting' ORDER BY created_at_ms DESC LIMIT 1").first<{ id: string; rev: number }>()
+      if (!row) return
+      await db.prepare("UPDATE outbox_actions SET approver_kind = 'admins', approver = 'role:admin' WHERE id = ?").bind(row.id).run()
+      expect(await outbox(db, () => now).answer({ memberId: ADMIN, role: 'admin' }, row.id, { choice: 'deny', ifRev: row.rev })).toHaveProperty('action')
+    }
+    const r = await w.call(tagArgs(1043, 'vip'))
+    expect(text(r)).toBe(`An admin said no. (approval_id: ${idOf(r)})`)
+  })
+
   it("an Admin's change on a Member's card, asked for after the wait: the Member's resume says what the approver asked for, as an automatic note", () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await askedIn(h, turnId, chat)

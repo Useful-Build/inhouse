@@ -33,9 +33,9 @@ const item = (key: string, over: Record<string, unknown> = {}) => ({
 })
 const lead = (kind: string, over: Record<string, unknown> = {}) => ({ kind, tool: Object.hasOwn(LEADS, kind) ? LEADS[kind as LeadKind].tool : 'shopify', fact: '$18,420 this week against $16,390 last week.', value: '12.4%', ...over })
 const result = (over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items: [item('late-orders')], leads: [lead('sales-change')], ...over })
-const bad = (raw: unknown) => 'invalid' in normaliseResult(raw, 'USD')
+const bad = (raw: unknown) => 'invalid' in normaliseResult(raw)
 const ok = (raw: unknown) => {
-  const r = normaliseResult(raw, 'USD')
+  const r = normaliseResult(raw)
   if ('invalid' in r) throw new Error('expected a valid result')
   return r.ok
 }
@@ -104,8 +104,13 @@ describe('structural errors are invalid_result', () => {
 })
 
 describe('cosmetic overruns are fixed and counted', () => {
-  it('nulls a cost in another currency than the brand\'s, keeps the item and counts it', () => {
-    const r = ok(result({ items: [item('late-orders', { cost: { minor: 1, currency: 'GBP' } })] }))
+  it.each(['USD', 'EUR', 'JPY', 'KWD'])('keeps a cost in %s, whatever currency the store sells in', currency => {
+    const r = ok(result({ items: [item('late-orders', { cost: { minor: 1, currency } })] }))
+    expect(r.result.items[0].cost).toEqual({ minor: 1, currency })
+    expect(r.counts.costsRemoved).toBe(0)
+  })
+  it('nulls a cost in a code that is no currency, keeps the item and counts it', () => {
+    const r = ok(result({ items: [item('late-orders', { cost: { minor: 1, currency: 'XXX' } })] }))
     expect(r.result.items).toHaveLength(1)
     expect(r.result.items[0].cost).toBeNull()
     expect(r.counts).toEqual({ truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 1, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 })
@@ -160,7 +165,7 @@ describe('cosmetic overruns are fixed and counted', () => {
   })
   it('the cap itself, reached here at 3: past it the items are cut and counted, their kinds lead `more`, and the coverage and gaps stay the model\'s', () => {
     const raw = result({ gaps: ['refunds'], more: ['warehouse-lag'], items: ['oversold', 'refund-spike', 'out-of-stock', 'late-orders', 'low-stock'].map(k => item(k, { area: PROBLEM_KINDS[k as ProblemKey].area, sev: PROBLEM_KINDS[k as ProblemKey].sevs[0] })) })
-    const r = normaliseResult(raw, 'USD', 3)
+    const r = normaliseResult(raw, 3)
     if ('invalid' in r) throw new Error('expected a valid result')
     expect(r.ok.counts.overflow).toBe(2)
     expect(r.ok.result.items.map(i => i.key)).toEqual(['oversold', 'refund-spike', 'out-of-stock'])
@@ -179,7 +184,7 @@ describe('cosmetic overruns are fixed and counted', () => {
     // Amber first, as a model listing the kinds in the prompt's order would: the three red ones come after the cap.
     const order: [ProblemKey, string][] = [['late-orders', AMBER], ['unpaid-orders', AMBER], ['open-returns', AMBER], ['refund-spike', RED], ['low-stock', AMBER], ['out-of-stock', RED], ['oversold', RED]]
     const raw = result({ items: order.map(([k, sev]) => item(k, { area: PROBLEM_KINDS[k].area, sev })) })
-    const r = normaliseResult(raw, 'USD', 4)
+    const r = normaliseResult(raw, 4)
     if ('invalid' in r) throw new Error('expected a valid result')
     expect(r.ok.result.items.map(i => [i.key, i.sev])).toEqual([['refund-spike', RED], ['out-of-stock', RED], ['oversold', RED], ['late-orders', AMBER]])
     expect(r.ok.counts.overflow).toBe(3)
@@ -203,7 +208,7 @@ describe('cosmetic overruns are fixed and counted', () => {
   const anyKinds = fc.shuffledSubarray([...KIND_KEYS], { minLength: 1 }).chain(keys => fc.tuple(fc.constant(keys), fc.array(fc.boolean(), { minLength: keys.length, maxLength: keys.length })))
   test.prop([anyKinds, fc.integer({ min: 1, max: ITEMS_MAX })])('any order against any cap: the reds are kept first, then the ambers, each in the order given, and nothing else is lost', ([keys, urgent], cap) => {
     const given = keys.map((k, i) => ({ key: k, sev: urgent[i] ? PROBLEM_KINDS[k].sevs.at(-1)! : PROBLEM_KINDS[k].sevs[0] }))
-    const r = normaliseResult(result({ items: given.map(g => item(g.key, { area: PROBLEM_KINDS[g.key].area, sev: g.sev })) }), 'USD', cap)
+    const r = normaliseResult(result({ items: given.map(g => item(g.key, { area: PROBLEM_KINDS[g.key].area, sev: g.sev })) }), cap)
     if ('invalid' in r) throw new Error('expected a valid result')
     const kept = r.ok.result.items.map(i => ({ key: i.key, sev: i.sev }))
     const reds = given.filter(g => g.sev === RED)
@@ -302,7 +307,7 @@ describe('cosmetic overruns are fixed and counted', () => {
   })
 
   test.prop([fc.string({ minLength: 1, maxLength: 400 }), fc.string({ maxLength: 700 })])('any title and sub length saves, each cut to its maximum', (title, sub) => {
-    const r = normaliseResult(result({ items: [item('late-orders', { title, sub })] }), 'USD')
+    const r = normaliseResult(result({ items: [item('late-orders', { title, sub })] }))
     expect('ok' in r).toBe(true)
     if ('ok' in r) {
       const it = r.ok.result.items[0]

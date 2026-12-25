@@ -106,8 +106,8 @@ it('a change shows the rule as it is now and the words it would have; a retireme
 it('the switch is off until an admin turns it on, and its help says what always waits', () => {
   const row = page().sections.at(-1)!.rows[0]
   expect([row.key, row.def]).toEqual(['m:ask', false])
-  expect(row.desc).toMatch(/shared Slack channels always wait/)
-  expect(row.desc).toContain('when you tell it yourself. A rule the agent picks up while reading a file, a page or a tool waits for your OK.')
+  expect(row.desc).toMatch(/waits for an Approve\. So do rules from members, routines and shared Slack channels, and rules with contact details\./)
+  expect(row.desc).toContain('counts right away when an admin typed it in that message. Anything the agent picked up elsewhere waits for an Approve.')
 })
 
 it('the demo page is as before: no waiting section, and the sections are the team groups then the switches', () => {

@@ -90,7 +90,8 @@ test('Palette: open a task and a settings page, run New task, Escape gives focus
   await composer(page).fill('typing here')
   await page.keyboard.press('ControlOrMeta+Shift+O')
   await expect.poll(() => hash(page)).toBe('#/chats/new')
-  await expect(composer(page)).toHaveValue('')
+  // New Task has a draft of its own: what was left in it above, never the other chat's.
+  await expect(composer(page)).toHaveValue('half a question')
   await page.goto('/?demo#/chats/refunds')
   await expect(composer(page)).toHaveValue('typing here')
 })

@@ -311,7 +311,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     recordInvocation(this.ctx.storage.sql, turnId, entry, Date.now())
     noteToolCall(this.ctx.storage.sql, turnId, n, entry)
   }
-  async saidAlone(turnId: string, toolUseId: string): Promise<boolean> {
+  async saidAlone(turnId: string, toolUseId: string): Promise<string | null> {
     return saidAlone(this.ctx.storage.sql, turnId, toolUseId)
   }
 
@@ -397,6 +397,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     const live = new Set(this.core.chatRuns(chatIds).filter(r => r.live).map(r => r.chatId))
     const checkBacks = this.checkBacks()
     return chatIds.filter(id => live.has(id) || checkBacks.waits(id))
+  }
+  async failedTools(turnId: string): Promise<string[]> {
+    return this.core.failedTools(turnId)
   }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {

@@ -8,7 +8,7 @@ import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema,
 import { AttachmentRefSchema, FileRefusalReasonSchema } from './attachments.ts'
 import { MemberIdSchema } from './members.ts'
 import { CreateChatInputSchema, SendPrioritySchema } from './requests.ts'
-import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
+import { JobEndCauseSchema, JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
@@ -239,7 +239,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   // A job's life. Exactly one `job.ended` per job.
   z.object({ type: z.literal('job.started'), jobId: JobIdSchema, rootTurnId: TurnIdSchema }),
   z.object({ type: z.literal('job.progress'), jobId: JobIdSchema, label: z.string(), helpers: z.number().int().min(0) }),
-  z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, durationMs: z.number().int().min(0), cost: MoneySchema }),
+  z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, cause: JobEndCauseSchema.optional(), durationMs: z.number().int().min(0), cost: MoneySchema }),
   // An action of this chat changed; the card reloads `action(id)`.
   z.object({ type: z.literal('action.updated'), actionId: ActionIdSchema, rev: z.number().int().min(1), state: ActionStateSchema }),
   // A question of this chat was asked or settled (answered, expired, withdrawn); its card reads the list again.

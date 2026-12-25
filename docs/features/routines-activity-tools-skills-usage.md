@@ -585,7 +585,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             line "Only have the tool's website? ..."; "Who uses it" (Whole team or Just me); the found address
             `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything");
             the notice (`[data-connect-notice]`) with Copy details; buttons "Continue to <name>" with
-            `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), "Connect" (a
+            `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), `[data-other-hosts]` with its box ("I
+            know <host> and trust it with this account") when the sign-in also goes to another host, "Connect" (a
             key, with its "Where to find it" link), "Save app and sign in at <host>", "Start a built connector", "Not
             now", "Continue to the tools", "Confirm and connect", "Close"; on Connected the rows (`[data-row=read|ask|
             write|off]`), "Review each tool" (the tool page's Permissions tab), "Try it in a task" and "Done"; fields "API key" and "Client secret" (type password), "Header name",
@@ -683,7 +684,15 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
             body stays `metadata_unreadable`. The login server's document must name the issuer asked for,
             with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
-            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). On connect (no tool confirmed yet) there is no review: once
+            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A catalog vendor's own sign-in page (`shared/login-server.ts`) is
+            taken only with that vendor's token address and issuer and a tool on that vendor's hosts; one that many tools use
+            (Google's, Microsoft's, GitHub's, Slack's, Airtable's, Mailchimp's and Higgsfield's) with its own token address and any tool. Detect, a sign-in's start and each renewal hold to it: the first two refuse with
+            `metadata_mismatch`, a renewal sends nothing and the tool asks to sign in again. A sign-in that also goes to a host its
+            page doesn't show says so ("You sign in at <page>, but <host> gets the sign-in and could use that account."): the tool's own host on an account many tools use (never those companies' own tools), else a token address or
+            issuer that isn't the page's host or under it. Continue (or Save app) waits until the Admin ticks that they know that
+            host; "Sign in again", "Sign in to <name>" and the tools menu's Reconnect open the dialog there instead of leaving, at its sign-in step also for
+            a connected tool that needs one more permission. On any other page a tool on another host is named too, with nothing
+            to tick ("Once you sign in, <host> can use that account.", `[data-tool-gets]`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
@@ -841,7 +850,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             reason), server/api/tool-connections/registry.test.ts (route 161 passes token and revoke at one address to
             the hub as typed, 201; a hub refusal of an address is 400 with its reason),
             hub/connections/destinations.test.ts (the rule as a property), build-support/connect-page-lazy.test.ts,
-            build-support/connect-known-servers.test.ts, hub/connections/detect.test.ts (the moved address, the sign-in
+            build-support/connect-known-servers.test.ts, shared/login-server.test.ts (whose addresses a sign-in uses), hub/connections/detect.test.ts (the moved address, the sign-in
             with no challenge and at the origin's login server, the resource prefix rule, the caps),
             hub/oauth/flow-partial.test.ts ("a server the challenge doesn't describe in full"),
             hub/connections/destinations.test.ts (a query on the address), hub/connections/index.test.ts (a removed name
@@ -1038,8 +1047,10 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             address card, which the server can't tie to a connection, says only turned-on tools are listed) and finds
             the tools with tool search. An address card goes to the connect dialog, which says it isn't a tool
             Inhouse knows, signs in, reviews with the defaults, connects untrusted and answers the card at Confirm, then
-            goes back to the chat, where the agent carries on (if the answer can't be sent, the page says the chat isn't
-            waiting any more and keeps "Back to the chat"). The page's back link leads to that chat at every step, so a
+            goes back to the chat, where the agent carries on. A tool found already connected (opened at it, or when
+            Continue sets it up) answers the card at once, with no second sign-in. An answer that doesn't arrive says why
+            with "Try again" (`[data-chat-answer]`) and keeps the card's way back; only a card answered, expired or gone
+            says "The task isn't waiting for this any more." The page's back link leads to that chat at every step, so a
             step that fails never strands the person; the card stays open there (Connect again, or Not now) until the
             connect finishes, and Approvals lists it under "Needs your answer" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
@@ -1524,7 +1535,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             connection to the admins (a personal connection's owner) naming the connection by its current name and the
             count ("Larkdesk has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a
-            notice stored under the rule before renders in the same words). M4-T: the agent's read
+            notice stored under the rule before renders in the same words). When a working connection's login or key ends,
+            the sync that sees it sends the same people one bell notice per login ("Larkdesk needs someone to sign in again.
+            Your Inhouse agent can't use it until then", or "... needs a new key. ..."), opening the tool's page; an Admin
+            replacing its app sends none (server/db/tool-connections.test.ts). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
             as `<slug>_<tool>`, with our line naming the connection before its quoted description (the leak check reads
             that description as the server wrote it too, so an id after a line break or tab in it is still that

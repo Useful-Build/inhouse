@@ -72,6 +72,18 @@ export function activeRuns(sql: SqlStorage, scope: RunScope): ActiveRun[] {
   return openRuns(sql).filter(r => inScope(r.owner_id, scope)).map(asActive)
 }
 
+/**
+ * The tools a turn called without one answer, for a reader that must not take the model's word that a read worked. A
+ * step whose outcome never came (its result was too long to keep) isn't known to have failed, so its tool isn't named.
+ */
+export function failedTools(sql: SqlStorage, turnId: string): string[] {
+  return sql.exec<{ tool: string }>(
+    `SELECT json_extract(json, '$.tool') AS tool FROM turn_trace
+      WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.tool') IS NOT NULL
+      GROUP BY tool HAVING MIN(outcome IS 'error') = 1 ORDER BY tool`, turnId,
+  ).toArray().map(r => r.tool)
+}
+
 /** Route 24's `running`: the open runs of chats the route already resolved as the caller's. */
 export function chatRuns(sql: SqlStorage, chatIds: string[]): ActiveRun[] {
   return openRuns(sql, chatIds).map(asActive)

@@ -60,6 +60,7 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
   'memory.saved': { action: 'memory.saved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
   'memory.changed': { action: 'memory.changed', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
+  'memory.proposal_ended': { action: 'memory.proposal_ended', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -381,7 +382,7 @@ describe('P6a lines (PR0)', () => {
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {
-    for (const action of ['memory.approved', 'memory.rejected', 'memory.changed']) {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.changed', 'memory.proposal_ended']) {
       for (const rev of [1, 2, 999_999_999]) expect(ok({ action, memoryId: mem, rev }), `${action} ${rev}`).toBe(true)
       for (const rev of [0, -1, 1.5, '2', null, 1_000_000_000]) expect(ok({ action, memoryId: mem, rev }), `${action} ${String(rev)}`).toBe(false)
       expect(ok({ action, memoryId: mem }), `${action} no rev`).toBe(false)

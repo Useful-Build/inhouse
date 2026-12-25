@@ -31,6 +31,10 @@ export const attachmentNameTooLong = (name: string): boolean => {
 export const ATTACHMENT_NAME_TOO_LONG = 'The name is too long. Keep it under 200 letters or numbers, or about 76 characters in Chinese, Japanese or Korean.'
 export const NO_MODEL_NOTE = 'No model yet. An Admin turns one on in Settings.'
 
+/** What a reload took from a message that hadn't reached the agent: sent now, its words go alone. Null when it is whole. */
+export const lostText = (q: { lostFiles?: true; lostQuote?: true }): string | null => (!q.lostFiles && !q.lostQuote ? null
+  : `${q.lostFiles && q.lostQuote ? "Its files and quote weren't" : q.lostFiles ? "Its files weren't" : "Its quote wasn't"} kept. Only the words will be sent.`)
+
 /** What a turn says when its model was switched off: the failed turn and the refused send (turn-text.ts). The failed line offers "Pick another model" when its text is one of these. */
 export const MODEL_OFF_FAILED = "The model for this answer is switched off, so it didn't run. Pick another model and ask again."
 export const MODEL_OFF_REFUSED = 'Your team turned this model off. Pick another and ask again.'
@@ -59,12 +63,19 @@ export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
  * one or the other), then what happened in this tab that the history doesn't hold yet. A message is keyed by its stable id
  * (`<turnId>.u`, `<turnId>.<n>`), so one the history and the live stream both carry shows once, at its stored place; a reloaded
  * chat can therefore order its messages differently from the live stream that showed them first, and the stored order is the
- * one that stays.
+ * one that stays. A message the history doesn't hold keeps its place before the next one it does hold: a page read again
+ * may start after the oldest turns this tab saw, so what is missing from it isn't always newer.
  */
 export function mergeHistory(history: readonly ChatMessage[] | undefined, seed: readonly ChatMessage[], extras: readonly ChatMessage[]): ChatMessage[] {
   if (!history?.length) return seed.length ? [...seed, ...extras] : [...extras]
   const stored = new Set(history.map(m => m.id))
-  return [...history, ...seed, ...extras.filter(m => !stored.has(m.id))]
+  const before = new Map<string, ChatMessage[]>()
+  let waiting: ChatMessage[] = []
+  for (const m of extras) {
+    if (!stored.has(m.id)) waiting.push(m)
+    else if (waiting.length) { before.set(m.id, waiting); waiting = [] }
+  }
+  return [...history.flatMap(m => [...(before.get(m.id) ?? []), m]), ...seed, ...waiting]
 }
 
 /**
