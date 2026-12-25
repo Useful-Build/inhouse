@@ -3515,3 +3515,8 @@ api|api/routines.spec.ts|routines with a legacy Watch setting › a chat creates
 api|api/routines.spec.ts|a team routine runs now with a legacy Watch setting › a member can request Run now regardless of the stored stage -- nothing reads the stage setting; Run now with a stored Watch is held by server/api/routines.test.ts
 api|api/today.spec.ts|routes 57 and 58 without a run › Today build 2: 0900 moved the seeded check to the Store check, daily 06:00 and weekdays also 13:00 and 18:00 -- retitled to the schedule it asserts
 api|api/tools.spec.ts|[static] a hub tool is listed read only, and only the preload mark can load one upfront -- retitled "[static] the runner marks no tool always-loaded"; the listed tool's shape is held by the hub unit tests (hub.test.ts, hub-preload.test.ts)
+node|e2e/support/test-build/issuer.test.ts|stripJsonc keeps // and /* inside strings and drops comments outside them -- the second stripper is deleted; the issuer imports scripts/check-product-config.mjs's, which has its own tests
+node|e2e/support/frames.test.ts|layoutShiftAfter and fps > counts frames a second -- fps had no other caller and is deleted
+node|e2e/support/frames.test.ts|layoutShiftAfter and fps > sums the shifts from a time on, leaving out those after input -- moved to the describe "layoutShiftAfter"
+node|e2e/support/csp-probes.test.ts|the CSP violations the guard lets through > names the frame's page as srcdoc -- the lets-through cases pass the literal about:srcdoc, so a changed constant fails them
+ship-desktop|ship/sidebar-sections.spec.ts|S2: The account menu holds Usage and Inhouse support's address as plain text, and no team entry -- retitled without "no team entry"; the check for an entry no source renders went

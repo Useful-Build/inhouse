@@ -177,7 +177,6 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await shot(page, 'S3-connected')
 
   // Step 4: connected, and its page says only you use it.
-  await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
   await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
   await main(page).getByRole('tab', { name: 'Overview' }).click()

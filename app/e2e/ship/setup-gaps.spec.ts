@@ -98,7 +98,6 @@ test('S4: Data and privacy: change how long chats are kept; the delete row names
   // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
   await expect(main(page)).toContainText('Email Inhouse support at wasim@usefulbuild.com to request deletion.')
   await expect(main(page).getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })
 
 test('S5: Audit log: pause the Inhouse agent, the audit log shows it at the top; resume', async ({ fx, page }) => {
@@ -133,5 +132,4 @@ test('S6: Help and guides: open a guide, and the support line names Inhouse supp
   await expect(guide).toHaveAttribute('aria-expanded', 'true')
   await expect(help).toContainText('never spends money or messages a customer on its own')
   await expect(help.locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
-  await expect(help.getByRole('button', { name: 'Ask the team' })).toHaveCount(0)
 })

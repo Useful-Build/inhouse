@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { decodeProtectedHeader, importJWK, jwtVerify } from 'jose'
 import type { JWK } from 'jose'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { TEST_ISSUER, appOrigin, signIn, stripJsonc, testAccessConfig } from './issuer.ts'
+import { TEST_ISSUER, appOrigin, signIn, testAccessConfig } from './issuer.ts'
 
 /** A key pair as ship.yml makes it: the private JWK in a file, with kid and alg. */
 function shipKey(extra: Partial<JWK> = {}) {
@@ -56,9 +56,4 @@ test("testAccessConfig is the one app on this run's port: no apps list", () => {
   expect(Object.keys(access).sort()).toEqual(['aud', 'origin', 'serviceTokens', 'teamDomain'])
   expect(access.origin).toBe('http://brand.localhost:9001')
   expect(access.aud).toMatch(/^[0-9a-f]{64}$/)
-})
-
-test('stripJsonc keeps // and /* inside strings and drops comments outside them', () => {
-  const text = '{\n  // a comment\n  "a": "https://x.test/*not*/", /* block */ "b": "q\\"//"\n}'
-  expect(JSON.parse(stripJsonc(text))).toEqual({ a: 'https://x.test/*not*/', b: 'q"//' })
 })

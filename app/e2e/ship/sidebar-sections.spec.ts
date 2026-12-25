@@ -33,17 +33,14 @@ test('S1: The sidebar has one section: Today, Approvals, Library, Routines and P
   for (const name of ['Today', 'Approvals', 'Library', 'Routines', 'Plugins']) await expect(nav.getByRole('button', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
   for (const name of ['Tools', 'Skills', 'Activity']) await expect(nav.getByRole('button', { name })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
-  await expect(side(page).getByRole('button', { name: /Message the team/ })).toHaveCount(0)
   await nav.getByRole('button', { name: 'Plugins' }).click()
   await page.getByRole('main').getByRole('radio', { name: 'Skills', exact: true }).click()
   await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
 })
 
-test('S2: The account menu holds Usage and Inhouse support\'s address as plain text, and no team entry', async ({ fx, page }) => {
+test('S2: The account menu holds Usage and Inhouse support\'s address as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await openAccount(page)
-  await expect(account(page).getByRole('menuitem', { name: 'Report a bug' })).toHaveCount(0)
-  await expect(account(page).getByRole('menuitem', { name: /Inhouse team/ })).toHaveCount(0)
   await expect(account(page).locator('[data-support-line]')).toHaveText('Inhouse support · wasim@usefulbuild.com')
   await account(page).getByRole('menuitem', { name: 'Usage', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible()
