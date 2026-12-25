@@ -457,13 +457,15 @@ function foldPieSlices(rows: ChartRow[]): ChartRow[] | ChartBlockError {
     .map(([index, row]) => ({ index, value: row.values[0] ?? -Infinity }))
     .sort((a, b) => (a.value === b.value ? a.index - b.index : b.value - a.value))
   const kept = new Set(ranked.slice(0, CHART_MAX_PIE_SLICES - 1).map(entry => entry.index))
-  let other: number | null = null
+  const folded: (number | null)[] = []
   const slices: ChartRow[] = []
   for (const [index, row] of rows.entries()) {
     const value = row.values[0] ?? null
     if (kept.has(index)) slices.push(row)
-    else if (value !== null) other = (other ?? 0) + value
+    else folded.push(value)
   }
+  // A blank among the folded slices leaves Other blank: a sum of the rest would read as all of them.
+  const other = folded.includes(null) ? null : folded.reduce<number>((sum, value) => sum + value!, 0)
   if (other !== null && !Number.isFinite(other)) return fail('bad_value', 'The Other slice adds up to a number too large to draw.')
   slices.push({ x: CHART_PIE_OTHER_LABEL, values: [other] })
   return slices

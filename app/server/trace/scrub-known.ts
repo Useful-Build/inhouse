@@ -1,7 +1,8 @@
 // The scrubber's known values and percent-decoding (scrub.ts): the needles a value the Worker holds is found by, a
 // value a size cap cut short, and the decoded view with where each character came from and how deep it was encoded.
 
-export const MARKER_START = '[secret:'
+import { MARKER_SOURCE, touchesMarker } from './scrub-marker.ts'
+
 /** Values the Worker holds shorter than this are ignored: they would eat ordinary words. */
 export const MIN_KNOWN_LENGTH = 8
 /** Percent-encoding undone at most this many times: an encoded value in a redirect URL inside a redirect URL. */
@@ -20,13 +21,6 @@ export interface CutNeedle {
 }
 
 // ---------- known values ----------
-
-/** A needle that ends with the start of a marker could match across one on the next scrub. Never a real secret. */
-const touchesMarker = (needle: string): boolean => {
-  if (needle.includes(MARKER_START)) return true
-  for (let i = 1; i < MARKER_START.length; i++) if (needle.endsWith(MARKER_START.slice(0, i))) return true
-  return false
-}
 
 /** What decoding `text` once, twice and three times makes of it, as the scan's decoded view would. */
 function decodings(text: string): string[] {
@@ -140,7 +134,7 @@ export function needleIndex(needles: readonly string[]): NeedleIndex {
   return index
 }
 
-const MARKER = /\[secret:[a-z_]{1,24}\]/g
+const MARKER = new RegExp(MARKER_SOURCE, 'g')
 
 /**
  * For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). A needle
@@ -160,7 +154,7 @@ export function needleReach(text: string, index: NeedleIndex): Int32Array {
     // The longest needle ending here starts first; later ends are further, so each write only raises a start's reach.
     if (index.longest[node]! > 0) reach[i + 1 - index.longest[node]!] = i + 1
   }
-  if (text.includes(MARKER_START)) for (const m of text.matchAll(MARKER)) reach.fill(0, m.index + 1, m.index + m[0].length)
+  for (const m of text.matchAll(MARKER)) reach.fill(0, m.index + 1, m.index + m[0].length)
   for (let i = 1; i < text.length; i++) reach[i] = Math.max(reach[i]!, reach[i - 1]!)
   return reach
 }
@@ -193,7 +187,7 @@ export function merged<S extends { start: number; end: number; kind: string }>(s
   return out
 }
 
-const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
+const TRAILING_MARKER = new RegExp(`${MARKER_SOURCE}$`)
 const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
 
 /**

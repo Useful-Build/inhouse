@@ -264,7 +264,9 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
             ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
             that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, made or tried no
-            change, asked no question and saved no file: no bell at all); a change that went ahead with nobody asked (the
+            change, asked no question and saved no file, and nothing it asked for still waits: no bell at all); a run that asks again for
+            a change an earlier run's card still waits for makes no second card and is never quiet: its summary says "Found 1
+            approval still waiting" and its own bell rings once, while that card's own notice isn't sent again; a change that went ahead with nobody asked (the
             routine's Always allow, or a tool set to On) is never a drafted approval: the summary and the chips say "made 3
             changes" ("couldn't finish 1 change" for one that failed or needs a check), and the run lists it under
             "Changes" with its own status, where "Nothing is sent until someone approves" stays with the cards that ask; a run that did none of those while a connected tool it called
@@ -313,8 +315,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
             server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
             server/migrations/0915.test.ts, server/auth/matrix.test.ts,
-            server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools and the
-            summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts), shared/notify/bound.test.ts
+            server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools, a card an earlier run left waiting and the
+            summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
             src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
@@ -328,7 +330,8 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             media viewer on their own layers), e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
             per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
             and the run opens with the report as one message naming the stored card)
-  Gaps:     a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
+  Gaps:     the run's own list of approval cards leaves out a card an earlier run made (it is on Approvals, and on that
+            run); a read that fails inside a `code_run` script isn't counted, so such a run can still read "Nothing to report"; a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
             tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
             by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which; a one-line finding followed by another step
@@ -475,7 +478,9 @@ Tools: list and pages
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again; in the
             product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
-            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect);
+            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect; the app-wide
+            "<name> is disconnected." banner carries the same line with no button there, and offers Reconnect only where
+            the app can start the login, as the demo can);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
             open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
@@ -506,6 +511,7 @@ Tools: list and pages
             row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
             clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
   Covered:  e2e/tools-list.spec.ts (rows show logo, name and status only; descriptions still match the search),
+            src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
             the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),

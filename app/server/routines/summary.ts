@@ -12,6 +12,8 @@ export interface RunFacts {
   notices: number
   /** Approval cards the run made (`outbox_actions` in its chat), whatever became of them. */
   approvals: number
+  /** Cards an earlier run of the routine left waiting that this run asked for again, and that still wait. */
+  waiting: number
   /** Changes that went ahead with no card (an Always allow, an On tool): done, or on their way out. */
   changes: number
   /** Changes with no card that failed, were held back or need a check. */
@@ -22,15 +24,21 @@ export interface RunFacts {
   files: number
 }
 
-/** The run's facts, in two reads: `runIds` are the run the slot started and the one it ended on. */
-export async function runFacts(db: D1Database, chatId: string, runIds: readonly string[]): Promise<RunFacts> {
+/**
+ * The run's facts, in two reads: `runIds` are the run the slot started and the one it ended on, `askedActions` the actions
+ * its turns were answered with (`TurnEndPayload`): the same change asked for again is the earlier run's card, in that run's chat.
+ */
+export async function runFacts(db: D1Database, chatId: string, runIds: readonly string[], askedActions: readonly string[], nowMs: number): Promise<RunFacts> {
   const [row, actions] = await Promise.all([db.prepare(
     `SELECT
         (SELECT COUNT(DISTINCT n.turn_id || '|' || n.notice_sha256) FROM notify_sends n
           WHERE n.source = 'agent' AND n.outcome = 'posted' AND n.run_id IN (SELECT value FROM json_each(?))) AS notices,
         (SELECT COUNT(*) FROM questions WHERE chat_id = ?) AS questions,
-        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL) AS files`,
-  ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId).first<Pick<RunFacts, 'notices' | 'questions' | 'files'>>(),
+        (SELECT COUNT(*) FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL) AS files,
+        (SELECT COUNT(*) FROM outbox_actions WHERE id IN (SELECT value FROM json_each(?)) AND chat_id <> ? AND origin = 'routine'
+          AND state = 'waiting' AND expires_at_ms > ?) AS waiting`,
+  ).bind(JSON.stringify([...new Set(runIds)]), chatId, chatId, JSON.stringify(askedActions), chatId, nowMs)
+    .first<Pick<RunFacts, 'notices' | 'questions' | 'files' | 'waiting'>>(),
   db.prepare("SELECT verdict, state, approved_by, result_json FROM outbox_actions WHERE chat_id = ? AND origin = 'routine'").bind(chatId)
     .all<Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by' | 'result_json'>>()])
   if (!row) throw new Error('routine summary: the facts read answered no row')
@@ -46,6 +54,7 @@ export function summaryOf(f: RunFacts): string {
   const parts = [
     f.notices > 0 ? `sent ${counted(f.notices, 'notice', 'notices')}` : null,
     f.approvals > 0 ? `drafted ${counted(f.approvals, 'approval', 'approvals')}` : null,
+    f.waiting > 0 ? `found ${counted(f.waiting, 'approval', 'approvals')} still waiting` : null,
     f.changes > 0 ? `made ${counted(f.changes, 'change', 'changes')}` : null,
     f.unfinished > 0 ? `couldn't finish ${counted(f.unfinished, 'change', 'changes')}` : null,
     f.questions > 0 ? `asked ${counted(f.questions, 'question', 'questions')}` : null,
@@ -59,5 +68,5 @@ export function summaryOf(f: RunFacts): string {
 /** In place of `summaryOf` for a run that did nothing and had a read that failed: nobody may take it for an all-clear. */
 export const COULD_NOT_READ = "Couldn't read everything it needed"
 
-/** Quiet: nothing sent, drafted, changed (or tried), asked or saved. */
-export const isQuiet = (f: RunFacts): boolean => f.notices === 0 && f.approvals === 0 && f.changes === 0 && f.unfinished === 0 && f.questions === 0 && f.files === 0
+/** Quiet: nothing sent, drafted, still waiting, changed (or tried), asked or saved. */
+export const isQuiet = (f: RunFacts): boolean => f.notices === 0 && f.approvals === 0 && f.waiting === 0 && f.changes === 0 && f.unfinished === 0 && f.questions === 0 && f.files === 0

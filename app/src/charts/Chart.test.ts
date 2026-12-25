@@ -464,11 +464,19 @@ describe('a pie chart', () => {
 describe('a pie chart\'s shares', () => {
   test('a slice with no value says so, with no share and no zero', () => {
     draw({ ...pieModel, series: [{ ...pieModel.series[0], values: [null] }, ...pieModel.series.slice(1)] })
-    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['AccessoriesNo data', 'Bags$3975%', 'Other$1325%'])
+    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['AccessoriesNo data', 'Bags$39', 'Other$13'])
+    expect(host.querySelector('[data-chart-total]')!.textContent).toBe('No data')
+    expect(host.querySelector('svg')!.getAttribute('aria-label')).toBe('Pie chart of Revenue, total No data')
+    expect(all('[data-chart-slice]').map(s => s.getAttribute('aria-label'))).toEqual(['Accessories: No data', 'Bags: $39', 'Other: $13'])
+    fire(host.querySelector('[data-chart-slice="Bags"]')!, 'pointerover')
+    expect(tooltip()).toBe('Bags$39')
     const slice = host.querySelector('[data-chart-slice="Accessories"]')!
-    expect(slice.getAttribute('aria-label')).toBe('Accessories: No data')
     fire(slice, 'pointerover')
     expect(tooltip()).toBe('AccessoriesNo data')
+    // Turned off, the blank slice is out of the sum, which is whole again.
+    act(() => (all('[data-chart-legend] button')[0] as HTMLButtonElement).click())
+    expect(host.querySelector('[data-chart-total]')!.textContent).toBe('$52')
+    expect(all('[data-chart-legend] button').map(b => b.textContent)).toEqual(['AccessoriesNo data', 'Bags$3975%', 'Other$1325%'])
   })
 
   test('with no value at all, the total says no data rather than zero', () => {

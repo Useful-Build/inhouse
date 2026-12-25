@@ -462,7 +462,7 @@ demo's Larkdesk ticket chat)
             `[data-card-tool]` "<connection>" and `[data-card-kicker]` "Needs an admin's approval", no sentence about the call
             (nothing worked out from its inputs: no count, no verb for a method, no `[data-card-says]`); what a person
             needs first comes first (a request's method and address, the path with its query string as sent, then sums of
-            money), ahead of anything inside a list, then the rest in the tool's order; at least 2 rows show, more when those
+            money), ahead of anything inside a list, then the rest in the tool's order; up to 8 rows show, more when those
             need it (up to 40), with "and N more" and "Show N more" for the rest; Approve's caption is "It goes out now, exactly as
             shown." only when every input is in view in full, else "It goes out now. The rest of what it sends is behind
             Show more.", or "It goes out now. Press Show all to see the rest." while a long value or the panel's long list
@@ -474,7 +474,7 @@ demo's Larkdesk ticket chat)
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: more when a request's method and address or its sums need it) (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
+  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: up to 8, since its inputs are all the card says, so 8 inputs or fewer all show with no "Show N more"; more, up to 40, when a request's method and address or its sums need it) (the store's facts first, then the arguments or lines), then Approve and No, in view without scrolling where the card shows 2 rows; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
             (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check; a card decided elsewhere (another tab, a teammate, expiry) folds its answers the same way, and keyboard focus that was on one of them moves to the card's title). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
@@ -554,7 +554,8 @@ demo's Larkdesk ticket chat)
             `approval_request` card), server/egress/actions-egress.test.ts, server/egress/actions.test.ts and
             server/egress/hub-not-listed.test.ts (a level changed mid-task: the next call), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
-            with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
+            with the value it sent; how many stay in view; the fold and the joiner note), src/screens/chat/AskCard.inputs.test.ts
+            (the rows in view, the "Show N more" count and the caption at 7, 8, 9 and 41 inputs), src/screens/chat/AskCard.test.ts (the fold, Show all,
             the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
             and the card gives back the same JSON byte for byte, or are refused for a true reason),
             server/egress/mcp-writes.test.ts and hub/outbox-entry/gateway.test.ts (the caps and characters at the

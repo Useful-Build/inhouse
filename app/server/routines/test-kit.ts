@@ -153,7 +153,7 @@ export interface Harness {
   /** The live notices the ticks and ends sent, one list of names per notice. */
   changed: string[][]
   /** Delivers a turn's end to `routine-end` as the BrandAgent would (with its payload). */
-  end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput' | 'failedReads'>>, d1?: D1Database): Promise<void>
+  end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput' | 'failedReads' | 'askedActions'>>, d1?: D1Database): Promise<void>
 }
 
 /**
@@ -189,6 +189,7 @@ export function harness(): Harness {
         turnId: turn.turnId, runId: turn.runId, chatId: turn.chatId,
         outcome: e.outcome ?? 'done', failure: e.failure ?? null, structuredOutput: e.structuredOutput ?? null,
         ...(e.failedReads === undefined ? {} : { failedReads: e.failedReads }),
+        ...(e.askedActions === undefined ? {} : { askedActions: e.askedActions }),
       }
       turn.ended = true
       const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), ctx(now, d1))

@@ -37,10 +37,11 @@ function parsePayload(p: unknown): TurnEndPayload {
     || typeof v.outcome !== 'string' || !OUTCOMES.has(v.outcome) || !(v.failure === null || typeof v.failure === 'string')
     || !(v.apiStatus === undefined || typeof v.apiStatus === 'number')
     || !(v.ownLimit === undefined || OWN_LIMITS.includes(v.ownLimit))
-    || !(v.failedReads === undefined || (Number.isSafeInteger(v.failedReads) && v.failedReads >= 0))) {
+    || !(v.failedReads === undefined || (Number.isSafeInteger(v.failedReads) && v.failedReads >= 0))
+    || !(v.askedActions === undefined || (Array.isArray(v.askedActions) && v.askedActions.every(id => typeof id === 'string')))) {
     throw new Error('routine-end: the payload is not a turn end')
   }
-  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }), ...(v.ownLimit === undefined ? {} : { ownLimit: v.ownLimit }), ...(v.failedReads === undefined ? {} : { failedReads: v.failedReads }) }
+  return { turnId: v.turnId, runId: v.runId, chatId: v.chatId, outcome: v.outcome, failure: v.failure, structuredOutput: v.structuredOutput ?? null, ...(v.apiStatus === undefined ? {} : { apiStatus: v.apiStatus }), ...(v.ownLimit === undefined ? {} : { ownLimit: v.ownLimit }), ...(v.failedReads === undefined ? {} : { failedReads: v.failedReads }), ...(v.askedActions === undefined ? {} : { askedActions: v.askedActions }) }
 }
 
 export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskResult> {
@@ -75,7 +76,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   // A team routine's run that finished: what it did, in fixed words (summary.ts), and whether it did nothing at all. The
   // words go to `summary_text`, never to `result_text`, so only a viewer who may read the run's chat is ever shown them.
   const teamDone = slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID && failure === null && end.outcome === 'done'
-  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId]) : null
+  const facts = teamDone ? await runFacts(db, slot.chat_id, [traceRun, end.runId], end.askedActions ?? [], now) : null
   // It did nothing, and a tool it called couldn't be read: that is no all-clear, so it is never quiet and never "ready".
   const couldNotRead = facts !== null && isQuiet(facts) && (end.failedReads ?? 0) > 0
   const quiet = facts !== null && isQuiet(facts) && !couldNotRead
@@ -114,7 +115,8 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
   }
   // A team routine's run that finished with its report: the bell tells the routine's maker, and opens the run (its maker
   // may always read it). One that did nothing because it couldn't read its tools says that instead. A quiet run (nothing
-  // sent, drafted, asked or saved, and every read worked) rings nothing. The store check and the
+  // sent, drafted, still waiting, asked or saved, and every read worked) rings nothing. This bell is the run's own, once per
+  // slot: a card an earlier run left waiting has its own notice, keyed by the card, which isn't sent again. The store check and the
   // other system routines send their own notices.
   if (facts !== null && !quiet) {
     statements.push(addNotice(db, {

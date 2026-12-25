@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
 import { runs } from '../../../shared/testing/prop-runs'
+import actions from '../../agent/sample-data/actions.json'
 import type { ActionCard, ActionStep } from '../../agent/types'
 import { neededFirst } from './unreviewed'
 
@@ -149,6 +150,33 @@ describe('the card of a tool nobody has reviewed', () => {
     'whatever a call carries, each value is in view or counted, and no sentence is added', (name, args) => holds(name, args))
 })
 
+describe('how many inputs wait behind Show more', () => {
+  const fields = (n: number, name = 'field') => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${name}_${i + 1}`, i + 1]))
+  const CAPTION = { all: 'It goes out now, exactly as shown.', rest: 'It goes out now. The rest of what it sends is behind Show more.' }
+
+  test.each([
+    [7, fields(7), 7, null],
+    [8, fields(8), 8, null],
+    [9, fields(9), 8, 'and 1 moreShow 1 more'],
+    [41, fields(41), 8, 'and 33 moreShow 33 more'],
+    ['41 sums among 44', { ...fields(3), ...fields(41, 'amount') }, 40, 'and 4 moreShow 4 more'],
+  ])('%s inputs', async (_, args, shown, more) => {
+    await show(card('close_ticket', args))
+    expect(rows(host)).toHaveLength(shown)
+    expect(host.querySelector('[data-card-more]')?.textContent ?? null).toBe(more)
+    expect(host.querySelector('[data-card-caption]')!.textContent).toBe(more === null ? CAPTION.all : CAPTION.rest)
+  })
+
+  test('the demo\'s ticket card shows the message its customer gets, and that they get it', async () => {
+    await show(card('close_ticket', {}, { lines: actions.closeTicket.lines }))
+    const shown = rows(host)
+    expect(shown.map(r => r.label)).toEqual(['Ticket id', 'Status', 'Customer note', 'Notify customer', 'Internal note', 'Tags 1', 'Tags 2'])
+    expect(shown[2]!.value).toBe(actions.closeTicket.arguments.customer_note)
+    expect(shown[3]!.value).toBe('Yes')
+    expect(host.querySelector('[data-card-more]')).toBeNull()
+  })
+})
+
 describe('a long list in a call', () => {
   const links = Array.from({ length: 40 }, (_, i) => `https://img.example.test/${i}`)
 
@@ -203,13 +231,14 @@ describe('a step of a whole fix on a tool nobody has reviewed', () => {
     })
 
   test('opened, it shows every input in full, and closed again the same first rows', async () => {
-    const args = { body: 'x', reason: 'late', note: 'y', method: 'POST', path: '/v1/orders/5/void?notify=1' }
+    const args = { body: 'x', reason: 'late', note: 'y', a: 1, b: 2, c: 3, d: 4, e: 5, method: 'POST', path: '/v1/orders/5/void?notify=1' }
     await show(fix([step(1, 'http_request', args), step(2, 'close_ticket', { ticket_id: 1 })]))
     const closed = rows(stepAt(1))
-    expect(closed).toEqual([{ label: 'Method', value: 'POST' }, { label: 'Path', value: '/v1/orders/5/void?notify=1' }])
+    expect(closed.map(r => r.label)).toEqual(['Method', 'Path', 'Body', 'Reason', 'Note', 'A', 'B', 'C'])
+    expect(stepAt(1).querySelector('[data-step-more]')!.textContent).toBe('and 2 more')
     const trigger = stepAt(1).querySelector<HTMLButtonElement>('button[aria-expanded]')!
     await act(async () => { trigger.click() })
-    expect(rows(stepAt(1))).toHaveLength(5)
+    expect(rows(stepAt(1))).toHaveLength(10)
     expect(stepAt(1).querySelector('[data-step-more]')).toBeNull()
     await act(async () => { trigger.click() })
     expect(rows(stepAt(1))).toEqual(closed)
@@ -243,8 +272,9 @@ describe('the card of a call that only may spend', () => {
   const captionNow = () => host.querySelector('[data-card-caption]')!.textContent
 
   test('keeps what a person needs first, names it whole and says what waits', async () => {
-    await show(card('file_folder', { title: 'x', owner: { team: 'z' }, at: { method: 'PUT', path: '/folders/9' } }, may))
-    expect(rows(host)).toEqual([{ label: 'At method', value: 'PUT' }, { label: 'At path', value: '/folders/9' }])
+    await show(card('file_folder', { title: 'x', owner: { team: 'z' }, a: 1, b: 2, c: 3, d: 4, e: 5, at: { method: 'PUT', path: '/folders/9' } }, may))
+    expect(rows(host).slice(0, 4)).toEqual([{ label: 'At method', value: 'PUT' }, { label: 'At path', value: '/folders/9' }, { label: 'Title', value: 'x' }, { label: 'Owner team', value: 'z' }])
+    expect(rows(host)).toHaveLength(8)
     expect(captionNow()).toBe(`${PRICE} The rest of what it sends is behind Show more.`)
   })
 

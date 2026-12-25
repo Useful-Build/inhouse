@@ -1461,7 +1461,8 @@ Chat: chart cards
             of lines, and of a sideways bar's category name; a negative part of a stack is rounded at its far end, with a
             negative total beyond it; a pie or funnel share has one decimal under 10% and is never "0%" for something
             ("<0.1%"), and a slice or stage with no value says "No data" with no share, as does any share measured against
-            it; days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
+            it (a pie showing a blank slice reads "No data" for its total and gives no shares until that slice is turned
+            off, and an Other that folds a blank slice is blank itself); days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
