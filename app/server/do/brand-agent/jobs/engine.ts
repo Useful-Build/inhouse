@@ -21,7 +21,9 @@ import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
 import { connectionsOffFrom } from '../run-start.ts'
-import { draftsAgain, oweCalledOff, taskOf, turnOff } from '../called-off.ts'
+import { oweCalledOff, taskOf, turnOff } from '../called-off.ts'
+import type { TaskTurn } from '../called-off.ts'
+import { questionIdOf } from '../core-shared.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
@@ -76,6 +78,8 @@ export interface JobHost {
   abandonWait(chatId: string, failure: string): void
   /** The answered question's turn whose answer the chat's session has yet to take in (core-state.ts `answeredCall`). */
   answeredCall(chatId: string): TurnRow | null
+  /** A turn had worked on past that call before it crashed (core-state.ts `gotPast`). */
+  gotPast(chatId: string): boolean
   /** Starts the chat's session fresh when that answer was called off and nothing runs on it (core-state.ts `dropAnswered`). */
   dropAnswered(chatId: string): void
   /** The turn whose question the chat waits on, or null when it doesn't wait. */
@@ -95,7 +99,9 @@ const refuse = (code: Refusal['refused']['code'], reason?: Refusal['refused']['r
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const money = (micro: number) => ({ minor: Math.round(micro / 10_000), currency: 'USD' })
 const isFinal = (t: TurnRow): boolean => t.state === 'ended' || t.state === 'cancelled'
-const ACTIVE_JOB_TURN = "state IN ('queued', 'starting', 'live') OR (state = 'ending' AND outcome IS NULL AND held_json IS NOT NULL)"
+/** Not over nor on its way out: waiting, starting, live, or a held platform stop that may be placed again. */
+const unfinished = (t: TurnRow): boolean =>
+  t.fenced === 0 && (t.state === 'queued' || t.state === 'starting' || t.state === 'live' || (t.state === 'ending' && t.outcome === null && t.held_json !== null))
 
 export class JobEngine {
   private deps: JobDeps | null = null
@@ -274,49 +280,54 @@ export class JobEngine {
   }
 
   /**
-   * A person stopped or interrupted a turn: marked in the same step, so a race with the server's cut never carries
-   * the job on (and a root turn never becomes one); a turn of a live job cancels the job. `spare`: the turn the
-   * person's own action is ending (an interrupt), left to it. A turn that carries a task on (an action's result, an
-   * answered question) ends that task, waiting to start or not: the turns before it are marked too, so nothing else of
-   * theirs starts it again. A waiting message the person takes back carries nothing on, so only it goes.
+   * A person stopped or interrupted a turn: its task ends in this step (`endTask`), so a race with the server's cut never
+   * carries the job on (and a root turn never becomes one). The turn itself is left to the caller. A waiting message the
+   * person takes back carries nothing on, so only it goes.
    */
-  personStopped(t: TurnRow, spare: boolean): void {
-    const task = taskOf(this.h.sql, t)
-    for (const u of task) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
-    // The turn was taking in an earlier answer (its own turn crashed, say): that answer is called off with it. Not when the
-    // answer is a living job's and no turn of this task is: the job carries on. Nor for a waiting message taken back, one never
-    // claimed: one put back in the queue after its claim (for the budget, a drain, a lost placement) was taking it in.
+  personStopped(t: TurnRow): void {
+    const of = [t]
+    // The turn was taking in the answer of an earlier task (that answer's own turn crashed, say), so that task ends too. Not
+    // when a turn had already worked on past the answer. Nor when that task has a long job still going, which this one isn't
+    // part of: the job carries on. Nor for a waiting message taken back, one never claimed: one put back in the queue after
+    // its claim (for the budget, a drain, a lost placement) was taking it in.
     const answer = this.h.answeredCall(t.chat_id)
-    if (answer !== null && isFinal(answer)) {
-      const itsJobLives = answer.job_id !== null && !this.endedJob(answer.job_id)
-      if (itsJobLives ? task.some(u => u.job_id === answer.job_id) : t.state !== 'queued' || t.claimed_at_ms !== null) this.callOffAnswer(answer)
-    } else if (answer !== null && taskOf(this.h.sql, answer).some(u => u.turn_id === t.turn_id)) {
-      // The turn that asked is still ending, its answer's turn queued behind it: the Stop came after the answer.
-      this.callOffAnswer(answer)
-    }
-    // A job of the task may have been cancelled before this Stop: its turns are of the task all the same.
-    const ended = [...task, ...task.flatMap(u => (u.job_id === null ? [] : this.turnsOf(u.job_id)))]
-    this.callOff(t.chat_id, "state = 'queued'", ended)
-    for (const u of task) if (u.job_id !== null) this.endJob(u.job_id, 'cancelled', spare ? t.turn_id : undefined)
+    if (answer !== null && isFinal(answer) && (t.state !== 'queued' || t.claimed_at_ms !== null) && !this.h.gotPast(t.chat_id)
+      && !this.partOfLiveJob(answer)) of.push(answer)
+    this.endTask(t.chat_id, of, t.turn_id)
+  }
+
+  /** The turn is part of the task the chat's long job carries on: one of the job's own, or an answer's or a result's that follows from them. */
+  partOfLiveJob(t: TurnRow): boolean {
+    const job = this.liveJobOf(t.chat_id)
+    return job !== null && taskOf(this.h.sql, t.chat_id, this.turnsOf(job.job_id)).some(u => u.turn_id === t.turn_id)
   }
 
   /**
-   * After a Stop or a Cancel, in the same step: the chat's called-off actions are owed to its next turn (called-off.ts),
-   * and the turns in `states` that would carry on from one's result are stopped. `spare`: as `personStopped`'s.
+   * THE one step that ends a task: the person's Stop or interrupt on any of its turns, Cancel on its long job, or the job
+   * ended as cancelled by anything else (a pause, say). Every turn the task has now is marked, before any of them ends;
+   * its job is cancelled; its unfinished turns are stopped, but `spare`, left to the person's own action; its actions are
+   * owed to the chat's next turn (called-off.ts); and an answer still on its way to a turn is given up.
    */
-  private callOff(chatId: string, states: string, ended: readonly { turn_id: string }[], spare?: string): void {
-    oweCalledOff(this.h.sql, chatId, this.h.now(), new Set(ended.map(t => t.turn_id)))
-    const turns = this.h.sql.exec<{ turn_id: string }>(`SELECT turn_id FROM turns WHERE chat_id = ? AND source = 'action' AND fenced = 0 AND ${states}`, chatId).toArray()
-    for (const { turn_id: id } of turns) {
-      // Read now: stopping one may have let the next start.
-      const t = this.h.turn(id)!
-      if (id !== spare && turnOff(this.h.sql, t) && !draftsAgain(this.h.sql, t)) this.h.stop(t)
+  private endTask(chatId: string, of: readonly TaskTurn[], spare?: string): void {
+    const task = taskOf(this.h.sql, chatId, of)
+    const jobs = [...new Set(task.flatMap(u => u.job_id ?? []))]
+    for (const u of task) {
+      // The job's own row says it for the turns the job is done with.
+      const job = u.job_id === null ? null : this.job(u.job_id)
+      const jobSays = job !== null && (job.state !== 'ended' || job.outcome === 'cancelled')
+      if (!jobSays || unfinished(this.h.turn(u.turn_id)!)) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
     }
-  }
-
-  /** The person ended the task an answer belongs to from another of its turns: marked as if they had stopped the answer's own. */
-  private callOffAnswer(answer: TurnRow): void {
-    this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', answer.turn_id)
+    oweCalledOff(this.h.sql, chatId, this.h.now(), new Set(task.map(u => u.turn_id)))
+    for (const id of jobs) this.endJob(id, 'cancelled', spare)
+    const asking = this.h.waitingTurn(chatId)
+    // Answered, but a deploy or a pause holds the answer's turn back (core.ts `resumeDeferred`): there is none to mark yet.
+    if (asking !== null && task.some(u => u.turn_id === asking)
+      && this.h.sql.exec('SELECT 1 FROM due_tasks WHERE id = ?', `deferred-resume:${questionIdOf(asking)}`).toArray().length > 0) this.h.abandonWait(chatId, 'stopped')
+    for (const u of task) {
+      // Read now: stopping one may have let the next start.
+      const t = this.h.turn(u.turn_id)!
+      if (t.turn_id !== spare && unfinished(t)) this.h.stop(t)
+    }
   }
 
   /** `POST /api/jobs/:id/cancel` (the chat's owner only): one synchronous step; an ended job answers as it is. */
@@ -324,11 +335,7 @@ export class JobEngine {
     const job = this.job(jobId)
     if (!job || job.owner_id !== by.memberId) return refuse('not_found')
     if (job.state !== 'ended') {
-      this.h.sql.exec(`UPDATE turns SET person_stop = 1 WHERE job_id = ? AND (${ACTIVE_JOB_TURN})`, jobId)
-      const answer = this.h.answeredCall(job.chat_id)
-      // The question may have come in the turn of a card's result, which is none of the job's own: its task is the job's.
-      if (answer !== null && taskOf(this.h.sql, answer).some(u => u.job_id === jobId)) this.callOffAnswer(answer)
-      this.endJob(jobId, 'cancelled')
+      this.endTask(job.chat_id, this.turnsOf(jobId))
     }
     return { job: this.view(this.job(jobId)!) }
   }
@@ -379,19 +386,13 @@ export class JobEngine {
     for (const t0 of turns) {
       if (t0.turn_id === spare) continue
       const t = this.h.turn(t0.turn_id)
-      if (!t || t.fenced === 1) continue
-      const held = t.state === 'ending' && t.outcome === null && t.held_json !== null
-      if (!(t.state === 'queued' || t.state === 'starting' || t.state === 'live' || held)) continue
+      if (!t || !unfinished(t)) continue
       if (outcome === 'time' && t.state === 'live') this.cut(t, 'job_deadline')
       else this.h.stop(t)
     }
-    // A result asked before the job existed comes back in a turn that is none of the job's own: cancelled, it ends too.
-    if (outcome === 'cancelled') {
-      this.callOff(job.chat_id, "state IN ('queued', 'starting', 'live')", turns, spare)
-      // And so does the turn of an answer called off with it, to a question such a result's turn asked.
-      const answer = this.h.answeredCall(job.chat_id)
-      if (answer?.person_stop === 1 && answer.fenced === 0 && !isFinal(answer) && answer.turn_id !== spare) this.h.stop(answer)
-    }
+    // A result asked before the job existed comes back in a turn that is none of the job's own, and so does the answer to a
+    // question that turn asks: cancelled, the whole task ends.
+    if (outcome === 'cancelled') this.endTask(job.chat_id, turns, spare)
     // The job's question closes with it, whatever ended it and whatever the job's state said (its deferred turn may sit
     // between its checkpoint and `released`): a later answer can't resume an ended job, and the chat takes messages again.
     if (this.waitsOn(job)) this.h.abandonWait(job.chat_id, `job_${outcome}`)

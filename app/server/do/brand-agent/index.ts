@@ -557,7 +557,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
   }
 
-  /** Whether a question's answer may still act: the person hasn't stopped the turn that takes it in, and its job wasn't cancelled (core-ingest.ts). */
+  /** Whether a question's answer may still act: the person hasn't stopped its task, nor the turn that takes it in (core-ingest.ts). */
   async answerStands(turnId: string, questionId: string): Promise<boolean> {
     return this.core.answerStands(turnId, questionId)
   }

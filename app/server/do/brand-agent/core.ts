@@ -267,13 +267,12 @@ export class AgentCore extends AgentCoreIngest {
     // A turn not yet running (queued, or starting anywhere short of live, or a held platform stop: A9) is ended
     // `interrupted` instead.
     if (t.state === 'queued' || t.state === 'starting' || this.held(t)) {
-      // The person's own end, marked in the same step (a race with the server's cut never carries a job on).
-      this.jobs.personStopped(t, true)
+      this.jobs.personStopped(t)
       this.fence(this.turn(turnId)!, { outcome: 'interrupted' })
       return { ok: true }
     }
     if (t.state === 'live' && t.fenced === 0) {
-      this.jobs.personStopped(t, true)
+      this.jobs.personStopped(t)
       const fresh = this.turn(turnId)!
       if (fresh.interrupt_asked === 0) this.askInterrupt(fresh)
       return { ok: true }
@@ -287,7 +286,7 @@ export class AgentCore extends AgentCoreIngest {
     if (!t || t.owner_id !== by.memberId) return refuse('not_found')
     // A held platform stop is stopped too, so the person's stop wins over its re-run.
     if (t.state === 'queued' || t.state === 'starting' || (t.state === 'live' && t.fenced === 0) || this.held(t)) {
-      this.jobs.personStopped(t, true)
+      this.jobs.personStopped(t)
       this.fence(this.turn(turnId)!, { outcome: 'stopped' })
       return { ok: true }
     }
@@ -622,6 +621,11 @@ export class AgentCore extends AgentCoreIngest {
       return refuse('not_found')
     }
     const parked = this.turn(w.turnId)!
+    // The person ended the task while their answer was on its way here: it goes with the task. One given after a Stop stands.
+    if (parked.person_stop !== parked0.person_stop) {
+      this.abandonWait(cs, 'stopped')
+      return refuse('not_found')
+    }
     const owner = cs.owner_id
     const turn: SubmitTurn = {
       chatId, input,
@@ -660,10 +664,6 @@ export class AgentCore extends AgentCoreIngest {
     const p = task.payload as { chatId: string; decision: DeferDecision; questionId: string }
     await this.resumeDeferred(p.chatId, p.decision, p.questionId)
     return { done: true }
-  }
-
-  private answerOf(t: TurnRow): SendTurnResult {
-    return { runId: t.run_id, turnId: t.turn_id, messageId: `${t.turn_id}.u`, position: t.answer_position }
   }
 
   /** `TaskContext.chats.status` (P4, B2): read only; an unknown chat reads as not waiting with no live run. */
