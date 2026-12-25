@@ -1,9 +1,9 @@
-// The two memory switches honoured by the server (P6a acceptance 2 and 3). Oracles are the plan's text, written out here:
+// Memory's own switch and the team's approval, honoured by the server. Oracles, written out here:
 //  - `m:learn` (a person's own setting) off: the agent's person save is refused, so the Memory page stays empty; on again
-//    (or reset to unset, which means on), it saves. Brand facts don't follow `m:learn`.
-//  - `m:ask` (the brand's setting) on: every brand save by a person's agent waits for an admin. Off or unset: an active
-//    admin's brand save from their own message is active at once; a member's and a routine's brand save always wait. An admin's restore (route
-//    45's undo) always waits, and turning `m:ask` off approves nothing that already waits.
+//    (or reset to unset, which means on), it saves. Team facts don't follow `m:learn`.
+//  - A team fact counts once an admin approves it: every save and every reword by an agent waits, an admin's own, a
+//    member's and a routine's alike, and so does an admin's restore (route 45's undo). A brand's old `m:ask` value stays
+//    stored and changes nothing.
 // The facts are made by the agent's own tool through scripted scenarios (app/test/scripted-model/scenarios.ts). Each turn
 // checks its scripted answer (so a scripted model miss or MCP error fails loud with the error text, and a refused save
 // proves `learning_off` rather than passing on an error) and then reads the pages (routes 43 and 77). The turns need
@@ -63,7 +63,15 @@ const reset = async (request: APIRequestContext): Promise<void> => {
   await put(request, admin, 'brand', 'm:ask', null)
   await clean(request)
 }
-/** One scripted turn as `who` (default Dana), run to its answer. `says`: the message; an admin's rule counts at once only when it's in it. */
+/** The admin's Approve (route 78), at the revision and the words the waiting list shows. */
+async function approve(request: APIRequestContext, key: string): Promise<void> {
+  const list = await call(request, admin, 'GET', '/api/memory/waiting')
+  const f = (list.json.facts as { key: string; rev: number; proposed?: string }[]).find(l => l.key === key)
+  expect(f, `${key} waits`).toBeTruthy()
+  const r = await call(request, admin, 'PUT', `/api/memory/brand/${key}/approved`, { json: { approved: true, ifRev: f!.rev, ...(f!.proposed === undefined ? {} : { proposal: 'change' }) } })
+  expect(r.status, r.text).toBe(200)
+}
+/** One scripted turn as `who` (default Dana), run to its answer. `says`: the message. */
 async function turn(request: APIRequestContext, scenario: string, who: Actor = dana, says = 'please remember that'): Promise<string> {
   const chat = await createChat(request, who)
   const sent = await send(request, who, chat, `scenario:${scenario} ${says}`)
@@ -99,7 +107,7 @@ test('`m:learn` off: the agent\'s person save is refused and the Memory page sta
   }
 })
 
-test('`m:learn` off leaves team facts alone: they follow `m:ask`, so the agent\'s team save still waits', { tag: '@remote' }, async ({ request }) => {
+test('`m:learn` off leaves team facts alone: the agent\'s team save still waits', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(300_000)
   await reset(request)
@@ -113,42 +121,25 @@ test('`m:learn` off leaves team facts alone: they follow `m:ask`, so the agent\'
   }
 })
 
-test('`m:ask` on or unset: every team save waits; turning it off approves nothing already waiting; off, an admin\'s save is active at once and a member\'s still waits', { tag: '@remote' }, async ({ request }) => {
+test('a team save waits for an admin whatever `m:ask` holds, an admin\'s own too, and counts once approved', { tag: '@remote' }, async ({ request }) => {
   needsContainer()
   test.setTimeout(400_000)
   await reset(request)
   try {
-    // Unset (the default): a member's save waits.
-    expect(await turn(request, 'memory-save-team')).toBe('Saved for the team.')
-    const [waited] = await waitingLines(request, TEAM_FACT)
-    expect(waited, 'unset: the team fact waits').toBeTruthy()
-    expect(waited!.rev).toBe(1)
-    expect(await teamLines(request, TEAM_FACT), 'a waiting fact is on no page').toHaveLength(0)
-
-    // Turning it off changes nothing that waits.
-    await put(request, admin, 'brand', 'm:ask', false)
-    expect(await waitingLines(request, TEAM_FACT)).toEqual([waited])
-    expect(await teamLines(request, TEAM_FACT)).toHaveLength(0)
-    await clean(request)
-
-    // Off: a member's save still waits.
-    expect(await turn(request, 'memory-save-team', dana)).toBe('Saved for the team.')
-    expect(await waitingLines(request, TEAM_FACT), 'a member\'s save waits even with m:ask off').toHaveLength(1)
-    expect(await teamLines(request, TEAM_FACT)).toHaveLength(0)
-    await clean(request)
-
-    // Off: an admin's save is active at once, on the page for a Member, not waiting.
-    expect(await turn(request, 'memory-save-team', admin, TEAM_FACT)).toBe('Saved for the team.')
-    expect(await waitingLines(request, TEAM_FACT)).toHaveLength(0)
-    const page = await call(request, dana, 'GET', '/api/memory')
-    expect((page.json.team as { lines: { text: string }[] }[]).flatMap(g => g.lines).filter(l => l.text === TEAM_FACT)).toHaveLength(1)
-    await clean(request)
-
-    // On explicitly: even an admin's save waits again.
-    await put(request, admin, 'brand', 'm:ask', true)
-    expect(await turn(request, 'memory-save-team', admin, TEAM_FACT)).toBe('Saved for the team.')
-    expect(await waitingLines(request, TEAM_FACT)).toHaveLength(1)
-    expect(await teamLines(request, TEAM_FACT)).toHaveLength(0)
+    for (const [value, who] of [[null, dana], [false, dana], [false, admin]] as const) {
+      await put(request, admin, 'brand', 'm:ask', value)
+      expect(await turn(request, 'memory-save-team', who, TEAM_FACT)).toBe('Saved for the team.')
+      const [waited] = await waitingLines(request, TEAM_FACT)
+      expect(waited, `${value}: the team fact waits`).toBeTruthy()
+      expect(waited!.rev).toBe(1)
+      expect(await teamLines(request, TEAM_FACT), 'a waiting fact is on no page').toHaveLength(0)
+      if (who === dana) { await clean(request); continue }
+      // The admin's press makes it count, on the page for a Member.
+      await approve(request, waited!.key)
+      expect(await waitingLines(request, TEAM_FACT)).toHaveLength(0)
+      const page = await call(request, dana, 'GET', '/api/memory')
+      expect((page.json.team as { lines: { text: string }[] }[]).flatMap(g => g.lines).filter(l => l.text === TEAM_FACT)).toHaveLength(1)
+    }
   } finally {
     await reset(request)
   }
@@ -166,7 +157,7 @@ test('`m:ask` off: a routine\'s team save still waits', async ({ request }) => {
     expect(run.status, run.text).toBe(200)
     // Wait for the fact in either list, then say which: a wrong active save fails at once, not after the timeout.
     await expect.poll(async () => (await waitingLines(request, TEAM_FACT)).length + (await teamLines(request, TEAM_FACT)).length, { timeout: 180_000, message: 'the routine saved the fact' }).toBe(1)
-    expect(await teamLines(request, TEAM_FACT), 'the switch being off does not make a routine\'s fact active').toHaveLength(0)
+    expect(await teamLines(request, TEAM_FACT), 'a routine\'s fact is on no page').toHaveLength(0)
     expect(await waitingLines(request, TEAM_FACT)).toHaveLength(1)
   } finally {
     retireRoutines()
@@ -222,7 +213,7 @@ test('`m:learn` off: the agent\'s person reword is refused with learning_off and
   }
 })
 
-test('`m:ask` off: an admin\'s agent\'s team reword is active at once; a member\'s and a routine\'s reword still wait', async ({ request }) => {
+test('a team reword waits beside the approved words, by an admin\'s agent, a member\'s and a routine; the admin\'s Approve puts the new words in place', async ({ request }) => {
   needsWatchBuild()
   test.setTimeout(400_000)
   await reset(request)
@@ -233,18 +224,21 @@ test('`m:ask` off: an admin\'s agent\'s team reword is active at once; a member\
     await put(request, admin, 'brand', 'm:ask', false)
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
     expect(await turn(request, 'memory-save-reword-team', admin, MEMORY_REWORD_TEAM_TEXT)).toBe('Reworded.')
-    expect(factRow(MEMORY_REWORD_TEAM_ID), 'an admin\'s agent\'s reword is active with the switch off').toEqual({ status: 'active', rev: 2, text: MEMORY_REWORD_TEAM_TEXT })
+    expect(factRow(MEMORY_REWORD_TEAM_ID), 'an admin\'s agent\'s reword waits beside the approved words').toEqual({ status: 'active', rev: 2, text: old })
+    expect(proposedOn(MEMORY_REWORD_TEAM_ID)).toBe(MEMORY_REWORD_TEAM_TEXT)
+    await approve(request, MEMORY_REWORD_TEAM_ID)
+    expect(factRow(MEMORY_REWORD_TEAM_ID), 'approved, the new words count').toEqual({ status: 'active', rev: 3, text: MEMORY_REWORD_TEAM_TEXT })
 
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
     expect(await turn(request, 'memory-save-reword-team', dana)).toBe('Reworded.')
-    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a member\'s agent\'s reword waits even with the switch off, beside the approved words').toEqual({ status: 'active', rev: 2, text: old })
+    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a member\'s agent\'s reword waits beside the approved words').toEqual({ status: 'active', rev: 2, text: old })
     expect(proposedOn(MEMORY_REWORD_TEAM_ID)).toBe(MEMORY_REWORD_TEAM_TEXT)
 
     seedFact(MEMORY_REWORD_TEAM_ID, 'brand', null, old, danaId)
     const run = await call(request, dana, 'POST', `/api/routines/${id}/run`, { json: { clientKey: randomBytes(16).toString('hex') } })
     expect(run.status, run.text).toBe(200)
     await expect.poll(() => proposedOn(MEMORY_REWORD_TEAM_ID), { timeout: 180_000, message: 'the routine reworded the fact' }).toBe(MEMORY_REWORD_TEAM_TEXT)
-    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a routine\'s reword waits whatever the switch says').toEqual({ status: 'active', rev: 2, text: old })
+    expect(factRow(MEMORY_REWORD_TEAM_ID), 'a routine\'s reword waits too').toEqual({ status: 'active', rev: 2, text: old })
   } finally {
     retireRoutines()
     await reset(request)

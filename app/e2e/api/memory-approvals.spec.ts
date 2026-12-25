@@ -5,7 +5,7 @@
 // the local test build; the one case that needs the agent to reword a fact also needs containers (E2E_WATCH_BUILD).
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { actor, call, expectConflict, expectError, me, putSetting } from './kit.ts'
+import { actor, call, expectConflict, expectError, me } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 import { auditAfter, auditMax, expectOneLine, readSql, writeSql } from './db.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
@@ -52,7 +52,6 @@ const forbidden = (r: Reply): void => expect([r.status, r.json?.error?.code], r.
 test.beforeAll(async ({ request }) => {
   holder = request
   needsLocalD1()
-  expect((await putSetting(request, admin, 'brand', 'm:ask', null)).status).toBe(200)
   danaId = (await me(request, dana)).memberId
   adminId = (await me(request, admin)).memberId
   const now = Date.now()

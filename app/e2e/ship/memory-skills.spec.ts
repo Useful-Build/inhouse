@@ -11,20 +11,18 @@
 // fact's words carry a reference the message names in brackets (`[fx0a1b2c3d]`, made fresh by each test), so the desktop and
 // the phone run, which share one database, never meet each other's facts.
 //
-// Left as it was: every test that switches a setting (Learn from my chats, Require approval for all team rules) puts it back, also
-// when it fails, and the brand skill `e2e-weekly-report` is deleted by the test that makes it.
+// Left as it was: the test that switches Learn from my chats puts it back, also when it fails, and the brand skill `e2e-weekly-report` is deleted by the test that makes it.
 //
-// Not covered here: the plan's S5 also wants a routine's team fact to wait while "Require approval for all team rules" is off. At Watch
-// a routine can't be made through the app (`routine_create` needs Act), so only a routine seeded in the local D1 could run
-// one, and this spec runs on the deployed test build. That half is proved by the store's tests (server/mcp/tools/memory/toggles.test.ts) and
-// the test says so in its annotations.
+// Not covered here: a routine's team fact, which waits too. At Watch a routine can't be made through the app
+// (`routine_create` needs Act), so only a routine seeded in the local D1 could run one, and this spec runs on the deployed
+// test build. The store's tests prove it (server/mcp/tools/memory/toggles.test.ts).
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/memory-skills.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
-import { actor, call, putSetting } from '../api/kit.ts'
+import { actor, putSetting } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
@@ -157,7 +155,7 @@ async function closeDrawer(page: Page) {
   }
 }
 
-/** A person's agent saves a team fact with this reference (waiting for an admin, unless the team turned Ask off). */
+/** A person's agent saves a team fact with this reference (waiting for an admin). */
 const saveTeamFact = (page: Page, ref: string) =>
   askInNewTask(page, `scenario:memory-save-team-ref remember we restock on Fridays [${ref}]`, TEAM_FACT_SAVED_ANSWER)
 
@@ -165,17 +163,11 @@ const saveTeamFact = (page: Page, ref: string) =>
 const recall = (page: Page, ref: string, says: string, scenario = 'memory-recall-team-ref') =>
   askInNewTask(page, `scenario:${scenario} when do we restock? [${ref}]`, says)
 
-/** The settings the tests switch, as the API holds them: the person (the actor) writes their own; "Require approval for all team rules" is the Admin's. */
+/** The setting the tests switch, as the API holds it: the person (the actor) writes their own. */
 const danaActor = actor('memberA')
-const adminActor = actor('admin')
 async function setSwitch(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand', key: string, value: boolean) {
   const r = await putSetting(request, who, scope, key, value)
   expect(r.status, r.text).toBe(200)
-}
-async function switchValue(request: APIRequestContext, who: Actor, scope: 'personal' | 'brand', key: string) {
-  const r = await call(request, who, 'GET', `/api/settings/${scope}`)
-  expect(r.status, r.text).toBe(200)
-  return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === key)?.value
 }
 
 /** The team's waiting facts as the admin's page reads them (route 77). */
@@ -247,12 +239,11 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
 
 // ---------- S2 to S5: team memory and its approval ----------
 
-test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approves it, and a new chat\'s agent finds it', { tag: '@remote' }, async ({ browser, context, page, request }) => {
+test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approves it, and a new chat\'s agent finds it', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(420_000)
   const ref = newRef()
   const fact = teamFactText(ref)
-  await setSwitch(request, adminActor, 'brand', 'm:ask', true)
   const admin = await pageFor(browser, 'admin', '#/today')
   await openAs(context, page, 'dana', '#/today')
   await saveTeamFact(page, ref)
@@ -281,14 +272,13 @@ test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approv
   await shot(page, 'S2-a-new-chat-finds-it')
 })
 
-test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows the approve and the reject by name', { tag: '@remote' }, async ({ browser, context, page, request }) => {
+test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows the approve and the reject by name', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(480_000)
   const approvedRef = newRef()
   const rejectedRef = newRef()
   const approvedFact = teamFactText(approvedRef)
   const rejectedFact = teamFactText(rejectedRef)
-  await setSwitch(request, adminActor, 'brand', 'm:ask', true)
   const admin = await pageFor(browser, 'admin', '#/today')
   await openAs(context, page, 'dana', '#/today')
   await saveTeamFact(page, approvedRef)
@@ -320,13 +310,12 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await shot(admin, 'S3-audit-log')
 })
 
-test('S4: The agent rewords an approved team fact and it waits again; an approve from the old page is refused with the new wording shown, and approving that works', { tag: '@remote' }, async ({ browser, context, page, request }) => {
+test('S4: The agent rewords an approved team fact and it waits again; an approve from the old page is refused with the new wording shown, and approving that works', { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(480_000)
   const ref = newRef()
   const old = teamFactText(ref)
   const reworded = teamFactReworded(ref)
-  await setSwitch(request, adminActor, 'brand', 'm:ask', true)
   const admin = await pageFor(browser, 'admin', '#/today')
   await openAs(context, page, 'dana', '#/today')
   await saveTeamFact(page, ref)
@@ -355,55 +344,25 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   await shot(page, 'S4-the-new-wording-is-found')
 })
 
-test('S5: An Admin turns "Require approval for all team rules" off and a team fact from an admin\'s chat counts at once', { tag: '@remote' }, async ({ browser, context, page, request }) => {
+test("S5: An Admin's own team fact waits for an Approve like anyone's, on a page with no switch for it, and counts once approved", { tag: '@remote' }, async ({ browser, context, page }) => {
   needsContainer()
   test.setTimeout(420_000)
-  // What this does not show: a routine's team fact still waiting (see the top of this file).
-  test.info().annotations.push({ type: 'not-run', description: 'a routine\'s team fact still waits: a routine can\'t be made at Watch through the app; proved by server/mcp/tools/memory/toggles.test.ts' })
   const ref = newRef()
   const fact = teamFactText(ref)
-  await setSwitch(request, adminActor, 'brand', 'm:ask', true)
   const admin = await pageFor(browser, 'admin', '#/today')
-  try {
-    await settingsPage(admin, 'Team settings', 'Team memory')
-    if (phone()) {
-      // A team page is read-only on a phone ("Change these on a computer"): the switch is shown as its value, so the
-      // phone run shows that, and turns the setting off as the API does (the desktop run clicks the switch).
-      await expect(switchOf(admin, 'Require approval for all team rules')).toHaveCount(0)
-      await expect(main(admin).getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
-      await expect(row(admin, 'Require approval for all team rules').locator('.text-foreground-2')).toHaveText('On')
-      await setSwitch(request, adminActor, 'brand', 'm:ask', false)
-      await admin.reload()
-      await ready(admin)
-      await settingsPage(admin, 'Team settings', 'Team memory')
-      await expect(row(admin, 'Require approval for all team rules').locator('.text-foreground-2')).toHaveText('Off')
-    } else {
-      const ask = switchOf(admin, 'Require approval for all team rules')
-      await expect(ask).toBeEnabled()
-      await expect(ask).toBeChecked()
-      await expect(row(admin, 'Require approval for all team rules')).not.toContainText(/\b(Act|Run)\b/)
-      const saved = admin.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(r.url()).endsWith('/api/settings/brand/m:ask') && r.status() === 200)
-      await ask.click()
-      await saved
-      await expect(ask).not.toBeChecked()
-    }
-    expect(await switchValue(request, adminActor, 'brand', 'm:ask')).toBe(false)
-    await shot(admin, 'S5-ask-off')
-    // An admin's next team fact is active at once: nothing waits, and a new chat finds it with no approval.
-    await openAs(context, page, 'admin', '#/today')
-    await saveTeamFact(page, ref)
-    expect((await waiting(admin)).map(f => f.text)).not.toContain(fact)
-    await recall(page, ref, memoryRecallAnswer(fact))
-    await closeDrawer(page)
-    await shot(page, 'S5-found-without-approval')
-    await admin.reload()
-    await ready(admin)
-    await settingsPage(admin, 'Team settings', 'Team memory')
-    await expect(admin.getByRole('button', { name: `Approve: ${fact}` })).toHaveCount(0)
-    await expect(main(admin)).toContainText(fact)
-  } finally {
-    await setSwitch(request, adminActor, 'brand', 'm:ask', true)
-  }
+  await openAs(context, page, 'admin', '#/today')
+  await saveTeamFact(page, ref)
+  expect((await waiting(admin)).map(f => f.text), 'the fact waits on the server').toContain(fact)
+  await recall(page, ref, MEMORY_RECALL_NONE)
+  await settingsPage(admin, 'Team settings', 'Team memory')
+  await expect(main(admin)).toContainText('A team rule counts once an admin approves it.')
+  await expect(main(admin).getByRole('switch')).toHaveCount(0)
+  await shot(admin, 'S5-an-admins-rule-waits')
+  await admin.getByRole('button', { name: `Approve: ${fact}`, exact: true }).click()
+  await expect(toast(admin, APPROVED_TOAST)).toBeVisible()
+  await recall(page, ref, memoryRecallAnswer(fact))
+  await closeDrawer(page)
+  await shot(page, 'S5-found-once-approved')
 })
 
 // ---------- S6: the skills the agent has ----------
