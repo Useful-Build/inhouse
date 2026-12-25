@@ -63,7 +63,14 @@ export async function filesRoute(
     const video = (f: { contentType: string }) => TOOL_VIDEO_TYPES.includes(f.contentType)
     const ordered = [...files.filter(f => !video(f)), ...files.filter(video)]
     const asked = request.headers.get(PROBE_HEADER) === '1'
-    return jsonAnswer({ files: ordered.map(f => ({ path: f.path, bytes: f.bytes, ...(asked && !isCaptured(f.contentType) ? { sha256: f.sha256 } : {}) })) })
+    /** The hash to list, if any. A stored value that isn't a hash is left out, so the runner asks for that one file. */
+    const hash = (f: { contentType: string; sha256: string }) => {
+      if (!asked || isCaptured(f.contentType)) return {}
+      if (SHA256.test(f.sha256)) return { sha256: f.sha256 }
+      d.log({ event: 'egress_file_hash_malformed', route: 'files', runner: d.runner })
+      return {}
+    }
+    return jsonAnswer({ files: ordered.map(f => ({ path: f.path, bytes: f.bytes, ...hash(f) })) })
   }
   const path = filePath(urlPath.slice('/files/'.length))
   if (path === null) return jsonAnswer({ error: 'bad_name' }, 400)
