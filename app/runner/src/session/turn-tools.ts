@@ -8,13 +8,8 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
  * turn (seen, though the docs say it can't happen) leaves the others' results unknown, so the runner defers only
  * when the turn's calls are exactly the deferred one.
  */
-/** The API message id an SDK message carries (an `assistant` message's, shared by every block of one model reply). */
-const apiMessageId = (sdk: { message?: { id?: unknown } }): unknown => sdk.message?.id
-
 export class TurnToolUses {
   #ids = new Set<string>()
-  /** The API message each of the turn's calls came in (the SDK sends one `assistant` message per content block). */
-  #messageOf = new Map<string, string>()
   /**
    * Every call of each API message, kept across tool results: the CLI runs a call while its message still streams, so
    * an earlier call's result can arrive (and start the turn over in `#ids`) before a later call of the same message.
@@ -42,7 +37,7 @@ export class TurnToolUses {
       if (event?.type === 'message_stop' && this.#streaming !== null) this.#closed.add(this.#streaming)
     } else {
       const content = (m as { message?: { content?: unknown } }).message?.content
-      const messageId = apiMessageId(m as { message?: { id?: unknown } })
+      const messageId = (m as { message?: { id?: unknown } }).message?.id
       if (!Array.isArray(content)) return
       if (m.type === 'user' && content.some((b) => (b as { type?: unknown })?.type === 'tool_result')) this.#ids.clear()
       if (m.type === 'assistant') {
@@ -51,7 +46,6 @@ export class TurnToolUses {
           if ((b as { type?: unknown })?.type !== 'tool_use') continue
           const id = String((b as { id?: unknown }).id)
           this.#ids.add(id)
-          if (typeof messageId === 'string') this.#messageOf.set(id, messageId)
           const calls = this.#calls.get(key) ?? new Set<string>()
           calls.add(id)
           this.#calls.set(key, calls)
@@ -77,7 +71,7 @@ export class TurnToolUses {
       const check = () => {
         if (!this.#ids.has(id)) return false
         if (this.#ids.size > 1 || this.#sibling(id)) return done(false), true
-        const message = this.#messageOf.get(id)
+        const message = this.#keyOf.get(id)
         if (message === undefined || !this.#closed.has(message)) return false
         return done(true), true
       }

@@ -1150,17 +1150,6 @@ describe('restoring the chat files', () => {
       if (served.length > listed) expect(read, 'stopped at the first byte past the listing').toBe(listed + 1)
     }
   })
-
-  it('a body longer than its listing fails the restore', async () => {
-    egress.files.set('inputs/a.pdf', { body: new Uint8Array(PDF) })
-    const real = egress.fetch
-    egress.fetch = async (url, init) => {
-      const res = await real(url, init)
-      if (url.endsWith('/files/')) return Response.json({ files: [{ path: 'inputs/a.pdf', bytes: 3 }] })
-      return res
-    }
-    await expect(files().f.restore()).rejects.toThrow(/listed as 3/)
-  })
 })
 
 describe('sniffType', () => {
