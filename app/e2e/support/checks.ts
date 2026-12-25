@@ -101,3 +101,24 @@ export const atLeast44 = async (el: Locator) => {
   expect(b.w, 'hit area width').toBeGreaterThanOrEqual(44)
   expect(b.h, 'hit area height').toBeGreaterThanOrEqual(44)
 }
+
+/** The element on top at the middle of each target, with the Skyspace layer made hit-testable. It must never cover the UI. */
+export async function skyspaceBehind(page: Page, mode: 'hero' | 'subtle', selectors: string[]) {
+  const tops = await page.evaluate(({ m, sels }) => {
+    // The full-shell Skyspace layer sits on the app shell behind both the floating sidebar and main.
+    const bg = document.querySelector(`[data-skyspace="${m}"]`) as HTMLElement | null
+    if (!bg) return null
+    bg.style.pointerEvents = 'auto'
+    const out = sels.map(sel => {
+      const el = document.querySelector(sel)
+      if (!el) return `${sel}: missing`
+      const r = el.getBoundingClientRect()
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return top && bg.contains(top) ? `${sel}: skyspace on top` : 'ok'
+    })
+    bg.style.pointerEvents = 'none'
+    return out
+  }, { m: mode, sels: selectors })
+  expect(tops, `skyspace (${mode}) layer exists`).not.toBeNull()
+  expect(tops).toEqual(selectors.map(() => 'ok'))
+}
