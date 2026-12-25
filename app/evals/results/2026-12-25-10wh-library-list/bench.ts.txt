@@ -1,0 +1,191 @@
+// Kept as text so no check picks it up. The write-up says how to run it (it is copied into server/ first).
+import { env } from 'cloudflare:workers'
+import { it } from 'vitest'
+import { ctx, personPrincipal } from './db/test-support.ts'
+import { openStores } from './db/stores.ts'
+import { listLibrary } from './api/library.ts'
+import { libraryStore as after } from './files/store.ts'
+import { libraryStore as before } from './files/zz-store-before.ts'
+import { Transport } from '../src/agent/http/transport.ts'
+import { readLibrary } from '../src/agent/http/library.ts'
+
+const raw = env.DB
+const n = { rows: 0, sqlMs: 0, r2: 0, reqs: 0, bytes: 0, gzip: 0 }
+const zero = () => { for (const k of Object.keys(n)) n[k] = 0 }
+const planned = new Set()
+const bound = (t, f) => typeof f === 'function' ? f.bind(t) : f
+const db = new Proxy(raw, { get: (t, k) => k !== 'prepare' ? bound(t, Reflect.get(t, k)) : sql => ({ bind: (...a) => ({ all: async () => {
+  const r = await t.prepare(sql).bind(...a).all()
+  if (sql.includes('LIMIT ?3')) planned.add(sql)
+  n.rows += r.meta.rows_read; n.sqlMs += r.meta.duration
+  return r
+} }) }) })
+const bucket = new Proxy(env.FILES, { get: (t, k) => k !== 'get' ? bound(t, Reflect.get(t, k)) : (...a) => { n.r2++; return t.get(...a) } })
+const base = openStores({ ...env, DB: db, FILES: bucket })
+const P = personPrincipal('m_a', 'member')
+const gz = async b => (await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength
+
+/** The real client over the real route, on one side's store. `text`: false leaves the text previews out (idea B). */
+let gzipOn = false
+function client(make, { text = true, onPage = async () => {} } = {}) {
+  const library = make({ db, bucket })
+  const stores = { ...base, library: text ? library : { ...library, textPreview: async () => undefined } }
+  let page = 0
+  return new Transport({ fetch: async input => {
+    await onPage(++page)
+    const u = new URL(String(input), 'https://brand.example.test')
+    const r = await listLibrary(ctx(stores, P, { method: 'GET', path: u.pathname + u.search }).c)
+    const b = await r.text()
+    n.reqs++; n.bytes += b.length
+    if (gzipOn) n.gzip += await gz(b)
+    return new Response(b, { status: r.status, headers: r.headers })
+  } })
+}
+
+const INDEXES = env.TEST_MIGRATIONS.find(m => m.name.startsWith('0951_')).queries.map(q => q.slice(q.indexOf('CREATE INDEX')))
+const names = INDEXES.map(l => l.split(' ')[2])
+const drop = async () => { for (const i of names) await raw.prepare(`DROP INDEX IF EXISTS ${i}`).run() }
+const create = async () => { await drop(); let w = 0; for (const l of INDEXES) w += (await raw.prepare(l).run()).meta.rows_written; return w }
+
+const TYPES = [['text/csv', 'csv'], ['text/csv', 'csv'], ['text/csv', 'csv'], ['text/markdown', 'md'], ['text/html', 'html'], ['application/pdf', 'pdf'],
+  ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx'], ['image/png', 'png'], ['application/pdf', 'pdf'], ['application/json', 'json']]
+const T0 = 1_700_000_000_000
+const run = async s => { for (let i = 0; i < s.length; i += 200) await raw.batch(s.slice(i, i + 200)) }
+/** Files `from` to `to`: 15 in 100 uploads, and of the rest an input for every 3 outputs, 1 in 10 replaced, 1 in 50 pending; 1 in 20 deleted; three files share each time. */
+async function seed(from, to) {
+  const s = []
+  for (let i = from; i < to; i++) {
+    const at = T0 + Math.floor(i / 3) * 60_000, id = `f_${String((i * 7919) % 1_000_003).padStart(22, '0')}`, chat = `chat-${i >> 1}`, [type, ext] = TYPES[i % 10]
+    if (i % 2 === 0) s.push(raw.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?,?,?,?,?)').bind(chat, i % 4 ? 'm_a' : 'm_b', `Weekly stock check ${i}`, at, at))
+    const upload = i % 20 < 3
+    if (upload) s.push(raw.prepare('INSERT INTO library_uploads (id,name,content_type,bytes,sha256,r2_key,state,created_by,created_at_ms) VALUES (?,?,?,6000,?,?,?,?,?)').bind(id, `upload-${i}.${ext}`, type, '0'.repeat(64), `library/${id}`, i % 50 === 41 ? 'pending' : 'saved', 'm_b', at))
+    else {
+      const put = (fid, kind, path, state, replaced) => s.push(raw.prepare('INSERT INTO chat_files (id,chat_id,kind,path,name,content_type,bytes,sha256,r2_key,state,turn_id,created_at_ms,replaced_at_ms) VALUES (?,?,?,?,?,?,6000,?,?,?,?,?,?)')
+        .bind(fid, chat, kind, path, `report-${i}.${ext}`, type, '0'.repeat(64), `files/bench/${i % 200}`, state, `t_${i}`, at, replaced))
+      put(id, 'output', `outputs/r-${i}.${ext}`, i % 50 === 13 ? 'pending' : 'saved', null)
+      if (i % 3 === 0) put(`${id.slice(0, -8)}i${String(i).padStart(7, '0')}`, 'input', `inputs/r-${i}`, 'saved', null)
+      if (i % 10 === 5) put(`${id.slice(0, -8)}r${String(i).padStart(7, '0')}`, 'output', `outputs/r-${i}.${ext}`, 'saved', at + 1)
+    }
+    if (i % 20 === 7 || i % 40 === 1) s.push(raw.prepare('INSERT INTO library_marks (file_id,source,deleted_at_ms,deleted_by,rev) VALUES (?,?,?,?,2)').bind(id, upload ? 'upload' : 'chat', at + (i % 3) * 86_400_000, 'm_b'))
+    if (i % 20 === 9) s.push(raw.prepare('INSERT INTO library_marks (file_id,source,rev) VALUES (?,?,3)').bind(id, upload ? 'upload' : 'chat'))
+  }
+  await run(s)
+}
+
+const out = o => console.log(`RESULT ${JSON.stringify(o)}`)
+const stat = a => { const s = [...a].sort((x, y) => x - y).map(x => Math.round(x * 10) / 10); return [s[s.length >> 1], s[0], s[s.length - 1]] }
+const same = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`before and after differ: ${what}`) }
+const SIDES = { before: { make: before, index: drop }, after: { make: after, index: create } }
+
+async function compare(label, reads) {
+  for (const [read, go] of Object.entries(reads)) {
+    const got = { before: { ms: [], sql: [] }, after: { ms: [], sql: [] } }
+    for (let k = 0; k < 5; k++) for (const side of ['before', 'after']) {
+      await SIDES[side].index()
+      const http = SIDES[side].make
+      zero()
+      const t = performance.now()
+      const r = await go(http)
+      got[side].ms.push(performance.now() - t); got[side].sql.push(n.sqlMs)
+      Object.assign(got[side], { r, rows: n.rows, reqs: n.reqs, bytes: n.bytes, r2: n.r2 })
+    }
+    same(got.before.r, got.after.r, `${label} ${read}`)
+    for (const side of ['before', 'after']) {
+      const g = got[side]
+      out({ data: label, read, side, files: g.r.length, reqs: g.reqs, rows_read: g.rows, r2_gets: g.r2, bytes: g.bytes, sql_ms: stat(g.sql), ms: stat(g.ms) })
+    }
+  }
+}
+const first = make => make({ db, bucket }).page({ deleted: false, limit: 100, before: null }).then(p => p.rows)
+const reads = { page: first, full: make => readLibrary(client(make)), deleted: make => readLibrary(client(make), true) }
+
+it('measures', async () => {
+  if (names.length !== 2) throw new Error(`expected 0951's two indexes, got ${names}`)
+  for (const [id, name] of [['m_a', 'Ann Lee'], ['m_b', 'Bo Kim']]) await raw.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', ?, ?, 1)").bind(id, name, `${id}@example.com`).run()
+  // Varied rows, so gzip meets a real-looking table.
+  const body = f => ('sku,title,on_hand,reorder_point,supplier\n' + Array.from({ length: 200 }, (_, i) => `SKU-${((i + f * 211) * 7919) % 99991},Item ${((i + f) * 31) % 997} blend,${((i + f * 7) * 613) % 480},${(i * 17 + f) % 60},Supplier ${(i * f) % 23}\n`).join('')).slice(0, 6000)
+  for (let f = 0; f < 200; f++) await env.FILES.put(`files/bench/${f}`, body(f))
+  let at = 0
+  for (const size of [0, 100, 400, 1600, 6400]) {
+    await seed(at, size); at = size
+    const uploads = (await raw.prepare("SELECT r2_key FROM library_uploads WHERE state = 'saved'").all()).results
+    for (const [i, u] of uploads.entries()) await env.FILES.put(u.r2_key, body(1000 + i))
+    await compare(size, reads)
+    // Idea B, measured only: the same read with no text in the list.
+    await create(); gzipOn = true
+    for (const text of [true, false]) { zero(); const r = await readLibrary(client(after, { text })); out({ data: size, read: 'idea-b', text, files: r.length, reqs: n.reqs, r2_gets: n.r2, bytes: n.bytes, gzip: n.gzip }) }
+    gzipOn = false
+  }
+  // With the planner's statistics present.
+  await create(); await raw.prepare('ANALYZE').run()
+  const stats = {}
+  for (const [k, go] of Object.entries(reads)) { zero(); await go(after); stats[k] = n.rows }
+  out({ data: 'after ANALYZE', rows_read: stats })
+  for (const f of planned) console.log('PLAN', (await raw.prepare('EXPLAIN QUERY PLAN ' + f).bind(9e15, '', 101).all()).results.map(r => r.detail).join('\nPLAN  '))
+  for (const t of (await raw.prepare("SELECT DISTINCT tbl FROM sqlite_stat1").all()).results) await raw.prepare('DELETE FROM sqlite_stat1 WHERE tbl = ?').bind(t.tbl).run()
+
+  // Files change while the list is read: before page 3, a new file, a delete ahead of the cursor, a restore, a replacement. Undone after each side.
+  const live = await first(after), whole = await readLibrary(client(after)), trash = await readLibrary(client(after), true)
+  const [gone, back, old] = [whole[900], trash[3], whole.filter(f => f.place === 'chats')[2000]]
+  const backAt = (await raw.prepare('SELECT deleted_at_ms AS at FROM library_marks WHERE file_id = ?').bind(back.id).first()).at
+  const changed = {}
+  for (const side of ['before', 'after']) {
+    await SIDES[side].index()
+    changed[side] = await readLibrary(client(SIDES[side].make, { onPage: async p => {
+      if (p !== 3) return
+      await raw.batch([
+        raw.prepare(`INSERT INTO library_uploads (id,name,content_type,bytes,sha256,r2_key,state,created_by,created_at_ms) VALUES ('f_newnewnewnewnewnewnewn','new.pdf','application/pdf',9,'','library/new','saved','m_b',?)`).bind(T0 * 1.1),
+        raw.prepare(`INSERT INTO library_marks (file_id,source,deleted_at_ms,rev) VALUES (?,?,9,2) ON CONFLICT(file_id) DO UPDATE SET deleted_at_ms = 9`).bind(gone.id, gone.place === 'uploads' ? 'upload' : 'chat'),
+        raw.prepare('UPDATE library_marks SET deleted_at_ms = NULL WHERE file_id = ?').bind(back.id),
+        raw.prepare('UPDATE chat_files SET replaced_at_ms = 9 WHERE id = ?').bind(old.id),
+      ])
+    } }))
+    await raw.batch([
+      raw.prepare("DELETE FROM library_uploads WHERE id = 'f_newnewnewnewnewnewnewn'"),
+      gone.rev === 1 ? raw.prepare('DELETE FROM library_marks WHERE file_id = ?').bind(gone.id) : raw.prepare('UPDATE library_marks SET deleted_at_ms = NULL WHERE file_id = ?').bind(gone.id),
+      raw.prepare('UPDATE library_marks SET deleted_at_ms = ? WHERE file_id = ?').bind(backAt, back.id),
+      raw.prepare('UPDATE chat_files SET replaced_at_ms = NULL WHERE id = ?').bind(old.id),
+    ])
+  }
+  same(changed.before, changed.after, 'changed during the read')
+  out({ data: 'changed during the read', files: changed.after.length, was: whole.length, same: true })
+
+  // The connection drops after 5 pages, then the read carries on from the last cursor.
+  const cut = {}
+  for (const side of ['before', 'after']) {
+    await SIDES[side].index()
+    const s = SIDES[side].make({ db, bucket }), rows = []
+    let b = null, first5 = 0
+    zero()
+    for (let p = 0; p < 5; p++) { const r = await s.page({ deleted: false, limit: 100, before: b }); rows.push(...r.rows); b = r.last }
+    first5 = n.rows
+    const wrong = await readLibrary(client(SIDES[side].make, { onPage: async p => { if (p === 6) throw new TypeError('cut') } })).then(() => 'answered', e => e.code)
+    do { const r = await s.page({ deleted: false, limit: 100, before: b }); rows.push(...r.rows); b = r.last } while (b)
+    cut[side] = rows
+    out({ data: 'cut after 5 pages', side, wasted_rows: first5, client_says: wrong, ids_equal_whole: JSON.stringify(rows.map(r => r.id)) === JSON.stringify(whole.map(f => f.id)) })
+  }
+  same(cut.before, cut.after, 'cut')
+
+  // What it costs: rows written by the writes that touch the new indexes.
+  for (const side of ['before', 'after']) {
+    const built = side === 'after' ? await create() : (await drop(), 0)
+    const w = async (sql, ...a) => (await raw.prepare(sql).bind(...a).run()).meta.rows_written
+    const id = live.find(r => r.source === 'chat' && r.rev === 1).id
+    const o = {
+      index_build: built,
+      output_saved: await w("INSERT INTO chat_files (id,chat_id,kind,path,name,content_type,bytes,sha256,r2_key,state,turn_id,created_at_ms) VALUES ('w1','chat-1','output','p','n','text/csv',1,'x','w1','pending','t',1)") * 0 + await w("UPDATE chat_files SET state = 'saved' WHERE id = 'w1'"),
+      output_replaced: await w("UPDATE chat_files SET replaced_at_ms = 2 WHERE id = 'w1'"),
+      input_saved: await w("INSERT INTO chat_files (id,chat_id,kind,path,name,content_type,bytes,sha256,r2_key,state,turn_id,created_at_ms) VALUES ('w2','chat-1','input','p2','n','text/csv',1,'x','w2','saved','t',1)"),
+      file_deleted: await w("INSERT INTO library_marks (file_id,source,deleted_at_ms,rev) VALUES (?,'chat',5,2)", id),
+      file_restored: await w('UPDATE library_marks SET deleted_at_ms = NULL WHERE file_id = ?', id),
+    }
+    await raw.batch(["DELETE FROM chat_files WHERE id IN ('w1','w2')", `DELETE FROM library_marks WHERE file_id = '${id}'`].map(s => raw.prepare(s)))
+    out({ data: 'rows written', side, ...o })
+  }
+
+  // The worst shape for the live page: the newest half of the brand's files are all deleted.
+  await drop()
+  await raw.prepare("INSERT OR IGNORE INTO library_marks (file_id,source,rev) SELECT id,'chat',2 FROM chat_files WHERE kind='output' AND state='saved' UNION ALL SELECT id,'upload',2 FROM library_uploads").run()
+  await raw.prepare('UPDATE library_marks SET deleted_at_ms = 7 WHERE file_id IN (SELECT id FROM chat_files WHERE created_at_ms > ?1 UNION ALL SELECT id FROM library_uploads WHERE created_at_ms > ?1)').bind(T0 + 1066 * 60_000).run()
+  await compare('newest half deleted', reads)
+}, 900_000)

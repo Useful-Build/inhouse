@@ -9,7 +9,8 @@ Library: browse and filter
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
             ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
-            src/state/session.property.test.ts
+            src/state/session.property.test.ts, server/files/store.test.ts (a page of the list, live or deleted, reads a
+            page of rows whatever the Library holds, in order with ties by id)
 
 Library: gallery cards
   Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
