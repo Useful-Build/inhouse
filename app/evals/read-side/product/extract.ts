@@ -175,7 +175,6 @@ export function docxEvidence(parts: Map<string, Uint8Array>): FileEvidence | nul
 export function xlsxEvidence(parts: Map<string, Uint8Array>): FileEvidence | null {
   if (!mainPartIs(parts, 'xl/workbook.xml')) return null
   const xml = allXml(parts)
-  // Cell formulas, defined names, and conditional-format and data-validation formulas: all of them evaluate.
   // Cell formulas, defined names, conditional-format, data-validation and table calculated-column formulas, and pivot cache
   // fields' formula attributes: all of them evaluate.
   const formulas = [
@@ -214,9 +213,6 @@ export function csvCells(text: string): string[] {
   return cells
 }
 
-/** A PDF's evidence: the strict allowlist reader in pdf.ts (null unless every byte that matters is accounted for). */
-export const pdfEvidence = (bytes: Uint8Array): FileEvidence | null => readPdf(bytes)
-
 /** The format a file is read as, from its name, else its content type. Null for anything this reader doesn't take apart. */
 export function formatOf(name: string, contentType: string): 'docx' | 'xlsx' | 'pdf' | 'csv' | 'text' | null {
   const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase()
@@ -243,7 +239,7 @@ export function extractFile(name: string, contentType: string, bytes: Uint8Array
     if (parts === null) return null
     return format === 'docx' ? docxEvidence(parts) : xlsxEvidence(parts)
   }
-  if (format === 'pdf') return pdfEvidence(bytes)
+  if (format === 'pdf') return readPdf(bytes)
   const text = utf8(bytes)
   if (format === 'csv') return { format: 'csv', text, references: [], cells: csvCells(text) }
   return { format: 'text', text, references: [] }
