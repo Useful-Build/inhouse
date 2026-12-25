@@ -24,7 +24,6 @@ import { Button, Icon, IconButton, LogoTile, MenuItem, StageTag, Switch } from '
 import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
-import { routineSwitch } from './routine-switch'
 import { MORNING_CHECK } from '../state/today'
 import { tell } from './settings/write'
 import { RoutineRun, RunFilePreview } from './RoutineRun'
@@ -164,8 +163,8 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
                       <div className={cn('text-lg font-semibold tracking-card', locked && 'text-foreground-3')}>{scheduleChip(r)}</div>
                       <div className="mt-1 text-sm text-muted-foreground">{next}</div>
                     </div>
-                    {/* The same switch as the routine's row (the `r:<id>` toggle); the server says who may switch it (`canManage`). */}
-                    {!locked && <Switch on={routineSwitch(item, paused).on} label={`${r.name} on or off`} onChange={manages(item) ? () => actions.pause(item) : undefined} />}
+                    {/* The same switch as the routine's row (the `r:<id>` toggle), never moved by the agent's pause; the server says who may switch it (`canManage`). */}
+                    {!locked && <Switch on={item.on} label={`${r.name} on or off`} onChange={manages(item) ? () => actions.pause(item) : undefined} />}
                   </div>
                   {!locked && !manages(item) && <p data-only-maker className="mt-2 text-sm text-muted-foreground">{onlyMakerLine(r.by)}</p>}
                   {(how || personal) && (

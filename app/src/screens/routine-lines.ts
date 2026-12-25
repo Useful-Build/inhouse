@@ -82,15 +82,13 @@ export const doesWord = (r: Pick<RoutineDef, 'drafts' | 'builtIn' | 'last'>): st
           : r.last?.write === 'tools' ? 'Makes changes'
             : 'Read only'
 
-/** Whether `name` is the signed-in person's own (`me`, their name as set). */
-const isMe = (name: string, me: string) => name === me
 /** A person's short label: first name, keeping "a former member" whole instead of cutting it to "A". */
 export const personLabel = (name: string): string => (name === 'A former member' ? 'a former member' : firstName(name))
 
 /** "Uses Sam's own Gorgias sign-in", "Uses your own Gorgias and Slack sign-ins", or none for a routine that uses none. */
 export function personalNote(r: Pick<RoutineDef, 'personal'>, me: string): string | null {
   if (!r.personal) return null
-  const who = isMe(r.personal.by, me) ? 'your' : `${personLabel(r.personal.by)}'s`
+  const who = r.personal.by === me ? 'your' : `${personLabel(r.personal.by)}'s`
   const { tools } = r.personal
   return tools.length === 0 ? `Uses ${who} own sign-in` : `Uses ${who} own ${listWords(tools)} sign-in${tools.length > 1 ? 's' : ''}`
 }
@@ -101,7 +99,7 @@ export function personalNote(r: Pick<RoutineDef, 'personal'>, me: string): strin
  */
 export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): string | null {
   if (!r.personal) return null
-  const mine = isMe(r.personal.by, me)
+  const mine = r.personal.by === me
   const first = personLabel(r.personal.by)
   const { tools } = r.personal
   const what = tools.length === 0 ? 'sign-in' : `${listWords(tools)} sign-in${tools.length > 1 ? 's' : ''}`

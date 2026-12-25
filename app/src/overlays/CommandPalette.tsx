@@ -2,7 +2,6 @@
 // Tab moves between (palette-view.ts decides what each tab lists). It loads the first time it opens (or when the browser is idle, App.tsx's prefetch), not with Today; the shortcuts that open it are in shell/shortcuts.ts.
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { STAGE_TAGS, stageLocked } from '../state/derive'
 import { useAllChats } from '../state/all-chats'
 import { chatEntries, useCtx, useUi, type ChatEntry } from '../state/store'
 import { display, nowOf } from '../state/display'
@@ -11,7 +10,7 @@ import { defaultFilter } from 'cmdk'
 import { useTheme } from '@/lib/theme'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Icon, Kbd, StageTag } from '../ui'
+import { Icon, Kbd } from '../ui'
 import { keepForToast } from '../ui/dialogs'
 import { NO_MOTION } from '../ui/motion'
 import { menuFor } from '../screens/settings/menu'
@@ -115,17 +114,11 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
     )
     if (kind === 'pages') return (
       <CommandGroup key={kind} heading={heading} className={GROUP}>
-        {PAGES.map(n => {
-          const locked = stageLocked(ctx, n.need)
-          const tag = STAGE_TAGS[n.need]
-          return (
-            <CommandItem key={n.key} value={`page:${n.key}`} keywords={[n.label, ...(n.words ?? [])]} className={`${ROW} ${locked ? 'text-foreground-3' : ''}`}
-              onSelect={() => run(locked ? () => showToast(`${n.label} is included from the ${tag} stage.`, { icon: 'lock' }) : () => go(n.key))}>
-              {icon(n.icon)}<span className="flex-1">{n.label}</span>
-              {locked && <StageTag tag={tag} />}
-            </CommandItem>
-          )
-        })}
+        {PAGES.map(n => (
+          <CommandItem key={n.key} value={`page:${n.key}`} keywords={[n.label, ...(n.words ?? [])]} className={ROW} onSelect={() => run(() => go(n.key))}>
+            {icon(n.icon)}<span className="flex-1">{n.label}</span>
+          </CommandItem>
+        ))}
       </CommandGroup>
     )
     return (

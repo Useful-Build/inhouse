@@ -4,7 +4,6 @@
 import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { agent, demo } from '../agent'
-import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, chatSource } from './chat/notes'
@@ -35,7 +34,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
-import { answerText, askedAgain, isRule, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, askedAgain, isRule, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
@@ -108,12 +107,10 @@ function blocksOf(msgs: ChatMessage[]): Block[] {
 const NO_QUEUE: QueuedMsg[] = []
 /** A blank New Task's composer: the box that opens, held open (its first send turns it into the chat's box). */
 const NEW_TASK_COMPOSER: ComposerFlex = { open: true }
-/** An answer turn's card. Its hairline is clear, so its box matches every other card the thread draws. */
+/** An answer turn's card, and a live turn's every text part from its first word, so nothing changes colour while the turn
+ *  runs or when it ends; at the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as asked
+ *  of the answer on 2026-12-11). Its hairline is clear, so its box matches every other card the thread draws. */
 const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rounded-3xl border border-transparent bg-card py-4'
-/** A live turn's text part, the newest one or not (bubbles.ts `mayBeAnswer` picks which may be the answer): every one
- *  wears the answer card's look from its first word, so nothing changes colour while the turn runs or when it ends; at
- *  the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as asked of the answer on 2026-12-11). */
-const NOTE = CARD
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
 /** Parts with no box of their own (a table, a work row, an error, a stage line, a part this build doesn't know): between notes they keep the notes' inset,
  *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */
@@ -310,7 +307,6 @@ function Thread() {
   const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, tools.connected) : null
   const workIn = connected.length > 0 ? workInLine(connected) : null
 
-  const copy = (text: string) => copyText(text)
   /** What follows a question up to the next one: its answer and a stopped note, hidden with it when it's asked again. */
   const answerOf = (at: number) => {
     const ids: string[] = []
@@ -368,7 +364,7 @@ function Thread() {
    * item `after` (its kind; undefined when it is the first). Inert while live: the words aren't checked yet.
    */
   const liveNotes = (after: 'note' | 'part' | 'answer' | undefined, px: string) => liveTurn === undefined ? [] : liveKeys.map(({ block, key }, j) => (
-    <div key={key} data-note="" data-live-words="" aria-hidden="true" inert dir="auto" className={cn(j === liveKeys.length - 1 ? CARD : NOTE, STEP_UP, px, j > 0 || after === 'note' || after === 'answer' ? 'mt-1.5' : after === undefined ? '' : 'mt-2.5')}>
+    <div key={key} data-note="" data-live-words="" aria-hidden="true" inert dir="auto" className={cn(CARD, STEP_UP, px, j > 0 || after === 'note' || after === 'answer' ? 'mt-1.5' : after === undefined ? '' : 'mt-2.5')}>
       {[<AgentPart key={key} id={key} chat={openId ?? undefined} part={LIVE_PART} trace={liveTurn} animate={seenNow.ids.has(liveTurn)} streaming live={{ turnId: liveTurn, block }} />]}
       {null}
     </div>
@@ -394,8 +390,9 @@ function Thread() {
     const again = question && !fromSlack && (() => regenerate([question.id, ...(ask0?.between ?? []), ...turnIds, ...tail], { text: question.text, quote: question.quote, atts: question.atts }))
     const S = ctx.S
     // The send is a demo stub; the product has none.
-    const sendChannel = showSendToChannel(demo !== null) ? ctx.data.tools.channels[0] : undefined
-    const localControls = showLocalAnswerControls(demo !== null)
+    const sendChannel = demo !== null ? ctx.data.tools.channels[0] : undefined
+    // A message's Delete and the Good and Bad answer buttons are kept in this browser only: no route saves them.
+    const localControls = demo !== null
     const items: { icon: string; t: string; go: () => void; destructive?: boolean; sep?: boolean; locked?: boolean; disabled?: boolean }[] = [
       // A phone's row keeps Copy, the steps and "···": the rest of the row moves into the menu, the thumbs as a
       // radio pair after these.
@@ -439,7 +436,7 @@ function Thread() {
         </DropdownMenuContent>
       </DropdownMenu>
     )
-    const copyBtn = <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copy(txt)} />
+    const copyBtn = <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copyText(txt)} />
     if (phone) {
       return (
         <div data-on="1" className="relative mt-1.5 flex max-w-full items-center gap-0.5 self-start rounded-md pl-1 text-sm text-foreground-3">
@@ -570,7 +567,7 @@ function Thread() {
                       {/* Desktop: the actions sit beside the bubble, out of the flow. Phone and touch: under it, always visible. */}
                       <UserTurn max={bubbleMax} selected={editingId === m.id} actions={
                         <div data-on={phone ? '1' : undefined} className={cn(phone ? 'mt-1' : 'absolute right-full bottom-0 mr-1.5 pointer-coarse:static pointer-coarse:mr-0 pointer-coarse:mt-1', 'flex items-center gap-0.5 rounded-md px-0.5 text-foreground-3', REVEAL)}>
-                          <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" onClick={() => copy(m.text)} />
+                          <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" onClick={() => copyText(m.text)} />
                           {/* Editing sends the new question in place of this one and its answer, so not while one is being written. */}
                           {!fromSlack && <IconButton icon="edit" label="Edit message" tip="Edit" size={17} variant="action" box="icon-sm" disabled={thinking} onClick={() => startEdit(m, [m.id, ...answerOf(b.at)])} />}
                         </div>
@@ -670,7 +667,7 @@ function Thread() {
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === beforeRules - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(CARD, STEP_UP, px, space(i))}>
                             {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
                                 element and state (its reveal, its code's colours) when its note steps up. */}
                             {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}

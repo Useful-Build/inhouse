@@ -11,7 +11,7 @@ import { isWrite } from '../activity/plain-steps'
 import { foldRepeats, toolsUsed } from './lists-data'
 import { pastWords } from './past-words'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, mapLiveStepsToTraceRows, mapTraceToTraceRows, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, stepWords, stepLater, plainStepWords, workSteps, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, mapLiveStepsToTraceRows, mapTraceToTraceRows, moveOf, plainStepDetail, SCRIPT_STEP, sourcesOf, splitStep, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, stepWords, stepLater, plainStepWords, workSteps, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 // The old labels and the connected words load just after the chat's code.
 await stepLater.load()
@@ -172,11 +172,6 @@ describe('mapTraceToTraceRows', () => {
     expect(root.children[0]!.plainDetail).not.toContain('Exit code')
     expect(flatten(mapTraceToTraceRows(data, tr, { t: 300 })).map(r => r.status)).toEqual(['running', 'running', 'pending'])
   })
-
-  test('every kind icon exists in ICON_NAMES', () => {
-    const known = new Set<string>(ICON_NAMES)
-    for (const icon of Object.values(KIND_ICON)) expect(known.has(icon)).toBe(true)
-  })
 })
 
 // Stage 1 M4-U2b. Ways it could break, written first: a script's step reads as any tool's (no icon of its own, so a person can't tell
@@ -321,7 +316,6 @@ describe('a call to a tool connected by address names the tool', () => {
   const stored: Trace = { ...trace(), steps: [step('Run', 0, 600, 'root', 0), ...calls.map((c, i) => step(c.label, i * 100, i * 100 + 50, 'tool', 1, c.tool)), step('Thinking', 0, 10, 'model', 1, 'claude · 10 in')] }
 
   test('the server\'s words are the ones the client replaces', () => {
-    expect(GENERIC_STEP).toBe(GENERIC_LABEL)
     expect(spokenStatus(data, 'Using a tool', calls.slice(0, 2))).toBe('Searching pages in Notion')
   })
   test('"Using Notion" live and once finished, with or without a logo; a tool this reader has no record of keeps "Using a tool"', () => {

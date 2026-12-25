@@ -5,7 +5,6 @@ import type { RoutineCard, RoutineDef } from '../../agent/types'
 import { fmtNextRun } from '../../lib/format'
 import { display } from '../../state/display'
 import { whenOf } from '../../state/derive'
-import { routineSwitch } from '../routine-switch'
 
 export interface RoutineCardView {
   kicker: string
@@ -37,10 +36,11 @@ export function routineCardView(
     const off = card.enabled === false
     return { kicker, name: card.name, when: whenOf(card), what, line: off ? 'Switched off' : fmtNextRun(card.next, display()), status: off ? 'off' : 'on', toggle: null }
   }
-  const sw = routineSwitch({ on: from.on ?? true }, from.paused)
+  // The routine's own setting: the agent's pause never moves the switch, it shows apart in the line.
+  const on = from.on ?? true
   return {
-    kicker, name: live.name, when: whenOf(live), what, status: sw.on ? 'on' : 'off',
-    line: !sw.on ? 'Switched off' : from.paused ? 'Paused' : fmtNextRun(live.next, display()),
-    toggle: { ...sw, allowed: live.canManage !== false },
+    kicker, name: live.name, when: whenOf(live), what, status: on ? 'on' : 'off',
+    line: !on ? 'Switched off' : from.paused ? 'Paused' : fmtNextRun(live.next, display()),
+    toggle: { on, turnsTo: !on, allowed: live.canManage !== false },
   }
 }

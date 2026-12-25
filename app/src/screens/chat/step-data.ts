@@ -105,9 +105,6 @@ export function toolInText(data: AgentData, text: string, keys: readonly string[
   return best?.key ?? null
 }
 
-/** The server's words for a call it has no name for (shared/step-words.ts), a connected tool's among them. */
-export const GENERIC_STEP = GENERIC_LABEL
-
 /**
  * A step's words: an old stored label reads as its new plain words. The generic "Using one of your tools" is said again
  * from the call the step kept: a tool of ours by its own words; a connected tool we reviewed by its work and the
@@ -122,9 +119,9 @@ export function stepWords(data: AgentData, label: string, tool: string | null, c
 function workWords(data: AgentData, label: string, tool: string | null, call?: string): string {
   const words = plainStepWords(label)
   const askRead = words === ASK_READ_LABEL
-  if (words !== GENERIC_STEP && !askRead) return words
-  const known = call === undefined ? GENERIC_STEP : stepOf(call).label
-  if (known !== GENERIC_STEP) return known
+  if (words !== GENERIC_LABEL && !askRead) return words
+  const known = call === undefined ? GENERIC_LABEL : stepOf(call).label
+  if (known !== GENERIC_LABEL) return known
   const name = tool === null ? undefined : data.tools.details[tool]?.name
   if (name === undefined) return words
   const hub = call === undefined ? null : HUB_CALL.exec(call)

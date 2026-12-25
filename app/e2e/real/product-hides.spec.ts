@@ -1,7 +1,6 @@
-// The product hides what only the demo wires (src/lib/product-flow.ts): Attach's "From Google
-// Drive" and "Screenshot of this page", and the account menu's Help and guides. Their helpers are plain flags with unit
-// tests, so dropping a guard at its call site failed no test (FEATURE_MAP gaps for "Chat: Google Drive and Slack stubs",
-// and "Account menu"). Each hidden item is checked next to one that must show, so an empty or closed menu
+// The product hides what only the demo wires (`demo !== null` at each call site): Attach's "From Google
+// Drive" and "Screenshot of this page", and the account menu's Help and guides. Dropping a
+// guard fails here. Each hidden item is checked next to one that must show, so an empty or closed menu
 // can't pass. The demo shows all of them (e2e/not-connected-stubs.spec.ts, e2e/help-account-menu.spec.ts).
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'

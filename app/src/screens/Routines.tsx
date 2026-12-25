@@ -14,7 +14,6 @@ import { Button, Dot, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuI
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { Confirm, TAP } from '../ui/fields'
 import { rememberTrigger } from '../ui/dialogs'
-import { routineSwitch } from './routine-switch'
 import { rowNextRun } from './routine-next-run'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
@@ -74,7 +73,7 @@ export function Routines() {
     },
     pause: (it: Item) => {
       // The toast once the switch is saved; a refusal has the agent's own notice instead.
-      agent.setToggle(it.key, routineSwitch(it, paused).turnsTo)
+      agent.setToggle(it.key, !it.on)
         .then(() => showToast(it.on ? `Paused ${it.r.name}` : `${it.r.name} is back on its schedule`, { icon: it.on ? 'pause' : 'play_arrow' }), (e: unknown) => console.warn('Inhouse: the change was not saved.', e))
     },
     // A new task: Back comes back to the routine.
