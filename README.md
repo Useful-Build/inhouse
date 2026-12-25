@@ -77,7 +77,7 @@ GitHub CI runs the full set on every PR.
 
 ```bash
 cd app
-npm run typecheck   # tsc -b
+npm run typecheck   # tsc on every project, side by side
 npm run lint        # oxlint plus the design token checks
 npm run test:unit   # Vitest, property tests included
 npm run build       # CI

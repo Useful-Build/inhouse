@@ -17,7 +17,7 @@
     "lint": "node scripts/lint.mjs",
     "preview": "npm run build && vite preview",
     "cf-typegen": "wrangler types",
-    "typecheck": "tsc -b",
+    "typecheck": "node scripts/typecheck.mjs",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "test:visual": "playwright test --project=visual-desktop",
