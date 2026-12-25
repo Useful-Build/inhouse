@@ -41,7 +41,7 @@ try {
     const lines = (await trace.innerText()).split("\n").map((l) => l.trim()).filter(Boolean);
     const total = toMs(/Duration\s*((?:\d+m )?[\d.]+(?:ms|s))/.exec(lines.join("\n"))?.[1] ?? "");
     const model = rows.filter((r) => /^claude-/.test(r.step)).reduce((a, r) => a + r.ms, 0);
-    const tool = rows.find((r) => r.step === "Using a tool");
+    const tool = rows.find((r) => !/^claude-/.test(r.step) && /Klaviyo|one of your tools/.test(r.step));
     const call = tool && tool.ms > 0 ? tool.ms : total - model;
     qa.note(`run ${RUN} trace: total ${total} ms, model calls ${model} ms, steps ${rows.map((r) => `${r.step} ${r.ms}ms`).join(", ")}`);
     qa.note(`run ${RUN} Klaviyo call: ${tool && tool.ms > 0 ? `${tool.ms} ms (timed)` : `at most ${call} ms (the trace times the tool call as ${tool ? tool.ms : "?"} ms, so this is the turn's time outside model calls)`}`);

@@ -86,14 +86,14 @@ test('S4: Data and privacy: change how long chats are kept; the delete row names
   if (phone()) {
     // Retention reads as text on a phone.
     await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
-    // The Chats row: the innermost block holding both its label and a retention value (no styling classes).
-    const chatsRow = main(page).locator('div').filter({ has: page.getByText('Tasks', { exact: true }) }).filter({ hasText: /\d+ months|Until deleted/ }).last()
-    await expect(chatsRow).not.toContainText('Audit log') // the row itself, not the card around every row
-    await expect(chatsRow).toContainText('12 months')
+    // The Tasks row: the innermost block holding both its label and a retention value (no styling classes).
+    const tasksRow = main(page).locator('div').filter({ has: page.getByText('Tasks', { exact: true }) }).filter({ hasText: /\d+ months|Until deleted/ }).last()
+    await expect(tasksRow).not.toContainText('Audit log') // the row itself, not the card around every row
+    await expect(tasksRow).toContainText('12 months')
   } else {
-    await combo(page, 'Chats: 12 months').click()
+    await combo(page, 'Tasks: 12 months').click()
     await page.getByRole('option', { name: '6 months' }).click()
-    await expect(combo(page, 'Chats: 6 months')).toBeVisible()
+    await expect(combo(page, 'Tasks: 6 months')).toBeVisible()
   }
   // Deleting is Inhouse support's: the row names them and their address as plain text, with nothing to send.
   await expect(main(page)).toContainText('Email Inhouse support at wasim@usefulbuild.com to request deletion.')

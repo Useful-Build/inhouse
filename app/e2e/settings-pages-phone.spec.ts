@@ -85,8 +85,8 @@ test('Phone: Inhouse agent, Data and privacy and Audit log read as text, and the
   await expect(main(page).getByRole('switch')).toHaveCount(0)
   await expect(main(page).getByRole('combobox')).toHaveCount(0)
   // Retention reads as its value.
-  await expectRow(page, 'Chats', '12 months', 'Activity history')
-  await expectRow(page, 'Activity history', '12 months', 'Chats')
+  await expectRow(page, 'Tasks', '12 months', 'Activity history')
+  await expectRow(page, 'Activity history', '12 months', 'Tasks')
   await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
   await expectRow(page, 'Next cleanup', /at \d{1,2}:\d{2}\s?[AP]M$/, 'Audit log')
   const [file] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export data', exact: true }).click()])
