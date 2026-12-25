@@ -77,7 +77,9 @@ its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) 
 (decision [0035](decisions/0035-session-kept-between-messages.md)). At most 16 per container, the sessions started ahead
 (below) counted. A routine's or store check's session is never kept (nobody writes there next): its start has no
 `keepSession`. Kept sessions don't count in `/health` `live`, and between turns they have no token. One process runs at most 20
-turns and lives at most 30 minutes.
+turns and lives at most 30 minutes: one still waiting then is ended (`old`), and with `SESSION_PRESTART` on one with 5
+minutes or less left at an answer's end (`KEEP_MIN_LEFT_MS`) is ended there, so the Worker's ask after the answer, or the
+chat's next first key, starts its successor before the next message.
 
 **Whose place goes.** When a new task's session or a finished turn needs a place and all 16 are taken, one waiting process
 ends, as at its idle limit; its chat's next message starts fresh. It is taken from the person who holds the most places
@@ -98,7 +100,7 @@ means `/proc/meminfo` can't be read (`error`: the read's error code, when it thr
 went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (15 minutes passed),
 `full` (another turn's process needed its place), `displaced` (a new task's session did), `memory` (above), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
 resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
-less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
+less than a ceiling left), `old` (its 30 minutes passed), `dead` (it was dying when a start came), `replaced`,
 `called while idle`, `exited` and `stop` (a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
 off and look. `kept_wipe_failed` means a turn's user left something in the shared temp folders that its wipe couldn't
 remove: that process wasn't kept, and its release wiped (or quarantined) the user.

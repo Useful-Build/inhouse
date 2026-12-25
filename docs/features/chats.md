@@ -2232,7 +2232,9 @@ Chat: a follow-up reuses the chat's session process
             the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
             ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
-            16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process. Off (the Worker's switch, read on
+            16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
+            30 minutes, and one with 5 or less left at an answer's end ends there while sessions may be started ahead, so the
+            next one is up before the next message). Off (the Worker's switch, read on
             every start): as before from the chat's next message
   Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
@@ -2246,7 +2248,7 @@ Chat: a follow-up reuses the chat's session process
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
-            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
+            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old, ended at its age limit and a start in that same tick),
             runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
             (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
             servers' reconnect against the root's lists, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
@@ -2316,12 +2318,13 @@ Chat: a chat's session starts before its next message
             on the checkpoint the next start uses; refused for another person's chat, a deleted one, a turn in flight,
             no checkpoint; only a person's own message with the session kept), runner/test/run/spare.test.ts (its start-up
             resumes and stays quiet, the next resume takes it with its tools connected and continues the transcript;
-            another checkpoint never takes it), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
+            another checkpoint never takes it; a chat in use past its process's 30 minutes starts none when a message comes), spare-table.test.ts (the take rule, its 15 min life, its refresh), the real
             CLI's resumed start-up in runner/test/store/spare-startup.test.ts, src/state/prestart.test.ts (a started chat
             says its id)
   Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
             a test; new chats opened faster than the person's signals come back (4 in a row, then one per 30 s), or past the 3 sessions a person may have waiting, start fresh; a first send that is
-            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a kept
+            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a message whose first key came before its kept process reached its 30 minutes, and
+            its Send after, starts fresh; a kept
             process pushed out of a full container (16 waiting) gets no resumed spare; a resumed spare outlives its 60 s
             prestart token, so a tool call its CLI makes while idle after that gets the egress's 401, and the take
             connects that server again under the turn's token

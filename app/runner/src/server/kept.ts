@@ -1,10 +1,11 @@
 // The root's kept session processes (the `SESSION_KEEP` switch, src/session/keep.ts): a chat's process after a clean
 // turn, idle and holding its session user, until the chat's next start takes it, or it is ended. Between turns it is
 // in no run: its uid maps to no token, so the proxy refuses whatever it calls, and a call ends it. It is ended after
-// `KEEP_IDLE_MS`, when a start can't take it (or it is dying already: it spoke, was killed or exited), when its place is
-// needed (below), when the session pool needs its user, when it says anything or exits, and on the runner's stop. Ending
-// kills its process group, waits for the exit, then releases its user (the folder is parked and wiped as after any run),
-// whatever the reason: the chat's next start then runs fresh from the store.
+// `KEEP_IDLE_MS` or at its age limit (`KEEP_MAX_AGE_MS`), whichever is first, when a start can't take it (or it is dying
+// already: it spoke, was killed or exited), when its place is needed (below), when the session pool needs its user, when
+// it says anything or exits, and on the runner's stop. Ending kills its process group, waits for the exit, then releases
+// its user (the folder is parked and wiped as after any run), whatever the reason: the chat's next start then runs fresh
+// from the store.
 //
 // The same table holds spares (the `SESSION_PRESTART` switch): a new chat's process started ahead of its first message,
 // its CLI up and no turn run yet. A spare is in no run either, but a call does not end it: its CLI's tool servers connect
@@ -25,7 +26,7 @@
 // waiting processes are ended by the same rule until it is free again, and no spare is added.
 import type { IncomingMessage } from 'node:http'
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
-import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
+import { KEEP_FREE_BYTES, KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS, KEEP_MEMORY_CHECK_MS, KEEP_SESSION_BYTES, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
 import type { SpareWhy } from '../../../shared/protocol/index.ts'
 import { PERSON_HEADER, SPARE_LIFE_MS, SPARE_MAX, SPARE_PER_PERSON } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../protocol/local.ts'
@@ -278,7 +279,9 @@ export function createKeptTable(deps: {
         if (gives === undefined) break
         void drop(gives, 'full')
       }
-      const timer = deps.timers.setTimeout(() => void drop(k.chatId, 'idle'), idleMs)
+      // At its age no start may take it, and while it is here the chat gets no session ahead (`chat_busy`).
+      const ageLeft = k.state.bornAt + KEEP_MAX_AGE_MS - deps.timers.now()
+      const timer = deps.timers.setTimeout(() => void drop(k.chatId, ageLeft < idleMs ? 'old' : 'idle'), Math.min(ageLeft, idleMs))
       table.set(k.chatId, { kind: 'kept', ...k, timer })
       // None could go (every one is being taken): this one isn't kept.
       if (table.size > max) void drop(k.chatId, 'full')
