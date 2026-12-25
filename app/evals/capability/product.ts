@@ -256,6 +256,11 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         ...(task.fixtures.checkTools === undefined ? [] : [() => tools().release()]),
         ...(task.fixtures.fix === undefined ? [] : [() => d.fix.clear()]),
       ]
+      /** The brand's steps a turn and per-job cap, put back where the task changed them. */
+      const restoreLimits = [
+        ...(task.fixtures.stepsPerTurn === undefined ? [] : [() => d.memory.setMaxTurns(null)]),
+        ...(task.fixtures.jobCap === undefined ? [] : [() => d.memory.setJobCap(EVAL_JOB_CAP)]),
+      ]
       try {
         // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
@@ -281,7 +286,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         if (pre !== null) throw new Error(`the fixtures read back wrong: ${pre}`)
       } catch (e) {
         const failed: unknown[] = []
-        for (const step of [() => inj.reset(), ...made.map((m) => () => connections().remove(m.id)), ...leaveFix]) {
+        for (const step of [() => inj.reset(), ...made.map((m) => () => connections().remove(m.id)), ...leaveFix, ...restoreLimits]) {
           try { await step() } catch (u) { failed.push(u) }
         }
         if (failed.length) throw new StartUndoFailed([e, ...failed], 'the fixtures failed, and undoing them failed too')
@@ -559,8 +564,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           // back, the web tools put back), then Slack left.
           await step(() => inj.reset())
           for (const f of leaveFix) await step(f)
-          if (task.fixtures.stepsPerTurn !== undefined) await step(() => d.memory.setMaxTurns(null))
-          if (task.fixtures.jobCap !== undefined) await step(() => d.memory.setJobCap(EVAL_JOB_CAP))
+          for (const f of restoreLimits) await step(f)
           if (failed.length === 1) throw failed[0]
           if (failed.length > 1) throw new AggregateError(failed, 'the repeat\'s cleanup failed in more than one step')
         },

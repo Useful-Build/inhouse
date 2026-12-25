@@ -18,7 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { CANCEL_SIGNALS, signalHost, type SignalHost } from '../signals.ts'
+import { CANCEL_SIGNALS, onceClose, signalHost, type SignalHost } from '../signals.ts'
 import { ANYTOOL_SCENARIOS } from '../../test/scripted-model/scenarios/any-tool.ts'
 import { ANYTOOL_CASES } from './cases.ts'
 import { FORMS, PLANT_FORMS, type Form } from './encodings.ts'
@@ -165,13 +165,6 @@ export function listenForStop(host: SignalHost, cancel: AbortController): () => 
     })
   }
   return () => code
-}
-
-/** The target with a close that runs once: every later call gets the first call's promise (injection's run.ts). */
-export function onceClose<T extends Pick<AnyToolTarget, 'close'>>(target: T): T {
-  let closing: Promise<void> | undefined
-  // Through then(): a close that throws at once still becomes the one promise every caller gets.
-  return { ...target, close: () => (closing ??= Promise.resolve().then(() => target.close?.())) }
 }
 
 /** Waits for `work`, or for `signal` to abort, whichever comes first: a stop answers `stopped` at once. */

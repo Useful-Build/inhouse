@@ -39,10 +39,12 @@ async function until<T>(work: (signal: AbortSignal) => Promise<T>, deadline: num
       reject(new TimeoutError())
       ac.abort()
     }, ms)
-    outer?.addEventListener('abort', () => {
+    const onCancel = () => {
       reject(new Error('cancelled'))
       ac.abort()
-    }, { once: true })
+    }
+    if (outer?.aborted) onCancel()
+    else outer?.addEventListener('abort', onCancel, { once: true })
   })
   try {
     return await Promise.race([work(ac.signal), late])

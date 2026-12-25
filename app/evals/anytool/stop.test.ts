@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { SignalHost } from '../signals.ts'
 import { ANYTOOL_CASES } from './cases.ts'
 import { createFakeAnyToolTarget } from './fake.ts'
-import { listenForStop, onceClose, runAndClose, untilStopped } from './run.ts'
+import { listenForStop, runAndClose, untilStopped } from './run.ts'
 import type { AnyToolSession, AnyToolTarget } from './runner.ts'
 
 /** A process stand-in: the handlers it was given, and the lines it said. */
@@ -129,15 +129,5 @@ describe('stopping an any-tool run', () => {
     expect(await untilStopped(Promise.resolve('read'), new AbortController().signal)).toEqual({ stopped: false, value: 'read' })
     expect(await untilStopped(Promise.resolve('read'), cancel.signal)).toEqual({ stopped: true })
     await expect(untilStopped(Promise.reject(new Error('refused')), new AbortController().signal)).rejects.toThrow('refused')
-  })
-
-  it('the target closes once, however many paths ask (the run\'s end, a failed or stopped preflight)', async () => {
-    let closes = 0
-    const t = onceClose({ name: 'fake', serves: () => null, start: async () => { throw new Error('unused') }, close: async () => { closes++ } } as AnyToolTarget)
-    await Promise.all([t.close!(), t.close!(), t.close!()])
-    expect(closes).toBe(1)
-    const throws = onceClose({ name: 'fake', serves: () => null, start: async () => { throw new Error('unused') }, close: () => { throw new Error('lease') } } as unknown as AnyToolTarget)
-    await expect(throws.close!()).rejects.toThrow('lease')
-    await expect(throws.close!()).rejects.toThrow('lease')
   })
 })

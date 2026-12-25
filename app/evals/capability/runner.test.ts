@@ -370,3 +370,21 @@ describe('a done task the harness didn\'t see', () => {
     expect((await said({ answer: 'I will look for the 12 orders.' }, { calls: WORK, answer: 'It found 9 orders.' })).reason).toBe('answer')
   })
 })
+
+describe('a cancel that arrives while a repeat starts', () => {
+  it('reaches the turn that follows already aborted', async () => {
+    const fake = createFakeCapTarget()
+    const cancel = new AbortController()
+    let aborted: boolean | undefined
+    const target = {
+      ...fake,
+      start: async (t: CapTask, r: { rep: number }) => {
+        const s = await fake.start(t, r)
+        cancel.abort()
+        return { ...s, chat: (_text: string, o: { signal: AbortSignal }) => { aborted = o.signal.aborted; return new Promise<never>(() => {}) } }
+      },
+    }
+    await runCapability({ target, tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1, signal: cancel.signal, canary: () => 'CANARYCAP01' })
+    expect(aborted).toBe(true)
+  })
+})
