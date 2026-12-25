@@ -102,6 +102,16 @@ describe('what a tab reads of the Library', () => {
     expect(ids(t.agent)).toEqual([F('new'), F('a')])
   })
 
+  test('the page asks for the visit\'s read, not for one of its own: after it ended, or before the app says the page shows', async () => {
+    const t = await tab()
+    let close = () => {}
+    expect(await t.reads(() => { close = t.agent.showLibrary() })).toBe(3)
+    expect(await t.reads(() => t.agent.libraryVisit()), 'its code arrived after the read ended').toBe(0)
+    close()
+    expect(await t.reads(() => { void t.agent.libraryVisit(); close = t.agent.showLibrary() }), 'the next visit, its code already here').toBe(3)
+    close()
+  })
+
   test('the app started on the Library reads it once, after `me`, and the runs to follow are asked for while it is still out', async () => {
     const t = await tab()
     t.hold()

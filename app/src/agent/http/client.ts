@@ -402,9 +402,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   showLibrary = (): (() => void) => {
     this.libraryShown = true
     void this.whenLoaded()
-    void (this.s.res.library.status === 'ready' ? this.refresh('library') : this.retry('library'))
-    return () => { this.libraryShown = false }
+    void this.libraryVisit()
+    return () => { this.libraryShown = false; this.visit = null }
   }
+  private visit: Promise<void> | null = null
+  /** Whichever asks first starts the visit's read: the app as the page opens, or the page's own code when it's already here. */
+  libraryVisit = (): Promise<void> => (this.visit ??= this.s.res.library.status === 'ready' ? this.refresh('library') : this.retry('library'))
   listFiles = () => this.s.files
   private deletedFor: Slices['gone'] | null = null
   private deleted: LibraryFile[] = []
@@ -567,8 +570,17 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   }
 
   /** Route 42, an earlier month: read when the Usage page's picker first asks for it. */
-  loadUsageMonth = async (month: string): Promise<void> => {
-    if (this.s.usageMonths.some(m => m.monthKey === month)) return
+  loadUsageMonth = (month: string): Promise<void> => {
+    if (this.s.usageMonths.some(m => m.monthKey === month)) return Promise.resolve()
+    const running = this.monthReads.get(month)
+    if (running) return running
+    const p = this.readUsageMonth(month).finally(() => { this.monthReads.delete(month) })
+    this.monthReads.set(month, p)
+    return p
+  }
+  /** The earlier months on their way, by month: one left and picked again joins its read. */
+  private monthReads = new Map<string, Promise<void>>()
+  private async readUsageMonth(month: string): Promise<void> {
     try {
       const read = await readUsage(this.http, month)
       this.patch({ usageMonths: [...this.s.usageMonths.filter(m => m.monthKey !== month), read] })

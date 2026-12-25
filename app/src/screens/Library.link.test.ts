@@ -43,7 +43,7 @@ test.each([['saved since the last visit opens once the read is in', true], ['tha
   const read = new Promise<void>(resolve => { land = resolve })
   vi.spyOn(agent, 'listFiles').mockImplementation(() => files)
   vi.spyOn(agent, 'subscribe').mockImplementation(l => { tell.add(l); return () => { tell.delete(l) } })
-  vi.spyOn(agent, 'refresh').mockReturnValue(read)
+  vi.spyOn(agent, 'libraryVisit').mockReturnValue(read)
   location.hash = '#/library/f_made'
   await act(async () => root.render(createElement(Library)))
   expect(location.hash).toBe('#/library/f_made')
