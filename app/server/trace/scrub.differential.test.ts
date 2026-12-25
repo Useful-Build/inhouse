@@ -7,7 +7,7 @@ import { describe, expect, inject, it } from 'vitest'
 import { DEEP_SHARE_ONE, runs } from '../../shared/testing/prop-runs.ts'
 import { DEEP, fastestOf3Async } from '../../shared/testing/wall-clock.ts'
 import { baselineSpans } from './scrub-baseline.ts'
-import { gluedCase, seeded } from './scrub-glued.ts'
+import { gluedCase, seeded, tailedCase } from './scrub-glued.ts'
 import { scrubSecrets, secretSpans } from './scrub.ts'
 
 /** Why `text` fails the bar, or null: a character the baseline replaced and this scrubber keeps, or a second scrub that changes it. */
@@ -57,6 +57,14 @@ const caseOf = (seed: number): string => {
 test.prop([fc.integer({ min: 1, max: 200_000 - 9 })], { numRuns: runs('default') })('replaces all the baseline replaced in glued texts, and scrubbing twice changes nothing', (seed) => {
   const failed = Array.from({ length: 10 }, (_, i) => caseOf(seed + i)).filter(Boolean)
   expect(failed).toEqual([])
+})
+
+// Seeds from a range swept clean once, as above.
+test.prop([fc.integer({ min: 1, max: 80_000 - 9 })], { numRuns: runs('default') })('replaces all the baseline replaced around a known value that ends as a marker starts, and scrubbing twice changes nothing', (seed) => {
+  for (let i = 0; i < 10; i++) {
+    const { text, known } = tailedCase(seeded(seed + i))
+    expect(failure(text, known), `seed ${seed + i}: ${JSON.stringify(text)} with ${JSON.stringify(known)}`).toBeNull()
+  }
 })
 
 describe.runIf(DEEP_SHARE_ONE)('glued texts at seeds 1 to 200,000 against the baseline', () => {

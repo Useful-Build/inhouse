@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Markdown } from './renderer'
 import { CHART_BODY_PX } from './chart-frame'
-import { chartFileName, lineRuns } from './chart-export'
+import { chartFileName, chartPng, lineRuns } from './chart-export'
 import { peekChartText } from './chart-text'
 import { xText as chartXText } from '../../../charts/block-model'
 
@@ -338,6 +338,56 @@ describe('the card\'s words', () => {
       ])
     } finally {
       Range.prototype.getBoundingClientRect = original
+    }
+  })
+
+  it('a PNG paints no series name or colour key under the legend\'s "+N more" button or past its edge', async () => {
+    // Three names of 100 px in a 250 px row, the button over its last 50 px.
+    const LEGEND = { left: 0, top: 0, right: 250, bottom: 28 }
+    const at: Record<string, [number, number]> = { Web: [20, 100], App: [120, 200], Wholesale: [220, 300], '+1 more': [205, 245] }
+    const rect = (left: number, top: number, right: number, bottom: number) => ({ x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top, toJSON: () => ({}) }) as DOMRect
+    const el = document.createElement('div')
+    el.innerHTML = `<div data-chart-legend>${['Web', 'App', 'Wholesale'].map(n => `<button aria-pressed="true"><span data-key="${n}" style="background-color: var(--chart-1)"></span><span>${n}</span></button>`).join('')}<button>+1 more</button></div>`
+    host.append(el)
+    const original = { range: Range.prototype.getBoundingClientRect, el: Element.prototype.getBoundingClientRect, ctx: HTMLCanvasElement.prototype.getContext, blob: HTMLCanvasElement.prototype.toBlob }
+    Range.prototype.getBoundingClientRect = function () {
+      const [left, right] = at[this.startContainer.textContent!]!
+      const w = (right - left) / this.startContainer.textContent!.length
+      return rect(left + this.startOffset * w, 6, left + this.endOffset * w, 20)
+    }
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute('data-chart-legend')) return rect(LEGEND.left, LEGEND.top, LEGEND.right, LEGEND.bottom)
+      const key = this.getAttribute('data-key')
+      if (key !== null) return rect(at[key]![0] - 16, 8, at[key]![0] - 6, 18)
+      const box = at[this.textContent!]
+      return box ? rect(box[0] - 5, 0, box[1] + 5, 28) : rect(0, 0, 400, 100)
+    }
+    // Where each fill ends, cut by the clip in force: names, then colour keys.
+    const names: Record<string, number> = {}
+    const keys: number[] = []
+    let clips: number[] = [Infinity]
+    let path: [number, number] = [0, 0]
+    const ctx = {
+      scale() {}, fillRect() {}, beginPath() {}, drawImage() {},
+      save() { clips.push(clips.at(-1)!) }, restore() { clips.pop() },
+      rect(x: number, _y: number, w: number) { path = [x, x + w] }, roundRect(x: number, _y: number, w: number) { path = [x, x + w] },
+      clip() { clips = [...clips.slice(0, -1), Math.min(clips.at(-1)!, path[1])] },
+      fill() { if (path[0] < clips.at(-1)!) keys.push(Math.min(path[1], clips.at(-1)!)) },
+      measureText: () => ({ width: 0, fontBoundingBoxAscent: 10 }),
+      fillText(text: string, x: number) { if (x < clips.at(-1)!) names[text] = Math.min(at[text]![1], clips.at(-1)!) },
+    }
+    HTMLCanvasElement.prototype.getContext = (() => ctx) as unknown as typeof original.ctx
+    HTMLCanvasElement.prototype.toBlob = cb => cb(new Blob(['png']))
+    try {
+      await chartPng(el)
+      expect(names).toEqual({ Web: 100, App: 200, '+1 more': 245 })
+      // The third entry's key, at 204 to 214, sits under the button, which starts at 200.
+      expect(keys).toEqual([14, 114])
+    } finally {
+      Range.prototype.getBoundingClientRect = original.range
+      Element.prototype.getBoundingClientRect = original.el
+      HTMLCanvasElement.prototype.getContext = original.ctx
+      HTMLCanvasElement.prototype.toBlob = original.blob
     }
   })
 })

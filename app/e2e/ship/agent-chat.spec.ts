@@ -36,7 +36,7 @@ const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 
 // The words the product says (src/screens/chat/notes.ts and turn-text.ts), copied: a spec reads no product string by import.
-const STOPPED_NOTE = 'You stopped your Inhouse agent. Nothing was changed.'
+const STOPPED_NOTE = 'You stopped your Inhouse agent.'
 const PAUSED_NOTICE = "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it."
 const CAP_REFUSED = /Your team has reached its spending limit/
 // What the scripted scenarios say (app/test/scripted-model/scenarios.ts).
@@ -244,7 +244,7 @@ test('S4: Stop mid-answer stops that turn only, and a follow-up sent while it ru
   await ask(page, 'scenario:hello after the stop', true)
   await expect(page.getByRole('list', { name: 'Queued messages' })).toContainText('after the stop')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
-  await expect(page.getByText(STOPPED_NOTE)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(STOPPED_NOTE, { exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(log(page).getByText(HELLO, { exact: true })).toBeVisible({ timeout: 150_000 })
   await expect(log(page).getByText(DONE_WAITING, { exact: true })).toHaveCount(0)
   await shot(page, 'S4-stopped-and-followed-up')

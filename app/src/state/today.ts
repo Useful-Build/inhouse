@@ -442,12 +442,8 @@ const areaQuestion = (area: string): string => area === 'Stock' ? 'Which product
 export const findingQuestion = (p: Pick<Problem, 'question' | 'area'>): string => p.question ?? areaQuestion(p.area)
 
 /**
- * The question "Ask Inhouse" sends at once about a finding (the phone's cards, the problem panel): the finding's own
- * facts quoted, then a question for its area, so the answer starts from what the check saw rather than from the title alone.
+ * What "Ask Inhouse" sends at once about a finding (the phone's cards, the problem panel): the same question and quote
+ * Today's composer sends. The message is the person's own words; the finding's title and detail go in the quote.
  */
-export function askAboutFinding(p: Pick<Problem, 'title' | 'sub' | 'area' | 'costNote'>, amount: string | null): string {
-  return `${ASK_FINDING_PREFIX}${findingFacts(p, amount)}" ${areaQuestion(p.area)}`
-}
-
-/** How `askAboutFinding` starts: the demo finds the finding a question is about from its quoted title. */
-export const ASK_FINDING_PREFIX = 'About this finding from today\'s check: "'
+export const askAboutFinding = (p: Pick<Problem, 'title' | 'sub' | 'question' | 'area' | 'costNote'>, amount: string | null): [question: string, opts: { quote: string }] =>
+  [findingQuestion(p), { quote: findingFacts(p, amount) }]

@@ -27,7 +27,7 @@ describe('turn outcomes, each with its own words', () => {
     ['budget_busy', "This answer waited for others to finish and didn't get its turn. Try again in a minute."],
     ['max_turns', 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.'],
     ['pool_full', 'Your Inhouse agent is busy right now. Try again in a moment.'],
-    ['timeout', 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.'],
+    ['timeout', 'This answer took too long, so your Inhouse agent stopped it.'],
   ]
   // A person's turn that hit a limit may become a long job in the same step (Stage 1 M1-D): its words show with the next
   // event that isn't its `job.started` (here the run's end), see 'a turn that hits a limit' below.
@@ -44,6 +44,21 @@ describe('turn outcomes, each with its own words', () => {
   test('a turn that fails before it starts still shows what was asked', () => {
     const v = run(queued, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'cap_reached' })
     expect(v.messages.map(m => m.id)).toEqual([`${T}.u`, `${T}.f`])
+  })
+})
+
+describe('a turn that made a change, then was stopped or cut off', () => {
+  const ENDS: [Extract<ChatEvent, { type: 'turn.finished' }>['outcome'], Extract<ChatEvent, { type: 'turn.finished' }>['reason']][] =
+    [['stopped', undefined], ['interrupted', undefined], ['failed', 'timeout'], ['failed', 'session_crashed'], ['failed', 'store'], ['failed', 'files'], ['failed', 'unknown']]
+  test.each(ENDS)('its end (%s %s) never says nothing was changed', (outcome, reason) => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' },
+      { type: 'part', turnId: T, messageId: `${T}.0`, part: { type: 'ask', actionId: 'ac_Aaaaaaaaaaaaaaaaaaaaaa' }, model: 'sonnet', at: AT },
+      { type: 'turn.finished', turnId: T, outcome, ...(reason ? { reason } : {}) },
+      { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })
+    const end = v.messages.at(-1)!
+    const words = end.role === 'event' ? end.text : lastText(v)
+    expect(words).toMatch(/^(You stopped your|Your|This)/)
+    expect(words).not.toMatch(/nothing was changed/i)
   })
 })
 
@@ -389,6 +404,55 @@ describe('the starting turn and the status line (U-01)', () => {
         expect(words).not.toMatch(/Reading your question/)
       }
     }))
+  })
+})
+
+describe('a message queued behind a turn that asks a question', () => {
+  const B = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+  const R = 't_Rrrrrrrrrrrrrrrrrrrrrr'
+  const behind: ChatEvent = { type: 'turn.queued', turnId: B, messageId: `${B}.u`, text: 'And last week?', attachments: [], priority: 'next', by: 'm_sam' }
+  const resume: ChatEvent = { type: 'turn.queued', turnId: R, messageId: `${R}.u`, text: '', attachments: [], priority: 'next', by: 'm_sam' }
+  const asked: ChatEvent[] = [queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, behind, { type: 'turn.finished', turnId: T, outcome: 'done', waits: true }]
+  test('stays a chip while the chat waits for the answer: never shown as the turn that starts next', () => {
+    const v = run(...asked)
+    expect(v).toMatchObject({ waiting: true, starting: null, live: null })
+    expect(v.queued.map(q => q.turnId)).toEqual([B])
+    expect(v.messages.map(m => m.id)).toEqual([`${T}.u`])
+  })
+  test('the answer starts first, then the message', () => {
+    const answered = run(...asked, resume)
+    expect(answered).toMatchObject({ waiting: false, starting: R })
+    expect(answered.queued.map(q => q.turnId)).toEqual([B])
+    expect(answered.messages.map(m => m.id)).toEqual([`${T}.u`])
+    const done = run(...asked, resume, { type: 'turn.started', turnId: R, model: 'sonnet' }, { type: 'turn.finished', turnId: R, outcome: 'done' })
+    expect(done).toMatchObject({ waiting: false, starting: B })
+    expect(done.messages.map(m => m.id)).toEqual([`${T}.u`, `${B}.u`])
+  })
+  test('an answer that came before the asking turn ended starts first too', () => {
+    const v = run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, behind, resume, { type: 'turn.finished', turnId: T, outcome: 'done' })
+    expect(v).toMatchObject({ waiting: false, starting: R })
+    expect(v.queued.map(q => q.turnId)).toEqual([B])
+  })
+  test('one of two taken out of the queue: the other stays a chip, and the chat still waits', () => {
+    const C = 't_Cccccccccccccccccccccc'
+    const second: ChatEvent = { type: 'turn.queued', turnId: C, messageId: `${C}.u`, text: 'And the week before?', attachments: [], priority: 'next', by: 'm_sam' }
+    const v = run(...asked, second, { type: 'turn.finished', turnId: B, outcome: 'stopped' })
+    expect(v).toMatchObject({ waiting: true, starting: null, live: null })
+    expect(v.queued.map(q => q.turnId)).toEqual([C])
+    expect(v.messages.map(m => m.id)).not.toContain(`${C}.u`)
+  })
+  test('answered, its turn waiting to start: the line says what it waits for, never for the person, and a new message is a chip', () => {
+    const C = 't_Cccccccccccccccccccccc'
+    const sent: ChatEvent = { type: 'turn.queued', turnId: C, messageId: `${C}.u`, text: 'One more thing', attachments: [], priority: 'next', by: 'm_sam' }
+    const v = run(...asked, resume, { type: 'notice', code: 'budget_busy' }, sent)
+    expect(v).toMatchObject({ waiting: false, starting: R })
+    expect(v.queued.map(q => q.turnId)).toEqual([B, C])
+    expect(statusWords(statusLine(true, v, null, true, 'answer'))).toBe("You're close to your spending limit, so this answer is waiting for others to finish")
+    expect(statusWords(statusLine(true, run(...asked, resume, sent), null, true, 'answer'))).toBe('Getting started')
+  })
+  test('nobody answered: the message starting, or the run ending, ends the wait', () => {
+    expect(run(...asked, { type: 'turn.started', turnId: B, model: 'sonnet' })).toMatchObject({ waiting: false, live: B, queued: [] })
+    expect(run(...asked, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).waiting).toBe(false)
   })
 })
 

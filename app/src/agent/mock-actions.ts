@@ -22,7 +22,6 @@ import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { cleanOwnWords, inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
 import { isAlone } from '../../shared/alone'
-import { callSays } from '../../shared/call-words'
 import { demoAt } from './demo-clock'
 import { chatQuestionReply, isChatAsked, pendingQuestion } from './mock-chat-question'
 import { isSnapshot } from './mock-actions-snapshot'
@@ -30,8 +29,7 @@ import { raw } from './mock-actions-raw'
 import { itemsOf, orderDetail, type Item } from './mock-actions-items'
 import type { RawBatch, ToolKey, RawOperation, RawSingle, RawCeiling } from './mock-actions-raw'
 import { spendRow } from './mock-spend'
-import { orderReady } from '../../shared/purchase-order'
-import { orderRow, type ProposedOrder } from './mock-order'
+import { orderMade, orderRow, type ProposedOrder } from './mock-order'
 import { answeredGroup, groupCard, runGroup, type Group } from './mock-group'
 import { instantOf as instant } from '../lib/format'
 
@@ -177,14 +175,12 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   const c = raw.closeTicket, mine = view === 'member'
   const can = { ...NONE, approve: true, deny: true }
-  const says = callSays(c.tool, c.connection.label, c.arguments)
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
       can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins', plain: plainToolCall(c.tool, { slug: c.connection.accountId.slice(4), label: c.connection.label }),
-      ...(says !== null ? { says } : {}),
     },
   }
 }
@@ -391,7 +387,7 @@ export class MockActions {
       if (row.operation && !this.listed(row.operation)) { this.sendBack(row, raw.lapsed.channel_not_listed); return row }
       const n = row.card.batch?.itemCount ?? 0
       row.items = row.items.map(i => (i.n <= n ? { ...i, state: 'sent' as const, result: 'Sent.' } : i))
-      const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.purchaseOrder ? orderReady(1, row.card.purchaseOrder.supplier) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
+      const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.purchaseOrder ? orderMade(row.card.purchaseOrder, row.sendAtMs) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
       row.card = { ...row.card, state: 'sent', rev: row.card.rev + 1, can: NONE, result }
       row.finalAtMs = row.sendAtMs
       row.sendAtMs = null; this.h.changed({ actionId: row.card.id, rev: row.card.rev }); this.h.followedUp()

@@ -196,11 +196,11 @@ export class HttpAgentWrites extends HttpAgentReads {
   private bumpRev = (s: Slices, id: string, rev: number): Slices => {
     const c = this.confirmed.get(`member:${id}`) as MemberRecord | undefined
     if (c && c.rev < rev) this.confirmed.set(`member:${id}`, { ...c, rev })
-    // A person whose own row isn't on the page read (the team list pages) still has a rev to write at: the name's.
+    // A person whose own row isn't in the team as read (that read failed or was refused) still has a rev to write at: the name's.
     const revs = id === s.me?.memberId && (s.revs['g:name'] ?? 0) < rev ? { ...s.revs, 'g:name': rev } : s.revs
     return { ...s, revs, members: s.members.map(m => (m.id === id && m.rev < rev ? { ...m, rev } : m)) }
   }
-  /** The latest rev known for a member's row: the list's, or (the signed-in person's own row not being on the page) what their saves left. */
+  /** The latest rev known for a member's row: the list's, or (the signed-in person's own row not being in it) what their saves left. */
   private revOfRow = (id: string): number => Math.max(this.s.members.find(m => m.id === id)?.rev ?? 0, id === this.s.me?.memberId ? this.s.revs['g:name'] ?? 0 : 0)
   /** A refused member write: its field goes back to what the server last confirmed, unless a later write to that field is on screen. */
   private untakeMember = (id: string, field: 'role' | 'status') => (s: Slices, _before: Slices, others: boolean): Slices => {
@@ -233,7 +233,8 @@ export class HttpAgentWrites extends HttpAgentReads {
       lane: `member:${id}`,
       field: `member:${id}:role`,
       apply: this.memberAs(id, m => ({ ...m, role })),
-      send: () => this.http.call({ method: 'PUT', path: `/api/members/${encodeURIComponent(id)}/role`, schema: 'member', json: k.BODIES.roleChange.parse({ role, ifRev: this.revOfRow(id) }) }),
+      send: () => this.http.call({ method: 'PUT', path: `/api/members/${encodeURIComponent(id)}/role`, schema: 'member', json: k.BODIES.roleChange.parse({ role, ifRev: this.revOfRow(id) }) })
+        .catch((e: unknown) => { throw HttpAgent.lastAdminRefusal(e) }),
       done: (s, m) => this.takeMember(s, m, 'role'),
       undo: this.untakeMember(id, 'role'),
       onConflict: this.conflictMember(k, 'role'),
@@ -246,7 +247,8 @@ export class HttpAgentWrites extends HttpAgentReads {
     lane: `member:${id}`,
     field: `member:${id}:status`,
     apply: this.memberAs(id, m => ({ ...m, status: 'removed' })),
-    send: () => this.http.call({ method: 'DELETE', path: `/api/members/${encodeURIComponent(id)}?ifRev=${this.revOfRow(id)}`, schema: 'member' }),
+    send: () => this.http.call({ method: 'DELETE', path: `/api/members/${encodeURIComponent(id)}?ifRev=${this.revOfRow(id)}`, schema: 'member' })
+      .catch((e: unknown) => { throw HttpAgent.lastAdminRefusal(e) }),
     done: (s, m) => this.takeMember(s, m, 'status'),
     undo: this.untakeMember(id, 'status'),
     onConflict: this.conflictMember(k, 'status'),
@@ -266,27 +268,46 @@ export class HttpAgentWrites extends HttpAgentReads {
     return this.withForgot({ ...s, memory }, line.key, line.forgotten === true)
   }
 
+  /**
+   * Lines this client forgot, as the server last answered them: a list read after the forget (its own live notice brings one)
+   * no longer holds the line, and its Undo needs the rev.
+   */
+  private forgottenLines = new Map<string, NonNullable<ReturnType<typeof findMemoryLine>>>()
+  /** The line and its scope at the newest rev known: listed, or forgotten here. */
+  private memoryLine(key: string) {
+    const listed = findMemoryLine(this.s.memory, key)
+    const forgotten = this.forgottenLines.get(key) ?? null
+    return listed && forgotten ? (listed.line.rev >= forgotten.line.rev ? listed : forgotten) : listed ?? forgotten
+  }
+
   /** Forgets a line (`true`) or undoes that, at the rev last read: a team line through route 45, a person's own through 44. */
   forgetMemory = this.needs((k, key: string, forgotten: boolean): Promise<void> => {
-    const found = findMemoryLine(this.s.memory, key)
+    const found = this.memoryLine(key)
     if (!found) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    const { scope } = found
+    if (forgotten) this.forgottenLines.set(key, found)
+    const keep = (line: MemoryLine) => { if (this.forgottenLines.has(key)) this.forgottenLines.set(key, { line, scope }) }
     return this.write({
       lane: `memory:${key}`,
       apply: s => this.withForgot(s, key, forgotten),
       // The rev as it is when the write leaves (an earlier write on this line may have moved it).
-      send: () => forgetMemoryLine(this.http, k, findMemoryLine(this.s.memory, key)?.line ?? found.line, found.scope, forgotten),
-      done: (s, line, others) => (others ? s : this.withLine(s, line)),
+      send: () => forgetMemoryLine(this.http, k, (this.memoryLine(key) ?? found).line, scope, forgotten),
+      done: (s, line, others) => { keep(line); return others ? s : this.withLine(s, line) },
       undo: (s, before, others) => (others ? s : this.withForgot(s, key, before.state.forgot[key] === true)),
       onConflict: (s, current, others) => {
         const line = k.ANSWERS.memoryLine.safeParse(current)
-        return line.success && !others ? this.withLine(s, line.data) : s
+        if (!line.success) return s
+        keep(line.data)
+        return others ? s : this.withLine(s, line.data)
       },
+      // A list read since the forget lacks the line: read it again, so the line shows where it now belongs.
+      after: async () => { if (!forgotten && !findMemoryLine(this.s.memory, key)) await this.refreshList('memory', true) },
     })
   })
 
   // ----- team memory approval (routes 77 and 78) -----
 
-  /** The waiting list as last read: a decision sends the line's rev from here. */
+  /** The waiting list as last read: a decision says from here what waits on the line. */
   private waitingLines = new Map<string, WaitingMemory>()
 
   /** Route 77, read when the Team memory page opens (Admins). */
@@ -302,18 +323,19 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
 
   /**
-   * Route 78: approves or rejects a waiting line at the rev the last list read. A conflict that already shows this decision
+   * Route 78: approves or rejects a waiting line at the rev it was drawn with, which a list read since doesn't move. A conflict that already shows this decision
    * (an earlier send landed and its answer was lost) is done; any other conflict rejects with `current`, and the page
    * reads the list again. An approved line joins the team's memory, so memory is read again.
    */
-  reviewMemory = this.needs(async (k, key: string, approved: boolean): Promise<void> => {
-    const line = this.waitingLines.get(key)
-    if (!line) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+  reviewMemory = this.needs(async (k, key: string, rev: number, approved: boolean): Promise<void> => {
+    const listed = this.waitingLines.get(key)
+    if (!listed) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    const line = { ...listed, rev }
     try {
       await reviewMemoryLine(this.http, k, line, approved)
     } catch (e) {
       const current = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.memoryLine.safeParse(e.current) : null
-      if (!current?.success || !reviewLanded(current.data, line.rev, approved)) {
+      if (!current?.success || !reviewLanded(current.data, line.rev, approved, line)) {
         if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
         throw this.fail(e)
       }
@@ -342,7 +364,10 @@ export class HttpAgentWrites extends HttpAgentReads {
   saveNotifyChannels = async (input: PutNotifyChannels): Promise<NotifyChannelList> => {
     const k = this.k ?? await this.http.contract()
     try {
-      return await (await import('./notifications')).putNotifyChannels(this.http, k, input)
+      const list = await (await import('./notifications')).putNotifyChannels(this.http, k, input)
+      // Usage and Settings say whether the spending alert posts to an alerts channel.
+      void this.refreshList('usage', true)
+      return list
     } catch (e) {
       // A stale save's `current` is passed on only when it is a channel list; else the page reads the list again.
       if (!(e instanceof AgentError) || e.code !== 'conflict' || e.reason || !e.current) throw e

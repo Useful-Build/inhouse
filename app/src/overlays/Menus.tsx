@@ -1,4 +1,4 @@
-import { Fragment, useRef, useSyncExternalStore } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { agent, demo } from '../agent'
 import type { AgentNotification } from '../agent'
@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PHONE_QUERY } from '../components/Composer'
+import { cn } from '@/lib/utils'
 import { signOutAction } from './account'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact'
 import { goRoutine } from '../screens/routine-route'
@@ -27,12 +28,62 @@ const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 // oxlint-disable-next-line react/only-export-components -- the sidebar reads the unread count for the bell's name.
 export function useNotices(): Notice[] {
   const list = useSyncExternalStore(agent.subscribe, agent.listNotifications)
-  const { go, openTool, openChat } = useUi.getState()
+  const { go, openTool, openChat, openSettings } = useUi.getState()
   // A routine's "is ready" opens its run's report (#/routines/<id>/runs/<chatId>), with the routine and list under it for Back.
   const goTo = (link: AgentNotification['link']) =>
     link.to === 'tool' ? () => openTool(link.key) : link.to === 'chat' ? () => openChat(link.id)
-      : link.run ? () => goRoutine(link.run!.routineId, link.run!.chatId) : () => go(link.page)
+      : link.run ? () => goRoutine(link.run!.routineId, link.run!.chatId) : link.settings ? () => openSettings(link.settings!) : () => go(link.page)
   return list.map(n => ({ ...n, go: goTo(n.link) }))
+}
+
+/**
+ * One notice: its row, and under it the words it carries, as plain text cut to three lines until Show more. The fixed
+ * headline and who sent it stay above them, so the agent's words never read as Inhouse's own.
+ */
+function NoticeRow({ n, onRead }: { n: Notice; onRead: () => void }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const text = useRef<HTMLParagraphElement>(null)
+  // Measured while closed, and again when the width changes.
+  useLayoutEffect(() => {
+    const el = text.current
+    if (open || !el) return
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [n.body, open])
+  // A message sent with no link gets Today's (shared/notify/links.ts `bellLink`), which says nothing of it: its row opens the message.
+  const opensHere = n.body !== undefined && n.link.to === 'page' && n.link.page === 'today'
+  const toggle = () => { onRead(); if (cut) setOpen(o => !o) }
+  return (
+    <div>
+      <button type="button" className={cn('flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-within:bg-accent focus-visible:-outline-offset-2', n.body !== undefined && 'pb-1')}
+        onClick={opensHere ? toggle : () => { onRead(); n.go() }}>
+        {n.person
+          ? <Avatar who={n.person} size={34} fontSize={13} />
+          : <IconTile icon={n.icon} />}
+        <span className="min-w-0 flex-1">
+          <span className="block text-base leading-menu">{n.text}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{n.who} · {fmtWhen(n.at, nowOf(), display())}</span>
+        </span>
+        {n.unread && <><span className="sr-only">Unread</span><i aria-hidden="true" className="mt-1.75 size-1.75 flex-none rounded-full bg-foreground" /></>}
+      </button>
+      {n.body !== undefined && (
+        // Under the headline, past the icon's column.
+        <div className="pr-3 pb-2.5 pl-14.5 text-sm text-foreground-2">
+          <p ref={text} id={id} data-notice-body className={cn('whitespace-pre-line wrap-anywhere', !open && 'line-clamp-3')}>{n.body}</p>
+          {cut && (
+            <button type="button" className="mt-1 rounded-xs font-medium text-foreground focus-visible:-outline-offset-2" aria-expanded={open} aria-controls={id} onClick={toggle}>
+              {open ? 'Show less' : 'Show more'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -84,19 +135,7 @@ export function Notifications({ side = 'bottom', children }: { side?: 'bottom' |
             <button type="button" className="rounded-xs font-medium text-foreground focus-visible:-outline-offset-2" onClick={() => { agent.retry('notifications').catch((e: unknown) => console.warn('Inhouse: could not read notifications again.', e)) }}>Retry</button>
           </div>
         )}
-        {items.map(n => (
-          <button key={n.id} type="button" className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-within:bg-accent focus-visible:-outline-offset-2"
-            onClick={() => { markRead([n.id]); n.go() }}>
-            {n.person
-              ? <Avatar who={n.person} size={34} fontSize={13} />
-              : <IconTile icon={n.icon} />}
-            <span className="min-w-0 flex-1">
-              <span className="block text-base leading-menu">{n.text}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{n.who} · {fmtWhen(n.at, nowOf(), display())}</span>
-            </span>
-            {n.unread && <><span className="sr-only">Unread</span><i aria-hidden="true" className="mt-1.75 size-1.75 flex-none rounded-full bg-foreground" /></>}
-          </button>
-        ))}
+        {items.map(n => <NoticeRow key={n.id} n={n} onRead={() => markRead([n.id])} />)}
         </div>
       </PopoverContent>
     </Popover>

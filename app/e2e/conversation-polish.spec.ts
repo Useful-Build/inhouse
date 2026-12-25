@@ -49,12 +49,12 @@ const SAMPLE_ANSWERS: Record<string, string> = {
   'What changed in sales this week against last week, and which products drove it?': 'Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before.',
   'Which products will sell out in the next 14 days at the current pace?': 'Two will.',
   'Which paid orders have waited longest to ship, and what are they worth?': "23 paid orders haven't shipped.",
-  'How has average order value moved month on month over the last six months?': 'Average order value rose from $71 in June to $84 in November.',
+  'How has average order value moved week by week over the last eight weeks?': 'Average order value rose from $76 to $84 over the last eight weeks.',
   "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
   'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
 }
-const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
-const RELOADED = 'Your Inhouse agent stopped when the page reloaded. Nothing was changed.'
+const STOPPED = 'You stopped your Inhouse agent.'
+const RELOADED = 'Your Inhouse agent stopped when the page reloaded.'
 // Scripted (the Friday answer): plain text, no suggestion chips, so no other question's text shows in its card.
 const OTHER_Q = 'What should we skip this Friday?'
 /** Waits out the session save (debounced 300 ms). */
@@ -149,7 +149,7 @@ test.describe('desktop', () => {
     // away, before the refunds answer could end on its own; the shot comes after.
     await expect(stop(page)).toBeVisible()
     await queued(page).nth(0).getByRole('button', { name: /^Send now: Give me the query/ }).click()
-    await expect(log(page).getByText(STOPPED)).toBeVisible()
+    await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
     // Focus moves to the chip that took its place.
     await expect(chip(page, STUCK_Q).getByRole('button', { name: /^Send now: Which orders/ })).toBeFocused()
     await shot(page, 'queued-sent-now')
@@ -454,7 +454,7 @@ test.describe('desktop', () => {
     // Undo: back in the chat, the answer stopped and says so, and the message waits, paused. Nothing goes on its own.
     await toast.getByRole('button', { name: 'Undo', exact: true }).click()
     await expect.poll(() => page.evaluate(() => location.hash)).toBe(mine)
-    await expect(log(page).getByText(STOPPED)).toBeVisible()
+    await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
     await expect(queued(page)).toHaveCount(1)
     await expect(chip(page, MD_Q)).toContainText('Paused')
     await page.clock.runFor(3500)
@@ -508,7 +508,7 @@ test.describe('desktop', () => {
 
     // Stop ends that answer only (plan S4): the first queued message goes on and is answered, the other still waits.
     await stop(page).click()
-    await expect(log(page).getByText(STOPPED)).toBeVisible()
+    await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
     await expect(msg(page, MD_Q)).toHaveCount(1)
     await expect(queued(page)).toHaveCount(1)
     await expect(chip(page, STUCK_Q)).toContainText('Queued')
@@ -610,7 +610,7 @@ test.describe('desktop', () => {
     await page.reload()
 
     // The reload stopped the answer: the note says so, and both messages wait above the box, paused, in order.
-    await expect(log(page).getByText(RELOADED)).toBeVisible()
+    await expect(log(page).getByText(RELOADED, { exact: true })).toBeVisible()
     await expect(queued(page)).toHaveCount(2)
     await expect(queued(page).nth(0)).toContainText(MD_Q)
     await expect(queued(page).nth(1)).toContainText(STUCK_Q)

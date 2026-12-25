@@ -26,6 +26,7 @@ import { keepQuote, takeQuote } from './quotes.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
+import { alertSpend } from '../../usage/spend-alert.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contract.ts'
@@ -38,6 +39,7 @@ import type {
 import { createAgentTables } from './schema.ts'
 import { modelUsable } from './model-check.ts'
 import { turnFactsOf } from './turn-facts.ts'
+import { savedNotesOf } from '../../mcp/tools/memory/notes.ts'
 import { taskSkillFiles } from '../../slack/shared.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
@@ -149,8 +151,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         },
         modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: (ownerId, chatId) => taskSkillFiles(env.DB, ownerId, chatId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
+        savedNotes: savedNotesOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),
+        onSettled: () => ctx.waitUntil(alertSpend(env, { nowMs: now() }).then(
+          told => { if (told) this.core.changed(['notifications'], null) },
+          // The hourly sweep asks again.
+          (err: unknown) => console.error({ event: 'spend_alert_failed', error: safeError(err) }),
+        )),
         // The Worker's own secret values, scrubbed out of a failed tool's text in the owner's trace.
         knownSecrets: knownSecrets(env),
         onEvent: e => this.hub.onEvent(e),
@@ -178,6 +186,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.addFinalHook(t => slackTurnFinal(sql, sched, t, now()))
       // Their new message takes the chat's waiting check-back: its reply answers with the job in mind.
       this.core.addPersonMessageHook(chatId => this.checkBacks().onPersonMessage(chatId))
+      // What a Stop called off and went out anyway is told by the chat's next start.
+      this.core.owedLine = (t, context) => this.asks().owedLine(t, context)
+      // Start fresh: what settled while the session was damaged is told to the new one.
+      this.core.addSessionResetHook(chatId => this.asks().onSessionReset(chatId))
       this.core.ensureSeeds()
       await sched.syncAlarm()
     })
@@ -385,6 +397,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     const checkBacks = this.checkBacks()
     return chatIds.filter(id => live.has(id) || checkBacks.waits(id))
   }
+  async failedTools(turnId: string): Promise<string[]> {
+    return this.core.failedTools(turnId)
+  }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {
     return this.core.turnOwner(turnId)
@@ -540,6 +555,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
+  }
+
+  /** Whether a question's answer may still act: the person hasn't stopped the turn that takes it in, and its job wasn't cancelled (core-ingest.ts). */
+  async answerStands(turnId: string, questionId: string): Promise<boolean> {
+    return this.core.answerStands(turnId, questionId)
   }
 
   // ---------- check-backs (check-back.ts) ----------

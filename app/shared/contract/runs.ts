@@ -8,7 +8,7 @@ import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema,
 import { AttachmentRefSchema, FileRefusalReasonSchema } from './attachments.ts'
 import { MemberIdSchema } from './members.ts'
 import { CreateChatInputSchema, SendPrioritySchema } from './requests.ts'
-import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
+import { JobEndCauseSchema, JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
@@ -93,7 +93,7 @@ export type TurnFile = z.infer<typeof TurnFileSchema>
 const Ms = z.number().int().min(0)
 
 /** The start chain's steps, in order (`turn.live` carries each as `inhouse.t.<step>_ms`). */
-export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
+export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'notes', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
 export type StartStep = (typeof START_STEPS)[number]
 
 /** One model call's checks before it was sent, in ms, and the `max_tokens` it asked for before any clamp. */
@@ -228,6 +228,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     cheaper: z.string().optional(),
     /** Where the turn's time went (numbers only); on a turn that ended with the runner's own end event. */
     timing: TurnTimingSchema.optional(),
+    /** The turn asked a question the chat now waits on: a message queued behind it waits for the answer too. */
+    waits: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,
@@ -237,7 +239,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   // A job's life. Exactly one `job.ended` per job.
   z.object({ type: z.literal('job.started'), jobId: JobIdSchema, rootTurnId: TurnIdSchema }),
   z.object({ type: z.literal('job.progress'), jobId: JobIdSchema, label: z.string(), helpers: z.number().int().min(0) }),
-  z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, durationMs: z.number().int().min(0), cost: MoneySchema }),
+  z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, cause: JobEndCauseSchema.optional(), durationMs: z.number().int().min(0), cost: MoneySchema }),
   // An action of this chat changed; the card reloads `action(id)`.
   z.object({ type: z.literal('action.updated'), actionId: ActionIdSchema, rev: z.number().int().min(1), state: ActionStateSchema }),
   // A question of this chat was asked or settled (answered, expired, withdrawn); its card reads the list again.

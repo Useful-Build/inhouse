@@ -8,7 +8,7 @@ describe('sendFailureText', () => {
     [{ code: 'conflict', reason: 'provider_changed' }, "This task was started with a different AI provider, so it can't go on here. Start a new task to keep asking."],
     [{ code: 'conflict', reason: 'waiting_answer' }, 'This task is waiting for an answer from you first.'],
     [{ code: 'rate_limited' }, 'Too many messages at once. Ask again in a minute.'],
-    [{ code: 'conflict', reason: 'something_new' }, "Your Inhouse agent couldn't finish this answer. Nothing was changed."],
+    [{ code: 'conflict', reason: 'something_new' }, "Your Inhouse agent couldn't finish this answer."],
   ])('%o', (e, text) => {
     expect(sendFailureText(e)).toBe(text)
   })

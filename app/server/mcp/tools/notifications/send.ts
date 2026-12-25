@@ -8,6 +8,7 @@ import { TEXT_MAX, TITLE_MAX } from '../../../../shared/notify/bound.ts'
 import { LINK_KINDS } from '../../../../shared/notify/links.ts'
 import { notifyAgent } from '../../../notify-slack/send.ts'
 import type { AgentNoticeResult, RecipientOutcome } from '../../../notify-slack/send.ts'
+import { AGENT_CAPS } from '../../../notify-slack/store.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { whoToAsk } from '../../../questions/ask.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
@@ -19,7 +20,7 @@ const codePoints = (max: number) => (s: string) => [...s].length <= max
 
 export const NotificationSendInput = z.strictObject({
   to: z.strictObject({
-    members: z.array(z.string().min(1).max(80)).min(1).max(20).optional().describe('Member ids: each reaches that person’s bell in the app.'),
+    members: z.array(z.string().min(1).max(80)).min(1).max(20).optional().describe(`Member ids: each reaches that person’s bell in the app. At most ${AGENT_CAPS.bell.run} bell notices go out per run.`),
     channels: z.array(z.string().min(1).max(81)).min(1).max(3).optional().describe('Names of Slack channels the brand’s admin listed, like "#ops-alerts".'),
     creator: z.literal(true).optional().describe('In a routine’s run only: the person who made the routine (Inhouse finds them).'),
   }).refine(t => t.members !== undefined || t.channels !== undefined || t.creator !== undefined, 'Give at least one member or channel, or the routine’s creator.'),
@@ -33,7 +34,9 @@ export const NotificationSendInput = z.strictObject({
 })
 
 const REASON: Record<string, string> = {
-  run_cap: 'run_cap (3 Slack posts per run)',
+  // Only a bell meets these caps here: a Slack post goes through the outbox, which has its own.
+  run_cap: `run_cap (${AGENT_CAPS.bell.run} bell notices per run)`,
+  day_cap: `day_cap (${AGENT_CAPS.bell.day} bell notices per day)`,
   rate_limited: 'slack_unavailable',
   app_origin_missing: "app_origin_missing (the app link isn't set up: send it without `link`, and tell an admin)",
 }

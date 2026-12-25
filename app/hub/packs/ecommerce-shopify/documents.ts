@@ -11,6 +11,12 @@ export const SHOPIFY_API_VERSION = '2026-10'
 export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'] as const
 
 /**
+ * Said by every tool that reads orders. Without `read_all_orders` Shopify leaves out orders older than 60 days with no
+ * sign of it, so a longer period would otherwise read as complete.
+ */
+export const ORDER_WINDOW_NOTE = 'Only orders from the last 60 days can be read: anything older is unread, not zero, so say so.'
+
+/**
  * Nested limits per tool. Every result list is capped by one of these, so each tool's worst-case JSON stays under
  * 24 KiB (shape.test.ts computes it). A list without pageInfo (Order.refunds) is requested longer than its cap, so the
  * mapper can tell "more" from "exactly full".
@@ -32,8 +38,9 @@ export const LIMITS = {
   // full"). Each page's calculated cost stays under Shopify's single-query limit of 1,000 (figures.test.ts).
   figures: { salesFirst: 250, refundsFirst: 25, waitingFirst: 250, refunds: 10 },
   // The server-only stock reads, under the same cost limit. lines and levels: read of each order and variant on a page;
-  // orderLines and allLevels: when one is read alone (an order with more lines, a variant at more locations).
-  stock: { ordersFirst: 40, lines: 10, orderLines: 250, variants: 30, levels: 10, allLevels: 250 },
+  // orderLines and allLevels: when one is read alone (an order with more lines, a variant at more locations). fewer: a
+  // page of at most `variants` reads more locations of each, so a store with many needs no read for every variant.
+  stock: { ordersFirst: 40, lines: 10, orderLines: 250, variants: 30, levels: 10, fewer: [{ variants: 10, levels: 40 }, { variants: 3, levels: 140 }], allLevels: 250 },
 } as const
 
 /** String caps, in bytes of the string's JSON encoding (escapes and multibyte characters counted), cut at a code point. */
@@ -79,7 +86,7 @@ const RETURN_LINE = '... on ReturnLineItem { quantity unprocessedQuantity return
 export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $query: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT, reverse: true) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
@@ -94,12 +101,12 @@ export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $
 export const ORDER_GET = `query OrderGet($query: String!) {
   orders(first: ${L.orderGet.first}, query: $query) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
       lineItems(first: ${L.orderGet.lines}) {
-        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} discountedUnitPriceAfterAllDiscountsSet ${MONEY} }
         pageInfo { hasNextPage }
       }
       ${fulfillments(L.fulfillments)}
@@ -122,7 +129,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
 export const REFUNDS_SEARCH = `query RefundsSearch($first: Int!, $after: String, $query: String!) {
   orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
     nodes {
-      id name
+      id name test
       refunds(first: ${L.refundsSearch.scan + 1}) {
         createdAt note
         totalRefundedSet ${MONEY}
@@ -180,7 +187,7 @@ export const FIGURES_WAITING_PAGE = `query FiguresWaitingPage($first: Int!, $aft
 
 // Server-only stock reads (docs read 2026-12-23: LineItem, ProductVariant, InventoryItem, `nodes`, rate limits). Units ordered per variant,
 // orders oldest first as the sales figures; and stock by variant id. A line's `quantity` counts what was ordered,
-// returned units too, so a closed day never changes.
+// returned units too, so only a cancellation changes a closed day.
 export const STOCK_SALES_PAGE = `query StockSalesPage($first: Int!, $after: String, $query: String!, $lines: Int!, $linesAfter: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
     nodes {

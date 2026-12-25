@@ -16,10 +16,9 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
-import { notSavedLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import { ownLines } from './start-notes.ts'
 import type { JobSubmit } from './jobs/engine.ts'
-import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
-import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
+import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
 import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
@@ -103,14 +102,15 @@ export class AgentCoreStart extends AgentCoreState {
     if (cs?.session === 'waiting' && !(extra?.resume !== undefined && this.waitingOf(cs)?.questionId === extra.resume.questionId)) {
       return refuse('conflict', 'waiting_answer')
     }
-    // A resume admitted but not yet running still answers the question first: a send (even `now`) waits for it (r1).
-    if (extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", t.chatId) > 0) {
-      return refuse('conflict', 'waiting_answer')
-    }
+    // An answer's resume not yet running goes first (`advance`): a person's message (even `now`) or their fix queues behind
+    // it. The server's own turns come back by themselves (`RETRY_REFUSALS`, the job engine).
+    const answering = extra?.resume === undefined && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting')", t.chatId) > 0
+    if (answering && extra !== undefined && extra.source !== 'fix') return refuse('conflict', 'waiting_answer')
     if (cs?.provider !== undefined && cs.provider !== null && cs.provider !== 'anthropic') return refuse('conflict', 'provider_changed')
-    if (this.count("chat_id = ? AND state = 'queued'", t.chatId) >= QUEUE_MAX_CHAT
+    // Never an answer's resume (one per waiting chat): what fills the queue may be the messages waiting behind it.
+    if (extra?.resume === undefined && (this.count("chat_id = ? AND state = 'queued'", t.chatId) >= QUEUE_MAX_CHAT
       || this.count("owner_id = ? AND state = 'queued'", member) >= QUEUE_MAX_MEMBER
-      || this.count("state = 'queued'") >= QUEUE_MAX_BRAND) return refuse('rate_limited', 'queue_full')
+      || this.count("state = 'queued'") >= QUEUE_MAX_BRAND)) return refuse('rate_limited', 'queue_full')
 
     const now = this.d.now()
     if (!cs) {
@@ -180,18 +180,20 @@ export class AgentCoreStart extends AgentCoreState {
       attachments: atts.map(a => ({ fileId: a.fileId, name: a.name })), priority: t.input.priority, by: member,
       ...(extra?.job !== undefined ? { source: 'job' as const } : extra?.source !== undefined ? { source: extra.source } : {}),
     })
-    // `now` interrupts the live turn (not one already ending or interrupted) and goes next (4.3).
+    // `now` interrupts the live turn (not one already ending or interrupted) or ends the one still starting, and goes next (4.3).
     if (t.input.priority === 'now') {
       const live = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'live' AND interrupt_asked = 0 AND fenced = 0", runId).toArray()[0]
       // A job's live turn interrupted by a person's message carries the job on after the answer (Q4 = B).
       if (live && live.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", live.turn_id)
-      if (live) this.askInterrupt(this.turn(live.turn_id)!)
+      // While an answer waits to run, the live turn is the one that asked: it's ending, and its answer goes first anyway.
+      if (live && !answering) this.askInterrupt(this.turn(live.turn_id)!)
       // A held platform stop is the person's earlier question: `now` ends it `interrupted`, as `interrupt` does,
       // so it isn't placed again after the new answer.
       const held = this.sql.exec<TurnRow>("SELECT * FROM turns WHERE run_id = ? AND state = 'ending' AND outcome IS NULL AND held_json IS NOT NULL", runId).toArray()[0]
       // A held job turn ended by a person's message carries the job on too (Q4 = B).
       if (held && held.job_id !== null) this.sql.exec("UPDATE turns SET cut_cause = COALESCE(cut_cause, 'message') WHERE turn_id = ?", held.turn_id)
       if (held) this.fence(this.turn(held.turn_id)!, { outcome: 'interrupted' })
+      this.endReplaced(runId)
     }
     // While a turn exists the authority sweep runs every 5 minutes (4.10).
     sweepBy(this.sql, this.d.scheduler, now + SWEEP_EVERY_MS)
@@ -204,8 +206,8 @@ export class AgentCoreStart extends AgentCoreState {
   // ---------- advance (1.3.4) ----------
 
   /**
-   * If the run has no turn in `starting|live|ending`, start its next queued turn (unless paused or draining), or end it
-   * when nothing is queued and no file confirm is pending. Idempotent. The turn it claimed, or null.
+   * If the run has no turn in `starting|live|ending`, start its next queued turn (unless paused or draining, or the chat
+   * waits on a question), or end it when nothing is queued and no file confirm is pending. Idempotent. The turn it claimed, or null.
    */
   advance(runId: string): string | null {
     const run = this.sql.exec<{ state: string; chat_id: string; owner_id: string; started_at_ms: number }>('SELECT state, chat_id, owner_id, started_at_ms FROM runs WHERE run_id = ?', runId).toArray()[0]
@@ -216,6 +218,11 @@ export class AgentCoreStart extends AgentCoreState {
     const next = this.sql.exec<TurnRow>(`SELECT * FROM turns WHERE run_id = ? AND state = 'queued' ORDER BY (resume_json IS NULL), ${PRIORITY_ORDER}, ord LIMIT 1`, runId).toArray()[0]
     if (next) {
       if (this.paused()) return null
+      // The chat waits on a question: only its resume may run on the parked session, so a message queued behind the
+      // asking turn stays queued, the run live. The resume's end advances the run to it, and so does a wait given up
+      // (`abandonWait`). A job's continuation isn't held: its start is refused and the engine waits the question out
+      // (jobs/rules.ts), so it never keeps its place ahead of a message.
+      if (next.resume_json === null && next.job_id === null && this.chatState(run.chat_id)?.session === 'waiting') return null
       if (this.draining_()) {
         // Comes back at the drain's expiry, whatever re-armed this run's advance earlier (a budget retry, a file
         // confirm's retry), so the expiry's advance is never overwritten into nothing (L5).
@@ -299,6 +306,8 @@ export class AgentCoreStart extends AgentCoreState {
     const run = { ownerId, chatId, ...connectionsOffFrom(t.connections_off_json) }
     const builder = this.d.systemPrompt
     const turnFacts = t.resume_json === null ? this.d.turnFacts : undefined
+    // Not for a store check: it follows its own rules, and its message stays as its slot stored it.
+    const savedNotes = t.resume_json === null && t.output_format_json === null ? this.d.savedNotes : undefined
     const asked = [pickerId, CATALOG.at(-1)!.id, ...(this.admitOneCall ? recheckIds(t) : [])]
     const actionsOn = this.d.actionsOn
     // The start's reads. None of them writes, so each may run before the steps it is judged after: with
@@ -311,6 +320,7 @@ export class AgentCoreStart extends AgentCoreState {
         ? once(async (): Promise<StartPrompt> => { await this.beforeStep?.('prompt', turnId); return { text: builder, version: null } })
         : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, run), 'prompt'),
       facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId, chatId)),
+      notes: savedNotes === undefined ? null : this.startRead(turnId, 'notes', () => savedNotes(ownerId, chatId)),
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
       skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId, chatId)),
       held: eager(() => this.d.ports.files.holdsAny(chatId)),
@@ -329,11 +339,11 @@ export class AgentCoreStart extends AgentCoreState {
       // gives it (connected.ts), so the read starts below only if a builder left it out.
       const joinedAt = this.d.now()
       await Promise.all([
-        atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(),
+        atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(), reads.notes?.(),
         typeof builder === 'string' ? reads.actions() : null, reads.skills(), holdOnceChecked(),
       ])
       this.timings.joined(turnId, [
-        'files', 'model_check', 'prompt', 'facts', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : []), ...(holding === undefined ? [] : ['reserve' as const]),
+        'files', 'model_check', 'prompt', 'facts', 'notes', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : []), ...(holding === undefined ? [] : ['reserve' as const]),
       ], this.d.now() - joinedAt)
     }
 
@@ -384,21 +394,9 @@ export class AgentCoreStart extends AgentCoreState {
       promptVersion = 2
       promptActions = false
     }
-    // Prompt v9: the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
-    // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
-    // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
-    // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
-    let context = ''
-    if (t.resume_json === null) {
-      let time: string | null = null, slack: string | null = null
-      if (reads.facts !== null) {
-        const facts = await reads.facts()
-        if (facts.ok) [time, slack] = [timeLine(this.d.now(), facts.value), slackLine(facts.value.slack)]
-        else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
-      }
-      const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
-      context = turnContext([time ?? utcTimeLine(this.d.now()), slack, notSavedLine(refused.files, refused.more)])
-    }
+    // The turn's own lines, always at least the time line, so the prompt never ends with the person's text or an attachment's
+    // name, which could pass for a line from Inhouse. Not on a resume turn: the runner resumes the deferred call on `""`.
+    const own = await ownLines(t, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => lastRefused(this.sql, chatId, turnId), () => this.d.now())
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
     let actions = false
@@ -430,15 +428,20 @@ export class AgentCoreStart extends AgentCoreState {
     // answers the same reservation and leaves the queue's last answer alone. Its room plus the hold it answered is the
     // turn's reach (the gate's quarter rule, gate.ts): both are the ledger's own, read together.
     this.sql.exec(
-      `UPDATE turns SET reserved = 2, budget_wait_since_ms = NULL, ledger_reach_micro = ?, ledger_reach_at_ms = ?,
+      `UPDATE turns SET reserved = 2, budget_wait_since_ms = CASE WHEN resume_json IS NULL THEN NULL ELSE budget_wait_since_ms END, ledger_reach_micro = ?, ledger_reach_at_ms = ?,
         ledger_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE ledger_hold_micro END,
         start_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE start_hold_micro END WHERE turn_id = ?`,
       r.roomMicro + r.reservedMicro, this.d.now(), r.reservedMicro, r.reservedMicro, turnId)
 
+    // What a Stop called off, read last so it's told as it is now, and before the session: a parked turn's late release may
+    // still change that one. A turn stopped meanwhile tells nothing (asks.ts).
+    const owed = t.resume_json === null ? await this.owedLine(t, own.context(true)) : ''
+    t = this.current(turnId, gen, 'starting')
+    if (!t) return
     // The session (sync).
     const cs = this.chatState(t.chat_id)
-    // A turn claimed while the chat waited on a question, whose resume was admitted during this start's awaits:
-    // the resume answers first (as `admit()` holds a send while a resume is queued or starting), so this one ends here.
+    // A resume admitted during this start's awaits answers first (as `admit()` holds a send while a resume is queued or
+    // starting), so this one ends here. `advance` holds all but a job's continuation while the chat waits.
     if (t.resume_json === null && this.count("chat_id = ? AND resume_json IS NOT NULL AND state IN ('queued', 'starting') AND turn_id != ?", t.chat_id, t.turn_id) > 0) {
       return this.cancelUnstarted(t, 'session_unusable')
     }
@@ -454,6 +457,14 @@ export class AgentCoreStart extends AgentCoreState {
       expect = { mainEntries: cs.checkpoint_main_entries, lastUuid: cs.checkpoint_last_uuid, lastUuidIndex: cs.checkpoint_last_uuid_index }
     } else {
       return this.cancelUnstarted(t, 'session_unusable')
+    }
+    // The notes go with a session's first message, and again only once they changed: `held` is what it holds already.
+    const held = expect === null ? null : cs!.notes_stamp
+    const notesDue = own.notesDue(held, owed)
+    let context = ''
+    if (t.resume_json === null) {
+      const restarted = expect === null && t.owner_id !== SYSTEM_MEMBER_ID && this.count('chat_id = ? AND turn_id != ? AND query_ran = 1', t.chat_id, t.turn_id) > 0
+      context = (notesDue === null ? '' : `${notesDue.text}\n`) + own.context(restarted) + owed
     }
     let start: StartWithoutToken
     try {
@@ -476,7 +487,7 @@ export class AgentCoreStart extends AgentCoreState {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
       return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
     }
-    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ?, titled = CASE WHEN ? = 1 THEN COALESCE(titled, 0) END WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, start.titleFrom === undefined ? 0 : 1, turnId)
+    this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ?, notes_stamp = ?, titled = CASE WHEN ? = 1 THEN COALESCE(titled, 0) END WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, notesDue?.stamp ?? held, start.titleFrom === undefined ? 0 : 1, turnId)
     await this.mintAndPlace(turnId, gen, reads.skills, reads.held)
   }
 
@@ -616,11 +627,14 @@ export class AgentCoreStart extends AgentCoreState {
     })
   }
 
-  /** `budget_busy`: back to `queued`, tried again in 15 s, failed after 2 minutes of waiting (4.4 step 2). */
+  /**
+   * `budget_busy`: back to `queued`, tried again in 15 s, failed after 2 minutes of waiting (4.4 step 2). An answer's
+   * resume waits as long as another turn may hold the money: its answer can't be sent again.
+   */
   private budgetBusy(t: TurnRow) {
     const now = this.d.now()
     const since = t.budget_wait_since_ms ?? now
-    if (now - since >= BUDGET_WAIT_MAX_MS) return this.failUnstarted(t, { outcome: 'failed', reason: 'budget_busy' })
+    if (now - since >= (t.resume_json === null ? BUDGET_WAIT_MAX_MS : TURN_MAX_MS)) return this.failUnstarted(t, { outcome: 'failed', reason: 'budget_busy' })
     if (t.budget_wait_since_ms === null) this.emit(t.run_id, null, { type: 'notice', code: 'budget_busy' })
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, budget_wait_since_ms = ?, placed = 0, starting_deadline_ms = NULL
@@ -642,7 +656,8 @@ export class AgentCoreStart extends AgentCoreState {
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
         watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
-        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, held_prompt = 0, cap_cut = 0, budget_wait_since_ms = NULL,
+        requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
     this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
     if (advanceNow) this.advance(t.run_id)
     else this.d.scheduler.schedule({ id: `run-advance:${t.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + BUDGET_RETRY_MS })
@@ -658,7 +673,7 @@ export class AgentCoreStart extends AgentCoreState {
     await this.mintAndPlace(turnId, t.gen)
   }
 
-  /** The turn waited 60 s in the placement queue: it fails `pool_full`. */
+  /** The turn waited 60 s in the placement queue: it fails `pool_full` (an answer's resume goes back to its run's queue). */
   placementExpired(turnId: string): void {
     const t = this.turn(turnId)
     if (!t || t.state !== 'starting' || t.pool_queued !== 1) return

@@ -55,7 +55,7 @@ describe('storing the steps (failure 1)', () => {
     const refund: Proposed = { operation: 'shopify.refund.create', args: { orderId: 'gid://shopify/Order/9001', lines: [], shippingMinor: 500, amount: { minor: 500, currency: 'USD' }, restock: false, notifyCustomer: false } }
     const outbox = openOutbox({ db, now: clock, requestId: fresh('req'), facts: outboxFacts({
       db, hubAccounts: async () => HUB_FACTS,
-      cardFacts: async () => factsView({ orders: null, variants: null, refund: { problem: 'amount_changed', suggestedMinor: 320, lines: [] } }),
+      cardFacts: async () => factsView({ orders: null, variants: null, refund: { problem: 'amount_changed', suggestedMinor: 320, lines: [], payments: [] } }),
     }), schedule: async () => {} })
     const r = await outbox.requestSteps(requestCtx({ nowMs: now, chatId: FIX }), [tag([1]), refund])
     expect(r).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: 2, text: expect.stringContaining('$3.20') })
@@ -152,8 +152,14 @@ describe('what is no one card (failure 2)', () => {
     await refused([tag([5]), tag([1])], 'step_waiting', 2)
     const card = await cardWith(db, clock, [tag([6]), tag([7])])
     await refused([tag([7]), tag([8])], 'step_waiting', 1)
+    // One waiting as an item on a collected card is waiting too.
+    expect((await port(db, clock).request(requestCtx({ nowMs: now, chatId: FIX }), tag([30]), { mode: 'tool', collect: true, script: true })).outcome).toBe('collected')
+    await refused([tag([31]), tag([30])], 'step_waiting', 2)
     // A call for one of its steps alone is that card, not a second one.
     expect(await port(db, clock).request(requestCtx({ nowMs: now, chatId: FIX }), tag([7]), { mode: 'tool' })).toMatchObject({ outcome: 'waiting', action: { id: card.id } })
+    // So is a call for one record of a bulk step.
+    const bulk = await cardWith(db, clock, [tag([40]), tag(range(5, 50))])
+    expect(await port(db, clock).request(requestCtx({ nowMs: now, chatId: FIX }), tag([52]), { mode: 'tool' })).toMatchObject({ outcome: 'waiting', existing: true, action: { id: bulk.id } })
   })
 
   it('a change that may have gone out, as a step, inside a step and as a card of its own', async () => {

@@ -23,6 +23,8 @@ import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { AskedHere, useFromSlack } from './chat/from-slack'
+import { QueuedChip } from './chat/QueuedChip'
+import { DraftNote } from './chat/DraftNote'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
@@ -33,7 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
-import { answerText, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, askedAgain, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
@@ -101,29 +103,6 @@ function blocksOf(msgs: ChatMessage[]): Block[] {
     else out.push({ kind: 'event', m, at })
   })
   return out
-}
-
-/** A message's first words, to tell its buttons apart from the next message's. */
-const firstWords = (text: string): string => {
-  const t = text.trim().replace(/\s+/g, ' ')
-  return t.length <= 40 ? t : t.slice(0, 40).replace(/\s+\S*$/, '') + '…'
-}
-
-/** A message typed while the answer streams: it waits above the composer. Send now stops the answer and sends it (H8).
- *  After Stop it waits paused: only Send now sends it (D). Edit waits while another message is being edited (F). */
-function QueuedChip({ q, editing, onEdit, onSendNow, onRemove }: { q: QueuedMsg; editing: boolean; onEdit: (q: QueuedMsg) => void; onSendNow: (q: QueuedMsg) => void; onRemove: (q: QueuedMsg) => void }) {
-  const phone = useUi(s => s.phone)
-  const words = firstWords(q.text)
-  return (
-    <div data-queued data-paused={q.paused || undefined} className="flex min-w-0 items-center gap-1.5 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-3 text-sm shadow-float">
-      <Icon name={q.paused ? 'pause' : 'schedule_send'} size={16} className="flex-none text-muted-foreground" />
-      <span className="flex-none text-muted-foreground">{q.paused ? 'Paused' : 'Queued'}</span>
-      <span className="ellipsis min-w-0 flex-1 text-foreground-2">{q.text}</span>
-      <IconButton icon="edit" label={`Edit queued message: ${words}`} tip="Edit" size={17} box="icon-sm" disabled={editing} onClick={() => onEdit(q)} className={cn('flex-none', phone && TAP)} />
-      <Button data-queued-send variant="soft" size="sm" aria-label={`Send now: ${words}`} onClick={() => onSendNow(q)} className={cn('flex-none', phone && TAP)}>Send now</Button>
-      <IconButton data-queued-remove icon="close" label={`Remove queued message: ${words}`} tip="Remove" size={17} box="icon-sm" onClick={() => onRemove(q)} className={cn('flex-none', phone && TAP)} />
-    </div>
-  )
 }
 
 const NO_QUEUE: QueuedMsg[] = []
@@ -200,23 +179,24 @@ function Thread() {
   const queue = useMemo(() => (sentQueue?.length ? [...sentQueue, ...localQueue] : localQueue), [sentQueue, localQueue])
   // After Send now or Remove, focus goes to the chip that takes that one's place (the same button), else to the field;
   // on a phone to Send instead (the field would pop the keyboard), or to "+" while Send is off or Stop holds its place
-  // (a tap or Enter there would stop the answer just asked).
+  // (a tap or Enter there would stop the answer just asked). Never to the pressed message, nor to the copy of it shown
+  // until the agent has it: both are about to go (`others`: the ids that waited beside it).
   const queueList = useRef<HTMLDivElement>(null)
-  const focusAfter = useRef<{ at: number; button: 'send' | 'remove' } | null>(null)
+  const focusAfter = useRef<{ at: number; others: string[]; button: 'send' | 'remove' } | null>(null)
   useLayoutEffect(() => {
     const f = focusAfter.current
     if (!f) return
     focusAfter.current = null
-    const chips = queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []
-    const chip = chips.length ? chips[Math.min(f.at, chips.length - 1)] : undefined
+    const chips = [...queueList.current?.querySelectorAll<HTMLElement>('[data-queued]') ?? []].filter((_, i) => f.others.includes(queue[i]?.id))
+    const chip = chips[Math.min(f.at, chips.length - 1)]
     const send = document.querySelector<HTMLButtonElement>('[data-composer] [data-composer-send][aria-label="Send"]')
     const away = !window.matchMedia(PHONE_QUERY).matches ? document.querySelector<HTMLElement>('[data-composer] textarea')
       : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] button[aria-label^="Attach"]')
-    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]`) ?? away
+    const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]:not(:disabled)`) ?? away
     target?.focus()
   }, [queue])
   const chipAction = (q: QueuedMsg, button: 'send' | 'remove') => {
-    focusAfter.current = { at: queue.indexOf(q), button }
+    focusAfter.current = { at: queue.indexOf(q), others: queue.flatMap(x => (x.id === q.id ? [] : [x.id])), button }
     if (button === 'send') sendQueuedNow(q.id); else unqueue(q.id)
     // Nothing changed (it had already gone): no focus move waits for a later change.
     if (openId === null || (useUi.getState().queued[openId] ?? NO_QUEUE) === localQueue && (openRun(useUi.getState())?.sent ?? NO_QUEUE) === (run?.sent ?? NO_QUEUE)) focusAfter.current = null
@@ -381,7 +361,7 @@ function Thread() {
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms, folds).answer[0] : undefined
-  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking } : null
+  const foldTarget: FoldTarget | null = foldCard ? { rowId: rowKeys[blocks.length - 1], cardId: foldCard.id, ended: !thinking || !!view?.starting } : null
 
   /**
    * The live turn's blocks with words, each a note as its stored part's (same element, same key, same list), after the
@@ -626,7 +606,7 @@ function Thread() {
                         <span>{m.text}</span>
                         {stopped && (
                           <Button variant="soft" size="sm" disabled={thinking} className={cn('-my-0.5', phone && TAP)}
-                            onClick={() => regenerate([stopped.q.id, ...stopped.between, m.id], { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
+                            onClick={() => regenerate(askedAgain(msgs.slice(msgs.indexOf(stopped.q), b.at + 1)), { text: stopped.q.text, quote: stopped.q.quote, atts: stopped.q.atts })}>
                             <Icon name="refresh" size={16} />Retry
                           </Button>
                         )}
@@ -634,7 +614,7 @@ function Thread() {
                     </ThreadRow>
                   )
                 }
-                const streaming = thinking && b.at + b.ms.length === msgs.length
+                const streaming = thinking && !view?.starting && b.at + b.ms.length === msgs.length // the turn before one still to start is over
                 const endsTurn = !streaming
                 const lastMsg = b.ms[b.ms.length - 1]
                 const traceId = lastMsg.trace
@@ -764,7 +744,7 @@ function Thread() {
             <div ref={queueList} role="list" aria-label="Queued messages" className="mb-2 flex flex-col gap-1.5">
               {queue.map(q => (
                 <div key={q.id} role="listitem" className="min-w-0">
-                  <QueuedChip q={q} editing={editingId !== undefined} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
+                  <QueuedChip q={q} editing={editingId !== undefined} waiting={view?.waiting === true} onEdit={editQueued} onSendNow={x => chipAction(x, 'send')} onRemove={x => chipAction(x, 'remove')} />
                 </div>
               ))}
             </div>
@@ -773,6 +753,7 @@ function Thread() {
           {/* The chat's long job, its progress and Cancel, then how it ended. */}
           <Suspense fallback={null}><JobStatus chatId={openId} view={view} /></Suspense>
           {notices}
+          <DraftNote row={noteRow} />
           {/* Always there, so a screen reader hears each change to the queue. */}
           <div role="status" className="sr-only">{queueStatus}</div>
           <AskedHere chatId={openId} slack={history?.slack}><Composer variant="chat" showToolsLabel={isBlank && !phone} flex={isBlank ? newTaskComposer : undefined} /></AskedHere>

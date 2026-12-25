@@ -25,8 +25,8 @@ export const STEP_LABELS: Readonly<Record<string, string>> = {
 export const MCP_LABELS: Readonly<Record<string, string>> = {
   memory_search: 'Checking what it remembers',
   memory_list: 'Checking what it remembers',
-  memory_save: 'Remembering this for next time',
-  memory_update: 'Updating what it remembers',
+  memory_save: 'Saving a memory',
+  memory_update: 'Changing a memory',
   memory_forget: 'Forgetting a memory',
   history_search: 'Looking at past tasks',
   history_read: 'Reading a past task',

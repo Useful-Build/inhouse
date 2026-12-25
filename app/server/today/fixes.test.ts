@@ -392,6 +392,25 @@ describe('closing and leaving (failures 3 and 5)', () => {
     expect(await open()).toBe(1)
   })
 
+  it("a set-aside withdraws the closed fix's waiting card, so it can't be approved after a new fix starts; a stale one and an approved card stay", async () => {
+    const { chatId } = await start(ANA)
+    await card(chatId, 'waiting')
+    const action = () => db.prepare('SELECT state, rev, lapsed_reason, final_at_ms, report FROM outbox_actions').first()
+    await today.setAside({ id: ITEM, reason: 'done', ifRev: 7 }, at(BO))
+    expect(await action()).toMatchObject({ state: 'waiting', rev: 1 })
+    expect(await today.setAside({ id: ITEM, reason: 'done', ifRev: 0 }, at(BO, LATER))).toHaveProperty('ok')
+    expect(await action()).toEqual({ state: 'withdrawn', rev: 2, lapsed_reason: 'set_aside', final_at_ms: LATER, report: 'none' })
+    expect(await db.prepare("SELECT actor_id, args_json FROM audit_log WHERE action = 'action.withdrawn' AND target_id = 'ac_fix' ORDER BY id DESC").first()).toEqual({ actor_id: BO, args_json: JSON.stringify({ actionId: 'ac_fix', by: 'member' }) })
+    // An Undo and a new fix: only what that fix proposes waits, and a card someone approved keeps its course.
+    expect(await today.setAside({ id: ITEM, reason: null, ifRev: 1 }, at(BO, LATER))).toHaveProperty('ok')
+    const again = await start(BO, LATER)
+    expect(again.chatId).not.toBe(chatId)
+    await db.prepare('DELETE FROM outbox_actions').run()
+    await card(again.chatId, 'approved')
+    expect(await today.setAside({ id: ITEM, reason: 'done', ifRev: 2 }, at(BO, LATER + 1))).toHaveProperty('ok')
+    expect(await action()).toMatchObject({ state: 'approved', rev: 1 })
+  })
+
   it('the starter removed from the team: stopped, and anyone may start it again', async () => {
     await start(ANA)
     await db.prepare("UPDATE members SET status = 'removed' WHERE id = ?").bind(ANA).run()

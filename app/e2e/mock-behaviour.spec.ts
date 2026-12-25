@@ -29,7 +29,7 @@ const ANSWERS: Record<string, string> = {
   'What changed in sales this week against last week, and which products drove it?': 'Sales were $48,260 in the last 7 days, up 8.4% on the $44,520 the week before.',
   'Which products will sell out in the next 14 days at the current pace?': 'Two will.',
   'Which paid orders have waited longest to ship, and what are they worth?': "23 paid orders haven't shipped.",
-  'How has average order value moved month on month over the last six months?': 'Average order value rose from $71 in June to $84 in November.',
+  'How has average order value moved week by week over the last eight weeks?': 'Average order value rose from $76 to $84 over the last eight weeks.',
   "Which products haven't sold in the last 60 days, and how much stock do they hold?": "Four products haven't sold in 60 days.",
   'Which products were refunded most in the last 30 days, and what reasons did customers give?': 'The Trail Shell Jacket was refunded most: 27 times in the last 30 days, 19 of them in size M.',
 }

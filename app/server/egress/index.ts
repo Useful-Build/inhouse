@@ -25,6 +25,7 @@ import { memberStore } from '../db/members.ts'
 import { settingStore } from '../db/settings.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
 import { actingMemberFor } from '../routines/acting.ts'
+import { memoryStore } from '../mcp/tools/memory/store.ts'
 import { othersRead } from '../slack/shared.ts'
 import { storeCheckBudget } from './read-budget.ts'
 import type { ActionsRouteDeps } from './actions.ts'
@@ -415,6 +416,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
     toolLinks: toolLinkStore(env.DB, env.AUDIT_HASH_KEY),
+    approvedFacts: addresses => memoryStore({ db: env.DB }).approvedTexts(addresses),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.
@@ -423,7 +425,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // A tool's declared lists to the open tabs after it succeeded (BrandAgent `listsChanged`, as the run's person).
-    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
+    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), answerStands: (scope, questionId) => rpc.answerStands(scope.turnId, questionId), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
     // A connection read's media is saved to the run's chat as the turn's own output files (media.ts).
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).

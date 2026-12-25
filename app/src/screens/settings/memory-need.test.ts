@@ -22,9 +22,9 @@ function rows() {
   return SETTINGS_PAGES.flatMap(p => settingsPage(p.id, env).sections.flatMap(s => s.rows))
 }
 
-it('the five memory rows need no stage', () => {
+it('the memory rows need no stage', () => {
   const all = rows()
-  const named = ['m:learn', 'm:ask'].map(k => all.find(r => r.key === k))
+  const named = ['m:learn'].map(k => all.find(r => r.key === k))
   const titled = ['Add a team rule', 'Team memory'].map(t => all.find(r => r.title === t))
   for (const r of [...named, ...titled]) { expect(r).toBeDefined(); expect(r!.need, r!.title).toBe(0) }
   const forget = all.filter(r => r.kind === 'button' && r.value === 'Forget')

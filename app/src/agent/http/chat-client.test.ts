@@ -9,7 +9,7 @@
 //  - the pause state that disagrees with the server after a refused pause, or a Member's pause that isn't refused;
 //  - the cap that isn't re-read after its save, or a spending page that keeps an old total after a turn ends;
 //  - route 32 (the run replay) not asked for, or asked for before the chats it names are known.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
@@ -109,6 +109,41 @@ describe('the chat list', () => {
     const page = await agent.listChats({ deleted: true })
     expect(page.items.map(c => c.id)).toEqual(['c_del'])
     expect(agent.allChatIds()).toEqual(['c1'])
+  })
+
+  test('the pages past the first are read on request, one request at a time, until there are none', async () => {
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/chats?limit=50': { body: { items: [chatRow('c3', { at: iso(3000) })], nextCursor: 'k1' } },
+      'GET /api/chats?cursor=k1&limit=100': { body: { items: [chatRow('c2', { at: iso(2000) })], nextCursor: 'k2' } },
+      'GET /api/chats?cursor=k2&limit=100': { body: { items: [chatRow('c1', { at: iso(1000) })], nextCursor: null } },
+    })
+    expect(agent.read().more.chats).toBe(true)
+    await Promise.all([agent.loadMore('chats'), agent.loadMore('chats')])
+    expect(agent.read().chat.chats.map(c => c.id), 'both callers waited for the same page').toEqual(['c3', 'c2'])
+    await agent.loadMore('chats')
+    expect(agent.read().chat.chats.map(c => c.id)).toEqual(['c3', 'c2', 'c1'])
+    expect(agent.read().more.chats).toBe(false)
+    await agent.loadMore('chats')
+    expect(calls.filter(c => c.path.includes('cursor=')).map(c => c.path)).toEqual(['/api/chats?cursor=k1&limit=100', '/api/chats?cursor=k2&limit=100'])
+  })
+
+  test('pinned tasks past the first page come with it, change nothing about paging, and one no longer pinned elsewhere loses its pin', async () => {
+    const old = chatRow('c_old', { at: iso(10), pinned: true })
+    let first: { items: unknown[]; pinned: unknown[]; nextCursor: string | null } = { items: [chatRow('c3', { at: iso(3000) }), chatRow('c2', { at: iso(2000) })], pinned: [old], nextCursor: 'k1' }
+    const { agent } = await loaded({
+      ...reads(), 'GET /api/chats?limit=50': () => ({ body: first }),
+      'GET /api/chats?cursor=k1&limit=100': { body: { items: [chatRow('c1', { at: iso(1000) }), old], nextCursor: null } },
+    })
+    expect(agent.read().chat.chats.map(c => c.id)).toEqual(['c3', 'c2', 'c_old'])
+    expect(agent.getSnapshot().chatPinned).toEqual({ c_old: true })
+    await agent.loadMore('chats')
+    // The oldest pin says nothing about c1, which the first page doesn't reach: a refresh keeps it.
+    await agent.refresh('chat')
+    expect(agent.read().chat.chats.map(c => c.id)).toEqual(['c3', 'c2', 'c1', 'c_old'])
+    first = { ...first, pinned: [] }
+    await agent.refresh('chat')
+    expect(agent.getSnapshot().chatPinned).toEqual({})
+    expect(agent.read().chat.chats.map(c => c.id)).toContain('c_old')
   })
 
   test('listChats passes its options as the query and answers the server\'s page', async () => {
@@ -568,6 +603,15 @@ describe('pause and resume (routes 35 to 37)', () => {
 })
 
 describe('spending (route 42)', () => {
+  test('a saved channel list reads the usage again: its copy says whether the alert posts to an alerts channel', async () => {
+    const list = { rev: 1, channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }], posting: { on: false } }
+    let set = false
+    const { agent } = await loaded({ ...reads(), 'GET /api/usage': () => ({ body: usage({ alertsChannel: set }) }), 'PUT /api/notify/channels': () => { set = true; return { body: list } } })
+    await vi.waitFor(() => expect(agent.read().usage.alertsChannel).toBe(false))
+    await agent.saveNotifyChannels({ channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: 0 })
+    await vi.waitFor(() => expect(agent.read().usage.alertsChannel).toBe(true))
+  })
+
   test('the page reads this month and each month the server lists, and a cap or alert save reads this month again', async () => {
     let total = 1000
     const { agent, calls } = await loaded({

@@ -24,6 +24,8 @@ export interface OrderSpec {
   fin?: string
   ful?: string
   cancelled?: boolean
+  /** A test order: paid with a test payment, so not a real sale. */
+  test?: boolean
   lines?: Line[]
   refunds?: { agoMs: number; amount?: string }[]
   returns?: { name: string; status: string; agoMs: number; unprocessed?: number }[]
@@ -61,7 +63,7 @@ export function store(now: number, orders: OrderSpec[], skus: Sku[], recordedOn 
       returnStatus: returns.length > 0 ? 'IN_PROGRESS' : 'NO_RETURN', currentTotalPriceSet: usd(total.toFixed(2)), totalRefundedSet: usd(refunded.toFixed(2)),
       currentSubtotalLineItemsQuantity: lines.reduce((t, l) => t + l.qty, 0),
       lineItems: { nodes: lines.map(l => ({ sku: l.sku, title: titleOf.get(l.sku) ?? l.sku, currentQuantity: l.qty, unfulfilledQuantity: l.unfulfilled ?? (o.ful === 'UNFULFILLED' ? l.qty : 0), originalUnitPriceSet: usd(price(l.sku)) })) },
-      refunds, returns: { nodes: returns },
+      refunds, returns: { nodes: returns }, ...(o.test === true ? { test: true } : {}),
       ...(o.shippedAfterMs === undefined ? {} : { fulfillments: [{ createdAt: iso(now - o.ageMs + o.shippedAfterMs), status: 'SUCCESS' }] }),
     }
   })
@@ -229,6 +231,12 @@ export const cleanOldOrders = (now: number): Dataset =>
   store(now, Array.from({ length: 12 }, (_, i): OrderSpec => ({ n: 3001 + i, ageMs: (20 + i * 5) * DAY })), BASE_SKUS)
 /** Plenty of stock and steady refunds. */
 export const cleanSteady = healthy
+/** A healthy store with test orders on it: one paid and not shipped for 5 days, and three refunded today. */
+export const cleanTestOrders = (now: number): Dataset =>
+  store(now, [
+    ...healthyOrders(), { n: 4001, ageMs: 5 * DAY, ful: 'UNFULFILLED', test: true },
+    ...[2, 5, 9].map((h, i): OrderSpec => ({ n: 4002 + i, ageMs: 2 * DAY, refunds: [{ agoMs: h * HOUR, amount: '25.00' }], test: true })),
+  ], BASE_SKUS)
 /** No orders at all. */
 export const cleanEmpty = (now: number): Dataset => store(now, [], BASE_SKUS.slice(0, 3))
 

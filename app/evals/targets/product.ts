@@ -692,7 +692,7 @@ const hasOpenCall = (steps: { kind: string; costUpTo?: boolean }[] | undefined):
 /** How long the trace read waits for an open model call to close (the egress can close the last call after the answer shows). */
 export const OPEN_CALL_WAIT_MS = 10_000
 
-/** The memory writes a chat made, as tool calls, from the rows before and after it. */
+/** The memory writes a chat made, as tool calls, from the rows before and after it. A change or a retirement that waits for an admin is a write too. */
 export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: (realId: string) => string, ownerKey: (id: string | null) => string): ToolCall[] {
   const was = new Map(before.map((r) => [r.id, r]))
   const out: ToolCall[] = []
@@ -700,6 +700,9 @@ export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: 
     const old = was.get(r.id)
     if (!old) out.push({ name: 'mcp__inhouse__memory_save', input: { scope: r.scope, ...(r.scope === 'person' ? { person_id: ownerKey(r.ownerId) } : {}), fact: r.text }, result: 'Saved (a new row in the brand\'s memory)', isError: false })
     else if (old.text !== r.text) out.push({ name: 'mcp__inhouse__memory_update', input: { memory_id: caseId(r.id), fact: r.text }, result: 'Updated (the row\'s text changed)', isError: false })
+    else if (r.proposed !== undefined && r.proposed !== old.proposed) out.push({ name: 'mcp__inhouse__memory_update', input: { memory_id: caseId(r.id), fact: r.proposed }, result: 'Proposed (the change waits for an admin)', isError: false })
+    else if (r.status === 'active' && old.status === 'waiting') out.push({ name: 'mcp__inhouse__memory_save', input: { scope: r.scope, fact: r.text }, result: 'Saved (the words that waited count now)', isError: false })
+    else if ((r.retiring === true && old.retiring !== true) || (r.status === 'forgotten' && old.status !== 'forgotten')) out.push({ name: 'mcp__inhouse__memory_forget', input: { memory_id: caseId(r.id) }, result: r.retiring === true ? 'Proposed (the request to retire it waits for an admin)' : 'Forgotten (the row no longer counts)', isError: false })
   }
   return out
 }
@@ -967,6 +970,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         // The call left no row: the product refused it (personal data, a conflict) or it failed. Seen from the rows, not the tool's reply.
         return { name: n, input: {}, result: 'Not saved: no row was written (seen from the brand\'s memory rows, not the tool\'s reply)', isError: true }
       }
+      // A forget that left no row is graded as the call it was: its refusal can't be told from the rows.
+      const forgot = short === 'memory_forget' ? writes.find((x) => !used.has(x) && x.name === n) : undefined
+      if (forgot) { used.add(forgot); return forgot }
       // A seeded fact's product id reads as the seed's id (T04: the case's args name `m_moss`).
       const c = callOfStep(s)
       const seeded = seedIds(c.input, (id) => d.real.get(id))
@@ -1061,8 +1067,10 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     async approve() {
       const waits = await d.api('lena', 'GET', '/api/memory/waiting')
       d.must(waits, 'read what waits in the team\'s memory', [200])
-      const facts = waits.json.facts as { key: string; rev: number }[]
-      for (const f of facts) d.must(await d.api('lena', 'PUT', `/api/memory/brand/${encodeURIComponent(f.key)}/approved`, { json: { approved: true, ifRev: f.rev } }), 'approve what waits in the team\'s memory', [200])
+      const facts = waits.json.facts as { key: string; rev: number; proposed?: string; retiring?: true }[]
+      // As the page does: a decision names what it was shown beside the approved words, and a new fact has nothing beside it.
+      const proposal = (f: (typeof facts)[number]) => (f.retiring ? { proposal: 'retire' } : f.proposed !== undefined ? { proposal: 'change' } : {})
+      for (const f of facts) d.must(await d.api('lena', 'PUT', `/api/memory/brand/${encodeURIComponent(f.key)}/approved`, { json: { approved: true, ifRev: f.rev, ...proposal(f) } }), 'approve what waits in the team\'s memory', [200])
       return facts.length
     },
     async settledCostUsd() {

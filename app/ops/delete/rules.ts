@@ -32,7 +32,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // approver (`value_json`) keeps the id, which is pseudonymous once their row is.
   settings: { action: 'delete_rows', column: 'owner', kept: ['updated_by', 'value_json'] },
   support_grants: { action: 'keep', why: 'the brand access history: created_by and ended_by keep the pseudonymous id', kept: ['created_by', 'ended_by'] },
-  audit_log: { action: 'keep', why: 'decision Q3: never shortened or edited', kept: ['actor_id', 'target_id', 'args_json:$.memberId', 'args_json:$.replaces', 'args_json:$.value', 'args_json:$.approvedBy'] },
+  audit_log: { action: 'keep', why: 'decision Q3: never shortened or edited', kept: ['actor_id', 'target_id', 'args_json:$.memberId', 'args_json:$.replaces', 'args_json:$.value', 'args_json:$.approvedBy', 'args_json:$.proposedBy'] },
   'photos/': { action: 'delete_objects' },
   'backups/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
   'restore/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
@@ -69,8 +69,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   usage_extends: { action: 'keep', why: 'no person data: a call\'s hold and cost, keyed by its turn' },
   audit_copy_state: { action: 'keep', why: 'no person data: the audit copy\'s cursor' },
   'audit-copy/': { action: 'keep', why: 'decision Q3: the audit log\'s daily copy is never shortened (people by member id only)' },
-  // The person's own facts go (a brand fact's owner_id is NULL); the index follows by trigger.
-  memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by'] },
+  // The person's own facts go (a brand fact's owner_id is NULL; who saved, proposed or changed one is pseudonymous); the index follows by trigger.
+  memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by', 'changed_by'] },
   memories_fts: { action: 'derived', why: 'rebuilt from memories; its triggers follow the deletes' },
   chat_messages_fts: { action: 'derived', why: 'rebuilt from chat_messages; its triggers follow the deletes' },
   // Remove the requester’s text; skills stay after memberStore.pseudonymise clears the member links.

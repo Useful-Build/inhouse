@@ -9,12 +9,12 @@ import { ActionCardSchema } from '../../shared/contract/actions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CONNECTED_TOOL_OPERATION, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { plainToolCall } from '../../shared/plain-tool-call.ts'
-import { callSays } from '../../shared/call-words.ts'
 import { operationEntry } from './operations/index.ts'
 import { PurchaseOrderArgsSchema } from './operations/purchase-order-create.ts'
 import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
+import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import { likeOf } from './like.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import { groupCard } from './group/card.ts'
@@ -22,7 +22,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, LAPSE_TEXT, needsCheckText, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, needsCheckText, NO_NAMES, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -91,8 +91,16 @@ export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind' 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
 /** Whether a sent row's connected tool answered with an error of its own: it went out, and it didn't work. */
-const toolErrorOf = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean =>
+export const toolErrorOf = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean =>
   row.state === 'sent' && row.result_json !== null && (JSON.parse(row.result_json) as { toolError?: unknown }).toolError === true
+
+/**
+ * Whether the action went ahead with nobody asked: allowed by a grant ("Always allow") or an On tool, and never sent back
+ * to wait for a person (a lapse can turn a grant's row into a card, and then a person's answer approves it).
+ */
+export const wentUnasked = (row: Pick<OutboxActionRow, 'verdict' | 'state' | 'approved_by'>): boolean =>
+  row.verdict === 'run' && !['waiting', 'denied', 'expired'].includes(row.state)
+    && (row.approved_by === null || row.approved_by === SWITCH_APPROVER || row.approved_by.startsWith('grant:'))
 
 /**
  * A connected tool's sent call as a person reads it, by the connection's name. Its stored ref is the hub's own name for the
@@ -105,10 +113,10 @@ function resultText(row: OutboxActionRow, detail: ActionDetail | null, label: st
   if (row.state === 'sent' && row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch') return toolSentText(row, label)
   if (row.operation === OWN_OPERATION) {
     if (row.state === 'sent') return (JSON.parse(row.result_json ?? '{}') as { ref?: string }).ref ?? ORDER_MADE_TEXT
-    return row.state === 'failed' ? ORDER_FAILED_TEXT : row.state === 'needs_check' ? ORDER_NEEDS_CHECK_TEXT : undefined
+    return row.state === 'failed' ? (row.error_code === DAY_PASSED ? ORDER_DAY_PASSED_TEXT : ORDER_FAILED_TEXT) : row.state === 'needs_check' ? ORDER_NEEDS_CHECK_TEXT : undefined
   }
   if (row.state === 'sent') return sentText(row.result_json, orderNamesOf(detail))
-  if (row.state === 'failed') return failedText(row.result_json)
+  if (row.state === 'failed') return failedText(row.result_json, orderNamesOf(detail))
   // #487: a partly-sent call's groups (which orders went out, were refused or are unclear), when the hub named them.
   if (row.state === 'needs_check') return needsCheckText(row.result_json, orderNamesOf(detail))
   return undefined
@@ -130,16 +138,6 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   if (typeof name !== 'string') return null
   const plain = plainToolCall(name, { slug: row.account_id.replace(/^mcp:/, ''), label })
   return row.state === 'sent' ? { ...plain, result: toolSentText(row, label) } : plain
-}
-
-/** A connected tool's call in plain sentences (shared/call-words.ts), from the arguments the row will send. */
-function saysOf(row: OutboxActionRow, label: string): string | null {
-  if (row.operation !== CONNECTED_TOOL_OPERATION || row.kind === 'batch') return null
-  const a = JSON.parse(row.args_json) as { tool?: unknown; arguments?: unknown }
-  if (typeof a.tool !== 'string' || a.arguments === null || typeof a.arguments !== 'object' || Array.isArray(a.arguments)) {
-    throw new Error(`outbox: a connected tool's row holds no tool and arguments (${row.id})`)
-  }
-  return callSays(a.tool, label, a.arguments as Record<string, unknown>)
 }
 
 /**
@@ -183,8 +181,6 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const levelTool = row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch' && row.guardrail === 'unreviewed' && stored.askMode === true
     && viewer.role === 'admin' && own && waiting ? toolOfScope(row.scope_json) : null
   const plain = plainOf(row, stored.label)
-  // A spend's rows say what it makes; the sentence made from the tool's name would only say it again, less well.
-  const says = stored.spend !== undefined && stored.spend.makes !== 'other' ? null : saysOf(row, stored.label)
   // The price as it stood when the person approved, or when the card ended without that; until then, as it stands now.
   const spend = stored.spend === undefined || stored.spend.money ? null : cardSpend(stored.spend, row.approved_at_ms ?? row.final_at_ms ?? nowMs)
   const card = ActionCardSchema.parse({
@@ -211,7 +207,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     serverNow: instant(nowMs),
     ...(result !== undefined ? { result } : {}),
     ...(toolErrorOf(row) ? { toolError: true } : {}),
-    ...((row.state === 'needs_check' || row.state === 'sent') && partText(row.result_json) !== null ? { partDone: true } : {}),
+    ...(partDoneText(row.state, row.result_json, NO_NAMES) !== null || (row.state === 'sent' && batch !== undefined && batch.inPart > 0) ? { partDone: true } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}),
     // The approver's words to the agent, not a fact of the action: only for who may answer the card and who asked for it.
     ...(row.change_note !== null && (own || asker) ? { changeNote: row.change_note } : {}),
@@ -230,6 +226,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     nudgeAlways: own && waiting && offersAlways && stored.nudge,
     ...(alwaysCovers !== undefined ? { alwaysCovers } : {}),
     ...(alwaysForRoutine ? { alwaysForRoutine: true } : {}),
+    ...(row.origin === 'routine' && wentUnasked(row) ? { unasked: true } : {}),
     // The run a routine's card came from: its routine for anyone who sees the card, its chat only for one who may read it.
     ...(row.origin === 'routine' && run !== undefined
       ? {
@@ -245,6 +242,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
           itemCount: row.items_n, firstLines: batch.firstLines, firstRows: batch.firstRows, ...(entry.rowHeads ? { heads: entry.rowHeads } : {}),
           totals: { records: row.records, units: row.units, unitsLabel: entry.unitsLabel },
           ...(batch.failed > 0 ? { failedCount: batch.failed } : {}),
+          // A batch declined or taken back ran none of its items, which its state says already.
+          ...(row.state === 'sent' && batch.notRun > 0 ? { notRunCount: batch.notRun } : {}),
           ...(batch.firstDetails.some(x => x !== null) ? { firstDetails: batch.firstDetails } : {}),
         },
       }
@@ -252,7 +251,6 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(detail !== null ? { detail } : {}),
     ...(levelTool !== null ? { levelTool } : {}),
     ...(plain !== null ? { plain } : {}),
-    ...(says !== null ? { says } : {}),
     ...(spend !== null ? { spend } : {}),
     ...(stored.spend?.money ? { movesMoney: true } : {}),
     ...(row.operation === OWN_OPERATION ? { purchaseOrder: PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json)) } : {}),

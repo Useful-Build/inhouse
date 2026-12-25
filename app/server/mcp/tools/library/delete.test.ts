@@ -12,10 +12,10 @@ import { questionStore } from '../../../questions/store.ts'
 import { QUESTION_TTL_MS } from '../../../questions/types.ts'
 import { INHOUSE_TOOLS } from '../../registry.ts'
 import { dataOf } from '../../server/test-support.ts'
-import type { ToolScope } from '../../server/tool.ts'
+import type { ToolDeps, ToolScope } from '../../server/tool.ts'
 import { TOOL_HANDLERS } from '../index.ts'
 import { DELETE_TEXTS, LIBRARY_DATA_TEXT } from './index.ts'
-import { ADMIN, MEMBER, OTHER, SYSTEM, bucket, call, db, enc, errorOf, files, gatedBucket, input, newChat, remove, scope, seedMembers, stores, uniq, upload } from './testing/support.ts'
+import { ADMIN, MEMBER, OTHER, SYSTEM, bucket, call, db, deps, enc, errorOf, files, gatedBucket, input, newChat, remove, scope, seedMembers, stores, uniq, upload } from './testing/support.ts'
 
 const RUNS = runs('tool-search')
 const rowsOf = async (chatId: string) => (await db.prepare('SELECT state FROM chat_files WHERE chat_id = ?').bind(chatId).all<{ state: string }>()).results
@@ -254,6 +254,25 @@ describe("library_delete: only the person's Delete on the card deletes, and only
     expect(await rowsOf(readerChat)).toEqual([])
     expect(await bucket.head(g.keys[0]!)).toBeNull()
     expect(await live([id])).toEqual([])
+  })
+
+  it('asks whether the answer still stands only for a chosen Delete, by its question; with no way to ask, or an ask that fails, nothing is deleted', async () => {
+    const chat = await newChat(MEMBER)
+    const ids = await files(2)
+    const c = await card(MEMBER, chat, ids)
+    const asked: string[] = []
+    const answerStands = async (s: ToolScope, q: string) => { asked.push(`${s.turnId} ${q}`); return false }
+    const run = (d: ToolDeps) => call('library_delete', { file_ids: ids }, c.scope, d)
+    expect(errorOf(await run({ ...deps, answerStands }))).toBe('not_answered')
+    expect(asked).toEqual([])
+    expect(await questions.answer(c.id, [DELETE], at(MEMBER))).toBe(true)
+    const stopped = await run({ ...deps, answerStands })
+    expect(errorOf(stopped)).toBe('stopped')
+    expect(stopped.content[0]!.text).toBe('This call deleted nothing: the task was stopped or cancelled after the card was answered.')
+    expect(asked).toEqual([`${c.scope.turnId} ${c.id}`])
+    await expect(run({ db, bucket })).rejects.toThrow('no word on the answer')
+    await expect(run({ ...deps, answerStands: async () => { throw new Error('agent unreachable') } })).rejects.toThrow('agent unreachable')
+    expect(await live(ids)).toEqual(ids)
   })
 
   // The oracle is the draw, never the code: the files deleted are the card's when the answer is Delete, and none otherwise.

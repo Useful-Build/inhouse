@@ -62,7 +62,7 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
   approval_request: 'team', approval_get: 'narrowed', approval_list: 'narrowed', approval_withdraw: 'narrowed',
   question_ask: 'team', connect_propose: 'team',
   // A routine runs in a task of its own, as its maker and with their connections, so none is made, changed or run from here.
-  routine_create: 'refused', routine_list: 'team', routine_update: 'refused', routine_delete: 'refused', routine_run_now: 'refused',
+  routine_create: 'refused', routine_list: 'narrowed', routine_update: 'refused', routine_delete: 'refused', routine_run_now: 'refused',
   history_search: 'refused', history_read: 'refused',
   notification_send: 'team', member_find: 'team',
   skill_save: 'refused',
@@ -85,6 +85,9 @@ export interface ToolDeps {
   routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
   // check_back's hop to the turn's BrandAgent, which owns the chat's one check-back. Absent: the tool says it isn't available.
   checkBack?: (scope: ToolScope, ask: CheckBackAsk) => Promise<CheckBackAnswer>
+  // Whether the answer to this chat's question may still act: false once the person stopped the turn that takes it in,
+  // or its job was cancelled (the egress's BrandAgent hop). Absent: a tool that does what an answer allowed throws.
+  answerStands?: (scope: ToolScope, questionId: string) => Promise<boolean>
   // The one brand setting a tool may change, the tools the store check leaves out, and nothing else of the settings.
   // Absent: that change throws.
   checkOff?: CheckOffDoor

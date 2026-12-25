@@ -21,7 +21,9 @@ const localDate = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: '
 
 export function expectedFindings(d: Dataset, now: number): Found[] {
   const out: Found[] = []
-  const live = d.orders.filter(o => o.cancelledAt === null)
+  // A test order is no sale: neither it nor its refunds count.
+  const orders = d.orders.filter(o => o.test !== true)
+  const live = orders.filter(o => o.cancelledAt === null)
   const age = (iso: string) => (now - t(iso)) / DAY
   const names = (os: { name: string }[]) => os.map(o => o.name).sort()
   const cents = (amounts: string[]) => amounts.reduce((n, a) => n + Math.round(Number(a) * 100), 0)
@@ -44,7 +46,7 @@ export function expectedFindings(d: Dataset, now: number): Found[] {
   const unstocked = live.filter(o => units(o) > 0 && age(o.updatedAt) > 2)
   if (unstocked.length > 0) out.push({ key: 'returns-not-restocked', sev: 'amber', sources: names(unstocked), headline: sum(unstocked.map(units)) })
 
-  const refunds = d.orders.flatMap(o => o.refunds.map(r => ({ o, at: r.createdAt === null ? 0 : t(r.createdAt), amount: r.totalRefundedSet.shopMoney.amount })))
+  const refunds = orders.flatMap(o => o.refunds.map(r => ({ o, at: r.createdAt === null ? 0 : t(r.createdAt), amount: r.totalRefundedSet.shopMoney.amount })))
   const last24 = refunds.filter(r => now - r.at <= DAY && now - r.at >= 0)
   const before = refunds.filter(r => now - r.at > DAY && now - r.at <= 15 * DAY)
   if (last24.length >= 3 && last24.length >= 2 * (before.length / 14)) out.push({ key: 'refund-spike', sev: 'red', sources: names([...new Map(last24.map(r => [r.o.name, r.o])).values()]), headline: cents(last24.map(r => r.amount)) })

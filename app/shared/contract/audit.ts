@@ -8,7 +8,7 @@ import { ActionApproverKindSchema, ActionChoiceSchema, ActionIdSchema, ActionRes
 import { CeilingValuesSchema, LIMIT_MAX } from './ceiling.ts'
 import { GuardrailSchema, PermissionIdSchema } from './permissions.ts'
 import { QuestionIdSchema } from './questions.ts'
-import { WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
+import { OWN_OPERATION, WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
 import { CheckRuleIdSchema } from './check-rules.ts'
@@ -52,6 +52,8 @@ export const AuditActionSchema = z.enum([
   'privacy.requested', 'privacy.closed',
   // An admin approves or rejects a waiting team fact.
   'memory.approved', 'memory.rejected',
+  // A proposed change to a team fact was replaced by a newer one, or taken back.
+  'memory.proposal_ended',
   // Brand skills: a person's agent saves a brand skill (new or changed), and its
   // maker or an admin deletes it. Its maker or an admin shares it with the whole team or takes it back.
   'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
@@ -145,7 +147,7 @@ export const NotifySourceSchema = z.enum(['agent', 'approvals', 'questions', 'ro
 /** The server's own notice kinds; `question_asked` is stored as `question_waiting`. */
 export const SystemNoticeKindSchema = z.enum([
   'approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired',
-  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed',
+  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed', 'spend_alert',
 ])
 /** A public Slack channel id (never `U…`, `D…` or `G…`). */
 export const SlackChannelIdSchema = z.string().regex(/^C[A-Z0-9]{8,}$/)
@@ -203,6 +205,8 @@ export const LapseReasonSchema = z.enum([
   'stale_approval',
   // The chat it was asked in was deleted, so its waiting and approved actions are withdrawn.
   'chat_deleted',
+  // The Today problem its fix was for was set aside, so what still waited is withdrawn.
+  'set_aside',
   // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
@@ -217,8 +221,8 @@ export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
  */
 export const NeedsCheckWhySchema = z.enum(['timeout', 'unknown', 'thrown', 'bad_result', 'stale', 'restore', 'part'])
 const ACTION_RECORDS = z.number().int().min(1).max(1_000_000)
-/** An action's units, which for money are the shop's minor currency units (ceiling.ts `LIMIT_MAX`). */
-const ACTION_UNITS = z.number().int().min(1).max(LIMIT_MAX)
+/** An action's units, which for money are the shop's minor currency units: at most ceiling.ts `LIMIT_MAX`, but for a purchase order (below). */
+const ACTION_UNITS = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
 const ACTION_ATTEMPT = z.number().int().min(1).max(1000)
 
 const line = <A extends AuditAction, S extends z.ZodRawShape>(action: A, shape: S) => z.object({ action: z.literal(action), ...shape }).strict()
@@ -252,8 +256,8 @@ const otherLines = [
   line('photo.removed', {}),
   line('agent.paused', {}),
   line('agent.resumed', {}),
-  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. */
-  line('memory.forgotten', { memoryId: MemoryIdArgSchema }),
+  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. */
+  line('memory.forgotten', { memoryId: MemoryIdArgSchema, proposedBy: MemberIdSchema.optional() }),
   line('memory.restored', { memoryId: MemoryIdArgSchema }),
   /**
    * Route 51: one due task revived (or found not quarantined, or not there). `by` names the service that asked: the
@@ -333,6 +337,7 @@ const otherLines = [
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),
@@ -360,7 +365,8 @@ const otherLines = [
     actionId: ActionIdSchema, operation: WriteOperationArgSchema, verdict: z.enum(['run', 'ask', 'exact']), guardrail: GuardrailSchema.optional(),
     origin: z.enum(['chat', 'job', 'routine']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
     authority: z.literal('switch').optional(),
-  }),
+    // A purchase order has no ceiling, and a currency with small units takes an ordinary one past the ceilings' top.
+  }).refine(a => a.operation === OWN_OPERATION || a.units <= LIMIT_MAX, { path: ['units'], message: 'More units than any limit allows' }),
   /** `permissionId`: the permission an "Always allow" made or found, whose use this action reserved. */
   /**
    * `approverKind`: who could answer it; `admins` when any admin could (the answering admin is the

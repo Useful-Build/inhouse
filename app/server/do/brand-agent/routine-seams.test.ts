@@ -21,6 +21,7 @@ import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { MEMBER, MIN, SEC, d1Chat, deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
+import { asksOf } from '../../testing/brand-agent/stop-kit.ts'
 import type { InternalSubmit, Refusal } from './ports.ts'
 import type { TaskHandler } from './scheduler.ts'
 import { internalSubmit } from './task-ops.ts'
@@ -113,6 +114,43 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     }
     const done = await ended('k-api-done', false, 400, 'input_too_long')
     expect(seen.get(done.a.turnId)).toEqual([end('k-api-done', done.a, done.at, 'done', null)])
+  }))
+
+  it('a done end counts the app tools whose last answer was an error, never one that worked on a later try or one that is no app read', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const calls = (...uses: [string, string][]): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: null, message: { content: uses.map(([id, name]) => ({ type: 'tool_use', id, name, input: {} })) } } })
+    const results = (...answers: [string, boolean][]): RunEventBody =>
+      ({ type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: null, message: { content: answers.map(([id, isError]) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' })) } } })
+    const ended = async (key: string, ...events: RunEventBody[]) => {
+      const a = ok(await submit(h, chatOf(key), key)); await settle()
+      h.push(a.turnId, ev.started(), ...events, ev.checkpoint(2), ev.success(), released())
+      return end(key, a, h.clock.now, 'done', null)
+    }
+    const failed = await ended('k-read-bad', calls(['tu_1', 'mcp__apps__desk_search'], ['tu_2', 'mcp__apps__desk_search'], ['tu_3', 'mcp__apps__orders_search']), results(['tu_1', true], ['tu_2', true], ['tu_3', false]))
+    expect(seen.get((failed.payload as { turnId: string }).turnId)).toEqual([{ ...failed, payload: { ...(failed.payload as object), failedReads: 1 } }])
+    const retried = await ended('k-read-ok1', calls(['tu_4', 'mcp__apps__desk_search']), results(['tu_4', true]), calls(['tu_5', 'mcp__apps__desk_search']), results(['tu_5', false]))
+    expect(seen.get((retried.payload as { turnId: string }).turnId)).toEqual([retried])
+    const other = await ended('k-read-oth', calls(['tu_6', 'Read']), results(['tu_6', true]))
+    expect(seen.get((other.payload as { turnId: string }).turnId)).toEqual([other])
+  }))
+
+  it('a done end names each action its chat was answered with once, those asked before a question included; a failed one names none', () => inSeams(async h => {
+    const seen = captureEnds(h)
+    const chat = chatOf('k-asked-1')
+    const asks = asksOf(h)
+    const first = ok(await submit(h, chat, 'k-asked-0')); await settle()
+    asks.noted(first.turnId, 'ac_b')
+    h.push(first.turnId, ev.started(), ev.checkpoint(2), ev.success(), released())
+    const last = ok(await submit(h, chat, 'k-asked-1')); await settle()
+    for (const id of ['ac_a', 'ac_b', 'ac_a']) asks.noted(last.turnId, id)
+    h.push(last.turnId, ev.started(), ev.checkpoint(4), ev.success(), released(4))
+    const e = end('k-asked-1', last, h.clock.now, 'done', null)
+    expect(seen.get(last.turnId)).toEqual([{ ...e, payload: { ...(e.payload as object), askedActions: ['ac_a', 'ac_b'] } }])
+    const failed = ok(await submit(h, chat, 'k-asked-2')); await settle()
+    asks.noted(failed.turnId, 'ac_c')
+    h.push(failed.turnId, ev.started(), ev.checkpoint(6), ev.finished('error_max_turns'), released(6))
+    expect(seen.get(failed.turnId)).toEqual([end('k-asked-2', failed, h.clock.now, 'failed', 'max_turns', null, chat)])
   }))
 
   it('stopped and interrupted while live; a result that raced the stop keeps its structured output', () => inSeams(async h => {

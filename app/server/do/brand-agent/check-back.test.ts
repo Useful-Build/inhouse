@@ -260,6 +260,24 @@ describe("the person's Stop (failure 5)", () => {
     expect(waiting(h, kept.chat)).toMatchObject({ payload: { setByTurnId: kept.turnId } })
   }, on))
 
+  it("a Stop on the turn that carried the task on, or a Cancel of its job, drops it at its time", () => inAgent(async h => {
+    for (const end of ['stop', 'cancel'] as const) {
+      const { turnId, chat } = await liveTurn(h)
+      expect(cbs(h).set(turnId, { minutes: 4, note: NOTE })).toMatchObject({ set: true })
+      await finish(h, turnId)
+      // As the engine leaves the setting turn, which had ended: marked by the Stop, or in the job that was cancelled.
+      if (end === 'stop') h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', turnId)
+      else {
+        h.sql.exec(`INSERT INTO jobs (job_id, chat_id, owner_id, root_turn_id, last_turn_id, state, outcome, pending_n, started_at_ms, deadline_ms, ended_at_ms)
+          VALUES ('j_off', ?, ?, ?, ?, 'ended', 'cancelled', 1, 1, 2, 2)`, chat, MEMBER, turnId, turnId)
+        h.sql.exec("UPDATE turns SET job_id = 'j_off', job_n = 0 WHERE turn_id = ?", turnId)
+      }
+      await h.tick(4 * MIN)
+      expect(opened(h, chat), end).toEqual([])
+      expect(waiting(h, chat), end).toBeNull()
+    }
+  }, on))
+
   it('a turn that fails keeps its check-back: the job it started is still running', () => inAgent(async h => {
     h.core.addFinalHook(t => cbs(h).onTurnFinal(t))
     const { turnId, chat } = await liveTurn(h)

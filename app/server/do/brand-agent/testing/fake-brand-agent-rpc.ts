@@ -93,6 +93,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async submitTurn(turn: SubmitTurn) { this.log('submitTurn', turn); return this.submitAnswer }
   async submitFix(turn: SubmitTurn) { this.log('submitFix', turn); return this.submitAnswer }
   async busyChats(chatIds: string[]): Promise<string[]> { this.log('busyChats', chatIds); return [] }
+  async failedTools(turnId: string): Promise<string[]> { this.log('failedTools', turnId); return [] }
   async interrupt(turnId: string, by: Actor) { this.log('interrupt', turnId, by); return ok }
   async stop(turnId: string, by: Actor) { this.log('stop', turnId, by); return ok }
   async pause(by: Actor) {
@@ -155,6 +156,9 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     return typeof this.admitActionAnswer === 'function' ? this.admitActionAnswer(turnId, tool, inputSha256) : this.admitActionAnswer
   }
   async askNoted(turnId: string, actionId: string): Promise<void> { this.log('askNoted', turnId, actionId) }
+  /** What `answerStands` answers. */
+  answersStand = true
+  async answerStands(turnId: string, questionId: string): Promise<boolean> { this.log('answerStands', turnId, questionId); return this.answersStand }
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> { this.log('routineNoted', turnId, card) }
   async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {
     this.log('emitTurnFile', turnId, path, sha256)

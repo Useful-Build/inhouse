@@ -71,7 +71,7 @@ describe('Stop', () => {
     expect(l.ui().runs[cid].sent.map(q => q.text), 'it waits as a turn the agent holds').toEqual(['And which are over $500?'])
     l.ui().stopRun()
     await settle()
-    expect(texts(l)).toContain('You stopped your Inhouse agent. Nothing was changed.')
+    expect(texts(l)).toContain('You stopped your Inhouse agent.')
     await run(60_000)
     expect(texts(l)).toContain('And which are over $500?')
     expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text), 'both questions, once each').toEqual([Q, 'And which are over $500?'])
@@ -404,7 +404,7 @@ describe('the start-up window and the turn end (U-01)', () => {
     l.ui().stopRun()
     expect(stop).toHaveBeenCalledWith(turnId)
     await run(60_000)
-    expect(texts(l)).toContain('You stopped your Inhouse agent. Nothing was changed.')
+    expect(texts(l)).toContain('You stopped your Inhouse agent.')
     expect(l.ui().extras.some(m => m.role === 'agent' && m.part.type === 'text'), 'nothing was answered').toBe(false)
     expect(Object.keys(l.ui().runs)).toEqual([])
   })
@@ -446,6 +446,22 @@ describe('isAnswering: from the view, not the run (U-01)', () => {
     expect(isAnswering(runOf({ asked: 't_Bbbbbbbbbbbbbbbbbbbbbb' }), views[4]), 'its turn not seen yet').toBe(true)
     expect(isAnswering(runOf({ asked: T }), views[4]), 'its turn ended').toBe(false)
     expect(isAnswering(undefined, views[2])).toBe(false)
+  })
+  test('a chat waiting for an answer is not busy, whatever is queued behind its question', async () => {
+    const { isAnswering } = await import('./store')
+    const { emptyView, reduce } = await import('../screens/chat/view')
+    const B = 't_Bbbbbbbbbbbbbbbbbbbbbb'
+    const events: ChatEvent[] = [
+      { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'turn.started', turnId: T, model: 'sonnet' },
+      { type: 'turn.queued', turnId: B, messageId: `${B}.u`, text: 'And last week?', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'turn.finished', turnId: T, outcome: 'done', waits: true },
+    ]
+    const v = events.reduce((x, e) => reduce(x, e, AT), emptyView())
+    expect(isAnswering(runOf({ asked: B }), v)).toBe(false)
+    expect(isAnswering(runOf({ asked: B, sends: 1 }), v), 'a send on its way').toBe(true)
+    const answered = reduce(v, { type: 'turn.queued', turnId: 't_Rrrrrrrrrrrrrrrrrrrrrr', messageId: 't_Rrrrrrrrrrrrrrrrrrrrrr.u', text: '', attachments: [], priority: 'next', by: 'm_sam' }, AT)
+    expect(isAnswering(runOf({ asked: B }), answered), 'the answer is on its way to the agent').toBe(true)
   })
 })
 

@@ -58,6 +58,13 @@ interface TurnForRows {
 export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted]
 
 /**
+ * An action's result turn the person's Stop or Cancel ended while it waited: it never ran, so the chat shows nothing of it,
+ * live (src/screens/chat/view.ts), after a reload or in Slack (slack/turn-end.ts).
+ */
+export const resultNeverRan = (t: { source: string | null; outcome: string | null; started_at_ms: number | null }): boolean =>
+  t.source === 'action' && t.started_at_ms === null && (t.outcome === 'stopped' || t.outcome === 'interrupted')
+
+/**
  * The end row: what the live stream shows at a turn's end beside its parts, kept so a reload shows it too. An `event`
  * row (never in the agent's own history or search, which read `user` and `agent` rows only) with the code, not the words:
  * the client renders it with the same text and id as the live message, so the two show once.
@@ -75,6 +82,7 @@ export const SILENT_CANCELS: readonly string[] = [CANCEL.removed, CANCEL.deleted
  * stopped note. The live view (src/screens/chat/view.ts) shows the same.
  */
 function endRow(t: TurnForRows, retryQuestion: string): { id: string; extra: Record<string, string> } | null {
+  if (resultNeverRan(t)) return null
   if (t.job_id !== null && t.job_n === 0) return null
   if (t.job_id !== null && t.outcome === 'failed' && !JOB_TURN_FAILURES_SHOWN.has(t.failure ?? 'unknown')) return null
   if (t.job_id !== null && t.outcome === 'interrupted' && t.person_stop === 0 && t.cut_cause !== 'message') return null
@@ -118,7 +126,7 @@ export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Proj
   if (isServerTurnSource(t.source)) extra.source = t.source
   if (atts.length > 0) extra.attachments = atts.map(a => ({ fileId: a.fileId, name: a.name }))
   const base = { chat_id: t.chat_id, run_id: t.run_id, turn_id: t.turn_id }
-  const rows: ProjectedRow[] = [{
+  const rows: ProjectedRow[] = resultNeverRan(t) ? [] : [{
     ...base, id: `${turnId}.u`, pos: from, role: 'user', author_id: t.owner_id, text: t.text, part_json: null,
     extra_json: Object.keys(extra).length > 0 ? JSON.stringify(extra) : null, model: null, at_ms: t.created_at_ms,
   }]

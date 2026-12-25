@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', {
 const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { ProblemPanel } = await import('./ProblemPanel')
+const { nowOf, setNow } = await import('../state/display')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -76,5 +77,21 @@ describe('an Approve the agent refuses while it is paused', () => {
     expect(document.body.textContent).toContain('sent')
     expect(button('Approve and post')).toBeNull()
     expect(button('Undo')).toBeNull()
+  })
+})
+
+describe('when the card was checked', () => {
+  const checked = () => [...document.body.querySelectorAll('button')].find(b => b.textContent?.startsWith('Checked '))?.textContent
+  test('is a time on its own day, and names the day of a card kept from an earlier one', async () => {
+    await open('returns')
+    expect(checked()).toMatch(/^Checked .+ at \d/)
+    act(() => root!.unmount()); root = null
+    const { draftedAt } = agent.read().problems.find(p => p.id === 'returns')!
+    const now = nowOf()
+    setNow(() => draftedAt.ms + 86_400_000)
+    try {
+      await open('returns')
+      expect(checked()).toMatch(/^Checked .+ on \w{3}, \w{3} \d+ at \d/)
+    } finally { setNow(() => now) }
   })
 })

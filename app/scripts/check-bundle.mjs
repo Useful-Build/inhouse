@@ -85,6 +85,12 @@
 // chart turn saying one; measured 348.3 KB in CI, plus 1 KB.
 // Raised to 351.6 on 2026-12-23 (Wasim's standing OK for the Worth it fleet): the purchase order's words and its table on
 // the chat's approval card, with Inhouse in Slack from main beside them; measured 350.6 KB in CI, plus 1 KB.
+// Raised to 355 on 2026-12-24 (Wasim's standing OK for the trust audit fleet): its fixes put words a person must read
+// before acting into Today's first load (what a bell notice says, a held turn, an approval card's recipients and amount),
+// about 0.1 to 0.3 KB each on a fleet that started at 351.3 KB. The fleet's final PR tightens it to the measured size plus 1 KB.
+// Raised to 357 on 2026-12-25 (same fleet, second working raise): it measures 354.8 KB, and 355.1 KB with the memory PR,
+// with more still to land. The fleet's final PR sets it to the measured size plus 1 KB.
+// Set to 356.1 by the fleet's final PR: the whole fleet measured 355.1 KB in CI, plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -93,7 +99,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 351.6)
+const budgetKb = Number(process.env.BUDGET_KB ?? 356.1)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

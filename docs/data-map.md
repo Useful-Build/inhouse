@@ -29,11 +29,11 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `files/` | R2 prefix | Chat file bytes | File bytes | With its chat or its deleted file | Yes | Deleted with the person's chats | Not backed up (kept through a database restore) |  |
 | `usage_months` | D1 table | Monthly AI spend and cap | None | Kept while the deployment lives | Yes | Kept: no personal data | Nightly, exact |  |
 | `usage_jobs` | D1 table | Each job's budget and its spend across its turns | None | Kept while the deployment lives | No | Kept: no personal data | Nightly, copied in pages (may lag the snapshot by minutes) |  |
-| `usage_turns` | D1 table | Each turn's reserved and settled spend | Member id | Kept while the deployment lives | Yes | Kept: the brand's bill keeps the member id, which no longer names anyone | Nightly, copied in pages (may lag the snapshot by minutes) |  |
+| `usage_turns` | D1 table | Each turn's reserved and settled spend, by model | Member id | Kept while the deployment lives | Yes | Kept: the brand's bill keeps the member id, which no longer names anyone | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `usage_extends` | D1 table | Each model call's hold and cost | None | Kept while the deployment lives | No | Kept: no personal data | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `audit_copy_state` | D1 table | Where the audit log's daily copy has reached | None | Kept while the deployment lives | No | Kept: no personal data | Nightly, exact |  |
 | `audit-copy/` | R2 prefix | The audit log's daily copy | Member ids only | Never shortened | No | Kept: the audit log's copy is never shortened | Not backed up (it is itself a copy) |  |
-| `memories` | D1 table | Remembered facts, including waiting, approved and rejected brand facts | Fact text, owner and creator ids; the audit log records who approved or rejected a fact | Forgotten facts, including rejected ones, 30 days after their last change; waiting and active facts kept | Yes | Rows that belong to the person deleted | Nightly, exact | Brand facts a person saved |
+| `memories` | D1 table | Remembered facts, including waiting, approved and rejected brand facts | Fact text (also proposed words and the words before a change), and the ids of its owner, its creator, who proposed a change and who said the words that count; the audit log records who approved, rejected or changed a fact | Forgotten facts, including rejected ones, 30 days after their last change; waiting and active facts kept | Yes | Rows that belong to the person deleted | Nightly, exact | Brand facts a person saved |
 | `memories_fts` | D1 table | The search index over facts | A copy of fact text | Follows its source | No | Follows its source | Rebuilt from its source after a restore |  |
 | `chat_messages_fts` | D1 table | The search index over messages | A copy of message text | Follows its source | No | Follows its source | Rebuilt from its source after a restore |  |
 | `Runner` | Durable Object | The agent runners' working state | None | Holds nothing kept | No | Kept: no personal data | Nothing to restore |  |
@@ -64,7 +64,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `notify_sends` | D1 table | Notice delivery outcomes, caps and deduplication keys | Sender and bell recipient ids | Steps setting (default 12 months) | No | Kept for caps and deduplication. Member ids no longer identify the deleted person | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `backups/` | R2 prefix | Database backups | Copies of every backed-up table | 30 days (bucket lifecycle rule) | No | Kept: backups expire after 30 days, so a deleted person leaves them within that window | Is the backup |  |
 | `restore/` | R2 prefix | Restore records and snapshots | A copy of the audit log at a restore | 30 days (bucket lifecycle rule) | No | Kept: expires after 30 days, like the backups | Restore records |  |
-| `deletion-log/` | R2 prefix | What each deletion and retention run removed | Member ids and counts only | Never shortened | Yes | Kept: the deletion log is never shortened | Not backed up (replayed after a restore) |  |
+| `deletion-log/` | R2 prefix | What each deletion and retention run removed | Member ids and counts only | Never shortened | No | Kept: the deletion log is never shortened | Not backed up (replayed after a restore) |  |
 | `egress_fetches` | D1 table | Outbound web requests by host | None | 30 days | No | Kept: no member id; removed after 30 days | Nightly, exact (rows only added) |  |
 | `egress_taint` | D1 table | Keyed digests of tokens read by the agent, for outbound URL leak checks | None | 7 days (capped at 200,000 rows) | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 | `egress_taint_files` | D1 table | Keyed digests of tokens in large text files read by the agent, for outbound URL leak checks | None | 7 days (capped at 1,000,000 digests) | No | Kept: no member id; removed after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
@@ -96,7 +96,7 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `slack_channels` | D1 table | The Slack channels Inhouse works in | Member id of who added each channel | Kept while the deployment lives | Yes | Kept: member ids no longer identify the deleted person | Nightly, exact |  |
 | `slack_links` | D1 table | Which Slack account each person linked | Member id, Slack user id and the name Slack showed | Kept until the person unlinks it or is deleted | No | The person's row is deleted | Nightly, exact |  |
 | `slack_link_starts` | D1 table | Slack sign-ins under way, by a hash | Member id of who started it | Works for 10 minutes; removed when used or when the next one starts | No | The person's rows are deleted | Nightly, exact |  |
-| `slack_threads` | D1 table | Which Slack thread each task from Slack is | None: Slack's ids of the channel and the thread | As long as its task | No | Goes with the person's tasks | Nightly, exact |  |
+| `slack_threads` | D1 table | Which Slack thread each task from Slack is, and how far the task has read it | None: Slack's ids of the channel, the thread and its messages | As long as its task | No | Goes with the person's tasks | Nightly, exact |  |
 | `slack_posts` | D1 table | Which messages Inhouse said in a thread, by Slack's id, never their words | None | As long as its task | No | Goes with the person's tasks | Nightly, exact |  |
 | `slack_inbox` | D1 table | What Slack delivered for Inhouse to act on, once each | The words of a message to Inhouse and its sender's Slack user id, until it is dealt with | 7 days | No | Kept: no member id; the words go once the message is dealt with, the row after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 <!-- stores:end -->
@@ -116,7 +116,7 @@ Not in the table registry (no D1 table, Durable Object or R2 prefix of ours), so
   the deletion log are never shortened. Backups are kept 30 days by the bucket's lifecycle rule, so a deleted person
   leaves them within that window.
 - **Export**: "Export workspace data" (Data and privacy, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
-  brand's shared data whole (the audit log, the deletion log, usage, activity, routines, Today, the Library,
+  brand's shared data whole (the audit log, usage, activity, routines, Today, the Library,
   brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or
   waiting), and the caller's own personal settings, memories, photo and chats (with their messages, tool calls, files
   and file bytes). Never another person's personal rows. `members` holds person rows only, with the Members page's

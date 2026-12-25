@@ -48,7 +48,8 @@ export const DETAIL_TEXT_MAX = { order: 40, customer: 80, product: 120, sku: 64 
  * - `order`: the order's name as the shop shows it ("#3901"); `customer`: its customer's name ("Alex Moore");
  * - `amount`: the money that matters, already formatted ("$642.10": the order's total, or a refund's amount) with its
  *   ISO 4217 `currency`;
- * - `product`: a draft-order line's product and variant ("Linen shirt, M"), its `sku` and `quantity`;
+ * - `product`: a draft-order line's product and variant ("Linen shirt, M"), its `sku` and `quantity`; on a "Payment 1" row,
+ *   the payment a refund goes back to ("Gift card"), its share in `amount`;
  * - `notFound`: the store has no such order or product now (deleted, or the id is wrong): show the id and say so.
  * The text is the store's, cleaned: no control or bidi characters, no links, no markup, cut to `DETAIL_TEXT_MAX`.
  */
@@ -69,8 +70,8 @@ export type ActionDetailRow = z.infer<typeof ActionDetailRowSchema>
 /**
  * A card's or an item's detail rows, in the order of its ids: one per order (a tag call, a refund), or one per line (a
  * draft order). Absent when nothing was read and the operation has nothing to say about it. `note`: server words
- * for a card whose facts couldn't be read ("Product names couldn't be read."), shown quietly in place of rows; then
- * `rows` is empty. Either rows or a note, never neither.
+ * for a card whose facts couldn't be read ("Product names couldn't be read."), or for what a person has to know of them (a
+ * refund someone has to pay by hand), shown quietly under any rows. Rows, a note or both, never neither.
  */
 export const ActionDetailSchema = z.object({
   rows: z.array(ActionDetailRowSchema).max(100),
@@ -121,6 +122,8 @@ export const ActionBatchSchema = z.object({
    * so a client can keep its card in view without reading the full list). Absent: none failed.
    */
   failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
+  /** How many of a `sent` batch's items never ran because it was stopped first. Never counted in `failedCount`: those were tried and refused. */
+  notRunCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
 
 /** How much of a quote's own text a card keeps, in code points. */
@@ -174,7 +177,8 @@ export const ActionStepSchema = z.object({
   result: z.string().optional(),
   /**
    * Only part of the step was done, and `result` says which: `needs_check` until a person has seen it (`resolve` takes `sent`
-   * alone; for a batch, on each such item), `failed` from then on, never `done`. The steps behind it never run.
+   * alone; for a batch, on each such item), `failed` from then on, never `done`. A batch some of whose items went out and
+   * others didn't is so from its end, with nothing to see first. The steps behind it never run.
    */
   partDone: z.literal(true).optional(),
   /** Why it didn't run, in server words, when it was stopped rather than declined. */
@@ -220,7 +224,8 @@ export const ActionCardSchema = z.object({
   toolError: z.literal(true).optional(),
   /**
    * Only part of the action was done, and `result` says which. While it needs a check the person can only say they've seen
-   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success.
+   * it (`resolveAction` takes `sent` alone); after that it's `sent`, and still not a success. A call that also had an
+   * unclear order has it once a person said whether that one went out, `sent` or `failed` as they said.
    */
   partDone: z.literal(true).optional(),
   /** Why an approval lapsed, in server words (paused, the account changed, the grant was removed). */
@@ -263,6 +268,8 @@ export const ActionCardSchema = z.object({
    * route 175), the run's chat to open it. Absent on every other card.
    */
   routineRun: z.object({ routineId: z.string().min(1), routineName: z.string(), runChatId: z.string().min(1).optional(), runAt: InstantSchema.optional() }).optional(),
+  /** A routine's change that went ahead with nobody asked (its Always allow, or a tool set to On): it was never a drafted approval. */
+  unasked: z.literal(true).optional(),
   /** Set only for a batch (one action with an item list). */
   batch: ActionBatchSchema.optional(),
   /**
@@ -285,10 +292,9 @@ export const ActionCardSchema = z.object({
    */
   plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
   /**
-   * A connected tool's call, said first on its card in one or two plain sentences (shared/call-words.ts `callSays`): what
-   * it does, where, and to how many or to which one, from the tool's name and the call's arguments alone. Every input as
-   * it goes out stays in `lines`, behind the card's Show more. Absent when it would say no more than the title (that card
-   * keeps its rows in view), and on every other card, whose title says it already.
+   * A line said first on a card, over its inputs. The server sends none: a connected tool's card says its call only as
+   * its title and `lines`. The client fills it for a whole fix's opened step (its summary) and for the demo's card
+   * drafted with a change.
    */
   says: z.string().optional(),
   /** What a connected tool's call that spends makes and costs. Absent on a call that doesn't spend, and on a card stored before. */
@@ -298,9 +304,9 @@ export const ActionCardSchema = z.object({
    * schema is strict, so a tab still on an older build would refuse every card in the list; here it drops the field.
    */
   movesMoney: z.literal(true).optional(),
-  /** A purchase order's products, for its table (`lines` says the same as text). Costs in the currency's minor units. */
+  /** A purchase order's products, for its table (`lines` says the same as text). Costs in the currency's minor units. `deliveryDays`: its day counts from the approval (shared/purchase-order.ts). */
   purchaseOrder: z.object({
-    supplier: z.string(), currency: z.string().regex(/^[A-Z]{3}$/), expectedOn: z.iso.date(),
+    supplier: z.string(), currency: z.string().regex(/^[A-Z]{3}$/), expectedOn: z.iso.date(), deliveryDays: z.number().int().min(1).optional(),
     lines: z.array(z.object({ sku: z.string().nullable(), title: z.string(), quantity: z.number().int().min(1), unitCost: z.number().int().min(1) })).min(1),
   }).optional(),
   /**

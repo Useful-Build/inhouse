@@ -74,6 +74,13 @@ describe('before the answer', () => {
     expect(host.querySelector('[data-card-risk]')!.textContent).toBe("Step 3 reaches customers and can't be taken back.")
     expect(host.querySelectorAll('[data-card-answer]')).toHaveLength(3)
   })
+  test('a step with something to know before the yes says it while it is closed', async () => {
+    const note = 'Shopify only records this refund. Someone has to pay the customer $24.90 by hand.'
+    await show(fix({}, [{ ...STOP, detail: { ...STOP.detail!, note } }, TAG]))
+    expect(trigger(1).getAttribute('aria-expanded')).toBe('false')
+    expect(step(1).querySelector('[data-step-note]')!.textContent).toBe(note)
+    expect(step(2).querySelector('[data-step-note]')).toBeNull()
+  })
   test('an opened step holds all of it: every line, and every item past the first ten', async () => {
     await show(fix())
     await press(trigger(1))
@@ -88,6 +95,20 @@ describe('before the answer', () => {
     // Any number can be open at once.
     expect([1, 2, 3].map(n => trigger(n).getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true'])
   })
+  test('a step that uses a tool nobody has reviewed says how much, closed and opened', async () => {
+    const fields = Array.from({ length: 6 }, (_, i) => i + 1)
+    const lines = ['order_id: 1001', 'reason: "late"', ...fields.map(n => `field_${n}: "x"`), 'amount: 500']
+    const first = ['Amount500', 'Order id1001', 'Reasonlate', ...fields.slice(0, 5).map(n => `Field ${n}x`)]
+    const refund: ActionStep = { ...REPLY, n: 1, id: id(1), title: 'Refund order in Acme', summary: 'Refund order in Acme', lines, guardrail: 'unreviewed', tool: { accountId: 'mcp:acme', label: 'Acme' } }
+    await show(fix({}, [refund, { ...TAG, n: 2, id: id(2) }]))
+    const args = () => [...step(1).querySelectorAll('[data-arg]')].map(a => a.textContent)
+    expect(args()).toEqual(first)
+    expect(step(1).querySelector('[data-step-more]')!.textContent).toBe('and 1 more')
+    await press(trigger(1))
+    expect(args()).toEqual([...first, 'Field 6x'])
+    expect(step(1).querySelector('[data-step-more]')).toBeNull()
+  })
+
   test('items that can’t be read say so and can be tried again', async () => {
     fake.actionItems.mockRejectedValueOnce(new AgentError('unavailable', 'Could not reach Inhouse.'))
     await show(fix())

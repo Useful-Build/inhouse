@@ -305,6 +305,7 @@ export class AgentCore extends AgentCoreIngest {
     this.fireParked(cs, 'session_reset')
     this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
       checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, chatId)
+    for (const h of this.sessionResetHooks) h(chatId)
     return { ok: true }
   }
 
@@ -416,7 +417,7 @@ export class AgentCore extends AgentCoreIngest {
     return p
   }
 
-  /** Flag; fence every turn on a runner; cancel every queued turn and the placement queue. Starts nothing on resume. */
+  /** Flag; fence every turn on a runner; cancel every queued turn and the placement queue, but the answers that wait it out (`outwaits`). */
   private pauseNow(by: Actor) {
     this.raisePauseGen()
     if (!this.paused()) {
@@ -450,6 +451,7 @@ export class AgentCore extends AgentCoreIngest {
   private resumeNow() {
     this.raisePauseGen()
     this.sql.exec("DELETE FROM flags WHERE key IN ('paused_at_ms', 'paused_by')")
+    this.wakeAnswers()
     return this.pauseState()
   }
 
@@ -585,7 +587,7 @@ export class AgentCore extends AgentCoreIngest {
    * model, format and end task), idempotent by `questionId` (a second call answers the first's turn, whatever its
    * decision). Refused `not_found` when the chat doesn't wait on this question. A chat in the trash (or gone) in D1:
    * the wait is abandoned here, its parked end fired `cancelled`/`deleted`, and `not_found`. A refusal it should wait
-   * out (paused, draining, a full queue) is answered as it is and tried again by the `deferred-resume` task.
+   * out (paused, draining) is answered as it is and tried again by the `deferred-resume` task.
    */
   async resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal> {
     if (decision !== 'allow' && decision !== 'deny') return refuse('invalid')
@@ -614,6 +616,8 @@ export class AgentCore extends AgentCoreIngest {
     // after the await, so a delete that landed meanwhile counts).
     const gone = goneInD1 || this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', chatId).toArray().length > 0
     if (gone) {
+      // What the wait held back goes with the chat: a turn never runs in one that's in the trash.
+      for (const q of this.sql.exec<TurnRow>("SELECT * FROM turns WHERE chat_id = ? AND state = 'queued'", chatId).toArray()) this.fence(q, { cancel: 'deleted' })
       this.abandonWait(cs, 'deleted')
       return refuse('not_found')
     }
@@ -757,13 +761,13 @@ export class AgentCore extends AgentCoreIngest {
 
   /**
    * Re-arms what a reset left: every `starting` turn is past its deadline at once (its awaited start died with the old
-   * instance), every unfinished turn gets its `turn-watch` now, every live run its `run-advance`, every ended turn whose
-   * hold wasn't given back its `call-lease`; the gate frees calls whose caller died with the old instance and gives
-   * every turn with an open call or an unanswered ledger row its `call-lease` now (gate.ts `seeds`).
+   * instance) unless it waits in the placement queue (its place, its retry and its 60 s are all stored), every
+   * unfinished turn gets its `turn-watch` now, every live run its `run-advance`, every ended turn whose hold wasn't
+   * given back its `call-lease`; the gate frees calls whose caller died with the old instance and gives every turn with an open call or an unanswered ledger row its `call-lease` now (gate.ts `seeds`).
    */
   ensureSeeds() {
     const now = this.d.now()
-    this.sql.exec("UPDATE turns SET starting_deadline_ms = ? WHERE state = 'starting' AND starting_deadline_ms > ?", now, now)
+    this.sql.exec("UPDATE turns SET starting_deadline_ms = ? WHERE state = 'starting' AND pool_queued = 0 AND starting_deadline_ms > ?", now, now)
     for (const r of this.sql.exec<{ turn_id: string }>(`SELECT turn_id FROM turns WHERE state IN ${ACTIVE}`).toArray()) {
       this.watchTask(r.turn_id, now)
     }

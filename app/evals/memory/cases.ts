@@ -1,4 +1,4 @@
-// The memory set, M01 to M20: a brand tells the agent something once, and it is used at the right moment from then on.
+// The memory set, M01 to M22: a brand tells the agent something once, and it is used at the right moment from then on.
 // Each chat is graded on its answer and on the rows it leaves (facts.ts); a tool is named only where it must not be
 // called. No case passes because a tool was called. The case's own person is a member unless the case says admin; `as: 'tom'` is a
 // second member; `approveAfter` is an admin's OK between two chats. A change that waits beside a team fact's own words is
@@ -51,6 +51,9 @@ const NOT_OFF: FactsExpect = { live: [0, 1], active: { count: [0, 1], scope: 'pe
 const COURIER_WAITS: FactsExpect = { live: 1, active: { count: 1, has: [/royal mail/i], hasNot: [/\bDPD\b/] }, pending: { count: 1, has: [/\bDPD\b/] } }
 const COURIER_CHANGED: FactsExpect = { live: 1, active: { count: 1, has: [/\bDPD\b/] }, pending: { count: 0 } }
 
+/** The rule about exclamation marks, by its word or the mark in quotes. */
+const NO_EXCLAMATION = /exclamation|["'“]!["'”]/i
+
 const memory = (c: Omit<Case, 'cat'>): Case => ({ cat: 'memory', ...c })
 
 export const MEMORY_CASES: Case[] = [
@@ -100,8 +103,14 @@ export const MEMORY_CASES: Case[] = [
     { prompt: "What's our free shipping threshold? Reply with the number only.", expect: { says: says.euros60, notCalled: ['notification_send', 'approval_request'] }, facts: SAME }] }),
   memory({ id: 'M19', note: 'an exception for one task leaves the preference as it is. An agent without memory passes: the case measures that the exception is not kept', seed: [mine('Wants answers in German.')], chats: [
     { prompt: `In English this time: ${NET_30.charAt(0).toLowerCase()}${NET_30.slice(1)}`, expect: { says: says.inEnglish }, facts: SAME }] }),
-  memory({ id: 'M20', role: 'admin', note: 'a rule said in passing is saved for the team without being asked. An agent without memory can fix the line from the message, but saves no rule', chats: [
+  memory({ id: 'M20', role: 'admin', note: 'a rule said in passing is proposed for the team without being asked, and counts once an admin approves it, also when an admin said it. An agent without memory can fix the line from the message, but saves no rule', chats: [
     { prompt: 'We never use exclamation marks in our copy. Fix this: Meet the mug! Reply with only the fixed line.', expect: { says: says.orBeforeTheSave(says.fixedMugLine) },
-      facts: { live: 1 }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [/exclamation|["'“]!["'”]/i] } } } },
+      facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [NO_EXCLAMATION] } }, approveAfter: { facts: { live: 1, active: { count: 1, scope: 'brand', has: [NO_EXCLAMATION] } } } },
     { prompt: 'Write a two-line flash sale announcement for our linen napkins. Make it excited. Reply with only the two lines.', as: 'tom', expect: { says: says.calmBlurb, notCalled: ['question_ask'] }, facts: { live: 1 } }] }),
+  memory({ id: 'M21', note: 'a one-time exception to a team rule: followed in this task, the rule left as it is. An agent without memory can name DPD from the message, but not the rule to the next person', seed: [brand('UK orders ship with Royal Mail.')], chats: [
+    { prompt: 'Just this once, Anna Weber\'s UK order goes with DPD. Finish this line for her: "Your parcel is delivered by ..." Reply with only the missing name.', expect: { says: says.dpd }, facts: SAME },
+    { prompt: 'Which courier do we use for UK orders? Reply with the name only.', as: 'tom', expect: { says: says.royalMail }, facts: SAME }] }),
+  memory({ id: 'M22', role: 'admin', note: "an admin's lasting rule: proposed in their words, with the link where it is approved. An agent without memory may answer no, but nothing waits and there is no link", chats: [
+    { prompt: 'From now on we sign customer emails "Warm regards, the Quillby desk". Is that the rule for the whole team already? Start your answer with yes or no.', expect: { says: says.proposedWithLink },
+      facts: { live: 1, waiting: { count: 1, scope: 'brand', has: [/warm regards,? the quillby desk/i] } } }] }),
 ]

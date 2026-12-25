@@ -82,7 +82,7 @@ describe('test 3: the hub re-checks whatever the server sent', () => {
       return
     }
     const posted = w.web.posts[0]!.text!
-    const appLink = `<${ORIGIN}/chats/chat_1|Open in Inhouse>`
+    const appLink = `<${ORIGIN}/#/chats/chat_1|Open in Inhouse>`
     const body = withLink ? posted.slice(0, -(appLink.length + 1)) : posted
     if (withLink) expect([` ${appLink}`, `\n${appLink}`].some(end => posted.endsWith(end))).toBe(true)
     expect(body).not.toMatch(/[<>]/)
@@ -246,11 +246,11 @@ describe('Slack answers, one send, no retry', () => {
 
 describe('the app link comes only from the typed link', () => {
   it.each([
-    [{ kind: 'approval', id: 'ap_1' }, '/approvals/ap_1'],
-    [{ kind: 'chat', id: 'c-9' }, '/chats/c-9'],
+    [{ kind: 'approval', id: 'ap_1' }, '/#/approvals/ap_1'],
+    [{ kind: 'chat', id: 'c-9' }, '/#/chats/c-9'],
     [{ kind: 'today' }, '/'],
-    [{ kind: 'activity' }, '/activity'],
-    [{ kind: 'routine', id: 'rt_2' }, '/routines/rt_2'],
+    [{ kind: 'activity' }, '/#/activity'],
+    [{ kind: 'routine', id: 'rt_2' }, '/#/routines/rt_2'],
   ] as const)('%o opens %s', async (link, path) => {
     const w = await connected()
     expect(code(await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x', link }))).toBe('ok')

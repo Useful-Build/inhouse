@@ -134,6 +134,7 @@ const LAPSED: Record<string, string> = {
   channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the task it was asked in was deleted',
+  set_aside: 'its problem was set aside on Today',
   over_limit: 'it’s over the limit set in Settings',
   step_stopped: 'a step before it didn’t finish',
 }
@@ -255,6 +256,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     // Never the fact's or the request's text, and no revision number: the line keeps those for the record.
     case 'memory.approved': return { what: 'approved a team memory', detail: '' }
     case 'memory.rejected': return { what: 'rejected a team memory', detail: '' }
+    case 'memory.proposal_ended': return { what: 'replaced or took back a proposed change to a team memory', detail: '' }
     // Never the skill's name, description or instructions.
     case 'brand_skill.created': return { what: 'made a skill in a task', detail: '' }
     case 'brand_skill.changed': return { what: 'changed a skill in a task', detail: '' }

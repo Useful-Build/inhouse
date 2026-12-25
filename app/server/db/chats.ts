@@ -50,6 +50,8 @@ export interface ChatStore {
   get(chatId: string): Promise<ChatRecord | null>
   /** Up to `limit` of one owner's chats, `(last_at_ms DESC, id DESC)` after `after`. */
   list(q: { ownerId: string; deleted: boolean; limit: number; after: ChatKey | null }): Promise<ChatRecord[]>
+  /** Every pinned chat of one owner that isn't deleted, in the list's order. */
+  pinned(ownerId: string): Promise<ChatRecord[]>
   /** Saves the chat unless its id exists (idempotent), then answers the chat with that id, whoever owns it. */
   create(chat: { id: string; title: string }, at: At): Promise<ChatRecord>
   /** The custom title (null: back to the first question's), while the rev is `ifRev`; null when the chat isn't the owner's. */
@@ -128,12 +130,13 @@ const SHOWN = `NOT (role = 'user' AND extra_json IS NOT NULL AND COALESCE(json_e
 
 /**
  * A stored row as the contract's message (`extra_json`: a user message's quote and attachments, an agent part's
- * trace). An attachment shows by its name, with the generic file icon (as the demo engine projects it).
+ * trace). An attachment shows by its name, with the generic file icon (as the demo engine projects it), and keeps its
+ * file id, so the question can be asked again with it.
  */
 function message(r: MessageRow): StoredMessage {
   const where = { turnId: r.turn_id, runId: r.run_id, pos: r.pos, at: instant(r.at_ms) }
   const extra = (r.extra_json === null ? {} : JSON.parse(r.extra_json)) as {
-    quote?: string; attachments?: { name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
+    quote?: string; attachments?: { fileId: string; name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
     outcome?: 'stopped' | 'interrupted'; source?: string; refused?: { name: string; reason: FileRefusalReason }; leftOut?: string[]
   }
   // A turn the server wrote (a job continuation, an action resume): the server's own note, never the
@@ -146,7 +149,7 @@ function message(r: MessageRow): StoredMessage {
   if (r.role === 'user') {
     return {
       id: r.id, role: 'user', text: r.text, ...(extra.quote === undefined ? {} : { quote: extra.quote }),
-      ...(extra.attachments?.length ? { atts: extra.attachments.map(a => ({ name: a.name, meta: '', icon: 'description' })) } : {}), ...where,
+      ...(extra.attachments?.length ? { atts: extra.attachments.map(a => ({ name: a.name, meta: '', icon: 'description', fileId: a.fileId })) } : {}), ...where,
     }
   }
   if (r.role === 'agent') {
@@ -199,6 +202,11 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
       if (q.after) { where.push('(last_at_ms < ? OR (last_at_ms = ? AND id < ?))'); params.push(q.after.atMs, q.after.atMs, q.after.id) }
       const rows = await all<ChatRow>(db, stmt(
         `SELECT ${CHAT_COLUMNS} FROM chats WHERE ${where.join(' AND ')} ORDER BY last_at_ms DESC, id DESC LIMIT ?`, ...params, q.limit))
+      return rows.map(record)
+    },
+    async pinned(ownerId) {
+      const rows = await all<ChatRow>(db, stmt(
+        `SELECT ${CHAT_COLUMNS} FROM chats WHERE owner_id = ? AND deleted_at_ms IS NULL AND pinned = 1 ORDER BY last_at_ms DESC, id DESC`, ownerId))
       return rows.map(record)
     },
     async create(chat, at) {

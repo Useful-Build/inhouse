@@ -8,6 +8,7 @@
 //  - a read again that fails turns the thread into an error, or asks again in a loop;
 //  - two reads again answer out of order, and the older page puts the messages it lacks in front of the thread;
 //  - an older page asked for before a read again replaced the thread lands in front of the new page, turns missing between;
+//  - the rows this tab saw live, older than the page read again, land under the newest answer;
 //  - a run that starts in a chat opened by its link (older than the list's first page) is not followed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
@@ -159,6 +160,65 @@ describe('a chat read before a gap', () => {
     await settle()
     expect(get).toHaveBeenLastCalledWith(id, 'c8')
     expect(texts(l, id)).toEqual(['m6', 'm7', 'm8', 'm9'])
+  })
+
+  describe('and what this tab saw live is more than the page read again holds', () => {
+    const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+    /** Turn `n`: its question and nine parts, ten rows from position 10n. */
+    const turnId = (n: number) => `t_${String(n).padStart(22, 'T')}`
+    const row = (pos: number) => {
+      const n = Math.floor(pos / 10), i = pos % 10, where = { turnId: turnId(n), runId: R, pos, at: at(1000 * n + i) }
+      return i === 0 ? { id: `${turnId(n)}.u`, role: 'user' as const, text: `m${pos}`, ...where }
+        : { id: `${turnId(n)}.${i - 1}`, role: 'agent' as const, trace: turnId(n), part: { type: 'text' as const, text: `m${pos}` }, ...where }
+    }
+    /** The stored rows `from` to `to`, newest first, as the server answers. */
+    const stored = (id: string, from: number, to: number) => ({ ...page(id, [], from > 0 ? 'older' : null), messages: Array.from({ length: to - from + 1 }, (_, i) => row(to - i)) })
+    /** The chat read empty, then turns `turns` answered live in it. */
+    async function live(turns: number[]) {
+      const l = await load()
+      const id = l.mock.allChatIds()[0]
+      l.ui().openChat(id)
+      l.ui().dropKeptChats()
+      const get = vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce(page(id, [], null))
+      l.ui().loadHistory(id)
+      await settle()
+      const { reduce, emptyView } = await import('../screens/chat/view')
+      let v = emptyView()
+      for (const n of turns) {
+        v = reduce(v, { type: 'turn.queued', turnId: turnId(n), messageId: `${turnId(n)}.u`, text: `m${n * 10}`, attachments: [], priority: 'next', by: 'm_sam' }, at(1000 * n), R)
+        v = reduce(v, { type: 'turn.started', turnId: turnId(n), model: 'sonnet' }, at(1000 * n), R)
+        for (let i = 1; i < 10; i++) v = reduce(v, { type: 'part', turnId: turnId(n), messageId: `${turnId(n)}.${i - 1}`, part: { type: 'text', text: `m${n * 10 + i}` }, model: 'sonnet', at: at(1000 * n + i) }, at(1000 * n + i), R)
+        v = reduce(v, { type: 'turn.finished', turnId: turnId(n), outcome: 'done' }, at(1000 * n + 10), R)
+      }
+      l.ui().patch({ views: { [id]: v }, extras: v.messages })
+      const { mergeHistory } = await import('../screens/chat/notes')
+      const shown = () => mergeHistory(l.ui().history[id]!.messages, [], l.ui().extras).map(m => m.id)
+      const again = async (p: ReturnType<typeof stored>) => { get.mockResolvedValueOnce(p); l.on.caughtUp(); l.ui().loadHistory(id); await settle() }
+      return { l, id, get, shown, again }
+    }
+    const rows = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => row(from + i).id)
+
+    test('the older rows stay before the page', async () => {
+      const t = await live([0, 1, 2, 3, 4, 5])
+      await t.again(stored(t.id, 10, 59))
+      expect(t.shown()).toEqual(rows(0, 59))
+    })
+
+    test('the task went on elsewhere by more than a page: the older rows leave the thread, and come back with the earlier page', async () => {
+      const t = await live([0, 1])
+      await t.again(stored(t.id, 50, 99))
+      expect(t.shown(), 'never under the newest answer').toEqual(rows(50, 99))
+      t.get.mockResolvedValueOnce(stored(t.id, 0, 49))
+      t.l.ui().loadHistory(t.id, true)
+      await settle()
+      expect(t.shown()).toEqual(rows(0, 99))
+    })
+
+    test('and then on here again: only what is before the gap leaves', async () => {
+      const t = await live([0, 1, 9])
+      await t.again(stored(t.id, 50, 99))
+      expect(t.shown()).toEqual(rows(50, 99))
+    })
   })
 
   test('a chat whose first read is still out, or failed, is not marked: its own read or its Retry is the way on', async () => {

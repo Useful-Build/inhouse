@@ -17,7 +17,7 @@ import type { TodayCan } from '../../shared/contract/today.ts'
 import { KIND_KEYS, PROBLEM_KINDS } from '../../shared/contract/today-kinds.ts'
 import type { CheckTool, ProblemKey } from '../../shared/contract/today-kinds.ts'
 import type { HubConnection } from '../db/tool-connections.ts'
-import { canDo, cardCan, stopWasSent, stoppedText } from './can.ts'
+import { canDo, cardCan, restocksBefore, stopWasSent, stoppedText } from './can.ts'
 import type { CanCard, CanFacts } from './can.ts'
 import { itemId } from './ids.ts'
 import { stoppedNames } from './stopped.ts'
@@ -307,8 +307,8 @@ describe('GET /api/today `can`', () => {
 
   const DETAIL = JSON.stringify({ rows: [{ ref: 'Variant 7', product: 'Shirt, M', sku: 'SH-M' }] })
   /** One change of variant 7 to this store, as the outbox keeps it: alone, or as a batch's only item. */
-  const sent = async (operation: string, o: { state?: string; atMs: number; shop?: string; item?: boolean; result?: unknown }) => {
-    const args = '{"variantId":"gid://shopify/ProductVariant/7"}'
+  const sent = async (operation: string, o: { state?: string; atMs: number; shop?: string; item?: boolean; result?: unknown; args?: string }) => {
+    const args = o.args ?? '{"variantId":"gid://shopify/ProductVariant/7"}'
     await tried(o.item ? 'sent' : o.state ?? 'sent', o.atMs, o.item ? null : o.result ?? { ref: 'x' }, o.item ? [[o.state ?? 'sent', { ref: 'x' }]] : [], args)
     const id = `ac_can${n}`
     await db.prepare('UPDATE outbox_actions SET operation = ?, scope_json = ?, args_json = ?, detail_json = ? WHERE id = ?').bind(operation, JSON.stringify({ shop: o.shop ?? 'store-a' }), args, o.item ? null : DETAIL, id).run()
@@ -347,6 +347,49 @@ describe('GET /api/today `can`', () => {
     await sent(ALLOW, { state: 'failed', atMs: NOW - 5 * HOUR, result: { already: true } })
     expect(await label()).toBe('Stop overselling')
     expect(await stopWasSent(db, { kind: 'late-orders', itemId: await itemId('late-orders', DAY) }, NOW)).toBe(false)
+  })
+
+  it('a returns card says units were already added by an earlier fix, since the store still lists the return after it', async () => {
+    const kind = 'returns-not-restocked'
+    const id = await itemId(kind, DAY)
+    await db.prepare(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms)
+      SELECT ?, ?, local_date, slot_key, claimed_at_ms, run_id, json_set(item_json, '$.id', ?, '$.key', ?, '$.area', 'Stock'), created_at_ms FROM today_items WHERE key = 'oversold'`).bind(id, kind, id, kind).run()
+    const text = async () => { const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![id]!; return c.mode === 'agent' ? c.text : brief(c) }
+    const restock = async (quantity: number, o: { atMs: number; state?: string; shop?: string; item?: boolean }) =>
+      sent('shopify.inventory.restock', { ...o, args: JSON.stringify({ inventoryItemId: 'gid://shopify/InventoryItem/7', locationId: 'gid://shopify/Location/1', quantity, reason: 'restock' }) })
+    // A person's own restock in an ordinary task is no fix of these returns.
+    await restock(9, { atMs: NOW - 5 * HOUR })
+    expect(await text()).toBeUndefined()
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Mo', 1)").bind(MEMBER).run()
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line) VALUES ('fx_can', ?, ?, 'c_can', ?, 1, 2, 'done', '1 change done.')").bind(kind, id, MEMBER).run()
+    await db.prepare('DELETE FROM outbox_actions').run()
+    await restock(9, { atMs: NOW - 5 * HOUR, state: 'failed' })
+    await restock(9, { atMs: NOW - 5 * HOUR, shop: 'store-b' })
+    await restock(9, { atMs: NOW - 31 * 24 * HOUR })
+    expect(await text()).toBeUndefined()
+    await restock(4, { atMs: NOW - 4 * HOUR })
+    await restock(2, { atMs: NOW - 3 * HOUR, item: true })
+    // The fix's first message names the same ones, newest first.
+    const of = { item: 'gid://shopify/InventoryItem/7', location: 'gid://shopify/Location/1', unclear: false }
+    expect(await restocksBefore(db, kind, NOW)).toEqual([{ ...of, units: 2, atMs: NOW - 3 * HOUR }, { ...of, units: 4, atMs: NOW - 4 * HOUR }])
+    expect(await restocksBefore(db, 'oversold', NOW)).toEqual([])
+    expect(await text()).toBe('Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check these aren’t the same items before adding more.')
+  })
+
+  it('a restock whose outcome is unclear may have added its units too, so the returns card says so', async () => {
+    const kind = 'returns-not-restocked'
+    const id = await itemId(kind, DAY)
+    await db.prepare(`INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms)
+      SELECT ?, ?, local_date, slot_key, claimed_at_ms, run_id, json_set(item_json, '$.id', ?, '$.key', ?, '$.area', 'Stock'), created_at_ms FROM today_items WHERE key = 'oversold'`).bind(id, kind, id, kind).run()
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Mo', 1)").bind(MEMBER).run()
+    await db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome, line) VALUES ('fx_can', ?, ?, 'c_can', ?, 1, 2, 'done', '1 change done.')").bind(kind, id, MEMBER).run()
+    const text = async () => { const c = (await todayStore({ db }).read(NOW, true, MEMBER)).can![id]!; return c.mode === 'agent' ? c.text : brief(c) }
+    const restock = (quantity: number, state: string) => sent('shopify.inventory.restock', { atMs: NOW - HOUR, state, args: JSON.stringify({ inventoryItemId: 'gid://shopify/InventoryItem/7', locationId: 'gid://shopify/Location/1', quantity, reason: 'restock' }) })
+    await restock(1, 'needs_check')
+    expect(await restocksBefore(db, kind, NOW)).toMatchObject([{ units: 1, unclear: true }])
+    expect(await text()).toMatch(/^Inhouse may have added 1 unit to stock in a fix of this\. Shopify keeps/)
+    await restock(4, 'sent')
+    expect(await text()).toMatch(/^Inhouse already added 4 units to stock in a fix of this, and may have added 1 more\. Shopify keeps/)
   })
 
   it('asks the hub which permissions the store gave; one that can’t say leaves the newest refusal to speak (failure 9)', async () => {

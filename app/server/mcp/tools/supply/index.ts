@@ -2,15 +2,17 @@
 // order how many, all worked out in code), and `supply_save` keeps what a person said about buying products. Any member's
 // or Admin's chat may do both; a routine's own run (`m_system`) only reads, since a fact must be somebody's word.
 import { z } from 'zod'
-import { SUPPLY_FACTS, lineOf, orderFirst, orderName } from '../../../../shared/reorder.ts'
+import { SUPPLY_FACTS, daysBetween, lineOf, orderFirst, orderName } from '../../../../shared/reorder.ts'
 import type { SupplyFact } from '../../../../shared/reorder.ts'
 import { currencyDigits } from '../../../../shared/currency-digits.ts'
 import type { Money } from '../../../../shared/contract/common.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { closeOrder } from '../../../stock/on-order.ts'
-import { newestStockRead } from '../../../stock/plan.ts'
+import { checkDay, newestStockRead } from '../../../stock/plan.ts'
 import type { StockedVariant } from '../../../stock/plan.ts'
 import { saveSupply } from '../../../stock/supply.ts'
+import type { ReplacedFact } from '../../../stock/supply.ts'
+import { nameFlags, nameShown } from '../../../people/fold.ts'
 import { brandZone } from '../../../today/result.ts'
 import { openRules } from '../../../today/rules-store.ts'
 import type { PinnedRule } from '../../../today/rules.ts'
@@ -23,6 +25,8 @@ export const NOT_READ_TEXT = "Inhouse hasn't read this store's sales and stock i
 
 const SAVE_MAX = 200
 const GET_MAX = 100
+/** The most products one save's answer lists under the values it replaced. */
+const REPLACED_MAX = 200
 
 const supplierName = z.string().trim().min(1).max(120).refine(s => !/[\p{Cc}<>]/u.test(s), 'a plain name on one line')
 const facts = {
@@ -34,8 +38,10 @@ const facts = {
     amount: z.string().max(20).describe('The price of one unit as plain digits, such as "38.50".'),
     currency: z.string().regex(/^[A-Z]{3}$/).describe("The price's own currency, such as USD. Only the shop's currency is taken: never convert."),
   }).optional(),
+  clear: z.array(z.enum(SUPPLY_FACTS)).min(1).max(SUPPLY_FACTS.length).refine(c => new Set(c).size === c.length, 'name each fact to clear once')
+    .describe("Saved facts to take back, when the person says one is wrong: Shopify's own supplier or unit cost counts again, and any other fact is not known.").optional(),
 }
-const hasFact = (o: object): boolean => SUPPLY_FACTS.some(f => (o as Record<string, unknown>)[f] !== undefined)
+const hasFact = (o: object): boolean => [...SUPPLY_FACTS, 'clear'].some(f => (o as Record<string, unknown>)[f] !== undefined)
 
 const Item = z.strictObject({ sku: z.string().trim().min(1).max(200).optional(), variant_id: z.string().max(80).describe("Shopify's id, for a product with no SKU or one it shares.").optional(), ...facts })
   .refine(i => (i.sku === undefined) !== (i.variant_id === undefined), 'name each product by `sku` or by `variant_id`, not both')
@@ -47,6 +53,47 @@ function amountOf({ minor, currency }: Money): { amount: string; currency: strin
   const digits = currencyDigits(currency) ?? 0
   const s = String(minor).padStart(digits + 1, '0')
   return { amount: digits === 0 ? s : `${s.slice(0, -digits)}.${s.slice(-digits)}`, currency }
+}
+
+const at = (ms: number): string => new Date(ms).toISOString()
+
+/** Who gave a product's saved facts and when: the facts one save gave are one entry. */
+function savedBy(saved: StockedVariant['saved']) {
+  const groups = new Map<string, { facts: SupplyFact[]; by: string; at: string }>()
+  for (const f of SUPPLY_FACTS) {
+    const s = saved[f]
+    if (s === undefined) continue
+    const key = `${s.atMs} ${s.by}`
+    const g = groups.get(key) ?? { facts: [], by: s.by, at: at(s.atMs) }
+    g.facts.push(f)
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+}
+
+/** The replaced values, alike ones together: the fewest products first, so a product's own terms come before a whole supplier's. */
+function replacedOf(replaced: readonly ReplacedFact[]) {
+  const alike = new Map<string, ReplacedFact[]>()
+  for (const r of replaced) {
+    const key = JSON.stringify([r.fact, r.was, r.by, r.atMs])
+    const group = alike.get(key)
+    if (group === undefined) alike.set(key, [r])
+    else group.push(r)
+  }
+  let room = REPLACED_MAX
+  return [...alike.values()].sort((x, y) => x.length - y.length).flatMap(group => {
+    const products = group.slice(0, room).map(r => ({ variant_id: r.variantId, sku: r.sku, title: r.title }))
+    room -= products.length
+    const { fact, was, by, atMs } = group[0]!
+    return products.length === 0 ? [] : [{ fact, was: fact === 'unit_cost' ? amountOf(was as Money) : was, by, at: at(atMs), products, products_total: group.length }]
+  })
+}
+
+/** The names behind these member ids, each only when it's one the agent may be shown (as member_find). */
+async function peopleOf(db: D1Database, ids: Iterable<string>): Promise<Record<string, string>> {
+  const { results } = await db.prepare('SELECT id, name FROM members WHERE id IN (SELECT value FROM json_each(?)) AND name IS NOT NULL AND pseudonymised_at_ms IS NULL')
+    .bind(JSON.stringify([...new Set(ids)])).all<{ id: string; name: string }>()
+  return Object.fromEntries(results.filter(m => nameShown(m.name) && nameFlags(m.name).length === 0).map(m => [m.id, m.name]))
 }
 
 /**
@@ -67,12 +114,13 @@ function rowOf(today: string, v: StockedVariant, rules: readonly PinnedRule[]) {
   const known = { supplier, delivery_days: deliveryDays, min_order: minOrder, pack_size: packSize, unit_cost: unitCost && amountOf(unitCost) } satisfies Record<SupplyFact, unknown>
   return {
     variant_id: v.variantId, sku: v.sku, title: v.title, ...known, missing: line.missing,
-    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), sold_14_days: v.stock.sold,
+    from_shopify: SUPPLY_FACTS.filter(f => known[f] !== null && v.saved[f] === undefined), saved_by: savedBy(v.saved), sold_14_days: v.stock.sold,
     ...(teamRule === undefined ? {} : { team_rule: teamRule }),
     // A product whose stock Shopify doesn't count has none to run out, so there is no plan for it.
     ...(v.tracked ? {
       available: v.stock.available, on_its_way: line.onWay, days_left: line.daysLeft, runs_out: line.runOut,
       order_by: line.orderBy, order_quantity: line.quantity, order_cost: line.cost && amountOf(line.cost), time_to_order: due,
+      ...(line.paceLow ? { pace_may_be_low: true } : {}),
       ...(line.overdue === undefined ? {} : { overdue_order: { order: orderName(line.overdue.order), expected_on: line.overdue.expectedOn } }),
     } : { stock_tracked: false }),
   }
@@ -86,8 +134,9 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       limit: z.number().int().min(1).max(GET_MAX).describe(`How many products to return, at most ${GET_MAX}; 50 when left out.`).optional(),
       skip: z.number().int().min(0).max(1_000_000).describe('How many products to pass over, to read on: the `next_skip` of the answer before.').optional(),
     }),
-    async call(a, _scope, deps) {
-      const [read, rules] = await Promise.all([brandZone(deps.db).then(tz => newestStockRead(deps.db, tz)), openRules(deps.db)])
+    async call(a, scope, deps) {
+      const tz = await brandZone(deps.db)
+      const [read, rules] = await Promise.all([newestStockRead(deps.db, tz), openRules(deps.db)])
       if (read === null) return refusal('not_read', NOT_READ_TEXT)
       const same = (x: string | null, y: string) => x !== null && x.trim().toLowerCase() === y.toLowerCase()
       const found = read.variants.filter(v => (a.skus === undefined || a.skus.some(s => same(v.sku, s))) && (a.supplier === undefined || same(v.supply.supplier, a.supplier)))
@@ -97,14 +146,19 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const next = from + products.length
       const more = products.length > 0 && next < found.length
       const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
-      const text = `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out: use them as they are. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+      // The newest read may be days old: the store check was off, paused or refused since.
+      const age = Math.max(0, daysBetween(read.today, checkDay(tz, scope.nowMs)))
+      const text = (age === 0 ? '' : `This stock is ${age} ${age === 1 ? 'day' : 'days'} old: what sold or came in since isn't in it, and every date counts from ${read.today}. Say so when you give the plan. `)
+        + `${products.length} of ${found.length} products that sold in the last 14 days, what's due first, as of ${read.today}. The dates, quantities and costs are worked out${age === 0 ? ': use them as they are' : ' from that day'}. A null fact isn't known, and neither is what depends on it: ask the person, never guess.`
+        + (products.some(p => 'pace_may_be_low' in p) ? " A product with pace_may_be_low went a day or more without a sale, as when it's sold out or not on sale yet, so it may sell faster than the plan says: tell the person, and agree with them how many before you order it." : '')
         + (more ? ` There are ${found.length - next} more: read on with \`skip\` ${next}.` : '')
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
-        + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in overlaps another order of the product, so its deliveries can\'t be told apart: the person says when it came in, and you close it.' : '')
+        + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in can\'t be counted, since it overlaps another order of the product, was made on a later day than its stock was read or has no newer read: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({
         order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
       }))
-      return answer(text, { as_of: read.today, total: found.length, products, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
+      const people = await peopleOf(deps.db, products.flatMap(p => p.saved_by.map(s => s.by)))
+      return answer(text, { as_of: read.today, total: found.length, products, people, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
     },
   }),
   supply_save: tool({
@@ -119,7 +173,15 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       else { const { name, ...given } = a.whole_supplier; input = { supplier: name, facts: given } }
       const o = await saveSupply(deps.db, input, scope)
       if ('why' in o) return refusal('invalid', `Nothing was saved. ${o.why}`)
-      return answer(`Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`, { saved: o.saved })
+      const text = `Saved for ${o.saved} ${o.saved === 1 ? 'product' : 'products'}. The reorder plan uses it now: read it with supply_get.`
+      const total = o.replaced.length
+      if (total === 0) return answer(text, { saved: o.saved })
+      const replaced = replacedOf(o.replaced)
+      const left = total - replaced.reduce((n, g) => n + g.products.length, 0)
+      return answer(
+        `${text} It replaced or cleared ${total} ${total === 1 ? 'value' : 'values'} saved before: \`replaced\` has each with whose it was and when, and saving it again puts it back.${left === 0 ? '' : ` ${left} of them aren't listed.`}`,
+        { saved: o.saved, replaced_total: total, replaced, people: await peopleOf(deps.db, replaced.map(g => g.by)) },
+      )
     },
   }),
   purchase_order_close: tool({

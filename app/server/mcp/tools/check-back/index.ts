@@ -39,6 +39,7 @@ export function checkBackResult(a: CheckBackAnswer, nowMs: number): ToolResult {
       : `If the job still isn't done then, you can set ${a.left === 1 ? 'one more' : `${a.left} more`}.`
     return answer(
       `Check-back ${a.n} of ${CHECK_BACK_CHAIN_MAX} is set: this chat opens again by itself in about ${minutesWord(minutes)}. ${next} `
+      + "If the person writes here before then, this check-back is cancelled: in that reply, also read the job's status once, and set a new check-back if it still isn't done. "
       + "Now tell the person in one short sentence when you'll look again, and end your reply. Don't read the job's status again in this reply.",
       { set: true, due_at: new Date(a.dueAtMs).toISOString(), minutes, check_back: a.n, left: a.left })
   }

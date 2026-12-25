@@ -15,6 +15,7 @@ import { plusDays } from '../../shared/reorder.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { MAX_RUNS, REARM_MS, STOCK_TASK, stockReads } from './task.ts'
+import { openOrders } from './on-order.ts'
 import { stockRead } from './plan.ts'
 import { variant } from './testing/support.ts'
 
@@ -27,7 +28,7 @@ const FROM = '2026-11-02'
 
 /** An order on a local date: units by variant number. One with more than 10 lines is left to be read alone. */
 interface Order { day: string; lines: { v: number; n: number }[] }
-interface Hub { page?: number; fail?: (name: string, n: number) => HubError | null; manyLocations?: number[]; gone?: number[] }
+interface Hub { page?: number; fail?: (name: string, n: number) => HubError | null; manyLocations?: number[]; /** How few variants a read must ask for to hold all the locations of one at many. */ fitting?: number; gone?: number[] }
 function fakeStore(orders: readonly Order[], o: Hub = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = []
   const sorted = [...orders].sort((a, b) => a.day.localeCompare(b.day))
@@ -46,7 +47,7 @@ function fakeStore(orders: readonly Order[], o: Hub = {}) {
         currency: 'USD', gone: ids.filter(id => o.gone?.includes(number(id))),
         items: ids.filter(id => !o.gone?.includes(number(id))).map(id => ({
           id, sku: `SKU-${number(id)}`, product: 'Cap', variant: number(id) === 1 ? 'Default Title' : 'Large', tracked: true, available: number(id) * 10,
-          incoming: o.manyLocations?.includes(number(id)) && ids.length > 1 ? null : 5, vendor: 'Kestrel Supply', unitCost: { minor: 1250, currency: 'USD' },
+          incoming: ids.length > (o.manyLocations?.includes(number(id)) ? o.fitting ?? 10 : 30) ? null : 5, vendor: 'Kestrel Supply', unitCost: { minor: 1250, currency: 'USD' },
         })),
       } } }
     }
@@ -92,7 +93,7 @@ const WINDOW = Array.from({ length: 14 }, (_, i) => plusDays(FROM, i))
 const LIMITED: HubError = { code: 'rate_limited', message: 'slow down', retryAfterMs: 5_000 }
 
 beforeEach(async () => {
-  await db.batch([db.prepare('DELETE FROM stock_sales_days'), db.prepare('DELETE FROM stock_levels'), db.prepare("DELETE FROM settings WHERE key = 'g:tz'"),
+  await db.batch([db.prepare('DELETE FROM purchase_order_lines'), db.prepare('DELETE FROM purchase_orders'), db.prepare('DELETE FROM stock_sales_days'), db.prepare('DELETE FROM stock_levels'), db.prepare("DELETE FROM settings WHERE key = 'g:tz'"),
     db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 0, 'system', 'req-tz')").bind(JSON.stringify(TZ))])
 })
 
@@ -152,8 +153,75 @@ describe('what is read again (failures 2 and 4)', () => {
     await drain(moved.hub)
     expect(moved.calls[0]!.args).toEqual({ tz: 'Europe/Berlin', from: FROM, to: TODAY })
   })
+  it('the stock of a product on an open order is read though none sold in the 14 days, so the order is counted', async () => {
+    const made = Date.parse('2026-10-20T15:00:00Z')
+    const level = (n: number, atMs: number) => db.prepare("INSERT INTO stock_levels (variant_id, gone, sku, title, tracked, available, incoming, vendor, unit_cost_minor, currency, read_at_ms) VALUES (?, 0, NULL, 'Lamp', 1, 0, 0, NULL, NULL, 'USD', ?)").bind(variant(n), atMs)
+    await db.batch([
+      level(50, made), level(51, made),
+      ...[1, 2].flatMap(n => [
+        db.prepare("INSERT INTO purchase_orders (number, action_id, supplier, currency, expected_on, closed_why, closed_by, closed_at_ms, created_by, created_at_ms) VALUES (?, ?, 'Kestrel Supply', 'USD', '2026-11-30', ?, ?, ?, 'm_system', ?)")
+          .bind(n, `ac_${n}`, ...(n === 1 ? [null, null, null] : ['cancelled', 'm_system', made]), made),
+        db.prepare("INSERT INTO purchase_order_lines (order_number, variant_id, sku, title, quantity, unit_cost_minor, stock_before, stock_on) VALUES (?, ?, NULL, 'Lamp', 500, 100, 0, '2026-10-20')").bind(n, variant(49 + n)),
+      ]),
+    ])
+    // Not read since the check began: no count, never a count from the old stock.
+    expect((await openOrders(db, TZ, TODAY, NOW))[0]!.lines).toEqual([{ variantId: variant(50), quantity: 500, cameIn: null, arrived: false }])
+    const { hub, calls } = fakeStore(orders)
+    await drain(hub)
+    // The closed order's product isn't asked for.
+    expect(calls.filter(c => c.name === 'stock_levels_page').map(c => c.args.ids)).toEqual([[variant(1), variant(2), variant(50)]])
+    expect((await stockRead(db, TZ, TODAY, NOW))!.orders).toMatchObject([{ number: 1, arrived: true, lines: [{ cameIn: 500 }] }])
+  })
+  it("an order cancelled after its day was stored stops counting at the next day's first check, and that day's later checks read no sales", async () => {
+    await drain(fakeStore([...orders, { day: '2026-11-12', lines: [{ v: 1, n: 500 }] }]).hub)
+    expect((await stockRead(db, TZ, TODAY, NOW))!.variants.map(v => v.stock.sold)).toEqual([503, 1])
+    // The store no longer counts the cancelled order, and an order it was given late names a product nobody had bought.
+    const now = [...orders, { day: '2026-11-13', lines: [{ v: 7, n: 2 }] }]
+    const at = NOW + 86_400_000
+    const { hub, calls } = fakeStore(now)
+    await drain(hub, start(at), at)
+    // The new day and its stock first, so a store too big to read again still has them.
+    expect(calls.map(c => c.args)).toEqual([{ tz: TZ, from: TODAY, to: '2026-11-17' }, { ids: [variant(1), variant(2)] }, ...[['2026-11-13', TODAY], ['2026-11-10', '2026-11-13'], ['2026-11-07', '2026-11-10'], ['2026-11-04', '2026-11-07'], ['2026-11-03', '2026-11-04']].flatMap(([from, to], i) => [{ tz: TZ, from, to }, ...(i === 0 ? [{ ids: [variant(7)] }] : [])])])
+    expect((await stockRead(db, TZ, '2026-11-17', at))!.variants.map(v => [v.variantId, v.stock.sold])).toEqual([[variant(1), 3], [variant(2), 1], [variant(7), 2]])
+    const later = fakeStore(now)
+    await drain(later.hub, start(at + 3_600_000), at + 3_600_000)
+    expect(later.calls.map(c => c.name)).toEqual(['stock_levels_page'])
+  })
+  it('a store too big to read again in one check keeps the days it had, has its plan, and reads on at the next check', async () => {
+    const big = (n: number) => WINDOW.flatMap(day => Array.from({ length: n }, () => ({ day, lines: [{ v: 1, n: 1 }] })))
+    await drain(fakeStore(big(20)).hub)
+    const at = NOW + 86_400_000
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // 10 of each day's 20 were cancelled since. A run reads 10 pages again at most, beside the check's own reads.
+    const { hub, calls } = fakeStore(big(10), { page: 2 })
+    expect(await drain(hub, start(at), at)).toBe(MAX_RUNS)
+    expect(calls.filter(c => c.name === 'stock_sales_page')).toHaveLength(31)
+    const stored = await days()
+    // The newest first.
+    expect([stored['2026-11-15'], stored['2026-11-03']]).toEqual([{ [variant(1)]: 10 }, { [variant(1)]: 20 }])
+    expect(await stockRead(db, TZ, '2026-11-17', at)).not.toBeNull()
+    for (let n = 1; n < 4; n++) await drain(fakeStore(big(10), { page: 2 }).hub, start(at + n * 3_600_000), at + n * 3_600_000)
+    expect((await stockRead(db, TZ, '2026-11-17', at + 3 * 3_600_000))!.variants.map(v => v.stock.sold)).toEqual([130])
+  })
+  it.each([
+    ['a later page', 'upstream_unavailable', 4], ['a later page', 'rate_limited', 4], ["the late product's stock", 'upstream_unavailable', 5],
+  ] as const)('a read again that stops at %s (%s) leaves the plan the check already had', async (_name, code, at) => {
+    await drain(fakeStore(orders).hub)
+    const next = NOW + 86_400_000
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    // An older order changed since to name a product nobody else bought; the store then answers no more.
+    const changed = [...orders, { day: '2026-11-13', lines: [{ v: 7, n: 2 }] }, { day: '2026-11-14', lines: [{ v: 1, n: 1 }] }, { day: '2026-11-15', lines: [{ v: 1, n: 1 }] }]
+    await drain(fakeStore(changed, { page: 1, fail: (_n, i) => (i >= at ? { code, message: code } : null) }).hub, start(next), next)
+    expect((await stockRead(db, TZ, '2026-11-17', next))?.variants.map(v => [v.variantId, v.stock.sold])).toEqual([[variant(1), 3], [variant(2), 1]])
+  })
+  it.each([['11 to 40', 10, 130], ['41 to 140', 3, 130], ['more', 1, 100]])('a store that keeps every product at many locations (%s) has all its stock read in one check', async (_name, fitting, n) => {
+    const all = Array.from({ length: n }, (_, i) => i + 1)
+    const { hub } = fakeStore(all.map(v => ({ day: '2026-11-10', lines: [{ v, n: 1 }] })), { manyLocations: all, fitting })
+    await drain(hub)
+    expect((await stockRead(db, TZ, TODAY, NOW))?.variants).toHaveLength(n)
+  })
   it("a variant at many locations is read alone, a deleted one is marked, and a product's only variant takes no title of its own", async () => {
-    const { hub, calls } = fakeStore([{ day: '2026-11-10', lines: [1, 2, 3].map(v => ({ v, n: 1 })) }], { manyLocations: [2], gone: [3] })
+    const { hub, calls } = fakeStore([{ day: '2026-11-10', lines: [1, 2, 3].map(v => ({ v, n: 1 })) }], { manyLocations: [2], fitting: 1, gone: [3] })
     await drain(hub)
     expect(calls.slice(1).map(c => c.args.ids)).toEqual([[variant(1), variant(2), variant(3)], [variant(2)]])
     const rows = (await db.prepare('SELECT variant_id, gone, title, available, incoming, unit_cost_minor, read_at_ms FROM stock_levels ORDER BY variant_id').all()).results

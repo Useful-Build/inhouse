@@ -40,6 +40,31 @@ const busy = new Set<string>()
 const agent = { busyChats: async (ids: string[]) => ids.filter(id => busy.has(id)) }
 const today = todayStore({ db, tasks: agent })
 
+/**
+ * The same D1 for reading Today only: the reads asked for in one moment go as one batch, so the two viewers' reads after
+ * every step, some 20 statements each, cost one trip where they cost many. The steps' own writes and races use `db`.
+ */
+function readsTogether(): D1Database {
+  type Asked = { st: D1PreparedStatement; done: (r: D1Result) => void; failed: (e: unknown) => void }
+  let asked: Asked[] = []
+  const send = async () => {
+    const now = asked
+    asked = []
+    try {
+      const results = await db.batch(now.map(a => a.st))
+      now.forEach((a, i) => a.done(results[i]!))
+    } catch (e) {
+      for (const a of now) a.failed(e)
+    }
+  }
+  const all = (st: D1PreparedStatement) => new Promise<D1Result>((done, failed) => {
+    if (asked.push({ st, done, failed }) === 1) queueMicrotask(() => { void send() })
+  })
+  const read = (st: D1PreparedStatement) => ({ bind: (...values: unknown[]) => read(st.bind(...values)), all: () => all(st), first: async () => (await all(st)).results[0] ?? null })
+  return { prepare: (sql: string) => read(db.prepare(sql)) } as unknown as D1Database
+}
+const looks = todayStore({ db: readsTogether(), tasks: agent })
+
 /** A gap in the reads of one kind and not the other's. */
 const GAP: Record<Kind, string> = { 'late-orders': 'orders', oversold: 'products' }
 /** What a check said of a kind: found it, found it past the cap, couldn't read it, or read it and didn't find it. */
@@ -97,8 +122,8 @@ async function clean(): Promise<void> {
 
 /** Who holds a kind in the model, their task and what it's doing; since when, and how its agent first ended since then, with nothing proposed. */
 interface Held { by: Who; chat: string; doing: 'working' | 'waiting' | 'answered' | 'stopped'; startedAt: number; ended: { how: 'answered' | 'stopped'; at: number } | null; gone: boolean }
-/** The newest check with a result: when it began, and each kind on Today from it with when a check that found it began. */
-interface Shown { date: string; claimed: number; kinds: Map<Kind, number> }
+/** The newest check with a result: when it began, and each kind on Today from it, with when a check that found it began and the day its card was made. */
+interface Shown { date: string; claimed: number; kinds: Map<Kind, { at: number; date: string }> }
 
 describe('a problem and its one fix', () => {
   test.prop([story], { numRuns: runs('default') })('any order of starts, stops, days and checks', async steps => {
@@ -106,7 +131,7 @@ describe('a problem and its one fix', () => {
     let now = START
     let q = 0
     await check(now, now, { 'late-orders': 'found', oversold: 'found' }, null)
-    let shown: Shown = { date: dateOf(now), claimed: now, kinds: new Map(KINDS.map(k => [k, now])) }
+    let shown: Shown = { date: dateOf(now), claimed: now, kinds: new Map(KINDS.map(k => [k, { at: now, date: dateOf(now) }])) }
     let lastClaim = now
     const closed: { kind: Kind; chat: string; atMs: number }[] = []
     const asides = new Set<string>()
@@ -121,7 +146,7 @@ describe('a problem and its one fix', () => {
     const took = (k: Kind, by: Who, chat: string) => { held.set(k, { by, chat, doing: 'working', startedAt: now, ended: null, gone: false }); busy.add(chat) }
     /** The id of the card Today has for the kind now, or the first day's (a stale tab). */
     const cardOf = async (k: Kind, old: boolean) => {
-      return old ? first[k] : (await today.read(now)).items.find(i => i.title === k)?.id ?? first[k]
+      return old ? first[k] : (await looks.read(now)).items.find(i => i.title === k)?.id ?? first[k]
     }
 
     for (const s of steps) {
@@ -214,12 +239,17 @@ describe('a problem and its one fix', () => {
           lastClaim = claimed
           await check(claimed, now, s.saw, s.failed ? 'sdk_error' : null)
           if (s.failed) break
-          const earlier = shown.date === dateOf(claimed) ? shown.kinds : new Map<Kind, number>()
-          shown = { date: dateOf(claimed), claimed, kinds: new Map(KINDS.flatMap(k => {
-            const at = s.saw[k] === 'found' || (s.saw[k] === 'more' && earlier.has(k)) ? claimed : s.saw[k] === 'unread' ? earlier.get(k) : undefined
-            return at === undefined ? [] : [[k, at] as const]
+          const date = dateOf(claimed)
+          // What it couldn't read stays, from up to a week before too, unless a fix closed on the older card since.
+          const earlier = Date.parse(date) - Date.parse(shown.date) <= 7 * DAY ? shown.kinds : new Map<Kind, { at: number; date: string }>()
+          shown = { date, claimed, kinds: new Map(KINDS.flatMap(k => {
+            const had = earlier.get(k)
+            if (s.saw[k] === 'found') return [[k, { at: claimed, date }] as const]
+            if (had === undefined || s.saw[k] === 'clear') return []
+            if (s.saw[k] === 'more') return [[k, { at: claimed, date: had.date }] as const]
+            return had.date !== date && closed.some(c => c.kind === k && c.atMs > had.at) ? [] : [[k, had] as const]
           })) }
-          for (const [k, at] of shown.kinds) if (at === claimed) foundAt.set(k, at)
+          for (const [k, { at }] of shown.kinds) if (at === claimed) foundAt.set(k, at)
           break
         }
         case 'midnight': now += DAY; break
@@ -235,14 +265,14 @@ describe('a problem and its one fix', () => {
       const seenBy = shown.date === dateOf(now) || shown.date === dateOf(now - DAY) ? shown : null
       const onCard = new Map([...held].filter(([k, h]) => {
         if (doing(k, h) !== 'answered') return true
-        const found = seenBy?.kinds.get(k)
+        const found = seenBy?.kinds.get(k)?.at
         return (found ?? seenBy?.claimed ?? 0) <= h.ended!.at
       }))
-      const covers = (k: Kind) => !onCard.has(k) && closed.some(c => c.kind === k && c.atMs > now - DAY && c.atMs >= seenBy!.kinds.get(k)!)
+      const covers = (k: Kind) => !onCard.has(k) && closed.some(c => c.kind === k && c.atMs > now - DAY && c.atMs >= seenBy!.kinds.get(k)!.at)
       const toDo: Kind[] = []
-      for (const k of KINDS) if (onCard.has(k) || (seenBy?.kinds.has(k) && !asides.has(await itemId(k, seenBy.date)) && !covers(k))) toDo.push(k)
+      for (const k of KINDS) if (onCard.has(k) || (seenBy?.kinds.has(k) && !asides.has(await itemId(k, seenBy.kinds.get(k)!.date)) && !covers(k))) toDo.push(k)
       await Promise.all(PEOPLE.map(async viewer => {
-        const answer = TodayAnswerSchema.parse(await today.read(now, false, viewer))
+        const answer = TodayAnswerSchema.parse(await looks.read(now, false, viewer))
         const shown = [...answer.items, ...answer.handled.map(h => h.item), ...answer.previous].filter(i => !i.id.startsWith('p_check_')).map(i => i.title)
         expect(new Set(shown).size, `one card per kind: ${shown.join(', ')}`).toBe(shown.length)
         const seen = Object.entries(answer.fixes ?? {}).map(([id, f]) => {

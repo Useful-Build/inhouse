@@ -8,7 +8,7 @@ const L = LIMITS.stock
 
 const input = z.strictObject({
   ids: z.array(z.string().regex(VARIANT_GID)).min(1).max(L.variants).refine(ids => new Set(ids).size === ids.length, 'an id twice')
-    .describe(`Variant ids, 1 to ${L.variants}. One alone is read at up to ${L.allLevels} locations.`),
+    .describe(`Variant ids, 1 to ${L.variants}. The fewer they are, the more locations of each are read, up to ${L.allLevels} for one alone.`),
 })
 type Input = z.infer<typeof input>
 
@@ -26,7 +26,9 @@ export const stockLevelsPageParser = z.object({
 })
 type Data = z.infer<typeof stockLevelsPageParser>
 
-export const variablesFor = (i: Input): Record<string, unknown> => ({ ids: i.ids, levels: i.ids.length === 1 ? L.allLevels : L.levels })
+/** The locations read of each variant on a page of `n`. */
+const levelsFor = (n: number): number => (n === 1 ? L.allLevels : L.fewer.findLast(f => n <= f.variants)?.levels ?? L.levels)
+export const variablesFor = (i: Input): Record<string, unknown> => ({ ids: i.ids, levels: levelsFor(i.ids.length) })
 
 /** A cost above zero in whole minor units; one Shopify holds in finer steps than the currency has isn't a known cost. */
 function costOf(c: { amount: string; currencyCode: string } | null, currency: string): Money | null {
@@ -46,7 +48,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /**
  * Each variant's stock across its locations. A vendor that is the shop's own name isn't a supplier: null. `gone`: a
  * deleted variant, or one of an archived product. `incoming` null: stocked at more locations than were read, so its sum
- * isn't known; ask for that variant alone.
+ * isn't known; ask for that variant with fewer others, or alone.
  */
 export function mapStockLevels(d: Data, i: Input, levels: number) {
   const { currencyCode: currency, name: shop } = d.shop
@@ -81,7 +83,8 @@ export const stockLevelsPage: ToolDef<Input> = {
   description:
     `Server only. Stock of up to ${L.variants} product variants by id: available and incoming units across their locations, whether stock is ` +
     'tracked, the SKU and titles, the vendor (null when it is the shop itself) and the unit cost in minor units, with the shop\'s currency. ' +
-    `\`gone\` lists the ids that are deleted or archived. \`incoming\` is null for a variant at more than ${L.levels} locations: ask for it alone.`,
+    `\`gone\` lists the ids that are deleted or archived. \`incoming\` is null for a variant at more locations than were read (${L.levels}; ` +
+    `${L.fewer.map(f => `${f.levels} with at most ${f.variants} ids`).join('; ')}; ${L.allLevels} for one alone): ask for it with fewer others.`,
   mode: 'read',
   audience: 'server',
   input,

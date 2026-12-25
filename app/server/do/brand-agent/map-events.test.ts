@@ -11,6 +11,7 @@ import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
 import { INHOUSE_TOOLS } from '../../mcp/registry.ts'
 import { DEEP, timed } from '../../../shared/testing/wall-clock.ts'
+import { marker } from '../../trace/scrub-marker.ts'
 
 const finished = (subtype: string, isError: boolean) => ({ type: 'finished' as const, subtype, isError, numTurns: 2, costUsd: 0.05, usage: { input_tokens: 10 } })
 
@@ -50,6 +51,11 @@ describe('mapSdkMessage (failure 3)', () => {
       { kind: 'step', label: 'Checking what it remembers', tool: 'mcp__inhouse__memory_search', toolUseId: 'tu' },
       { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
+  })
+  it("a save for the whole team says it proposes a rule, one for the person that it saves a memory", () => {
+    const label = (input: unknown) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_save', input }] } }, false)
+    expect(label({ scope: 'brand', text: 'Orders ship on Tuesdays.' })).toMatchObject([{ label: 'Proposing a team rule' }])
+    for (const input of [{ scope: 'person', text: 'Is off on Fridays.' }, {}, undefined]) expect(label(input)).toMatchObject([{ label: 'Saving a memory' }])
   })
   it("every tool of the inhouse server has its own words, and a pack's read says its work and tool", () => {
     expect(INHOUSE_TOOLS.length).toBeGreaterThan(0)
@@ -381,6 +387,15 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     const out = helperSummary(`[See ${KNOWN}](https://example.test/private)`, [KNOWN])!
     expect(out).toBe('See [secret:known]')
     expect(out).not.toContain('example.test')
+  })
+  it('reads brackets around a word that names no scrub kind as ordinary text', () => {
+    const KNOWN = 'plum_orchard_lane'
+    // Put together here, never written whole: the stylesheet build reads every source file for class names, and a name
+    // and a value joined by a colon in square brackets is one.
+    const fake = (word: string): string => '[' + 'secret:' + word + ']'
+    expect(helperSummary(`The note says ${fake(KNOWN)} here. More.`, [KNOWN])).toBe(`The note says ${fake(marker('credential'))} here.`)
+    expect(helperSummary(`See ${fake('garden')}(https://example.test/private) here. More.`)).toBe('See secret:garden here.')
+    expect(helperSummary(`See ${marker('known')}(https://example.test/a) here. More.`)).toBe(`See ${marker('known')} (https://example.test/a) here.`)
   })
   it('scrubs a known secret split by markdown before taking its first sentence', () => {
     const KNOWN = 'top! secretvalue-9f8e7d6c5b'

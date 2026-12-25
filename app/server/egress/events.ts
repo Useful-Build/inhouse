@@ -27,7 +27,7 @@ export async function eventsRoute(request: Request, path: string, grant: RunGran
   const batch = PushBatch.safeParse(parseJson(bytes))
   if (!batch.success) return jsonAnswer({ error: 'invalid' }, 400)
   if (batch.data.turnId !== grant.turnId) return scopeRefused('events', d)
-  const clean = await cleanPushedAnswers(batch.data.events, { leaks: d.answerUrlLeaks, typed: () => d.typedLinks(grant.turnId), tool: hrefs => d.toolLinks.recorded(grant.chatId, hrefs) })
+  const clean = await cleanPushedAnswers(batch.data.events, { leaks: d.answerUrlLeaks, typed: () => d.typedLinks(grant.turnId), tool: hrefs => d.toolLinks.recorded(grant.chatId, hrefs), approved: d.approvedFacts })
   // Counted, never the address: it may carry the very data it was removed for.
   if (clean.failed !== null) d.log({ event: 'answer_link_check_failed', error: clean.failed.error, count: clean.failed.count, runner: d.runner })
   if (clean.removed > 0) d.log({ event: 'answer_links_removed', count: clean.removed, runner: d.runner })

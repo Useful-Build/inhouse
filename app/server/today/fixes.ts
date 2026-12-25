@@ -9,6 +9,8 @@ import type { At } from '../db/members.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { fixText } from '../prompt/fix.ts'
+import type { PinnedRule } from './rules.ts'
+import type { Restock } from './stopped.ts'
 
 /** The BrandAgent's word on which tasks have the agent at work now: turns live in the object, not in D1. */
 export type FixTasks = Pick<BrandAgentRpc, 'busyChats'>
@@ -192,13 +194,20 @@ export const startStands = (f: Pick<FixStart, 'id' | 'atMs'>, startedBy: string)
   ({ sql: 'SELECT 1 FROM today_fixes WHERE id = ? AND started_at_ms = ? AND started_by = ? AND closed_at_ms IS NULL', params: [f.id, f.atMs, startedBy] })
 
 /** The first message of a fix, wherever it was started from. */
-export const fixTurn = (f: { kind: ProblemKey; turnKey: string; stopped: boolean }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind, f), model, priority: 'next', attachments: [] })
+export const fixTurn = (f: { kind: ProblemKey; turnKey: string; stopped: boolean; rules: readonly PinnedRule[]; restocks: readonly Restock[] }, model: string): SendTurnInput => ({ clientTurnKey: f.turnKey, text: fixText(f.kind, f), model, priority: 'next', attachments: [] })
 
 /** A set-aside closes the open fix of the item's kind, only where that set-aside was written (its stamp). */
 export const closeForAside = (itemId: string, stamp: string, nowMs: number): Stmt => stmt(
   `UPDATE today_fixes SET closed_at_ms = ?, outcome = ? WHERE closed_at_ms IS NULL AND kind = (SELECT key FROM today_items WHERE id = ?)
      AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
   nowMs, 'set_aside' satisfies FixOutcome, itemId, itemId, stamp)
+
+/** The tasks of the fixes `closeForAside` closed just before in this batch. */
+export const closedByAside = (itemId: string, stamp: string, nowMs: number) => ({
+  sql: `SELECT chat_id FROM today_fixes WHERE outcome = ? AND closed_at_ms = ? AND kind = (SELECT key FROM today_items WHERE id = ?)
+     AND EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)`,
+  params: ['set_aside' satisfies FixOutcome, nowMs, itemId, itemId, stamp],
+})
 
 /** Which of these tasks were started to fix a problem (`isFixTask`), in one read. */
 export async function fixChatsOf(db: D1Database, chatIds: readonly string[]): Promise<Set<string>> {

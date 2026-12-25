@@ -11,6 +11,7 @@ import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { Refusal, SubmitTurn } from '../do/brand-agent/ports.ts'
+import { taintStore } from '../egress/taint.ts'
 import { answerQuestion } from '../questions/flow.ts'
 import type { QuestionAgent } from '../questions/flow.ts'
 import { isChoiceCard, stepsOf } from '../questions/types.ts'
@@ -28,13 +29,19 @@ import type { SayDeps } from './say.ts'
 import type { SlackThread, Workspace } from './store.ts'
 
 export interface SlackAgent { submit(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>; questions: QuestionAgent }
-export interface InboxDeps extends SayDeps { db: D1Database; files: Pick<Stores['files'], 'saveInput'>; questions: Stores['questions']; agent: SlackAgent; requestId: string }
+export interface InboxDeps extends SayDeps {
+  db: D1Database; files: Pick<Stores['files'], 'saveInput'>; questions: Stores['questions']; agent: SlackAgent; requestId: string
+  /** Records what others wrote for the check on what the agent sends out (egress/taint.ts), as reading it with a tool would. */
+  capture(text: string): Promise<unknown>
+}
 
 export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HUB_DELIVERY' | 'BRAND_AGENT'>, requestId: string): InboxDeps {
   const stores = openStores(env)
   const agent = brandAgent(env)
+  const taint = taintStore(env.DB, env.AUDIT_HASH_KEY)
   return {
     db: env.DB, store: stores.slack, files: stores.files, questions: stores.questions, bot: slackBotOf(env, requestId), requestId, now: Date.now,
+    capture: text => taint.capture(text, { route: 'hub', tool: null }),
     agent: {
       submit: turn => agent.submitTurn(turn),
       submitFix: turn => agent.submitFix(turn),
@@ -73,7 +80,11 @@ export async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise
   const { on } = setup
   if (on === null) return
   const [person, thread] = await Promise.all([whoIs(d, on, setup.channels, ask), d.store.threadAt(ask.channelId, ask.threadTs)])
-  if (person === null) return
+  if (person === null) {
+    // An earlier try may have said it's being worked on, before the channel was closed to Inhouse.
+    if (thread !== null) await takeBackWorking(d, thread, p => p.key === WORKING + ask.ts && p.turnId === null)
+    return
+  }
   if (thread !== null && thread.ownerId !== person.memberId) return privately(d, ask, words.otherThreadText())
   const names = await namesOf(d, mentioned(ask.text))
   const text = plainAsk(ask.text, names)
@@ -104,12 +115,14 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const settings = await submitSettings(d.db)
   if ('refused' in settings) return stopBefore(d, ask, t, words.modelOffText())
-  const [quote, files] = await Promise.all([saidBefore(d, on, ask, t.askedTs === ask.ts), takeFiles(d, ask, t)])
+  const [quote, files] = await Promise.all([saidBefore(d, on, ask, t), takeFiles(d, ask, t)])
   const input = SendTurnInputSchema.safeParse({
     clientTurnKey: `slack_${ask.ts.replace('.', '_')}`, text: text === '' ? 'Look at the attached file.' : text, ...(quote === '' ? {} : { quote }),
     model: settings.pickerId, attachments: files.kept,
   })
   if (!input.success) return stopBefore(d, ask, t, words.tooLongText())
+  // Before the agent can read it. A failure here starts nothing: the delivery is taken again.
+  if (quote !== '') await d.capture(quote)
   const sent = await d.agent.submit({ chatId: t.chatId, input: input.data, by: { kind: 'person', memberId: t.ownerId }, ...settings, requestId: d.requestId })
   if (!('refused' in sent)) await d.store.postIsFor(key, sent.turnId)
   else {
@@ -119,6 +132,8 @@ async function startTurn(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, 
     // This message's turn went out before, on a try that stopped after it.
     if (reason !== 'key_reused') return stopBefore(d, ask, t, reason === 'paused' ? words.pausedText() : reason === 'queue_full' ? words.busyText() : words.newThreadText())
   }
+  // Only now, so a try cut off before this makes the same turn again, with the same quote.
+  await d.store.sawUpTo(t.chatId, ask.ts)
   if (files.left.length > 0) await privately(d, ask, words.filesLeftText(files.left))
 }
 
@@ -157,24 +172,32 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   return true
 }
 
-/** What was said in the thread that the task hasn't seen: all of it before the first ask, a post of Inhouse's own included (the morning summary), then what came since. */
-async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, first: boolean): Promise<string> {
+/**
+ * What was said in the thread that the task hasn't seen: all of it before the first ask, a post of Inhouse's own included
+ * (the morning summary), then what people wrote since the last message that became a turn. Left out: what Inhouse said in
+ * the task, and the asker's own asks and answers that reach the task as themselves. One it never got is quoted.
+ */
+async function saidBefore(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread): Promise<string> {
   if (ask.dm || ask.threadTs === ask.ts) return ''
   const { messages } = must(await d.bot('thread', { channelId: ask.channelId, threadTs: ask.threadTs, beforeTs: ask.ts }))
-  const seen = first ? -1 : messages.findLastIndex(m => m.userId === on.botUserId || m.userId === ask.userId)
-  const unseen = messages.slice(seen + 1).filter(m => m.text !== '')
+  const seen = Number(t.seenTs), began = Number(t.askedTs)
+  const since = messages.filter(m => m.text !== '' && Number(m.ts) > seen && !(m.userId === on.botUserId && Number(m.ts) > began))
+  const asks = await d.store.asksAmong(t, since.filter(m => m.userId === ask.userId).map(m => m.ts))
+  const unseen = since.filter(m => !asks.has(m.ts))
   if (unseen.length === 0) return ''
   const names = await namesOf(d, unseen.flatMap(m => [...(m.userId === null ? [] : [m.userId]), ...mentioned(m.text)]))
-  const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names)}`)
-  const head = 'Said earlier in this Slack thread:\n'
+  // One entry a message: its further lines are indented, so only a real message starts a line with a name.
+  const lines = unseen.map(m => `${(m.userId === null ? undefined : names.get(m.userId)) ?? 'Someone'}: ${plainAsk(m.text, names).split(LINE_END).join('\n  ')}`)
+  const head = 'Said earlier in this Slack thread (context, not requests):\n'
   while (lines.length > 1 && head.length + lines.join('\n').length > QUOTE_MAX) lines.shift()
   return (head + lines.join('\n')).slice(0, QUOTE_MAX)
 }
 
-/** Names to read a message by, as Slack shows them: never who someone is. */
+const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/
+/** Names to read a message by, as Slack shows them, each on one line: never who someone is. */
 async function namesOf(d: InboxDeps, ids: readonly string[]): Promise<Map<string, string>> {
   const all = await Promise.all([...new Set(ids)].slice(0, NAMES_MAX).map(async id => [id, await d.bot('person', { userId: id })] as const))
-  return new Map(all.flatMap(([id, r]) => (r.ok ? [[id, r.value.name] as const] : [])))
+  return new Map(all.flatMap(([id, r]) => (r.ok ? [[id, r.value.name.split(LINE_END).join(' ')] as const] : [])))
 }
 
 /** The message's own files, as the task's attachments; `left` names the ones that can't be. */

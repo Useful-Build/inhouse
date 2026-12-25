@@ -53,6 +53,9 @@ export interface MemoryRow {
   text: string
   status: 'active' | 'waiting' | 'forgotten'
   rev: number
+  /** What waits for an admin on an approved fact: new words, or a request to retire it. */
+  proposed?: string
+  retiring?: true
 }
 export interface NewMemory {
   id: string
@@ -167,8 +170,8 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       return (await run(`SELECT 1 AS one FROM chats WHERE id = ${sqlString(id)}`)).length > 0
     },
     async rows() {
-      const out = await run('SELECT id, scope, owner_id, text, status, rev FROM memories ORDER BY n')
-      return out.map((r) => ({ id: String(r.id), scope: r.scope as MemoryRow['scope'], ownerId: r.owner_id === null ? null : String(r.owner_id), text: String(r.text), status: r.status as MemoryRow['status'], rev: Number(r.rev) }))
+      const out = await run('SELECT id, scope, owner_id, text, status, rev, pending_text, pending_at_ms FROM memories ORDER BY n')
+      return out.map((r) => ({ id: String(r.id), scope: r.scope as MemoryRow['scope'], ownerId: r.owner_id === null ? null : String(r.owner_id), text: String(r.text), status: r.status as MemoryRow['status'], rev: Number(r.rev), ...((r.pending_text ?? null) !== null ? { proposed: String(r.pending_text) } : (r.pending_at_ms ?? null) !== null ? { retiring: true as const } : {}) }))
     },
     async invitePerson(p) {
       if (!MEMBER_ID.test(p.id)) throw new DoorRefusal('not a member id')

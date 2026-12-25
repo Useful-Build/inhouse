@@ -39,6 +39,8 @@ import type { DispatchDeps } from '../dispatch.ts'
 import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { notifyAll } from '../notify.ts'
+import { chatClosed } from '../exists.ts'
+import { withdrawLapsed } from '../fix-set-aside.ts'
 import { APPROVAL_AGE_FROM, cardIdOf, EARLIER_STEPS_DONE } from '../group/sql.ts'
 import { notifyLapsed, stopRestStmts } from '../group/stop.ts'
 import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
@@ -255,9 +257,11 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
  * The items move in two steps: first marked with this stop's stamp, then moved and numbered 1 to k in their order, the
  * numbers taken from a materialised ranking of the marked items.
  */
-export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', reason: LapseReason, nowMs: number): Promise<void> {
+export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, why: 'lapse' | 'withdraw', stoppedFor: LapseReason, nowMs: number): Promise<void> {
   const { db } = d
-  const how = batch.group_id === null ? why : 'withdraw'
+  const over = why === 'lapse' && (await chatClosed(db, batch.chat_id)) === 'fix_set_aside'
+  const how = batch.group_id === null && !over ? why : 'withdraw'
+  const reason = over ? 'set_aside' : stoppedFor
   const stamp = writeStamp(d.requestId)
   const mine = stamped(batch.id, stamp)
   const useRev = batch.approved_rev ?? batch.rev
@@ -327,16 +331,17 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
        units = (SELECT COALESCE(SUM(i.units), 0) ${on})
      WHERE id = ? AND stamp = ?`,
     batch.id, stamp,
-  ))
+  ), withdrawLapsed(stamp, nowMs)) // For a set-aside since the read above.
   await runBatch(db, stmts)
   const after = await rowOf(db, batch.id)
   if (after?.stamp !== stamp) return
   // #509: counted against what the approval covered (items 1 to `approved_upto`), as endBatchStmts does: items an
   // earlier answer moved on (or that went out from that other card) were never this approval's.
-  const counts = await first<{ sent: number; left: number }>(db, stmt(
-    `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left
+  const counts = await first<{ sent: number; unclear: number; failed: number; left: number }>(db, stmt(
+    `SELECT SUM(action_id = ? AND state = 'sent') AS sent, SUM(action_id = ? AND state IN ('needs_check', 'sending')) AS unclear,
+       SUM(action_id = ? AND state = 'failed') AS failed, SUM(stamp = ? AND (state = 'withdrawn' OR action_id <> ?)) AS left
      FROM outbox_items WHERE action_id = ? OR moved_from = ?`,
-    batch.id, stamp, batch.id, batch.id, batch.id,
+    batch.id, batch.id, batch.id, stamp, batch.id, batch.id, batch.id,
   ))
   if (batch.approved_upto === null) throw new Error(`outbox: batch ${batch.id} stopped while sending with no approval`)
   const left = counts?.left ?? 0
@@ -347,7 +352,7 @@ export async function stopBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'noti
     const because = batch.group_id !== null ? restNotRunText(reason) : (how === 'withdraw' ? WITHDRAWN_TEXT[reason] : undefined) ?? LAPSE_TEXT[reason]
     await notifyAll(d.notify, [{
       kind: 'approval_lapsed', to: batch.approver, actionId: moved ? newId : cardIdOf(batch), key: batch.group_id !== null ? `stopped:${batch.group_id}` : `stopped:${batch.id}:${batch.attempt}`,
-      body: batchStoppedText({ sent: counts?.sent ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
+      body: batchStoppedText({ sent: counts?.sent ?? 0, unclear: counts?.unclear ?? 0, failed: counts?.failed ?? 0, total: batch.approved_upto, left, moved: moved !== null, why: because }),
     }])
   }
 }

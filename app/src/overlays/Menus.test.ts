@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+// The bell's pop-up and the words a notice carries. Ways it could break, written first:
+//  - a teammate is told a message exists but not what it says;
+//  - the agent's words pass as Inhouse's own (no headline or attribution beside them), or markup in them is drawn;
+//  - a long message is cut with no way to read the rest;
+//  - opening a message with nowhere of its own to go leaves for Today; one with a link doesn't follow it.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { NotificationItem } from '../../shared/contract/notifications'
+
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+
+const { agent } = await import('../agent')
+const { useUi } = await import('../state/store')
+const { Notifications } = await import('./Menus')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const WHO = "Sent by your Inhouse agent in Dana's task"
+const message = (o: Partial<NotificationItem> = {}): NotificationItem => ({
+  id: 'n1', icon: 'notifications', text: 'Message from your Inhouse agent', who: WHO, at: { iso: '2026-12-01T09:00:00.000Z', ms: Date.UTC(2026, 11, 1, 9) },
+  unread: true, link: { to: 'page', page: 'today' }, body: 'Delivery moved\n\nThe supplier now ships Friday', ...o,
+})
+
+let root: ReturnType<typeof createRoot> | null = null
+let read: ReturnType<typeof vi.spyOn>
+const go = vi.fn()
+const realGo = useUi.getState().go
+const open = async (item: NotificationItem) => {
+  const items = [item]
+  vi.spyOn(agent, 'listNotifications').mockImplementation(() => items)
+  useUi.setState({ pop: 'notif', go })
+  const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(Notifications, null, createElement('button', { type: 'button' }, 'Bell'))))
+}
+const button = (name: string | RegExp) => [...document.body.querySelectorAll<HTMLButtonElement>('[data-notices-scroll] button')]
+  .find(b => (typeof name === 'string' ? b.textContent === name : name.test(b.textContent ?? ''))) ?? null
+const body = () => document.body.querySelector<HTMLElement>('[data-notice-body]')
+/** jsdom lays nothing out, so the text is given a height taller than its box. */
+const cutOff = () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60)
+}
+
+beforeEach(() => { go.mockClear(); read = vi.spyOn(agent, 'markNoticesRead').mockResolvedValue(undefined) })
+afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ''; useUi.setState({ pop: null, go: realGo }); vi.restoreAllMocks() })
+
+describe("a notice's own words in the bell", () => {
+  test('both lines show under the fixed headline and who sent it', async () => {
+    await open(message())
+    expect(body()?.textContent).toBe('Delivery moved\n\nThe supplier now ships Friday')
+    expect(body()?.className).toContain('whitespace-pre-line')
+    expect(button(/Message from your Inhouse agent/)?.textContent).toContain(WHO)
+  })
+
+  test('markup in them is text, never drawn', async () => {
+    await open(message({ body: '<b>Hi</b> <a href="https://example.com">[x](y)</a>' }))
+    expect(body()?.textContent).toBe('<b>Hi</b> <a href="https://example.com">[x](y)</a>')
+    expect(body()?.children).toHaveLength(0)
+  })
+
+  test('a long one can be read in full, and opening its row shows it instead of leaving for Today', async () => {
+    cutOff()
+    await open(message())
+    expect(button('Show more')?.getAttribute('aria-expanded')).toBe('false')
+    expect(body()?.className).toContain('line-clamp-3')
+    await act(async () => button(/Message from/)!.click())
+    expect(read).toHaveBeenCalledWith(['n1'])
+    expect(go).not.toHaveBeenCalled()
+    expect(useUi.getState().pop).toBe('notif')
+    expect(body()?.className).not.toContain('line-clamp-3')
+    await act(async () => button('Show less')!.click())
+    expect(body()?.className).toContain('line-clamp-3')
+  })
+
+  test('one with a link of its own follows it; Show more only opens the text', async () => {
+    cutOff()
+    await open(message({ link: { to: 'page', page: 'routines' } }))
+    await act(async () => button('Show more')!.click())
+    expect(read).toHaveBeenCalledWith(['n1'])
+    expect(go).not.toHaveBeenCalled()
+    await act(async () => button(/Message from/)!.click())
+    expect(go).toHaveBeenCalledWith('routines')
+  })
+
+  test('a notice with no words of its own is its row alone', async () => {
+    const { body: _none, ...plain } = message()
+    await open(plain)
+    expect(body()).toBeNull()
+    await act(async () => button(/Message from/)!.click())
+    expect(go).toHaveBeenCalledWith('today')
+  })
+})

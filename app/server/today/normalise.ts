@@ -8,6 +8,7 @@ import { MEASURES, gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { Measure } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
+import { currencyDigits } from '../../shared/currency-digits.ts'
 import { headlineNumber } from '../../shared/today-headline.ts'
 
 export interface Normalised {
@@ -19,7 +20,7 @@ export interface Normalised {
   deduped: number
   /** Items cut for coming past the cap (amber ones before any red one): their kinds join `more`. */
   overflow: number
-  /** Costs nulled for a currency other than the brand's (the item stays). */
+  /** Costs nulled for a code that is no currency (the item stays). */
   costsRemoved: number
   /** Headline numbers nulled for not being one its kind can show (the item stays). */
   numbersRemoved: number
@@ -150,7 +151,7 @@ function normaliseIgnored(raw: unknown, counts: Normalised): unknown {
  * order: a red card is what needs a person now, so it is never the one dropped while an amber one stays. Tests pass a
  * smaller cap to reach it.
  */
-export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: number = ITEMS_MAX): Checked {
+export function normaliseResult(raw: unknown, itemsMax: number = ITEMS_MAX): Checked {
   if (!isObject(raw)) return { invalid: true }
   const counts: Normalised = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
   const fit = (v: unknown, max: number): unknown => {
@@ -210,8 +211,9 @@ export function normaliseResult(raw: unknown, brandCurrency: string, itemsMax: n
         counts.dropped += it.sources.length - kept10.length
         next.sources = kept10.map(s => (isObject(s) ? { ...s, ...('n' in s ? { n: fit(s.n, 40) } : {}), ...('text' in s ? { text: fit(s.text, CELL_MAX) } : {}) } : s))
       }
-      // The brand shows one currency (`s:currency`): a cost in another is nulled and counted, the item stays.
-      if (isObject(it.cost) && typeof it.cost.currency === 'string' && /^[A-Z]{3}$/.test(it.cost.currency) && it.cost.currency !== brandCurrency) {
+      // Any real currency stands: the store's own is what its reads show, whatever "Display currency" says, and Today
+      // formats each amount in its own and never adds two. An amount in a code with no known minor unit can't be read.
+      if (isObject(it.cost) && typeof it.cost.currency === 'string' && /^[A-Z]{3}$/.test(it.cost.currency) && currencyDigits(it.cost.currency) === undefined) {
         next.cost = null
         counts.costsRemoved++
       }

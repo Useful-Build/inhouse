@@ -9,7 +9,7 @@
 //   and `resolve` takes the generation the same way (`accountGen`). The dispatcher sends all three (hub-call.ts
 //   `expectFor`); the hub stops the send when the generation moved during the hold (a new sign-in or key) or a policy
 //   change since `policyRev` concerns this tool (a trust flip, a pause, a settings change, or this tool's own level or
-//   confirm; another tool's doesn't, hub/connections/record.ts `pinHolds`), never for a server's update to the tool
+//   confirm, but for Always allow, which only loosens; another tool's doesn't, hub/connections/record.ts `pinHolds`), never for a server's update to the tool
 //   alone (hub/connections/drift.ts).
 // - Arguments (S-39): at most 256 KB of JSON, 16 levels and 5,000 values, no direction controls, tag characters or other
 //   format characters (the two joiners are allowed in values), no `__proto__`, `constructor` or `prototype` key, or the
@@ -28,16 +28,15 @@ import { MCP_TITLE_MAX, plainTitle } from '../../../shared/call-words.ts'
 export { MCP_TITLE_MAX }
 
 /**
- * The card's words (server words only): the tool's name said as plain words, the connection's name (our words), how
- * many records the call carries when that's clear, and every argument as a name and a value. No argument's text and
+ * The card's words (server words only): the tool's name said as plain words, the connection's name (our words), and every argument as a name and a value. No argument's text and
  * nothing from the server's description ever reaches the title (N44): both are written by the model or the vendor, and
  * a title is what the person reads first when deciding. Kept here, beside the entry, as every operation keeps its
  * card's words: words.ts would pull the outbox's SQL into the e2e project.
  */
 export const MCP_CARD = {
-  /** "Create 14 catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
-  title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string, args: Record<string, unknown>) =>
-    plainTitle(tool.name, connection, args) ?? `Use ${tool.hubName} in ${connection}`,
+  /** "Create catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
+  title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string) =>
+    plainTitle(tool.name, connection) ?? `Use ${tool.hubName} in ${connection}`,
   /** A call with no arguments says so in plain words, so the card never looks cut. */
   noArguments: 'This tool takes no inputs.',
 } as const
@@ -131,7 +130,7 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   unitsLabel: 'calls',
   itemLine(a, f) {
     const { c, t } = named(f, a)
-    return `${MCP_CARD.title(t, c.label, a.arguments)}: ${argumentLines(a.arguments).join('; ')}`
+    return `${MCP_CARD.title(t, c.label)}: ${argumentLines(a.arguments).join('; ')}`
   },
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true },
   memberMay: false,
@@ -141,6 +140,6 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   defaults: { grant: null },
   card(a, f) {
     const { c, t } = named(f, a)
-    return { title: MCP_CARD.title(t, c.label, a.arguments), lines: argumentLines(a.arguments) }
+    return { title: MCP_CARD.title(t, c.label), lines: argumentLines(a.arguments) }
   },
 }

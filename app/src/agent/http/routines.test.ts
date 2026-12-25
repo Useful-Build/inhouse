@@ -51,6 +51,8 @@ describe('the client: routines', () => {
     expect(agent.read().resources.routines).toEqual({ status: 'ready' })
     expect(agent.getSnapshot().toggles).toMatchObject({ 'r:rt_a': true, 'r:rt_b': false })
     expect(agent.getSnapshot().routinesDeleted).toEqual({ rt_gone: true })
+    // The page lists them, so one can be restored after its Undo has gone.
+    expect(agent.read().deletedRoutines?.map(r => r.id)).toEqual(['rt_gone'])
   })
 
   test('a settings reload keeps the routines\' switches', async () => {

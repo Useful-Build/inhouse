@@ -126,6 +126,10 @@ describe('inputs outside the regexes are invalid_args at the gateway', () => {
     ['returns_search', { first: 6 }],
     ['products_search', { text: 'stove" OR status:"draft' }],
     ['products_search', { text: '-stove' }],
+    ['products_search', { text: 'stove\\' }],
+    ['products_search', { text: 'stove\nlamp' }],
+    ['products_search', { text: 'stove\u202Elamp' }],
+    ['products_search', { text: 'S'.repeat(61) }],
     ['products_search', { stockBelow: 1.5 }],
     ['products_search', { status: 'unlisted' }],
     ['inventory_levels_get', { sku: 'a', productId: 'x' }],
@@ -134,5 +138,20 @@ describe('inputs outside the regexes are invalid_args at the gateway', () => {
     const before = sent
     expect(await callReadTool(deps, scope, name, args)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(sent).toBe(before)
+  })
+})
+
+describe('products_search takes any SKU or title fragment', () => {
+  it.each(['TEE_BLK_M', 'ABC/01', 'Tee (Black)', 'A+B#2:c*', 'Café crème, 250 ml', "Kid's 1.5L"])('%s is one quoted phrase', async text => {
+    const queries: unknown[] = []
+    const answer = dataClient({ shop: { currencyCode: 'USD' }, products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } })
+    const deps: GatewayDeps = {
+      registry: buildRegistry([shopifyConnector]),
+      isConfigured: () => true,
+      shopifyFor: () => ({ graphql: (document, variables, version) => (queries.push(variables?.query), answer.graphql(document, variables, version)) }),
+      nowMs: () => 0,
+    }
+    expect(await callReadTool(deps, { kind: 'server', job: 'test', requestId: 'req-1' }, 'products_search', { text })).toMatchObject({ ok: true })
+    expect(queries).toEqual([`"${text}"`])
   })
 })

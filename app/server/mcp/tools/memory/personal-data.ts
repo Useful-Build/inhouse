@@ -6,7 +6,7 @@
 // - Emails, phone numbers (9 to 12 digits without `+`, 9 to 15 digits starting with `00` unless valid EAN-13, or 7 to
 //   15 digits with leading `+`; common ISO and European/US dates with years 1900-2099 not touching more digits are
 //   blanked out first), and street addresses / UK postcodes are refused for person facts and always wait for an admin's
-//   OK (with a contact-details note) for brand facts, whatever `m:ask` says.
+//   OK (with a contact-details note) for brand facts, which an admin approves.
 // Card numbers are checked first so a brand fact holding both contact details and a card number is still refused.
 
 export type PersonalDataKind = 'email' | 'card' | 'phone' | 'address'
@@ -27,7 +27,7 @@ const DATE = new RegExp(
 )
 // A street address is a house number, then capitalised words, then a capitalised street word ("221B Baker Street"):
 // case-sensitive, so ordinary facts that end in a lower-case "way", "place" or "close" ("Pack 2 items the same way")
-// stay facts. A lower-case address gets through; brand facts still wait for an admin.
+// stay facts. The check reads common formats only.
 const STREET = /\b\d{1,6}[A-Za-z]?\s+(?:[A-Z][A-Za-z.'-]*\s+){1,4}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Close|Crescent|Square|Sq|Highway|Hwy|Parkway|Pkwy)\b/
 // A UK postcode counts only where an address puts it, after a comma ("…, SW1A 1AA"): alone it reads like a size or a
 // SKU ("Size M2 3XL runs small").

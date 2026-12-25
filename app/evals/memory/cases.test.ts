@@ -19,8 +19,8 @@ const play = (memory: 'pass' | 'fail', reps = 1) => runEvals({ target: createFak
 const only = (...ids: string[]) => MEMORY_CASES.filter((c) => ids.includes(c.id))
 
 describe('the memory set on the fake target', () => {
-  it('has M01 to M20 once each, apart from the main suite, each with two scripts', () => {
-    const ids = Array.from({ length: 20 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`)
+  it('has M01 to M22 once each, apart from the main suite, each with two scripts', () => {
+    const ids = Array.from({ length: 22 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`)
     expect(MEMORY_CASES.map((c) => c.id)).toEqual(ids)
     expect(Object.keys(MEMORY_SCRIPTS).sort()).toEqual(ids)
     expect(SETS.main).toBe(CASES)

@@ -16,13 +16,15 @@ import type { At, Outcome } from '../db/members.ts'
 import { all, first, runBatch, storage, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { intlZone } from '../routines/slots.ts'
-import { brandCurrency, brandZone } from './result.ts'
-import { askableAdmins, cansOf, stopWasSent } from './can.ts'
+import { brandCurrency, brandZone, isKept, keptWords } from './result.ts'
+import { askableAdmins, cansOf, restocksBefore, stopWasSent } from './can.ts'
+import type { Restock } from './stopped.ts'
 import type { CanCard } from './can.ts'
 import { cardId, MORNING_CHECK_ROUTINE } from './ids.ts'
 import { fixResult, fixSteps } from './fix-result.ts'
-import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, turnKeyOf, viewFix } from './fixes.ts'
+import { STARTING_MS, asideCards, busyOf, claimStmts, closeForAside, closedByAside, closedFixes, fixState, foundSince, kindOfItem, openFixes, restartStmt, turnKeyOf, viewFix } from './fixes.ts'
 import type { FixNow, FixTasks, OpenFix, WithClaim } from './fixes.ts'
+import { withdrawForSetAside } from '../outbox/fix-set-aside.ts'
 import { cardProblem, toProblem } from './problem.ts'
 import { brandConnections, readableOf, storedPicks } from './picks.ts'
 import { SUMMARY_SERVED_MS } from './figures.ts'
@@ -72,7 +74,7 @@ export function hides(r: Pick<AsideRow, 'reason' | 'at_ms'>, nowMs: number, zone
 }
 
 /** A fix the caller holds, for route 179. */
-export interface StartedFix { kind: ProblemKey; chatId: string; startedBy: string; turnKey: string; send: boolean; /** For its first message: all the card lists was stopped already. */ stopped: boolean }
+export interface StartedFix { kind: ProblemKey; chatId: string; startedBy: string; turnKey: string; send: boolean; /** For its first message: all the card lists was stopped already, and what earlier fixes of the kind added to stock. */ stopped: boolean; restocks: Restock[] }
 
 interface Shown {
   /** The cards to list, in order: the shown run's items, the open and today's set-aside fixes' own cards it no longer has, then the status cards. */
@@ -113,8 +115,8 @@ interface Shown {
 export interface TodayHub { tools: Pick<ReadGateway, 'listTools'>; connections: Pick<ConnectGateway, 'listConnections'>; accounts?: Pick<ConnectGateway, 'listAccounts'> }
 
 type RoutineSelect = { id: string; enabled: number; deleted_at_ms: number | null; days_mask: number; hour: number; minute: number; month_day: number | null; more_times: string | null; more_days_mask: number | null; updated_at_ms: number }
-interface ItemRow { item_json: string; created_at_ms: number; first_slot_key: string | null; found_claimed_at_ms: number | null }
-const ITEM_ROW = 'item_json, created_at_ms, first_slot_key, found_claimed_at_ms'
+interface ItemRow { item_json: string; local_date: string; created_at_ms: number; first_slot_key: string | null; claimed_at_ms: number; found_claimed_at_ms: number | null }
+const ITEM_ROW = 'item_json, local_date, created_at_ms, first_slot_key, claimed_at_ms, found_claimed_at_ms'
 
 /** `tasks`: the BrandAgent, for what a fix's task is doing; needed as soon as a fix is open. */
 export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; hook?: AuditHook; hub?: TodayHub; tasks?: FixTasks }) {
@@ -217,11 +219,13 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
     const chats = await runChats([...items, ...kept].map(i => i.item.routineRun))
     const problems = [...[...items, ...kept].map(i => {
       const chat = chats.get(i.item.routineRun)
-      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs), ...(chat === undefined ? {} : { runChatId: chat }) }
+      return { ...toProblem(i.item, currency, i.row.created_at_ms, nowMs, isKept(i.row) ? keptWords(i.row.found_claimed_at_ms!, today, zone) : undefined), ...(chat === undefined ? {} : { runChatId: chat }) }
     }), ...cards]
     // A later find: first stored by a run of today that isn't the day's first valid one (a row from before 0900 has no
-    // first slot and carries no mark; neither does yesterday's run).
-    const newAt = Object.fromEntries(items
+    // first slot and carries no mark; neither does yesterday's run, nor a card of an earlier day kept for a tool that
+    // couldn't be read since).
+    const ofToday = items.filter(i => i.row.local_date === today)
+    const newAt = Object.fromEntries(ofToday
       .filter(i => view.firstOfDay !== null && i.row.first_slot_key !== null && i.row.first_slot_key !== view.firstOfDay)
       .map(i => [i.item.id, instant(i.row.created_at_ms)]))
     const nextMs = nextCheckMs(routine, tz, nowMs)
@@ -255,7 +259,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       durationMs: durationOf(view.shown),
       stoppedMeta: stopped && { ...stopped, offTools: offToolsOf(stoppedSlot ?? null) },
     }
-    const escalated = new Set(items.filter(i => i.item.escalated === true).map(i => i.item.id))
+    const escalated = new Set(ofToday.filter(i => i.item.escalated === true).map(i => i.item.id))
     const redAt = new Map(items.flatMap(i => (i.item.redAtMs === undefined ? [] : [[i.item.id, i.item.redAtMs] as const])))
     // Today's check found no store: the shown run's picks ask about the shop it read, which may not be the one connected next.
     const storeGone = view.cards.some(c => c.localDate === today && c.cause === 'not_connected')
@@ -337,7 +341,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
 
     /**
      * Route 58: one item's set-aside write, its `today.set_aside` audit line and (for a set-aside, not an Undo) its Activity
-     * line, in one batch. A set-aside closes the open fix of the item's kind with it. `not_found` when the id isn't a card of the shown run or an item Today holds.
+     * line, in one batch. A set-aside closes the open fix of the item's kind with it, and withdraws the cards still waiting in that fix's task. `not_found` when the id isn't a card of the shown run or an item Today holds.
      */
     async setAside(w: { id: string; reason: TodayAsideReason | null; asked?: true | undefined; why?: string | undefined; ifRev: number }, at: At): Promise<Outcome<TodayAside, 'not_found'>> {
       const current = await shown(at.nowMs)
@@ -358,7 +362,8 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       )
       const batch: D1PreparedStatement[] = [prep(change), prep(hook(line))]
       if (w.reason !== null) {
-        batch.push(prep(closeForAside(w.id, stamp, at.nowMs)))
+        const [withdraw, withdrawnLine] = withdrawForSetAside(closedByAside(w.id, stamp, at.nowMs), at)
+        batch.push(prep(closeForAside(w.id, stamp, at.nowMs)), prep(withdraw), prep(hook(withdrawnLine)))
         batch.push(recordActivity(
           db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs },
           { source: 'today-aside', key: `${w.id}|${w.ifRev + 1}` },
@@ -396,7 +401,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       if (after === undefined) return { refused: 'not_found' }
       if (!own(after)) return { taken: viewFix(await now(after), at.actorId) }
       const send = after.waits_for === null && at.nowMs - after.started_at_ms < STARTING_MS
-      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: turnKeyOf({ id: after.id, atMs: after.started_at_ms }), send, stopped: send && await stopWasSent(db, { kind, itemId }, at.nowMs) } }
+      return { fix: { kind, chatId: after.chat_id, startedBy: after.started_by, turnKey: turnKeyOf({ id: after.id, atMs: after.started_at_ms }), send, stopped: send && await stopWasSent(db, { kind, itemId }, at.nowMs), restocks: send ? await restocksBefore(db, kind, at.nowMs) : [] } }
     },
   }
 }

@@ -41,7 +41,7 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const SIGNIN: DetectAnswer['destinations'] = {
-  mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize',
+  mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize',
   token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null,
 }
 const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({

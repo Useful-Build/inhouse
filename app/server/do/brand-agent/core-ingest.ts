@@ -8,7 +8,7 @@ import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
-import { activeRuns, chatSteps, runsHealth, traceOf } from './runs-read.ts'
+import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
@@ -16,9 +16,11 @@ import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallW
 import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
+import { jobOff } from './called-off.ts'
 import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
+import type { StartWithoutToken } from './run-start.ts'
 import { AgentCoreStart } from './core-start.ts'
 import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
@@ -26,12 +28,15 @@ import { setShortTitle } from '../../db/chats.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
+const GRACE_EVENTS: ReadonlySet<RunEvent['type']> = new Set(['checkpoint', 'mirror_error', 'released', 'file_refused', 'file_refused_more'])
+
 export class AgentCoreIngest extends AgentCoreStart {
   /** The live frames waiting on the stored lane (live-order.ts). */
   private readonly liveOrder = new LiveOrder()
 
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
   addPersonMessageHook(h: (chatId: string) => void): void { this.personMessageHooks.push(h) }
+  addSessionResetHook(h: (chatId: string) => void): void { this.sessionResetHooks.push(h) }
 
   // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
   // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never
@@ -59,12 +64,14 @@ export class AgentCoreIngest extends AgentCoreStart {
   protected endTurn(t: TurnRow, noCheckpointMeansDamage: boolean) {
     const now = this.d.now()
     if (noCheckpointMeansDamage && t.query_ran === 1 && t.saw_checkpoint === 0 && t.mirror_error === 0) {
-      // N4, the spike's variant A: a job turn killed after its checkpoint-to-be keeps the chat `resumable` at the
-      // checkpoint it started from (the store as it is; the next continuation resumes with the same `expect`). Every
-      // route of the attempt closes first, in this same step; anything else is `damaged`, as before.
+      // N4, the spike's variant A: a turn killed after its checkpoint-to-be keeps the chat `resumable` at the checkpoint
+      // it started from (the store as it is; the chat's next turn resumes with the same `expect`). Every route of the
+      // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
       if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
-      else this.damage(t)
+      // A person ended this turn before it took an answer in: the checkpoint it began from is as good as after a crash.
+      // `storeFinal` drops the session, or keeps it for the long job that lives in the chat.
+      else if (t.person_stop !== 1 || t.parts_n + t.steps_n > 0 || this.answeredCall(t.chat_id)?.person_stop !== 1) this.damage(t)
     }
     if (t.outcome === null) {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
@@ -106,6 +113,20 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.emit(t.run_id, null, { type: 'notice', code: 'session_damaged' })
   }
 
+  /**
+   * Whether the answer of this turn's chat to `questionId` may still act: the person hasn't stopped the calling turn, nor
+   * the answer's own (a Stop on a later turn that picked the call up marks that one too), and the answer's job wasn't
+   * cancelled. Only what came after the answer counts, so the turns before it aren't read: a person may answer a card that
+   * outlived an earlier Stop. Asked by a tool right before it does what the answer allowed (`library_delete`): an interrupt
+   * leaves the turn's tools reachable, and a call already past its token check goes on after a Stop.
+   */
+  answerStands(turnId: string, questionId: string): boolean {
+    const t = this.turn(turnId)
+    if (t === null || t.person_stop === 1) return false
+    const answer = this.byKey(t.chat_id, resumeKeyOf(questionId))
+    return answer !== null && answer.person_stop !== 1 && !jobOff(this.sql, answer.job_id)
+  }
+
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */
   leaseTask(turnId: string): Promise<TaskResult> {
     return this.gate.leaseTask(turnId)
@@ -114,6 +135,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   // ---------- reads (routes 32, 33; the runs signal; runs-read.ts) ----------
 
   activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
+  failedTools(turnId: string): string[] { return failedTools(this.sql, turnId) }
   readTrace(id: string, scope: RunScope, asked: readonly number[] = []): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets, asked) }
   /** Route 24's steps summaries (`chatSteps`), beside its runs. */
   chatSteps(chatId: string, scope: RunScope, before: number | null, rows: number): Record<string, StepsSummary> {
@@ -222,8 +244,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (ev.type === 'finished' && ev.structuredOutput !== undefined) {
       this.sql.exec('UPDATE turns SET structured_output_json = ? WHERE turn_id = ? AND structured_output_json IS NULL', JSON.stringify(ev.structuredOutput), t.turn_id)
     }
-    // A fenced turn's grace keeps only what the session state needs (4.2.7).
-    if (t.fenced === 1 && ev.type !== 'checkpoint' && ev.type !== 'mirror_error' && ev.type !== 'released') return false
+    // A fenced turn's grace keeps only what the session state needs (4.2.7), and the files its runner then couldn't save
+    // (the fence closed their route), so the chat and the next turn are told of them.
+    if (t.fenced === 1 && !GRACE_EVENTS.has(ev.type)) return false
     switch (ev.type) {
       case 'started': progress(); return false
       case 'heartbeat': return false
@@ -387,6 +410,10 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.sql.exec('UPDATE turns SET saw_checkpoint = 1 WHERE turn_id = ?', t.turn_id)
     const fresh = this.turn(t.turn_id)!
     if (fresh.mirror_error === 1) return
+    // A run that ended during start-up saves the session it resumed from: only a message past that holds what this start said.
+    const from = fresh.start_json === null ? null : (JSON.parse(fresh.start_json) as Pick<StartWithoutToken, 'expect'>).expect
+    const moved = cp.lastUuid !== null && cp.mainEntries > (from?.mainEntries ?? 0) && cp.lastUuid !== from?.lastUuid
+    if (moved) this.sql.exec('UPDATE turns SET held_prompt = 1 WHERE turn_id = ?', t.turn_id)
     // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
     if (fresh.abandoned !== null) return
     if (cp.mainEntries === 0) {
@@ -402,11 +429,13 @@ export class AgentCoreIngest extends AgentCoreStart {
     const waitingJson = waiting
       ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
       : null
+    // The saved notes too: a session that didn't move holds what it held before, and one that began with this turn, none.
+    const notesStamp = moved ? fresh.notes_stamp : from ? before?.notes_stamp ?? null : null
     this.sql.exec(
       `UPDATE chat_state SET session = ?, session_id = ?, checkpoint_main_entries = ?, checkpoint_last_uuid = ?,
-        checkpoint_last_uuid_index = ?, waiting_json = ? WHERE chat_id = ?`,
+        checkpoint_last_uuid_index = ?, waiting_json = ?, notes_stamp = ? WHERE chat_id = ?`,
       waiting ? 'waiting' : 'resumable', fresh.session_id, cp.mainEntries, cp.lastUuid, cp.lastUuidIndex,
-      waitingJson, t.chat_id)
+      waitingJson, notesStamp, t.chat_id)
     // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
     // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
     // same wait (the event, then `released`) schedules nothing.
@@ -456,7 +485,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.gate.stopWaiters(t.turn_id)
     if (!hold) {
       this.toolTimes(t.turn_id, ev.timing)
-      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing)))
+      // It asked a question, not answered already: what's queued behind it waits with the chat (`advance`), and an open tab says so.
+      const waits = t.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionIdOf(t.turn_id))) === null
+      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing), waits))
     }
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
   }

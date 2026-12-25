@@ -39,6 +39,7 @@ import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
 import { closedEntryFor } from '../../shared/catalog'
+import { mixedLoginServer } from '../../shared/login-server'
 import { challengeScope, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, scopesFrom, scopeTokens, eventSplitter, withOfflineAccess } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
@@ -422,8 +423,10 @@ async function signInKind(run: Run, target: URL, refusal: Extract<Verdict, { v: 
   // PKCE S256 must be listed: a login server offering plain alone is never signed in to (oauth/flow.ts refuses it too).
   if (!Array.isArray(doc.code_challenge_methods_supported) || !doc.code_challenge_methods_supported.includes('S256')) throw new Stop('metadata_unreadable')
 
-  const authorize = namedAddress(doc.authorization_endpoint, true)
-  const token = namedAddress(doc.token_endpoint, true)
+  const authorize = namedAddress(doc.authorization_endpoint, true)!
+  const token = namedAddress(doc.token_endpoint, true)!
+  // The person consents at the authorize address: a known login server's page goes only with the addresses that belong with it.
+  if (mixedLoginServer({ mcp: target.href, issuer: issuerRaw, authorize, token })) throw new Stop('metadata_mismatch')
   const registration = namedAddress(doc.registration_endpoint, false)
   // A reviewed server whose metadata names no revocation endpoint may name its own (Slack's `auth.revoke`, manifests/types.ts).
   const revoke = namedAddress(doc.revocation_endpoint, false) ?? namedAddress(manifest?.bearerRevoke, false)

@@ -466,6 +466,36 @@ describe('test 6, since M2-N: a listed channel is a proposal through the outbox,
     }
   })
 
+  describe("a team routine's post that can't go to Slack", () => {
+    /** A run of a team routine: its chat is the system's, and its slot says whose routine it is. */
+    async function routineRun(creator: string): Promise<string> {
+      const id = `rt_${uniq()}`, chatId = await chat(SYSTEM_MEMBER_ID)
+      await db.prepare(`INSERT INTO routines (id, origin, kind, name, instruction, days_mask, hour, minute, missed, need, enabled, creator_id, checked_until_ms, created_at_ms, updated_at_ms, rev)
+        VALUES (?, 'team', 'agent', 'Stock report', 'Report the stock', 127, 9, 0, 'skip', 0, 1, ?, 1, 1, 1, 1)`).bind(id, creator).run()
+      await db.prepare(`INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms)
+        VALUES (?, ?, 'scheduled', '2026-06-01', '09:00', 'UTC', 1, 2, 'started', ?, ?, 'p', '{}', 1, ?, 1)`).bind(`${id}|2026-06-01|09:00`, id, chatId, `k_${id}`, creator).run()
+      return chatId
+    }
+    const refusing = (reason: string) => fakeLeg(() => ({ kind: 'refused', reason, text: 'outbox words' })).leg
+
+    it.each([['over_ceiling', 'slack_off'], ['account_unavailable', 'slack_unavailable']])("refused as %s, it reaches its creator's bell and no one else's", async (refused, reason) => {
+      const t = await scene()
+      const creator = await member()
+      const text = `report ${uniq()}`
+      const out = await notifyAgent(ctxOf(refusing(refused), t.nowMs), { ...scopeOf(t), memberId: SYSTEM_MEMBER_ID, chatId: await routineRun(creator) }, msg({ text }))
+      expect(out.recipients).toMatchObject([{ kind: 'bell', to: '#ops-alerts', bell: creator, outcome: 'posted', detail: 'channel_to_bell', refusal: { reason } }])
+      expect((await notices('1 = 1')).filter(r => r.body?.includes(text)).map(r => [r.audience, r.audience_member_id])).toEqual([['member', creator]])
+    })
+
+    it('a creator who is no longer here: refused owner_inactive, and no bell gets it', async () => {
+      const t = await scene()
+      const text = `report ${uniq()}`
+      const out = await notifyAgent(ctxOf(refusing('over_ceiling'), t.nowMs), { ...scopeOf(t), memberId: SYSTEM_MEMBER_ID, chatId: await routineRun(await member('person', 'removed')) }, msg({ text }))
+      expect(out.recipients).toMatchObject([{ kind: 'slack', outcome: 'refused', refusal: { reason: 'owner_inactive' } }])
+      expect((await notices('1 = 1')).filter(r => r.body?.includes(text))).toEqual([])
+    })
+  })
+
   it('Slack unavailable or no one to approve it: each also reaches the bell instead, with its own words; a call not admitted is refused', async () => {
     const cases: [string, string, string][] = [
       ['account_unavailable', 'slack_unavailable', 'Slack isn’t connected or is paused right now, so it went to the bell, not Slack.'],
@@ -658,7 +688,7 @@ describe('test 11: sendSystemNotice', () => {
     expect((await lines(since)).length).toBe(2)
   })
 
-  it('an alerts copy of any kind but approval_waiting or routine_failed is invalid_args, with no row and no hub call', async () => {
+  it('an alerts copy of any kind but approval_waiting, routine_failed or spend_alert is invalid_args, with no row and no hub call', async () => {
     const s = await scene()
     const { delivery, calls } = fakeDelivery()
     const before = (await sends('1 = 1')).length
@@ -668,7 +698,7 @@ describe('test 11: sendSystemNotice', () => {
     }
     expect(calls).toEqual([])
     expect((await sends('1 = 1')).length).toBe(before)
-    // routine_failed is the other one allowed.
+    // routine_failed is allowed too, as is spend_alert (its post: usage/spend-alert.test.ts).
     const ok = await sendSystemNotice(env1(delivery), { key: `k:${uniq()}`, source: 'routines', kind: 'routine_failed', to: { alertsChannel: true }, link: { kind: 'today' } }, { nowMs: s.nowMs })
     expect(ok).toEqual({ ok: true, recipients: [{ kind: 'slack', to: 'alerts', outcome: 'posted' }] })
     expect(calls.map(c => c.req.title)).toEqual(['A routine failed'])
@@ -692,7 +722,7 @@ describe('test 11: sendSystemNotice', () => {
       ['approval_waiting', 'Approval waiting'], ['approval_lapsed', 'Approval sent back'], ['approval_sent', 'Approved action sent'],
       ['approval_failed', "An approved action didn't go out"], ['needs_check', 'A send needs a check'], ['approval_expired', 'An approval expired'],
       ['restore_reconciled', 'Sends checked after a restore'], ['question_waiting', 'A question is waiting'], ['question_closed', 'A question was closed'],
-      ['question_asked', 'A question is waiting'],
+      ['question_asked', 'A question is waiting'], ['spend_alert', 'Monthly spending reached your alert level'],
     ]
     for (const [kind, title] of TITLES) {
       const p = await member()
@@ -756,8 +786,13 @@ describe("the eleven template rows in P4's table (revision 3.3)", () => {
       ['approval_waiting', 'Approval waiting', 300], ['approval_lapsed', 'Approval sent back', 300], ['approval_sent', 'Approved action sent', 300],
       ['approval_failed', "An approved action didn't go out", 300], ['needs_check', 'A send needs a check', 300], ['approval_expired', 'An approval expired', 300],
       ['restore_reconciled', 'Sends checked after a restore', 300], ['question_waiting', 'A question is waiting', 300], ['question_closed', 'A question was closed', 300],
+      ['memory_decided', 'An admin decided on your team memory', 2400],
+      ['spend_alert', 'Monthly spending reached your alert level', 300],
     ]
     for (const [template, title, max] of ROWS) expect([NOTICE_TEMPLATES[template]?.text, NOTICE_TEMPLATES[template]?.body?.max], template).toEqual([title, max])
+    // Team memory's notice to the admins is its title alone.
+    expect(NOTICE_TEMPLATES.memory_waiting).toMatchObject({ text: 'Team memory is waiting for approval', fields: {} })
+    expect(NOTICE_TEMPLATES.memory_waiting).not.toHaveProperty('body')
     // Every other row with a body is Stage 1 M1-B's stopped-job notice (bell only; its line is the server's own).
     expect(Object.entries(NOTICE_TEMPLATES).filter(([, t]) => t.body).map(([k]) => k).sort()).toEqual([...ROWS.map(([k]) => k), 'job_stopped'].sort())
   })

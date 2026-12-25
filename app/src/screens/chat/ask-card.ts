@@ -3,7 +3,7 @@
 // them. Which buttons show follows the card's `can`, which is for display: the server checks every answer again.
 import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, AnswerCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, SENT_TEXT } from '../../../shared/contract/action-states'
+import { FAILED_TEXT, NEEDS_CHECK, NOT_RUN, partOnly, SENT_TEXT } from '../../../shared/contract/action-states'
 import { NOT_SENT, WHAT_YOU_GET } from '../../../shared/purchase-order'
 import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
@@ -92,8 +92,9 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     case 'sending': return card.purchaseOrder ? 'Being made' : 'Going out now'
     // A batch some of whose items didn’t go out is partly done, not done.
     // A connected tool that answered with an error did nothing the person can count on.
-    case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : card.partDone || card.batch?.failedCount ? 'Partly done' : 'Done'
-    case 'failed': return card.steps ? stoppedAt(card.steps) : card.purchaseOrder ? 'Not made' : "Didn't go out"
+    case 'sent': return card.purchaseOrder ? 'Approved' : card.toolError ? "Didn't work" : partOnly(card) ? 'Partly done' : 'Done'
+    // A person said the unclear orders of a call didn't go out; some of the others had.
+    case 'failed': return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : card.purchaseOrder ? 'Not made' : "Didn't go out"
     // What was done is known; it only waits for the person to see it.
     case NEEDS_CHECK: return card.steps ? stoppedAt(card.steps) : card.partDone ? 'Partly done' : 'Needs a check'
     case 'undone': return 'Taken back'
@@ -104,15 +105,15 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
 }
 
 /**
- * How the kicker reads by state: a card that went out is good, one that went out in part (a batch with failed items) is
+ * How the kicker reads by state: a card that went out is good, one that went out in part (a batch not all of whose items went out) is
  * amber ("Partly done" isn't a success), one that didn't go out or didn't work is bad, one that needs a check warns; the rest are quiet.
  */
 export type KickerTone = 'good' | 'part' | 'bad' | 'warn' | 'mute'
 export function kickerTone(card: Pick<ActionCard, 'state' | 'batch' | 'toolError' | 'partDone' | 'steps'>): KickerTone {
   switch (card.state) {
-    case 'sent': return card.toolError ? 'bad' : card.partDone || card.batch?.failedCount ? 'part' : 'good'
+    case 'sent': return card.toolError ? 'bad' : partOnly(card) ? 'part' : 'good'
     // A fix that stopped after some of it was done is done in part, not failed whole.
-    case 'failed': return card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
+    case 'failed': return card.partDone || card.steps?.items.some(s => s.state === 'done' || s.partDone) ? 'part' : 'bad'
     case NEEDS_CHECK: return 'warn'
     default: return 'mute'
   }
@@ -131,10 +132,11 @@ export function factsOf(card: ActionCard): string[] {
   return facts
 }
 
-/** The server's words for what came of it (its "Sent. 447 of 450 went out" has no closing full stop), then how many of a batch didn’t go out. */
+/** The server's words for what came of it (its "Sent. 447 of 450 went out" has no closing full stop), then how many of a batch didn’t go out and how many never ran. */
 export function resultText({ result, batch }: Pick<ActionCard, 'result' | 'batch'>): string | null {
-  const failed = batch?.failedCount
-  return failed ? `${(result ?? 'Sent').replace(/\.$/, '')}. ${fmtCount(failed, display())} didn’t go out.` : result ?? null
+  const { failedCount: failed, notRunCount: notRun } = batch ?? {}
+  if (!failed && !notRun) return result ?? null
+  return [`${(result ?? 'Sent').replace(/\.$/, '')}.`, ...(failed ? [`${fmtCount(failed, display())} didn’t go out.`] : []), ...(notRun ? [`${fmtCount(notRun, display())} didn’t run.`] : [])].join(' ')
 }
 
 /** How a card that did nothing ends its line: a purchase order is made in Inhouse, so it never "goes out". */
@@ -337,15 +339,19 @@ export type Phase = 'wait' | 'going' | 'done'
 export const phaseOf = (card: Pick<ActionCard, 'state'>): Phase =>
   card.state === 'waiting' ? 'wait' : card.state === 'approved' || card.state === 'sending' ? 'going' : 'done'
 
+/** Where some of what goes out waits: behind the card's Show more, or folded in place behind Show all. */
+export type Hides = 'more' | 'all' | false
+
 /** Under Approve on a card that holds nothing but ids: it can't claim to show what goes out. */
 const POINTER_CAPTION = "It goes out now. This card only shows an id, so ask what it's for if you're not sure."
 
 /**
  * The caption under the answers: what the answer you're on does, in fixed words. Always allow's says what it covers, in
  * the server's own words (`alwaysCovers`), after a bold `lead` ("Always allow covers "). Throws on a key no answer has, so
- * an answer never shows without its sentence.
+ * an answer never shows without its sentence. With `hides`, Approve's says where the rest is: "exactly as shown" is only
+ * for a card that shows it all.
  */
-export function captionOf(card: ActionCard, key: string): { lead: string; text: string } {
+export function captionOf(card: ActionCard, key: string, hides: Hides = false): { lead: string; text: string } {
   const plain = (text: string) => ({ lead: '', text })
   if (card.purchaseOrder) {
     switch (key) {
@@ -359,7 +365,16 @@ export function captionOf(card: ActionCard, key: string): { lead: string; text: 
   switch (key) {
     case 'always': return card.alwaysCovers !== undefined ? { lead: `${alwaysLabel(card)} covers `, text: card.alwaysCovers } : plain("Your Inhouse agent won't ask next time.")
     case 'once': return plain('Just this one. It asks again next time.')
-    case 'approve': return plain(card.steps ? 'The steps run in order and stop if one fails.' : spendCaption(card) ?? (isUnreviewed(card) && onlyPointers(card.lines) ? POINTER_CAPTION : card.batch ? `Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.` : 'It goes out now, exactly as shown.'))
+    case 'approve': {
+      if (card.steps) return plain('The steps run in order and stop if one fails.')
+      const rest = hides === 'more' ? 'The rest of what it sends is behind Show more.' : hides === 'all' ? 'Press Show all to see the rest.' : null
+      const spend = spendCaption(card)
+      // A call that only may spend still says where the rest of it is.
+      if (spend !== null) return plain(card.spend?.maybe && rest !== null ? `${spend} ${rest}` : spend)
+      if (isUnreviewed(card) && !hides && onlyPointers(card.lines)) return plain(POINTER_CAPTION)
+      if (card.batch) return plain(`Sends the ${itemsText(card.batch)} on this card. Any that arrive later wait for their own approval.`)
+      return plain(rest !== null ? `It goes out now. ${rest}` : 'It goes out now, exactly as shown.')
+    }
     case 'level': {
       if (!card.levelTool) throw new Error('A level answer on a card with no levelTool')
       return plain(`Approves this use and sets ${card.levelTool.name} to Always allow.`)

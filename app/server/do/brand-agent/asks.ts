@@ -6,15 +6,16 @@
 //    recorded here with its deadline, so a waiter that dies is noticed.
 //  - Who tells the agent the result (`outbox_actions.report`, the functions below): `tool` (the waiter returned it inline),
 //    `later` (it couldn't, so a resume turn will), `resume` (a resume turn was claimed and is submitted with the key
-//    `act_<id>`) or `none` (no one to tell: the chat deleted, the asker removed, the job cancelled). A doubled report is
-//    harmless; a missing one is not. The rules:
+//    `act_<id>`) or `none` (no one to tell: the chat deleted, the asker removed, the asking turn stopped by its person, the
+//    job cancelled). A doubled report is harmless; a missing one is not. The rules:
 //     * the waiter claims `tool` only from NULL and only while the asking turn is live, and checks again after the write:
 //       a turn that died in between flips the row to `later`;
 //     * a waiter that returns without a final state writes `later`;
-//     * a turn that ends any way but `done` flips its `tool` rows to `later` (its answer may never have reached the model);
+//     * a turn that ends any way but `done` flips its `tool` rows to `later` (its answer may never have reached the model),
+//       but the ones delivered to a turn that ended at its own limit with its session saved: that session holds them;
 //     * when an action is final, `action-deliver:<id>` claims `resume` when the report is `later`, or NULL with the asking
 //       turn gone, or `tool` whose waiter died without returning the result; and submits one turn into the chat. A
-//       refused submit is tried again later with the same key.
+//       refused submit is tried again later with the same key; one refused for a damaged session waits for Start fresh.
 //  The resume turn's text comes from the action texts port (`ActionTexts`, wired by M2-G): while it is null no resume
 //  turn is sent, and the report stays `later` or NULL; the sweep picks such rows up again once it is wired.
 //  M2-G (from #444's review): a resume turn goes in whenever the chat and its owner are there, even when the asking
@@ -22,7 +23,9 @@
 //  action that turn asked about or waited on, not only the ones it first made.
 import { sweepToolConnections } from './connections-sync.ts'
 import type { ActionState } from '../../../shared/contract/actions.ts'
+import { composeTurnPrompt } from '../../../shared/contract/runs.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
+import { PROMPT_MAX_CHARS } from '../../../shared/protocol/index.ts'
 import { isCeilingOperation, OWN_OPERATION } from '../../../shared/packs/installed.ts'
 import { ORDERS_ON } from '../../stock/on-order.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
@@ -30,21 +33,28 @@ import { all, first, stmt } from '../../db/sql.ts'
 import type { StoredCard } from '../../outbox/card.ts'
 import { laterItemsWait } from '../../outbox/batch/answer.ts'
 import { stepsTitle } from '../../outbox/group/card.ts'
-import { cardRow, stepsOfOne } from '../../outbox/group/read.ts'
+import { cardRow, cardRows, stepsOfOne } from '../../outbox/group/read.ts'
 import type { StepRow } from '../../outbox/group/read.ts'
 import { FINAL_STATES } from '../../outbox/sql.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../../permissions/members-approve.ts'
 import type { OutboxActionRow, OutboxReport } from '../../outbox/types.ts'
 import { failedForAgent, partForAgent } from '../../outbox/words.ts'
+import { changeAskedWords } from '../../prompt/change-asked.ts'
+import { JOB_NOTE_PREFIX } from '../../prompt/job.ts'
+import { ORDER_NEXT, outcome } from '../../prompt/outcome.ts'
+import { stepsWords } from '../../prompt/steps.ts'
 import { fixResumeNote } from '../../today/fix-close.ts'
 import { settleActionNotices } from '../../notices/settle.ts'
 import { safeError } from '../../safe-error.ts'
 import { SLACK_CARD_KIND, slackCardTask } from '../../slack/cards.ts'
 import { inSlack } from '../../slack/shared.ts'
-import type { AgentCore } from './core.ts'
+import type { AgentCore, TurnRow } from './core.ts'
 import { admitAction, pruneInvocations, turnProposed } from './invocations.ts'
+import { actionOff, askersOf, calledOffAt, createOwedTable, fitOwed, markTold, owe, owedIn, pruneOwed, resumeKey, resumeKeyParts, toldBy, turnOff, unowe } from './called-off.ts'
+export { resumeKey, resumeKeyParts } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { AdmitRefusal, Admitted } from './invocations.ts'
+import type { StoredAttachment } from './run-start.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { AskWaitAnswer, Refusal, SubmitTurn } from './ports.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
@@ -79,16 +89,6 @@ export const ASKS_SWEEP_KIND = 'asks-sweep'
 export const deliverTaskId = (actionId: string): string => `${DELIVER_KIND}:${actionId}`
 export const turnEndTaskId = (turnId: string): string => `${TURN_END_KIND}:${turnId}`
 /**
- * A resume turn's key: one per action and try, so a retried submit answers the same turn. The first try is `act_<id>`;
- * a try cancelled before it started (below) is followed by `act_<id>-<n>`.
- */
-export const resumeKey = (actionId: string, n = 0): string => (n === 0 ? `act_${actionId}` : `act_${actionId}-${n}`)
-/** The action and try a resume key names, or null. */
-export function resumeKeyParts(key: string): { actionId: string; n: number } | null {
-  const m = /^act_(ac_[A-Za-z0-9_-]{22})(?:-([1-9][0-9]?))?$/.exec(key)
-  return m ? { actionId: m[1]!, n: m[2] === undefined ? 0 : Number(m[2]) } : null
-}
-/**
  * Why a resume turn may be cancelled before it starts and still be owed: the brand was paused, the pool was full, or the
  * chat began waiting on a question while it was queued (`session_unusable`, as a job's continuation, jobs/rules.ts). Any
  * other cancel (the chat deleted, the member removed, the spending cap) is final. From #444's re-check (Fable, Neon).
@@ -113,6 +113,8 @@ export interface ReportRow {
   chatId: string
   askedBy: string
   jobId: string | null
+  /** When its approver sent it back for a change ("Change something"); absent for any other answer. */
+  changeAtMs?: number
 }
 
 /** The report column's store: D1's `outbox_actions` in the product (`d1Reports`), a map in the property test. */
@@ -122,12 +124,15 @@ export interface ReportStore {
   set(actionId: string, to: OutboxReport, from: readonly (OutboxReport | null)[]): Promise<boolean>
 }
 
+const changeAt = (r: Pick<OutboxActionRow, 'state' | 'change_note' | 'final_at_ms'>): Pick<ReportRow, 'changeAtMs'> =>
+  r.state === 'denied' && r.change_note !== null && r.final_at_ms !== null ? { changeAtMs: r.final_at_ms } : {}
+
 export function d1Reports(db: D1Database): ReportStore {
   return {
     async read(actionId) {
       // A whole fix is reported once, by its card, when its last step ends.
       const r = await cardRow(db, actionId)
-      return r && { id: r.id, state: r.state, report: r.report, turnId: r.turn_id, chatId: r.chat_id, askedBy: r.asked_by, jobId: r.job_id }
+      return r && { id: r.id, state: r.state, report: r.report, turnId: r.turn_id, chatId: r.chat_id, askedBy: r.asked_by, jobId: r.job_id, ...changeAt(r) }
     },
     async set(actionId, to, from) {
       const nullable = from.includes(null)
@@ -166,15 +171,18 @@ export interface DeliverFacts {
   nowMs: number
   turnLive(turnId: string): boolean
   wait(actionId: string): WaitRecord | null
-  /** No one to tell: the chat deleted or missing, the asker removed, the action's job cancelled. */
+  /** No one to tell: the chat deleted or missing, the asker removed, the asking turn stopped or its job cancelled. */
   gone(row: ReportRow): Promise<boolean>
   /** Whether resume turns are on (the action texts port is wired, M2-G). */
   resumes: boolean
-  /** Submits the resume turn with the key `act_<id>`. `retry`: refused for now, try again with the same key. */
-  submitResume(row: ReportRow): Promise<'submitted' | 'retry' | 'gone'>
+  /**
+   * Submits the resume turn with the key `act_<id>`. `retry`: refused for now, try again with the same key. `parked`:
+   * refused until the person starts the chat fresh, which delivers it again (`onSessionReset`).
+   */
+  submitResume(row: ReportRow): Promise<'submitted' | 'retry' | 'parked' | 'gone'>
 }
 
-export type DeliverOutcome = 'not_final' | 'reported' | 'waiting_turn' | 'waiting_waiter' | 'none' | 'off' | 'submitted' | 'retry'
+export type DeliverOutcome = 'not_final' | 'reported' | 'waiting_turn' | 'waiting_waiter' | 'none' | 'off' | 'submitted' | 'retry' | 'parked'
 
 /**
  * One delivery pass for one action (the `action-deliver` task). Safe to run any number of times: every change is a
@@ -211,13 +219,13 @@ export async function deliverReport(f: DeliverFacts, actionId: string): Promise<
     await f.store.set(actionId, 'none', ['resume'])
     return { outcome: 'none' }
   }
-  return { outcome: 'submitted' }
+  return { outcome: r }
 }
 
-/** A turn's end: its `tool` rows flip to `later` unless it ended `done`. Returns the turn's actions, for delivery. */
-export async function turnEndedReports(store: ReportStore, actionIds: readonly string[], outcome: string | null): Promise<void> {
+/** A turn's end: its `tool` rows flip to `later` unless it ended `done`, or its saved session holds the result (`kept`). */
+export async function turnEndedReports(store: ReportStore, actionIds: readonly string[], outcome: string | null, kept: (actionId: string) => boolean): Promise<void> {
   if (outcome === 'done') return
-  for (const id of actionIds) await store.set(id, 'later', ['tool'])
+  for (const id of actionIds) if (!kept(id)) await store.set(id, 'later', ['tool'])
 }
 
 // ---------- the action texts port ----------
@@ -234,7 +242,7 @@ export async function turnEndedReports(store: ReportStore, actionIds: readonly s
 export interface ActionTexts {
   /** A whole fix's one resume turn, once any step of it ran: every step's outcome. `cardId`: null when the resume can't read the card (`readable`). */
   steps(p: { title: string; steps: readonly StepRow[]; cardId: string | null }): string
-  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; laterWait: boolean; order?: boolean }): string
+  result(p: { title: string; lines: string[]; state: ActionState; result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin?: boolean; laterWait: boolean; order?: boolean }): string
 }
 
 /**
@@ -242,17 +250,40 @@ export interface ActionTexts {
  * closed code), and where the tool's own answer can be read. That answer is outside data, so it never rides in the
  * resume's text (the turn's own words): `approval_get` returns it framed and captured as that connection's
  * (egress/actions.ts `sentResult`, the waiter's envelope), to the person who asked only, so the resume points there only
- * when it runs as them, and otherwise says it can't be read.
+ * when it runs as them, and otherwise says it can't be read. `byAdmin`: an admin answers the card, not the person who asked.
  */
-export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null } {
+export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operation' | 'result_json' | 'asked_by' | 'error_code' | 'change_note' | 'approver_kind'>, owner: string): { result: string | null; toolError: boolean; answerId: string | null; failCode: string | null; failReason: string | null; part: string | null; readable: boolean; changeNote: string | null; byAdmin: boolean } {
   const readable = owner === row.asked_by
+  const byAdmin = row.approver_kind === 'admins'
   const failed = { failCode: row.state === 'failed' ? row.error_code : null, failReason: row.state === 'failed' ? failedForAgent(row.result_json) : null }
-  const part = row.state === 'sent' ? partForAgent(row.result_json) : null
-  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note }
+  const part = row.state === 'needs_check' ? null : partForAgent(row.state, row.result_json)
+  if (row.state !== 'sent' || row.result_json === null) return { result: null, toolError: false, answerId: null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
   const sent = JSON.parse(row.result_json) as { ref?: string; result?: unknown; toolError?: unknown }
   const answered = row.operation === MEMBERS_APPROVE_OPERATION && typeof sent.result === 'string' && readable
-  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note }
+  return { result: sent.ref ?? null, toolError: sent.toolError === true, answerId: answered ? row.id : null, ...failed, part, readable, changeNote: row.change_note, byAdmin }
 }
+
+/**
+ * What came of a called-off action, in the sentence the resume turn's note opens with (prompt/actions.ts `ACTION_TEXTS`),
+ * without what follows it there: the note says to carry on with the task, which the person ended. `steps`: a whole fix's.
+ * One still waiting names its approval, so the agent can look at it before it asks again. A change its approver asked for
+ * is said with it (`laterWait`: as `changeAskedWords`').
+ */
+function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: string, laterWait: boolean): string {
+  const { result, toolError, failCode, failReason, part, readable, changeNote, byAdmin } = resumeFacts(row, owner)
+  const cards = (steps ?? [row]).map(s => JSON.parse(s.card_json) as StoredCard)
+  const title = steps === null ? cards[0]!.title : stepsTitle(steps.length, cards.map(c => c.label))
+  const came = part !== null ? 'was only partly done'
+    : outcome(row.state, result, toolError, failReason === null ? failCode : null, row.operation === OWN_OPERATION, byAdmin).replace(`. ${ORDER_NEXT}`, '')
+      + (row.state === 'waiting' && readable ? ` (approval_id: ${row.id})` : '')
+  return steps !== null && (row.state === 'sent' || row.state === 'failed')
+    ? `A fix you asked for as one card has a result: "${title}". ${stepsWords(steps, readable ? row.id : null)}`
+    : [`An action you asked for earlier has a result: "${title}" ${came}.`, failReason, part, changeNote === null ? null : changeAskedWords(changeNote, laterWait)].filter(w => w !== null).join(' ')
+}
+
+/** The same in a turn's line: with no square bracket or line break, as a title holds words the agent chose, and could otherwise end this line and open another. */
+export const owedWords = (...of: Parameters<typeof cameOf>): string =>
+  cameOf(...of).replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
 
 export interface AsksDeps {
   /** Null: no resume turn is sent (M2-G wired it, compose.ts). */
@@ -286,6 +317,7 @@ export function createAskTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS ask_parts (turn_id TEXT NOT NULL, action_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
     PRIMARY KEY (turn_id, action_id))`)
   sql.exec('CREATE TABLE IF NOT EXISTS ask_seen (action_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, at_ms INTEGER NOT NULL)')
+  createOwedTable(sql)
 }
 
 /** The core's parts the asks use (core.ts). */
@@ -337,6 +369,9 @@ export class Asks {
       added = this.p.core.askPart(turnId, actionId)
       if (!added) sql.exec('DELETE FROM ask_parts WHERE turn_id = ? AND action_id = ?', turnId, actionId)
     }
+    // Filed just after a Stop: owed from now, so a turn that starts before it settles hears of it.
+    const t = this.p.core.turn(turnId)
+    if (t !== null && actionOff(sql, actionId, { turnId, jobId: t.job_id })) owe(sql, t.chat_id, actionId, now)
     this.changed(actionId)
     return added
   }
@@ -422,7 +457,10 @@ export class Asks {
     const asked = this.p.sql.exec<{ action_id: string }>(
       'SELECT action_id FROM ask_parts WHERE turn_id = ? UNION SELECT action_id FROM ask_waits WHERE turn_id = ?', turnId, turnId).toArray().map(r => r.action_id)
     const ids = [...new Set([...made, ...asked])]
-    await turnEndedReports(d1Reports(this.p.db), ids, t?.outcome ?? null)
+    // Never a turn the server cut (`fenced`, the gate's spend limit too): a result on its way in may not have been saved.
+    const savedAtLimit = t !== null && t.outcome === 'failed' && (t.failure === 'max_turns' || t.failure === 'turn_budget')
+      && t.fenced === 0 && t.saw_checkpoint === 1 && t.mirror_error === 0
+    await turnEndedReports(d1Reports(this.p.db), ids, t?.outcome ?? null, id => savedAtLimit && this.wait(id)?.delivered === true)
     for (const id of ids) this.changed(id)
   }
 
@@ -461,6 +499,8 @@ export class Asks {
     }
     // The bell's notices that said this card waited turn read once it doesn't: every pass, so a retry finishes one that failed.
     if (await settleActionNotices(db, row, now)) this.p.core.changed(['notifications'], null)
+    // The same for one its asker never noted. Once final, `gone` says so.
+    if (!isFinal(row.state)) this.calledOff({ id: row.id, state: row.state, report: row.report, turnId: row.turn_id, chatId: row.chat_id, askedBy: row.asked_by, jobId: row.job_id })
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,
       turnLive: id => this.turnLiveNow(id),
@@ -474,17 +514,48 @@ export class Asks {
     return { done: true }
   }
 
-  /** No one to tell: the chat deleted or not there, the asker no longer an active member, the job cancelled. */
+  /** Route 49's reset (core.ts `addSessionResetHook`): the results its damaged session held back (`parked`) are delivered now. */
+  onSessionReset(chatId: string): void {
+    for (const r of this.p.sql.exec<{ action_id: string }>(
+      'SELECT DISTINCT p.action_id FROM ask_parts p JOIN turns t ON t.turn_id = p.turn_id WHERE t.chat_id = ?', chatId).toArray()) this.changed(r.action_id)
+  }
+
+  /**
+   * The job whose task the result carries on: the newest asking turn's that isn't called off. The action's own job is the
+   * one its first asking turn was in; a job's root turn asks before it becomes the job, so its actions name none, and the
+   * turn's own job stands in, or the job that turn was itself a resume of.
+   */
+  private jobOf(row: ReportRow): string | null {
+    const asking = askersOf(this.p.sql, row.id, row).find(t => !turnOff(this.p.sql, t))
+    if (asking === undefined) return row.jobId
+    return (asking.turn_id === row.turnId ? row.jobId : null) ?? asking.job_id ?? asking.asked_job_id
+  }
+
+  /**
+   * Whether the person ended the task the action was asked in: then no turn is started, and the chat's next one is told.
+   * "Change something" pressed since is a new request, with a new card promised, so it does start its turn (`resumeText`).
+   */
+  private calledOff(row: ReportRow): boolean {
+    if (!actionOff(this.p.sql, row.id, row)) {
+      unowe(this.p.sql, row.id)
+      return false
+    }
+    owe(this.p.sql, row.chatId, row.id, this.p.now())
+    return !this.sentBackSince(row)
+  }
+
+  private sentBackSince(row: ReportRow): boolean {
+    const at = calledOffAt(this.p.sql, row.id)
+    return row.changeAtMs !== undefined && at !== null && row.changeAtMs > at
+  }
+
+  /** No one to tell: the chat deleted or not there, the asker no longer an active member, or the task called off. */
   private async gone(row: ReportRow): Promise<boolean> {
     const chat = await first<{ deleted_at_ms: number | null }>(this.p.db, stmt('SELECT deleted_at_ms FROM chats WHERE id = ?', row.chatId))
     if (!chat || chat.deleted_at_ms !== null) return true
     const asker = await first<{ status: string; kind: string }>(this.p.db, stmt('SELECT status, kind FROM members WHERE id = ?', row.askedBy))
     if (!asker || asker.status !== 'active' || asker.kind !== 'person') return true
-    if (row.jobId !== null) {
-      const job = this.p.sql.exec<{ outcome: string | null }>('SELECT outcome FROM jobs WHERE job_id = ?', row.jobId).toArray()[0]
-      if (job?.outcome === 'cancelled') return true
-    }
-    return false
+    return this.calledOff(row)
   }
 
   /**
@@ -493,7 +564,7 @@ export class Asks {
    * model off now: the brand's default model. A chat this object never ran has no owner here: gone. No usable model at
    * all: tried again later.
    */
-  private async submitResume(row: ReportRow, full: OutboxActionRow): Promise<'submitted' | 'retry' | 'gone'> {
+  private async submitResume(row: ReportRow, full: OutboxActionRow): Promise<'submitted' | 'retry' | 'parked' | 'gone'> {
     const asking = row.turnId === null ? null : this.p.core.turn(row.turnId)
     const owner = asking?.owner_id
       ?? this.p.sql.exec<{ owner_id: string }>('SELECT owner_id FROM chat_state WHERE chat_id = ?', row.chatId).toArray()[0]?.owner_id
@@ -509,8 +580,13 @@ export class Asks {
     }
     const next = this.resumeTry(row)
     if ('done' in next) return next.done
+    // Called off since the resume was claimed (a try held back by a pause or a damaged session).
+    if (this.calledOff(row)) return 'gone'
+    // A message's turn was told of the change this would draft: it is drafted once, there or here.
+    const elsewhere = toldBy(this.p.sql, row.id)
+    if (elsewhere !== null) return elsewhere === 'held' ? 'gone' : 'retry'
     const n = next.n
-    const text = await this.resumeText(full, owner)
+    const text = await this.resumeText(full, owner, actionOff(this.p.sql, row.id, row))
     const turn: SubmitTurn = {
       chatId: row.chatId, by: { kind: owner === SYSTEM_MEMBER_ID ? 'service' : 'person', memberId: owner },
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
@@ -526,26 +602,83 @@ export class Asks {
     }
     let answer: SendTurnResult | Refusal
     try {
-      // The action's job is stamped when its tool is called; a job's root turn asks before it becomes the job, so its
-      // actions name none, and the asking turn's own job stands in, or the job that turn was itself a resume of
-      // (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
-      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: row.jobId ?? asking?.job_id ?? asking?.asked_job_id ?? null })
+      // The job it is the tail of (jobs/rules.ts: a spent job's tail starts no job, however many resumes it runs through).
+      answer = await this.p.core.submitTurn(turn, { source: 'action', askedJobId: this.jobOf(row), admitIf: () => !this.calledOff(row) && toldBy(this.p.sql, row.id) === null })
     } catch (err) {
       console.error({ event: 'action_resume_failed', actionId: row.id, error: safeError(err) })
       return 'retry'
     }
     if (!('refused' in answer)) return 'submitted'
+    // A Stop or a Cancel landed while it was being submitted.
+    if (this.calledOff(row)) return 'gone'
+    if (toldBy(this.p.sql, row.id) !== null) return 'retry'
     const { code, reason } = answer.refused
     if (reason !== undefined && RETRY_REFUSALS.has(reason)) return 'retry'
+    if (reason === 'session_damaged') return 'parked'
     if (code === 'not_found' || code === 'forbidden') return 'gone'
     console.error({ event: 'action_resume_refused', actionId: row.id, code, reason: reason ?? null })
     return 'gone'
   }
 
-  /** The resume turn's words: the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
-  private async resumeText(row: OutboxActionRow, owner: string): Promise<string> {
+  /**
+   * What a turn's start says of the changes the person's Stop or Cancel called off, after its own lines (`context`): no turn
+   * was started for them, so this is where the agent hears that one went out, was declined, failed or needs a check. Each
+   * is told once it has settled, by the first turn whose session keeps it; one that still waits, is on its way out or needs
+   * a check is told as that at every start until then, so a Retry doesn't make it again. Settled ones are said first; one
+   * that doesn't fit waits for the next turn, and those still open are counted. '' when nothing is owed.
+   */
+  async owedLine(t: TurnRow, context: string): Promise<string> {
+    const { sql, db } = this.p
+    // One whose result never reached its turn goes first: the agent may have read the others before it was stopped.
+    const read = (id: string) => (this.wait(id)?.delivered === true ? 1 : 0)
+    const owed = owedIn(sql, t.chat_id).sort((a, b) => read(a) - read(b))
+    if (owed.length === 0) return ''
+    const found: { row: OutboxActionRow; words: string }[] = []
+    try {
+      const rows = new Map((await cardRows(db, ['c.id IN (SELECT value FROM json_each(?))'], [JSON.stringify(owed)], owed.length)).map(r => [r.id, r]))
+      for (const id of owed) {
+        const row = rows.get(id)
+        if (row === undefined || this.heard(row)) markTold(sql, id, '')
+        else found.push({ row, words: owedWords(...await this.owedOf(row, t.owner_id)) })
+      }
+    } catch (err) {
+      // Still owed: the next turn's start reads them again.
+      console.error({ event: 'turn_owed_unread', turnId: t.turn_id, error: safeError(err) })
+      return ''
+    }
+    // Stopped, paused or claimed again during the reads: nothing was told.
+    const now = this.p.core.turn(t.turn_id)
+    if (now === null || now.gen !== t.gen || now.state !== 'starting') return ''
+    // One step from here to the marks, so no draft's turn is admitted between. Left out: one asked for again since by a turn
+    // that will get its result, or sent back for a change that a turn of its own drafts.
+    const due = found.filter(({ row }) => actionOff(sql, row.id, { turnId: row.turn_id, jobId: row.job_id })
+      && !this.triesOf(row.chat_id, row.id).some(x => x.state !== 'ended' && x.state !== 'cancelled'))
+      .map(({ row, words }) => ({ id: row.id, words, settled: isFinal(row.state) }))
+    const prompt = composeTurnPrompt({ text: t.text, quote: t.quote ?? undefined, attachments: JSON.parse(t.attachments_json) as StoredAttachment[], context })
+    const { line, told } = fitOwed(due, PROMPT_MAX_CHARS - prompt.length)
+    for (const id of told) markTold(sql, id, t.turn_id)
+    return line
+  }
+
+  /** The agent has the called-off action's end already: a turn that finished read it, or a turn of its own told it and kept it. */
+  private heard(row: OutboxActionRow): boolean {
+    if (row.report === 'resume') return this.triesOf(row.chat_id, row.id).some(t => t.held_prompt === 1 && t.mirror_error === 0)
+    if (row.report !== 'tool') return false
+    const w = this.p.sql.exec<{ turn_id: string }>('SELECT turn_id FROM ask_waits WHERE action_id = ?', row.id).toArray()[0]
+    const outcome = w === undefined ? null : this.p.core.turn(w.turn_id)?.outcome
+    return outcome === 'done' || outcome === 'failed'
+  }
+
+  /** What came of the action, as a turn is told it when the note's own text, which carries the task on, doesn't fit. */
+  private async owedOf(row: OutboxActionRow, owner: string): Promise<Parameters<typeof cameOf>> {
+    return [row, row.group_id === null ? null : await stepsOfOne(this.p.db, row.group_id), owner, row.change_note !== null && await laterItemsWait(this.p.db, row, this.p.now())]
+  }
+
+  /** The resume turn's words: `off`, only the change asked for since the person ended the task. Else the action's outcome, or once any step of a whole fix ran, every step's; then, once, what its fix came to. */
+  private async resumeText(row: OutboxActionRow, owner: string, off: boolean): Promise<string> {
     const { db, deps: { texts } } = this.p
     if (!texts) throw new Error('asks: a resume claimed with no action texts')
+    if (off) return `${JOB_NOTE_PREFIX} ${cameOf(...await this.owedOf(row, owner))}`
     const facts = resumeFacts(row, owner)
     const card = JSON.parse(row.card_json) as StoredCard
     const now = this.p.now()
@@ -559,6 +692,14 @@ export class Asks {
     return words + await fixResumeNote(db, { chat_id: row.chat_id, state: steps.some(s => s.state === 'sent') ? 'sent' : row.state }, now)
   }
 
+  /** Every try of the action's resume turn. */
+  private triesOf(chatId: string, actionId: string) {
+    return this.p.sql.exec<{ client_key: string; state: string; cancel_why: string | null; held_prompt: number; mirror_error: number }>(
+      'SELECT client_key, state, cancel_why, held_prompt, mirror_error FROM turns WHERE chat_id = ? AND (client_key = ? OR client_key LIKE ?)',
+      chatId, resumeKey(actionId), `${resumeKey(actionId)}-%`).toArray()
+      .flatMap(t => { const k = resumeKeyParts(t.client_key); return k && k.actionId === actionId ? [{ ...t, n: k.n }] : [] })
+  }
+
   /**
    * Which try of the resume turn to submit: the first, or the next once the last was cancelled before it started for a
    * passing cause. A last try that is queued, ran or ended is never submitted again (`submitted`: its key could meet a
@@ -566,10 +707,7 @@ export class Asks {
    * (logged loud), is `gone`. A try cancelled because the pool was full doesn't count toward the limit.
    */
   private resumeTry(row: ReportRow): { n: number } | { done: 'submitted' | 'gone' } {
-    const tries = this.p.sql.exec<{ client_key: string; state: string; cancel_why: string | null }>(
-      'SELECT client_key, state, cancel_why FROM turns WHERE chat_id = ? AND (client_key = ? OR client_key LIKE ?)',
-      row.chatId, resumeKey(row.id), `${resumeKey(row.id)}-%`).toArray()
-      .flatMap(t => { const k = resumeKeyParts(t.client_key); return k && k.actionId === row.id ? [{ ...t, n: k.n }] : [] })
+    const tries = this.triesOf(row.chatId, row.id)
     const last = tries.reduce<(typeof tries)[number] | null>((a, t) => (a === null || t.n > a.n ? t : a), null)
     if (last === null) return { n: 0 }
     if (last.state !== 'cancelled') return { done: 'submitted' }
@@ -622,6 +760,7 @@ export class Asks {
     sql.exec('DELETE FROM ask_waits WHERE until_ms < ?', now - ASKS_KEEP_MS)
     sql.exec('DELETE FROM ask_parts WHERE at_ms < ?', now - ASKS_KEEP_MS)
     sql.exec('DELETE FROM ask_seen WHERE at_ms < ?', now - ASKS_KEEP_MS)
+    pruneOwed(sql, now - ASKS_KEEP_MS)
   }
 }
 

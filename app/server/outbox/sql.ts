@@ -11,6 +11,7 @@ import type { Exists } from '../permissions/grants.ts'
 import type { ReleaseReason } from '../permissions/policy.ts'
 import { reserveUseSql } from '../permissions/uses.ts'
 import type { UseReservation } from '../permissions/uses.ts'
+import { ROUTINE_CHATS } from '../routines/run-access.ts'
 
 export type { Exists }
 export type LapseReason = z.infer<typeof LapseReasonSchema>
@@ -32,8 +33,33 @@ export const mayDo = (memberParam: string, memberMay: boolean, orMember?: string
 /** The row's chat isn't in the trash (M2-D, N11): an answer never approves a card of a deleted chat. */
 export const CHAT_NOT_DELETED = 'NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = outbox_actions.chat_id AND c.deleted_at_ms IS NOT NULL)'
 
+/** The task of a fix a person set aside or marked done on Today: that work is over, so nothing in it may wait for an answer again. `chat`: SQL for the chat's id. */
+export const FIX_SET_ASIDE = (chat: string): string => `EXISTS (SELECT 1 FROM today_fixes fx WHERE fx.chat_id = ${chat} AND fx.outcome = 'set_aside')`
+
+/**
+ * The chat takes a new action: it isn't in the trash and isn't a set-aside fix's task. Read in the insert itself, since
+ * either may land after any read. One parameter, the chat's id.
+ */
+export const CHAT_TAKES_ACTIONS = `EXISTS (SELECT 1 FROM (SELECT ? AS id) tc WHERE NOT EXISTS (SELECT 1 FROM chats WHERE id = tc.id AND deleted_at_ms IS NOT NULL) AND NOT ${FIX_SET_ASIDE('tc.id')})`
+
 /** The gate is open: not paused and not held for a restore (N12). */
 export const GATE_OPEN = 'SELECT 1 FROM outbox_gate WHERE id = 1 AND paused = 0 AND restore_hold = 0'
+
+/**
+ * The waiting cards in a call's chat (a routine's: in any of its runs' chats) that already hold one of these payloads: as the card's own call or a whole fix's step, or as an
+ * item on a card many calls or records share. The look before an insert and the insert itself read this one condition, so
+ * the same change never waits, or runs, beside itself.
+ */
+export const waitingWith = (from: { chatId: string; origin: string }, payloads: readonly string[], nowMs: number): Exists => {
+  const list = JSON.stringify(payloads)
+  const chats = from.origin === 'routine' ? { sql: ROUTINE_CHATS, params: [from.chatId, from.chatId] } : { sql: '?', params: [from.chatId] }
+  return {
+    sql: `SELECT w.id FROM outbox_actions w WHERE w.chat_id IN (${chats.sql}) AND w.state = 'waiting' AND w.expires_at_ms > ?
+      AND (w.payload_hash IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM outbox_items wi
+        WHERE wi.action_id = w.id AND wi.state = 'pending' AND wi.payload_hash IN (SELECT value FROM json_each(?))))`,
+    params: [...chats.params, nowMs, list, list],
+  }
+}
 
 /** A use's key in `permission_uses` (0720_permissions.sql: `id = action_id || '#' || action_rev`). */
 export const permissionUseKey = (actionId: string, rev: number): string => `${actionId}#${rev}`

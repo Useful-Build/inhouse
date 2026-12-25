@@ -352,7 +352,9 @@ Navigation: palette and shortcuts
             "Filter" (All, Pages, Tasks, Settings, Actions), the footer's key hints; shortcuts Cmd+Shift+O, Cmd+\
   Expected: it opens on All with New Task selected and lists Actions (New Task with its key chips, the theme switch,
             Reset demo in the demo), Pages in the sidebar's order, then Recent tasks last (the 3 newest, each with a
-            short age: "2h", "Yesterday"); settings pages and older tasks join All once you type; Tab and Shift+Tab move
+            short age: "2h", "Yesterday"); settings pages and older tasks join All once you type (typing, or the
+            Tasks tab, reads the tasks past the first page: "Loading your older tasks…" while it does, and a row "Couldn't
+            load your older tasks. Try again" when a page fails, never "No tasks match." before all are read); Tab and Shift+Tab move
             between the tabs (wrapping) with focus kept in the field, and a click on a tab works too; Pages, Tasks
             (every task, newest first), Settings and Actions each list only their kind, with their first row selected;
             an empty search names the tab ("No settings match."); rows are 32px and the list is a whole number of rows
@@ -361,6 +363,7 @@ Navigation: palette and shortcuts
             loads the first time it opens or once the browser is idle (not with Today's first load); Cmd+K before it has
             loaded opens it as soon as its chunk is in
   Covered:  e2e/navigation.spec.ts, e2e/palette-tabs.spec.ts, src/overlays/palette-view.test.ts,
+            src/screens/chat/ChatList.paging.test.ts (older tasks, a failed page and its retry),
             src/lib/format.short-ago.test.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code
             Block stay out of the entry)
 
@@ -386,8 +389,8 @@ Sidebar
             row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same
             outline icon, with no edge marker; the other rows and See all wait a step quieter until the
             pointer or the keyboard is in the sidebar; "Pinned" and "Recent tasks" are small mono
-            caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
-            Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
+            caps; Recent tasks lists the 50 newest unpinned chats and the open one (never more, however many All tasks
+            has read); every pinned chat is under Pinned, however old; newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks shows the list the last load read for this member
             (the saved chat list, once `/api/me` has named them) or, with none saved or the member not yet known, holds six quiet
             rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
@@ -432,7 +435,7 @@ Sidebar
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
             foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
-            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap; a Pinned hold past six rows, and a failed list
+            state change redraw no other row, a rename redraws its own; a longer list adds no rows; the skeleton rows and their swap; a Pinned hold past six rows, and a failed list
             read that keeps the count),
             e2e/navigation-phone.spec.ts (drawer New Task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
@@ -480,7 +483,8 @@ Problem panel
             Approvals above; the footer (waiting only) holds only the buttons, left-aligned: the main action with the
             amount it moves and More; who usually approves, when it's someone else, is a quiet note (person icon) under
             the draft sheet, never in the footer; Ask <approver> says it isn't connected; Ask Inhouse (in the window and
-            the card menu) starts a chat holding the question that a reload keeps; no risk tag, memory line, step
+            the card menu) starts a chat holding the card's question, with the finding's facts as its quote (never as part of
+            the person's words), that a reload keeps; no risk tag, memory line, step
             timings or costs show; a purchase order shows its item table and total
   Covered:  e2e/problem-panel.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/page-actions.spec.ts,
             e2e/sample-data.spec.ts, e2e/phone.spec.ts, e2e/ship/needs-you-cards.spec.ts, e2e/ui-round-3.spec.ts,
@@ -516,7 +520,10 @@ Notifications
   Selector: bell count
   Expected: the bell sits beside Search in the sidebar's head (under Search on the rail), its pop-up opens under it (to
             its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
-            say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
+            say which person's task sent them (or that they came from a routine for `m_system` runs); a notice that carries
+            words of its own (the agent's message or report, why a job stopped) shows them under its headline and who
+            sent it, as plain text with its line breaks (`[data-notice-body]`), cut to three lines with Show more; a
+            message with no link of its own opens in place, any other goes to its link; the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
             list scrolling under it (`[data-notices-scroll]`). A notice is never taken out of the
             bell: once read it stays as what happened. The rule per kind, for a notice about something waiting on you
@@ -532,12 +539,15 @@ Notifications
               second notice): once it's
               resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
+            - "Team memory is waiting for approval" (to every admin, one a day however many rules wait): opens Settings >
+              Team memory; turns read once no rule waits (approved, rejected, forgotten or withdrawn), and comes back
+              unread if another waits the same day (`server/mcp/tools/memory/notices.ts`)
             - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was
-              closed", "An approval expired"): appears when it happens and turns read only when opened or by Mark all
+              closed", "An approval expired", "An admin decided on your team memory"): appears when it happens and turns read only when opened or by Mark all
               as read
             The demo does the same: each question asked in a chat brings its own notice, and the sample's question and
             card notices follow their own question or card (`action` and `question` in `sample-data/notifications.json`)
-  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
+  Covered:  src/overlays/Menus.test.ts (a notice's own words), e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
             e2e/bell-follows-answers.spec.ts (a question asked and answered in a chat; a card resolved in its chat and
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and
@@ -579,15 +589,17 @@ Old tab after a deploy
   Path:     a lazy page whose chunk fails to load
   Selector: the composer draft, alert "Something went wrong.", Reload
   Expected: the tab reloads once into the page and keeps the draft, without showing the crash screen; a second failure
-            within 30 s shows the error screen with Reload instead of looping; offline it shows the error screen and
-            doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
+            within 30 s shows the error screen with Reload instead of looping; offline, or while a file is attached or still
+            uploading (only this page holds it, `src/shell/chunk-reload.ts`), it shows the error screen and doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
             focus there) that fails keeps the tab as it is, unsaved edits included, and going to that page then reloads
             as above (`src/shell/page-chunks.ts` `onlyReadAhead`); a page that is already open across a deploy is not covered by that reload: its API answers
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
             (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
             release, then drops the older shape (route 84 did so with a header, now retired)
   Covered:  e2e/route-chunk-failure.spec.ts (a read-ahead's failure keeps the tab, the visit reloads),
-            e2e/route-title-focus.spec.ts, src/shell/page-chunks.test.ts (which failures count as only read ahead)
+            e2e/route-title-focus.spec.ts, src/shell/page-chunks.test.ts (which failures count as only read ahead),
+            src/shell/chunk-reload.test.ts (a held file, one reload)
+  Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)
 
 Content Security Policy
   Path:     every page any spec opens
@@ -695,10 +707,10 @@ Memory across reloads
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
             values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
   Product:  the saved session keeps ids, drafts and view choices only: the composer drafts' words (no file details), the words of the person's
-            paused queue (no quoted answer or file details), the model pick, thumbs, the Library view and which messages
+            paused queue (no quoted answer or file details, only whether there were any), the model pick, thumbs, the Library view and which messages
             they deleted. Never a chat's messages or a run (the server has them, and its runs go on through a reload). A
             chat started here stays (id, title, time) only until the server confirms its create, and a question whose send
-            hasn't answered is kept as its chat's draft: a reload before the create answered creates it once the chat list
+            failed or hasn't answered is kept with its chat's paused queue: a reload before the create answered creates it once the chat list
             is read without it; a chat the server lists is never created again and leaves `started`; nor is one saved for
             another member, even when the list answers before who is signed in. It belongs to the
             member signed in: another member signing in on the browser removes it and its drafts never show. Sign out

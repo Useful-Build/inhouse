@@ -8,8 +8,8 @@ import { agent, demo } from '../agent'
 import { draftView } from '../state/derive'
 import { askAboutFinding } from '../state/today'
 import type { Ctx } from '../state/derive'
-import { fmtMoney, fmtTime, hasAmount } from '../lib/format'
-import { display } from '../state/display'
+import { daysBefore, fmtMoney, fmtTime, fmtWeekdayAt, hasAmount } from '../lib/format'
+import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { Button, DetailList, Icon, IconButton, InhouseMark, LogoTile, MenuItem, Window } from '../ui'
 import { Badge } from '@/components/ui/badge'
@@ -96,6 +96,8 @@ export function ProblemPanel() {
     ? found.rows.length > 0 && <DetailList variant="ruled" strong items={found.rows} className="text-base" />
     : found.text && <p className="m-0 text-base leading-prose text-foreground-2">{found.text}</p>
 
+  // A card kept from an earlier day, for a tool no check could read since, names its day.
+  const checkedAt = daysBefore(p.draftedAt, nowOf(), display()) === 0 ? `at ${fmtTime(p.draftedAt, display())}` : `on ${fmtWeekdayAt(p.draftedAt, display())}`
   const checked = p.sources.length > 0 && (
     // Keyed by problem, so stepping to the next one starts it closed.
     <Accordion key={openId} type="single" collapsible className="-mx-2.5">
@@ -106,7 +108,7 @@ export function ProblemPanel() {
               ? <LogoTile key={m.key} k={m.logo} size="xs" round className="-mr-1 last:mr-0" />
               : <span key={m.key} className="-mr-1 flex size-4.5 items-center justify-center rounded-full border border-border bg-card text-foreground last:mr-0"><Icon name={m.icon ?? 'description'} size={11} weight={400} /></span>)}
           </span>
-          <span className="min-w-0 flex-1">Checked {tools} at {fmtTime(p.draftedAt, display())}</span>
+          <span className="min-w-0 flex-1">Checked {tools} {checkedAt}</span>
         </AccordionTrigger>
         <AccordionContent className="flex flex-col gap-3 px-2.5 pt-1 pb-2">
           {!watch && foundList}
@@ -231,7 +233,7 @@ export function ProblemPanel() {
           </MenuItem>
         )}
         {!watch && (
-          <MenuItem onSelect={() => void ask(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
+          <MenuItem onSelect={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>
             <Icon name="chat_bubble" size={18} /><span className="flex-1">Ask Inhouse</span>
           </MenuItem>
         )}
@@ -305,7 +307,7 @@ export function ProblemPanel() {
       <div className={cn('flex flex-none gap-2 border-t border-divider pt-3.5 pb-4', phone ? 'flex-wrap items-center px-5' : 'items-center pr-6 pl-8')}>
         {/* The decision reads left to right: the main action, then More (Don't send first, then everything else). */}
         {watch && <>
-          <Button variant="primary" size="lg" className={tap} onClick={() => void ask(askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>Ask Inhouse</Button>
+          <Button variant="primary" size="lg" className={tap} onClick={() => void ask(...askAboutFinding(p, hasAmount(p.cost) ? fmtMoney(p.cost, display()) : null))}>Ask Inhouse</Button>
           {more}
         </>}
         {dv.mode === 'waiting' && <>

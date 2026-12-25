@@ -10,7 +10,8 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
-import { argRows, FOLD, folds, hasJoiners, humanize, isUnreviewed, shortLabels, visible } from './unreviewed'
+import { CARD_ROWS } from './ask-look'
+import { argRows, FOLD, folds, hasJoiners, humanize, inputsOf, isUnreviewed, shortLabels, visible } from './unreviewed'
 
 describe('the rows of a card', () => {
   test('the mockup\'s ticket: a name in words, the value as sent', () => {
@@ -122,6 +123,32 @@ describe('the rows of a card', () => {
     expect(isUnreviewed({ guardrail: 'unreviewed', batch })).toBe(false)
     expect(isUnreviewed({ guardrail: 'money' })).toBe(false)
     expect(isUnreviewed({})).toBe(false)
+  })
+})
+
+describe('how many inputs a card keeps in view', () => {
+  const inView = (args: Record<string, unknown>) => {
+    const { card, cap } = inputsOf({ guardrail: 'unreviewed' as const, lines: argumentLines(args) })
+    return { shown: card.lines.slice(0, cap).map(l => l.split(':')[0]), waiting: card.lines.slice(cap).map(l => l.split(':')[0]) }
+  }
+  const fields = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`field_${i + 1}`, 'x']))
+
+  test('7 inputs on a tool nobody has reviewed are all in view, what a person needs first ahead of the rest', () => {
+    expect(inView({ ticket_id: 5102, status: 'solved', customer_note: 'Hi Maya', notify_customer: true, note: 'x', amount: 500, tag: 'vip' }))
+      .toEqual({ shown: ['amount', 'ticket_id', 'status', 'customer_note', 'notify_customer', 'note', 'tag'], waiting: [] })
+  })
+  test('of 9 inputs, 8 are in view and the ninth is still on the list', () => {
+    expect(inView(fields(9))).toEqual({ shown: Object.keys(fields(8)), waiting: ['field_9'] })
+  })
+  test('12 inputs a person needs first are all in view, past the usual 8', () => {
+    const sums = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`amount_${String.fromCharCode(97 + i)}`, i + 1]))
+    expect(inView({ ...fields(3), ...sums })).toEqual({ shown: Object.keys(sums), waiting: Object.keys(fields(3)) })
+  })
+  test('a reviewed tool\'s card, and an unreviewed one that moves real money, keep the usual rows', () => {
+    const lines = argumentLines(fields(9))
+    expect(inputsOf({ guardrail: 'customer', lines })).toMatchObject({ unknown: false, cap: CARD_ROWS })
+    expect(inputsOf({ guardrail: 'unreviewed', movesMoney: true, lines })).toMatchObject({ unknown: false, cap: CARD_ROWS })
+    expect(CARD_ROWS).toBe(2)
   })
 })
 

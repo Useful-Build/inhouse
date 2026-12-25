@@ -8,6 +8,7 @@
 // The joiners are shown as they are, never escaped or stripped, so the card holds exactly what is sent.
 import type { ActionCard } from '../../agent/types'
 import { ALLOWED_INVISIBLE_ALL, JOINER } from '../../../shared/mcp-args-guard'
+import { CARD_ROWS } from './ask-look'
 
 /** The one sentence the card says about the tool. Ours: nothing from the tool's own text reaches a card (N44). */
 export const UNREVIEWED_TEXT = "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."
@@ -22,6 +23,26 @@ export const unreviewedText = (card: Pick<ActionCard, 'approverKind'>): string =
 
 /** A single card for a write on a tool connected by address: the server marks it `unreviewed` (a batch never is, N46). */
 export const isUnreviewed = (card: Pick<ActionCard, 'guardrail' | 'batch'>): boolean => card.guardrail === 'unreviewed' && !card.batch
+
+/**
+ * A tool nobody has reviewed and no review says spends, a call that only may spend included: its inputs are all the card
+ * says about the call, so they come in the order a person needs them and each is named whole.
+ */
+export const isUnknown = (card: Pick<ActionCard, 'guardrail' | 'batch' | 'movesMoney' | 'spend'>): boolean =>
+  isUnreviewed(card) && !card.movesMoney && (card.spend === undefined || card.spend.maybe === true)
+
+/**
+ * The most inputs an `isUnknown` card shows before "Show N more", unless what a person needs first takes more. Nothing else
+ * on it says what the call does, so a message to a customer must not wait behind a button at the usual `CARD_ROWS`.
+ */
+export const UNKNOWN_ROWS = 8
+
+/** A card's inputs as it shows them: for `isUnknown`, what a person needs first (`neededFirst`), and `cap` rows keep it in view. */
+export function inputsOf<C extends Pick<ActionCard, 'guardrail' | 'batch' | 'lines' | 'movesMoney' | 'spend'>>(card: C): { card: C; unknown: boolean; cap: number } {
+  if (!isUnknown(card)) return { card, unknown: false, cap: CARD_ROWS }
+  const { lines, needed } = neededFirst(card.lines)
+  return { card: { ...card, lines }, unknown: true, cap: Math.min(ARGS_SHOWN, Math.max(UNKNOWN_ROWS, needed)) }
+}
 
 /**
  * One argument: its label and its value as a person reads them. `rawLabel` and `rawValue`: shown as the server wrote them (a path,
@@ -96,6 +117,43 @@ export const ARGS_SHOWN = 40
 /** The button under a long list of arguments: its count is every row on the card. */
 export const allArgsLabel = (count: string, open: boolean): string => (open ? 'Show fewer details' : `Show all ${count} details`)
 export const folds = (value: string): boolean => value.length > FOLD.chars || value.split('\n').length > FOLD.lines
+
+/** What a request is made of, by the last word of an input's name: its method, then its address. */
+const METHOD_NAMES = new Set(['method', 'verb'])
+const PATH_NAMES = new Set(['path', 'url', 'uri', 'endpoint', 'route'])
+const MONEY_NAMES = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'budget', 'bid', 'refund', 'payment', 'payout', 'fee', 'charge', 'credit', 'deposit', 'sum', 'due', 'balance', 'value', 'cent', 'paid', 'discount', 'tip', 'tax', 'salary'])
+/** A short value with a currency by it ("500 EUR", "US$5"). */
+const CURRENCY = /[$€£¥₹₩]\s?\d|\d\s?[$€£¥₹₩]|\b(?:USD|EUR|GBP|JPY|CHF|CAD|AUD|INR|SEK|NOK|DKK|NZD|SGD|HKD)\b\s?\d|\d\s?(?:USD|EUR|GBP|JPY|CHF|CAD|AUD|INR|SEK|NOK|DKK|NZD|SGD|HKD)\b/
+
+const wordsOf = (text: string): string[] => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean).map(w => w.replace(/s$/, ''))
+
+/**
+ * How early a line is read: the call's own method (0), its address (1), its sums (2), sums inside lists (3), methods and
+ * addresses inside lists (4), then the rest (5). A list can be long, so nothing in one goes ahead of the call's own. The
+ * listed methods and addresses share a place, so each request's two stay side by side as the tool sent them.
+ */
+function rank(line: string): 0 | 1 | 2 | 3 | 4 | 5 {
+  const p = readPath(line)
+  if (!p) return 5
+  const name = wordsOf(p.path), value = line.slice(p.end + 2)
+  const listed = /\[\d/.test(p.path), own = name.at(-1) ?? ''
+  if (METHOD_NAMES.has(own)) return listed ? 4 : 0
+  if (PATH_NAMES.has(own)) return listed ? 4 : 1
+  const money = /\d/.test(value) && (name.some(w => MONEY_NAMES.has(w))
+    || (value.length <= 40 && CURRENCY.test(value))
+    // A body sent as JSON text names its sums inside it.
+    || (/^"[{[]/.test(value) && wordsOf(value).some(w => MONEY_NAMES.has(w))))
+  return money ? (listed ? 3 : 2) : 5
+}
+
+/**
+ * The inputs of a tool nobody has reviewed in the order a person needs them (`rank`, then the tool's own order), and how
+ * many of the first ones a card keeps in view however few rows it shows. It only orders: every line is here.
+ */
+export function neededFirst(lines: readonly string[]): { lines: string[]; needed: number } {
+  const ranked = lines.map(line => ({ line, at: rank(line) })).sort((a, b) => a.at - b.at)
+  return { lines: ranked.map(r => r.line), needed: ranked.filter(r => r.at < 5).length }
+}
 
 /**
  * Text from the tool's side, safe to read in an approval: a control character, a zero-width one or one that turns text around (a
@@ -179,9 +237,13 @@ export function shortLabels(rows: readonly ArgRow[]): string[] {
   // (`from.email` and `to[0].email`) are different fields, so they keep their full paths.
   const stripped = (r: ArgRow) => r.label.replace(/\[\d+\]/g, '[]')
   const name = (s: string) => s.replace(/ \d+$/, '')
-  return short.map((s, i) => {
-    const same = rows.filter((_, j) => name(short[j]!) === name(s))
-    const oneShape = new Set(same.map(stripped)).size === 1
-    return oneShape && short.indexOf(s) === i && short.lastIndexOf(s) === i ? s : rows[i]!.label
+  // One pass each way: a call may carry thousands of rows.
+  const shapes = new Map<string, Set<string>>()
+  const uses = new Map<string, number>()
+  short.forEach((s, i) => {
+    const same = shapes.get(name(s)) ?? new Set<string>()
+    shapes.set(name(s), same.add(stripped(rows[i]!)))
+    uses.set(s, (uses.get(s) ?? 0) + 1)
   })
+  return short.map((s, i) => (shapes.get(name(s))!.size === 1 && uses.get(s) === 1 ? s : rows[i]!.label))
 }

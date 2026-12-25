@@ -1073,23 +1073,25 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     ;(t.seedWaitingMemory ? only('waitingMemory', 'reviewMemory') : test.skip)('team memory approval: list, approve, reject, and a stale rev', async () => {
       const c = t.client
       const [first, second, third] = await t.seedWaitingMemory!(['Kestrel wants PDFs', 'Restock gift boxes on Mondays', 'Ship heavy orders by courier'])
-      expect((await c.waitingMemory()).map(l => [l.key, l.kind, l.waiting])).toEqual([[third, 'memory', true], [second, 'memory', true], [first, 'memory', true]])
-      await c.reviewMemory(first, true)
+      const all = await c.waitingMemory()
+      const revOf = (key: string) => all.find(l => l.key === key)!.rev
+      expect(all.map(l => [l.key, l.kind, l.waiting])).toEqual([[third, 'memory', true], [second, 'memory', true], [first, 'memory', true]])
+      await c.reviewMemory(first, revOf(first), true)
       expect(team()).toContain('Kestrel wants PDFs')
-      await c.reviewMemory(second, false)
+      await c.reviewMemory(second, revOf(second), false)
       expect(team()).not.toContain('Restock gift boxes on Mondays')
       const listed = await c.waitingMemory()
       expect(listed.map(l => l.key)).toEqual([third])
       // Changed behind the client (still waiting): the decision rejects with the fact as it is now, and nothing moves.
       await t.writeElsewhere({ kind: 'memory', id: third })
-      const e = await c.reviewMemory(third, true).then(() => null, (x: unknown) => x)
+      const e = await c.reviewMemory(third, listed[0].rev, true).then(() => null, (x: unknown) => x)
       expect(e).toMatchObject({ code: 'conflict', current: { key: third } })
       const currentRev = (e as AgentError).current!.rev as number
       expect(currentRev).toBeGreaterThan(listed[0].rev)
       expect(team()).not.toContain('Ship heavy orders by courier')
       // Read again, at the rev the conflict showed, the same decision goes through.
       expect((await c.waitingMemory()).map(l => [l.key, l.rev])).toEqual([[third, currentRev]])
-      await c.reviewMemory(third, true)
+      await c.reviewMemory(third, currentRev, true)
       expect(team()).toContain('Ship heavy orders by courier')
       expect(await c.waitingMemory()).toEqual([])
     })
@@ -1909,9 +1911,10 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     test.skipIf(t.capabilities.pagesLists)('a list that does not page says there is no more, and loadMore does nothing', async () => {
       const before = t.client.read()
-      expect(before.more).toEqual({ audit: false, members: false })
+      expect(before.more).toEqual({ audit: false, members: false, chats: false })
       await t.client.loadMore('audit')
       await t.client.loadMore('members')
+      await t.client.loadMore('chats')
       expect(t.client.read()).toBe(before)
     })
 

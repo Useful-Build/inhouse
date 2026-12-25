@@ -32,7 +32,7 @@ Today: the page frame and header (Today and New Task redesign)
             Tools"). The row goes by the brand's own connection of that tool, never a person's own of the same vendor:
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
-            clear day's receipt lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
+            clear day's receipt (a passed check with no figure says its limit under its name: "Over 3 days", then "None") lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
             `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
             live cards that lead with money, so it can be checked against the cards: one that leads with a count is never in it, even with
             an amount; "at stake" when it covers every card, else "at stake in 3 of 6", with "plus N in another
@@ -54,7 +54,8 @@ Today: the page frame and header (Today and New Task redesign)
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
-            "View routine", "Open Tools"), and the headline says "Your store wasn't checked today."; the phone keeps its
+            "View routine", "Open Tools"), beside a skipped tool's own row too (that row stands in for the line only when
+            the check missed nothing but the tools the rows name, `toolRowsSayIt`), and the headline says "Your store wasn't checked today."; the phone keeps its
             stacked list and its old header (decision 0031).
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
             "Checking your tools now." with "The <time> check started. Usually done in about 3 minutes." (an earlier failed
@@ -213,7 +214,8 @@ Today and New Task: sample questions
   Expected: one table for the product and the demo (src/state/sample-questions.ts): no store gives the three no-tools
             questions and no routine; Shopify gives three questions from its pool, turning by the brand's local date
             (never random), skipping a topic that has a card today, and Slack takes the last place; a helpdesk or 3PL
-            adds nothing yet; the weekly routine opens as an editable draft in a new chat, never a scheduled job;
+            adds nothing yet; no store question asks past the 60 days of orders the connection can read; the weekly
+            routine opens as an editable draft in a new chat, never a scheduled job;
             Today's composer reads "Ask about orders, stock, refunds or sales" with Shopify connected and "Message
             Inhouse" with none. Tool pages keep their own example questions
   Covered:  e2e/today-redesign.spec.ts, src/state/sample-questions.test.ts
@@ -257,7 +259,12 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             kind (8 kinds; `<kind>-<suffix>` is put back to its kind, any other key is invalid; the kind sets the area
             and corrects a severity it doesn't take). One card per kind a day: a later run updates its text and sources
             and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later
-            run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run
+            run keeps the earlier cards of the kinds read from the areas it couldn't read, and the day's first run keeps the
+            newest valid run's of the week before the same way (so a weekend with no check, or a day whose checks all
+            failed, loses none; unmarked, its detail starts "Still open from Mon, Jun 1, not checked again." or, from an
+            earlier check of the day, "Still open from 7:30 AM, not checked again."; it stays in the header's count and
+            at stake, since nothing says it's over; its window says the day it was checked, "on Mon, Jun 1 at 7:31 AM"; not one
+            whose fix closed since it was found), so an open dispute stays while Stripe needs a sign-in; a failed or invalid run
             changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it (a later check, or a
             supply fact a person saved): then it's back on Today while it's red, until someone sets the red one aside. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
@@ -277,7 +284,9 @@ Today: the morning summary in Slack (product)
             line "Nothing needs the team today. Open Today". A check that failed, had no store or left something unread
             never reads as quiet: it says the store wasn't checked, or "Not checked: refunds, Klaviyo.". A line is the
             card's kind in fixed words with its number ("Negative stock: 2 units short"), never its title, so no
-            product, customer or order is named. A card on Today only because its fix from an earlier day is still open
+            product, customer or order is named. A card Today kept because its tool couldn't be read is a line and in the count,
+            with its age and no number ("Disputes near their deadline (still open from Mon, Jun 1, not checked again)"), so
+            the post never says no problems were found while one is open. A card on Today only because its fix from an earlier day is still open
             isn't counted: one line at the end says "1 fix from an earlier day is still open.". It goes through the outbox under the
             permission the pick gave. Once a day: a retry, a restart, a later check, or a send that failed or is unclear
             never posts a second. While the brand or Slack is paused it tries again every 10 minutes, for up to 2 hours after
@@ -312,7 +321,11 @@ Today: the store's figures (product, Today build 2 PR 3)
             order's time; a figure with any unread day is null, mixed currencies give null, a refused read leaves its
             figure null (logged) until the next check, an order with more than 10 refunds leaves those days' refunds
             null, and all three null writes no summary. Every run stores the sales days it fully passed, so a store too
-            big for one check fills over several. A paused hub writes nothing; a tool or argument the hub refuses as
+            big for one check fills over several. Once a day, after the new day and the summary are written, it reads the older
+            days' sales again, newest first, so an order cancelled since its day was stored leaves them, and writes the summary
+            again; whatever stops that keeps the rows there were. The day's picks are dealt after that run, so they agree with the
+            figures it ends with. Stored refunds are never read again: an order past 60 days
+            answers no longer, and its refund would vanish. A paused hub writes nothing; a tool or argument the hub refuses as
             ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
             no Shopify or a disconnected one the check clears it and the stored days (another shop reads its own), a paused
             store keeps them, and a failed turn on a store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
@@ -323,8 +336,9 @@ Today: the store's figures (product, Today build 2 PR 3)
             hub/packs/ecommerce-shopify/figures-store.test.ts, src/agent/http/today.test.ts, e2e/api/today.spec.ts,
             e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
   Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
-            short as the waiting orders can; a day's sales are as read the morning after, so an order cancelled later
-            isn't taken back out; a brand pointed at another shop with no check in between keeps the old shop's days
+            short as the waiting orders can; an order cancelled later on the day a check read its day's sales stays in until
+            the next day's first check; in a store too big for one run, cancellations found by a later run change the figures and
+            not the picks already dealt; a refund counted on an earlier day than its order was cancelled stays in; a brand pointed at another shop with no check in between keeps the old shop's days
             until the next check that finds no store (an operator step)
 
 Today: what to reorder (the low stock card, supply facts and the agent's supply tools)
@@ -334,14 +348,18 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
   Expected: the card is worked out in code, never by the model (a low stock item in its result is dropped). When a store
             check's turn is submitted, the `stock-reads` task starts beside it: it reads the units each variant sold on the
             closed brand-local days of D-14..D-1 not yet stored in this zone (`stock_sales_days`), then the stock of every
-            variant they sold (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
+            variant they sold or an open purchase order waits for (`stock_levels`), through two reads only the server can call (`stock_sales_page`,
             `stock_levels_page`). 40 pages a run, 60 s apart, at most 3 runs a check; a rate limit re-arms at the hub's
-            retry time, and each run stores the days it fully passed, so the next check reads on from there.
+            retry time, and each run stores the days it fully passed, so the next check reads on from there. Once a day it then
+            reads the older days again, newest first and at most 10 pages a run, so an order cancelled since its day was stored
+            stops counting; whatever stops that keeps the rows, and the plan, there were.
             The sum (`shared/reorder.ts`): a day's units are those of the 14 days / 14; on its way is the larger of
             Shopify's incoming and our own open purchase orders; days left = (available + on its way) / a day,
             rounded down; the order-by date is the run-out date less the delivery days, and the card shows once it is
             today or earlier ("Today, Nov 16", or "Nov 12, passed"); the order covers the delivery and 30 days after, less what is there and coming, raised to the
-            minimum order and then to whole packs; the cost is that times the unit cost. Amber, or red when any of them
+            minimum order and then to whole packs; the cost is that times the unit cost. A product that went a day or more without a sale,
+            as when it's sold out or not on sale yet (`paceMayBeLow`; never a slow seller's ordinary gap), may sell
+            faster than those 14 days say: the card's back says so, and `supply_get` marks it for the agent to ask first. Amber, or red when any of them
             runs out before a delivery ordered today could land. One card: the variant to order first leads and its back
             lists the others (20 at most, then a count). A variant sold out, oversold, deleted or that Shopify doesn't
             count isn't on it. A team rule for low stock takes out the products whose SKU it names, one by one: the rest make
@@ -356,10 +374,14 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             connected any more loses its stored sales and stock, never what a person said.
             `supply_get` gives any chat or routine the same plan, what's due first, up to 100 products an answer and the rest
             page by page (`skip`); the card's button has the agent read every page before it asks or orders. Sales and stock always come from one
-            read: until a check has both, it answers from the read before, as of that day. `supply_save` keeps what a
+            read: until a check has both, it answers from the read before, as of that day. A read of an earlier day says how many
+            days old it is and that later sales and deliveries aren't in it, and one more than 3 days old makes no purchase order
+            until a store check reads the stock again. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
-            two products share, and a routine. A save is one Activity line under the person's name, needs no approval, and
+            two products share, and a routine. When a save replaces values saved before, its answer lists them (the product,
+            the old value, who set it and when; 200 products at most, those with their own terms first, then a count), and
+            `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             works today's card out again. The demo's Busy morning shows the card with every fact
   Covered:  shared/reorder.test.ts (the sum against a search that knows only the rule, over year ends, leap days and clock
             changes; the card's words with each fact missing; any card fits what Today stores), server/stock/task.test.ts
@@ -368,9 +390,13 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             server/mcp/tools/supply/supply.test.ts, server/migrations/0941.test.ts, e2e/ship/worth-it.spec.ts (the reel: S1),
             hub/packs/ecommerce-shopify/stock-tools.test.ts, src/screens/today/today-page.test.ts (the button, the facts and
             the back), hub/packs/ecommerce-shopify/morning-check-set.test.ts (the graded shops by the same rule)
-  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A saved fact can be changed but
-            not cleared. A card that needs no order after a save stays until the next check. A person's saved price in
-            another currency stays if the shop changes currency. The Normal scenario's low stock card keeps its older words
+  Gaps:     a product is known once it has sold and a check has read it, so facts for one that never sold are refused. A card that needs no order after a save stays until the next check. A person's saved price in
+            another currency stays if the shop changes currency. The daily read again covers about 30 pages of 40 orders a check, so
+            a store with more keeps cancellations in its older days, and it runs beside the check's own reads. A store that keeps its products at 11 to 40 locations has the stock
+            of about 1,000 variants read in a check, at 41 to 140 about 350 and at more about 110 (250 locations at most): past that there's no plan. A pace that may read low is marked, not corrected, so the
+            product's card can come late: Inhouse keeps no record of the days it could sell. It isn't marked for a sell-out of a
+            day or two that is back in stock, or for a product with one selling day, and the card's back says it of its lead
+            product only. The Normal scenario's low stock card keeps its older words
 
 Today: the purchase order (made in Inhouse, sent by a person)
   Path:     Today -> the low stock card -> "Prepare the order", or a task -> "order 996 of RIDGE-30"
@@ -380,7 +406,11 @@ Today: the purchase order (made in Inhouse, sent by a person)
             `[data-order-line]` once answered); the file chip under the answer; `[data-md-message]` with "Copy message"
   Expected: the agent names the products and how many, and the day when the person gave one. The server fills in the
             supplier, SKU, title, unit cost and expected day from what `supply_get` shows, and refuses, with nothing
-            asked, an order with a fact missing, two suppliers or two currencies, saying which. The tool is there once the
+            asked, an order with a fact missing, two suppliers or two currencies, saying which. It also refuses a product on
+            another order that waits for its answer or is being made, in any task (low stock and sold out are fixed in tasks
+            of their own), without saying whose. For this task's own waiting order it has the agent take that one back first, to
+            ask again with the change. A product on an open order made since the agent last read the plan is refused too, naming
+            the order: it reads the plan again and orders what is still short, or what the person still wants, so a top-up goes through. The tool is there once the
             store's stock was read. The card is always an exact approval ("Approve" or "No", never "Always allow"), the
             asker's own to answer, and says each line, the total, the expected day and "Nothing is sent to the supplier.
             You get the file and a message to send."
@@ -388,8 +418,11 @@ Today: the purchase order (made in Inhouse, sent by a person)
             spreadsheet, "PO-7 Kestrel Supply.xlsx", in the task and the Library, all or nothing; a second yes or a retry
             makes nothing more. No connected tool is called and nothing leaves Inhouse. The agent then writes the message
             to the supplier in the task, for the person to copy. While it waits the card is a table (item with its SKU, units,
-            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, 14 days from
-            today"; once answered it's one line ("3 items, $34,470, expected Mon, Nov 30"). It never says it goes out or
+            each, cost, the first 10 products and "Show N more", then the total) with "Expected Mon, Nov 30, if approved today";
+            once answered it's one line ("3 items, $34,470, expected 14 days after approval") and what came of it ("PO-7 is ready,
+            expected Nov 30."). The delivery days count from the approval, for the order, its file and what is on its way. A day the
+            person named is kept ("Expected Mon, Nov 30, 14 days from today"); approved after that day has passed, no order is made
+            and the card says why. It never says it goes out or
             moves money: "Being made", "Not made", "You said no. No order was made." One that stopped halfway asks what became of
             it and takes only the answer Inhouse's own record of the order bears out. The message is a ` ```message ` block,
             drawn as "Message to send" with its words as written. Its total counts in Results as a purchase order.
@@ -401,7 +434,8 @@ Today: the purchase order (made in Inhouse, sent by a person)
             from the stock, so an order is counted only while no other order of the product overlaps it: a newer one, an older
             one still open, one a person closed on or after the day of this one's first stock read, or one the count closed
             whose expected day hadn't passed by then (one never sent doesn't overlap). An order that overlaps counts whole as
-            on its way until its day, and a person says when it came in. An order closes by itself at a check's end once
+            on its way until its day, and a person says when it came in. So does an order made on a later day than the stock
+            read it starts from: what landed between the two can't be told from its own units. An order closes by itself at a check's end once
             nine tenths of every line came in by that count, or when a person says it came in, wasn't sent or was cancelled (one
             Activity line each; never in a routine)
   Covered:  server/stock/orders.test.ts (one approval makes one order and one file, a property; the next check doesn't ask
@@ -413,8 +447,9 @@ Today: the purchase order (made in Inhouse, sent by a person)
             (the demo's Busy morning: the low stock card's button to the file and the message)
   Gaps:     the audit log's line for a made order says "an action went out", as for every action. What came in is
             worked out from the stock counts, so a return or a stock correction after the order counts as coming in. The
-            last tenth of an order the count closed, landing after its day, can count as a small new order's. A closed order
-            can't be opened again
+            last tenth of an order the count closed, landing after its day, can count as a small new order's. So can stock
+            that lands on the order's own day, after that day's stock read. Two orders for one
+            product asked for at the same instant can both get a card. A closed order can't be opened again
 
 Today: card data and scene fields (Today and New Task redesign, contract)
   Path:     `GET /api/today` items and its scene fields; `PUT /api/today/:id/aside` `done`; the demo's scenarios
@@ -429,7 +464,8 @@ Today: card data and scene fields (Today and New Task redesign, contract)
             never model text; `headline` (what the card leads with: its words, singular and plural, and what the
             number may be are fixed per kind in the same table, `PROBLEM_KINDS[k].headline`; the check gives only
             `number`, and one its kind's rule can't give is dropped and counted, the card kept. A money kind (late,
-            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`. A flow break leads with the
+            unpaid, disputes, payouts, fraud, refunds, declined payments) leads with `cost`, in the currency the store or tool
+            gave it in, whatever "Display currency" says (only a code that is no currency is dropped). A flow break leads with the
             store's orders of the last 24 hours ("4 orders without a flow email"), a stopped flow with its days
             without a send. A number counts exactly what the kind's rule counts (different customers and orders, the biggest
             cluster, the spiking product); its range is held before rounding, and revenue per ad dollar shows a whole
@@ -506,7 +542,7 @@ Today: more tools than the store (product contract)
             its leads keep the no-store-call backstop. A run's summary names the tools it checked only when there is
             more than the store ("; checked Shopify, Stripe"), and its receipt lists the kinds of those tools, so a
             Shopify-only brand's receipt is still its eight; another tool's gap reads "Stripe disputes". An
-            incomplete run keeps the earlier cards of every unit it couldn't read, whatever the tool. Cards wear their
+            incomplete run keeps the earlier cards of every unit it couldn't read, whatever the tool, an earlier day's too. Cards wear their
             kind's tools as logos and its fixed `fix` and `actionKind`; `skippedTools` names each tool with no unit
             read (`skippedTool` stays its first), `durationMs` the shown run's length, `escalatedIds` the cards a later
             run of the day found red after amber (marked on the row by the upsert). New Task asks one plain question
@@ -524,7 +560,11 @@ Today: more tools than the store (product contract)
             the cards it didn't find again. A result that left a connected tool `not_read` is incomplete, with every
             unit of that tool a gap beside any gap it named itself, so Today's card names it ("couldn't read
             everything: Klaviyo flows, Klaviyo campaigns"); that holds for the store too (its own cards still keep
-            their backstop). When that alone made a complete run incomplete and the run read at least one check tool,
+            their backstop), and the store is held to it area by area: orders, products, stock, refunds and returns
+            each need a read of their own that answered (`products_search` reads the stock too; a script counts for
+            none), so an area the turn skipped is a gap even when the result says complete. A tool whose every call
+            failed counts as never read (the BrandAgent's record of the turn's steps, `failedTools`); one that failed
+            and then worked was read. When that alone made a complete run incomplete, no unread area or tool was tried and failed, and the run read at least one check tool,
             it writes its "didn't go fully" Activity line but rings no Admin and posts nothing to the alerts channel
             (`noAlert` on the handler's output); a run that read nothing, or none of its check tools (only a script,
             say), still does. With no store, whether there is anything to read goes by the hub's word on each
@@ -550,7 +590,8 @@ Today: more tools than the store (product contract)
   Covered:  shared/contract/today-kinds.test.ts, server/today/coverage.test.ts, server/today/view.test.ts (more tools
             than the store), server/today/normalise.test.ts, server/today/today.test.ts (more tools than the store),
             server/today/picks.test.ts (a tool no table names), shared/picks.test.ts, shared/day-picks.test.ts,
-            shared/contract/today.test.ts (the full wire terms), server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
+            shared/contract/today.test.ts (the full wire terms), server/do/brand-agent/runs-read.test.ts (`failedTools`),
+            server/today/store-areas.test.ts, server/today/multi-tool.test.ts (a tool never read makes the run incomplete and rings no one; a run that read nothing still alerts; a short tool list read again, then `unavailable`),
             server/egress/read-budget.test.ts, server/packs/ecommerce-shopify/routines/morning-check.test.ts (prompt
             v6: the cap from the constant, red first, the dropped kinds in `more`, what each kind's number or cost
             counts), server/freeze/prompts.test.ts (the
@@ -565,6 +606,7 @@ Today: more tools than the store (product contract)
             and `tools-busy-day`, 22 kinds across the store and five tools with 10 red, graded on exactly 15 items
             with every red one and a summary that found all of them, and failing when the server had to cut; in both sets
             every card must lead with the oracle's number, and its title or line below must say the same one;
+            `clean-test-orders`, a store whose only late order and refunds are test ones, which the check leaves out of everything;
             hub/testing/morning-check-tools.test.ts and
             hub/packs/ecommerce-shopify/morning-check-set.test.ts hold both to the oracles,
             evals/morning-check/tools.test.ts the grading), the graded `tools-switched-off` case (Klaviyo connected
@@ -724,15 +766,22 @@ Today: last week's line on Mondays, and Results
             "You approved" only when every yes was this person's, else "Your team approved". The server counts it all from stored records, never an
             estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change
             counts record by record and only on a person's yes (a standing permission's is no one's yes), and a connected tool's read that
-            asked first is no change; a fix held when
+            asked first is no change; a fix counts from when all its changes had gone through, whatever its task
+            changes later (`today_fixes.fixed_at_ms`), and never for a purchase order (its stock is on the way) or while it has orders on hold: those
+            count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
             be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
-            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done. The arrows stop at the first
+            card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
+            server/today/fix-close.test.ts (what counts as a fix), server/migrations/0945.test.ts,
             src/screens/results/words.property.test.ts (the sentence against its lists, the periods, the demo's sample),
             e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
-  Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
+  Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a fix whose outcome had moved on
+            before migration 0945 stays out of Results, as does one from before it whose line now shows an order held later, and one the
+            previous release closed in the minutes between that migration and the new release going live; a hold released in Shopify itself or
+            from another task isn't seen, so its fix stays out of Results; when the card a stopped batch's changes moved to is
+            answered in part and then stops too before any of it went out, the changes that answer left out aren't counted on the first yes; a problem gone and found again within one day counts as one (a day keeps one card per kind); a card whose finds name 10
             records may have more, so a fix of it that isn't seen again by name reads "Can't tell"; an approval that lapsed before anything went
             out waits for a new yes, so the first one isn't counted
 
@@ -742,7 +791,9 @@ Today: a problem being fixed (product contract)
   Expected: a Member or an Admin starts a fix from a card. The server claims the card's kind in `today_fixes` (one open fix
             per kind, held by a unique index), makes a task of theirs named "Fix: <problem>" and sends its first message,
             which is server text (`server/prompt/fix.ts`): the kind's rule, and to read every matching record now rather
-            than trust the card. It also asks for the whole fix on one card, what stops the problem and what it already
+            than trust the card, leaving out what the team's open rules for that kind leave out and saying how many (a reorder
+            goes by the plan's own marks). A fix of returns not restocked is also told which units earlier fixes added (item,
+            location, units, day), so it never proposes them again unless the person says they're different items. It also asks for the whole fix on one card, what stops the problem and what it already
             touched; for a new card with the whole fix when the person asks for a change; after a fix that stopped, for what was
             done, what failed and what never ran, and one new card for only what may be asked for again; and to call an order on hold "on hold, not
             shipped", never fixed or done. The answer is `{ taskId }`; while the fix is working or waiting the starter's next
@@ -761,9 +812,13 @@ Today: a problem being fixed (product contract)
             When the BrandAgent can't answer, Today still opens and its fixes read as `working` (`waiting` where a card or
             question waits); a fix whose stored item is gone is logged and left out.
             A card with an open fix is always in `items`, over midnight and after a check that no longer finds it; its
-            stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays), and
+            stored item isn't deleted by retention meanwhile. Setting the card aside closes the fix (its task stays) and withdraws the cards still waiting in it (each says "Its
+            problem was set aside on Today, so this was withdrawn."; one already approved, or being sent, keeps its course, and is withdrawn too if its
+            approval lapses, never sent back to wait). From then on the task can't ask for a change ("This fix was set
+            aside or marked done on Today, so nothing was asked or sent. Any further change needs a new task."), so
+            Done pressed while the agent works leaves nothing to approve; and
             an Undo doesn't open it again: a card only its fix kept listed stays in `handled` that day, and an Undo lists it
-            again for the rest of the day, with no fix. In a fix's task every change waits for a card, open or closed (Approvals:
+            again for the rest of the day, with no fix. In a fix's task every change waits for a card, open or closed by its result (Approvals:
             "every change in a fix asks first").
             Results are counted from the task's changes, item by item (`server/today/fix-result.ts`), never from the
             agent's words: `fixes[id].result` and, for a fix that closed by its result in the last day, `fixed` hold a
@@ -775,7 +830,10 @@ Today: a problem being fixed (product contract)
             is named as that, and closes the fix as `cleared`. A change sent back with "Change
             something" counts as sent back until the task proposes anything after it, then not at all; a plain No stays declined.
             One that went through in part only (some of an order's shipments) never counts as done, even marked sent.
-            The exact same change made again after it didn't go out counts once, as the later try. A fix closes when its
+            The exact same change made again after it didn't go out counts once, as the later try. Once a fix was started again
+            and proposed something, what its earlier tries proposed and never sent (failed, declined, withdrawn, expired) isn't
+            counted, however different the new change is; what went out, is unclear or came back with an error still is, and so
+            are the orders a call or a batch was refused that no newer change names. A fix closes when its
             agent's turn finished and nothing is left to change, or when a later check read the area and no longer found
             it ("Nothing was changed. The 2:00 PM check didn't find it any more."). A finished one gets "Confirmed at the
             2:00 PM check." once, only for kinds whose rule reads what is so now (`clearMeansFixed`). After the last
@@ -801,14 +859,19 @@ Today: a problem being fixed (product contract)
             TRJ-M. What’s left is to count the stock, and hold or tag the orders." with the button "Handle what’s left",
             once every record the card lists was stopped (or paused, for a bad batch) by a change sent from Inhouse in the
             last 30 days and not undone since (`server/today/stopped.ts`); and "Orders can’t be put on hold yet." with who
-            adds the permission, when holding is allowed and the store gave neither permission for it. The demo's Partly
+            adds the permission, when holding is allowed and the store gave neither permission for it; and on returns not
+            restocked, "Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check
+            these aren’t the same items before adding more.", for units a fix of that kind sent in the last 30 days: a stock
+            change can't mark a return as processed, so the card comes back. One whose outcome is unclear is said beside
+            them: "and may have added 2 more". The demo's Partly
             checked scenario shows the first. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
             server/today/fixes.test.ts, server/today/fix-result.property.test.ts (any mix of changes),
-            server/today/fix-close.test.ts (closing, a later check, the resume note), server/api/today-fix.test.ts (the route on the real BrandAgent),
+            server/today/fix-close.test.ts (closing, a later check, the resume note), server/outbox/fix-set-aside.test.ts
+            (set aside while a change is asked, waits, lapses or is being sent), server/api/today-fix.test.ts (the route on the real BrandAgent),
             server/today/can.test.ts (every kind connected, off, untrusted, without a permission and not connected; a stop
-            done, undone, unclear, in another store or on another variant; the store's permissions),
+            done, undone, unclear, in another store or on another variant; units an earlier fix restocked; the store's permissions),
             hub/outbox-entry/shopify-scopes.test.ts (which permissions the hub reports, and when it asks again),
             e2e/real/today-fix.spec.ts (the store takes a permission away: the card names it to a Member and an Admin before a press),
             server/prompt/fix.test.ts, server/migrations/0920.test.ts, server/auth/matrix.test.ts and
@@ -819,11 +882,14 @@ Today: a problem being fixed (product contract)
   Gaps:     an open Today isn't told when an agent stops partway through its changes (the page reads again every 10 s
             while a fix works); starting a fix writes no Activity line;
             once an answered fix is replaced, a change proposed later in its task shows in Approvals only;
+            a third try that proposes nothing can count the first try's expired step again (only the last start is stored);
             with an older hub, or before the write app's first grant, a Shopify permission the store never gave is known only
             after a change was refused for it, in full or in part, and for a day;
             a card names its records by SKU or title, so a done stop is matched on that exact name: a record with neither, or
             a list of 10, reads as before, two variants with one SKU can't be told apart when only one was ever changed from
             Inhouse, and overselling switched on again in Shopify itself isn't seen (the agent reads the store when it starts);
+            a second fix of returns not restocked isn't told in its first message which units an earlier one added (only the
+            card says it);
             Gorgias is the only helpdesk `can` knows; starting a fix isn't refused by `can`; the paid evals can't play a
             tool error on a change marked sent, or midnight during a fix (unit tests hold both), and their sample store
             never changes after a write, so they don't grade what the agent says its last read showed;
@@ -1034,7 +1100,9 @@ Today: composer logo row
             writes (the hub's `connectionsOff` scope and the actions route), nor has a script propose to it, and the turn's
             prompt names no switched-off tool among the connected apps or as a connection, but on its own line as
             switched off for this message, which the person can switch back on in the tools menu (never "No apps are
-            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off); a built-in
+            connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off). A store the team paused, or whose login needs fixing, is on a line of
+            its own too, as set up but not usable now and why, so the agent never says it isn't connected; when the changes
+            it may make couldn't be read, it says that and asks for the message again. A built-in
             tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
             connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's
             resume, a job's next steps, an approval's resume) keep the list. A write to a built-in tool (a Slack
@@ -1053,8 +1121,8 @@ Today: composer logo row
             src/state/derive.chat-tools.test.ts (the empty note agrees with the counts; built-in ids sent), src/state/chat-run.test.ts (Try
             again keeps the list; the switches are per chat), hub/registry/connections.test.ts and
             hub/codemode/proposals.test.ts (a built-in tool switched off, code mode included), server/prompt/connected.test.ts (the
-            prompt names no switched-off app or connection as connected, only as switched off; nothing switched off
-            renders as before), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
+            prompt names no switched-off app or connection as connected, only as switched off; a paused store and why;
+            nothing switched off renders as before; the changes unread), evals/cases.test.ts and evals/product.test.ts (N10: the store switched off for the
             message, its grading and the harness's switch), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
             server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation

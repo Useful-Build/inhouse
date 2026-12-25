@@ -3,7 +3,8 @@
 //  - `approval_request` goes through the outbox's `request` in `ask_only` mode: it only ever makes a card (or returns the
 //    one already waiting). It never waits for the answer and never runs under a grant, so nothing goes out until the
 //    person approves it. With no operation enabled in the ceiling (every deployable build) it is refused.
-//  - `approval_get` and `approval_list` read only this person's own actions, never an admin's wider view.
+//  - `approval_get` and `approval_list` read only this person's own actions, never an admin's wider view; a routine's run,
+//    what its routine asked for in any of its runs, without a connected tool's answer.
 //  - `approval_withdraw` moves this chat's own `waiting` action to `withdrawn`.
 // `approval_request` needs two things only the egress has: the hub's word on each account (pause, label) and the
 // admission (this call bound to the main agent's own call in this turn). The egress wires both through the
@@ -19,16 +20,18 @@ import type { MemberRole } from '../../../../shared/contract/members.ts'
 import type { Asker, RoutineRef } from '../../../permissions/types.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { first, stmt } from '../../../db/sql.ts'
+import type { SqlValue } from '../../../db/sql.ts'
 import { cardsOf, itemState } from '../../../outbox/card.ts'
 import type { Viewer } from '../../../outbox/card.ts'
 import { operationSwitchedOff, outboxFacts } from '../../../outbox/facts.ts'
 import type { CardFactsReader } from '../../../outbox/detail.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import { operationForTool } from '../../../outbox/operations/index.ts'
-import { stepsOfOne } from '../../../outbox/group/read.ts'
+import { cardRows, stepsOfOne } from '../../../outbox/group/read.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
-import { partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { batchShortfall, failedWhyForAgent, partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
+import { ROUTINE_CHATS } from '../../../routines/run-access.ts'
 import { stepsWords } from '../../../prompt/steps.ts'
 import { answer, fromConnection, refusal, tool, withOwnParts } from '../../server/tool.ts'
 import type { InhouseToolName, OwnPart, ToolDeps, ToolHandler, ToolScope } from '../../server/tool.ts'
@@ -103,6 +106,12 @@ const stateOf = (row: OutboxActionRow, nowMs: number): ActionState =>
   row.state === 'waiting' && row.expires_at_ms <= nowMs ? 'expired' : row.state
 
 /**
+ * The stored states a filter reads. It's on the state the agent is shown: a waiting card past its 7 days that the sweep hasn't
+ * moved yet is `expired`, so it's read with the stored `waiting` rows and kept under `expired`, never under `waiting`.
+ */
+const storedStates = (status: ActionState): ActionState[] => (status === 'expired' ? ['expired', 'waiting'] : [status])
+
+/**
  * A sent call's answer is its connection's own only while that is still the one the call went to (not removed, at the
  * generation it was sent with): a removed or re-prepared connection's own tokens were dropped on purpose, and a new server
  * under the name must not take the old one's data as its own. Otherwise it's tainted, nobody's own.
@@ -112,14 +121,25 @@ const stillThere = async (db: D1Database, row: Pick<OutboxActionRow, 'account_id
 
 /** What the agent reads of a row only part of which was done, or null. A whole fix's row carries step 1's result: its steps say their own. */
 const partly = (row: OutboxActionRow): string | null => {
-  const part = row.group_id === null ? partForAgent(row.result_json) : null
-  return part === null ? null : TEXT.partly(row.id, part)
+  if (row.group_id !== null) return null
+  const part = partForAgent(row.state, row.result_json)
+  if (part !== null) return TEXT.partly(row.id, part)
+  const count = batchShortfall(row)
+  return count === null ? null : TEXT.notAll(row.id, count)
 }
+
+/** Why a failed action didn't go out, or null. A whole fix's row stands for step 1 only: each step says its own. */
+const failedWhyOf = (row: OutboxActionRow): string | null => (row.state === 'failed' && row.group_id === null ? failedWhyForAgent(row) : null)
+
+/** What the agent reads of where an action stands now, a failed one with why. */
+const statusText = (row: OutboxActionRow, nowMs: number): string =>
+  [TEXT.status(row.id, stateOf(row, nowMs), row.approver_kind), failedWhyOf(row)].filter(t => t !== null).join(' ')
 
 /** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result (`approval_get` adds it). */
 async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
   const [card] = await cardsOf(db, [row], { memberId: row.asked_by, role: 'member' }, scope.nowMs)
   if (!card) throw new Error(`approval tools: no card for ${row.id}`)
+  const why = failedWhyOf(row)
   return {
     approval_id: row.id,
     status: stateOf(row, scope.nowMs),
@@ -133,6 +153,11 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
     ...(card.changeNote !== undefined ? { change_note: card.changeNote } : {}),
     ...(card.partDone && card.result !== undefined ? { partly_done: card.result } : {}),
     ...(card.batch !== undefined ? { items: card.batch.itemCount } : {}),
+    // Not `result`: that is a connected tool's own answer (`approval_get`).
+    ...(card.batch !== undefined && (row.state === 'sent' || row.state === 'failed') && card.result !== undefined ? { outcome: card.result } : {}),
+    ...(why !== null ? { why } : {}),
+    ...(card.batch?.failedCount !== undefined ? { failed: card.batch.failedCount } : {}),
+    ...(card.batch?.notRunCount !== undefined ? { not_run: card.batch.notRunCount } : {}),
     ...(card.steps !== undefined
       ? {
         steps: card.steps.items.map(s => ({
@@ -150,21 +175,38 @@ async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
 function reader(deps: ToolDeps, scope: ToolScope) {
   const port = openOutbox({ db: deps.db, requestId: scope.requestId, now: () => scope.nowMs, schedule: neverSchedules })
   const viewer: Viewer = { memberId: scope.memberId, role: 'member' }
+  // A routine's run acts as `m_system`, while its rows carry the routine's creator, who may ask for much else: it reads what
+  // its own routine asked for, in this run or another, by the runs' chats.
+  if (scope.memberId === SYSTEM_MEMBER_ID) {
+    const chats = scope.othersRead ? { sql: '?', params: [scope.chatId] } : { sql: ROUTINE_CHATS, params: [scope.chatId, scope.chatId] }
+    const where = ["origin = 'routine'", `chat_id IN (${chats.sql})`]
+    const rows = (also: string, params: readonly SqlValue[], limit: number) => cardRows(deps.db, also === '' ? where : [...where, also], [...chats.params, ...params], limit)
+    return {
+      port,
+      get: async (id: string) => (await rows('id = (SELECT COALESCE(group_id, id) FROM outbox_actions WHERE id = ?)', [id], 1))[0] ?? null,
+      list: async (status: ActionState | undefined) => {
+        const states = status === undefined ? [] : storedStates(status)
+        return (await rows(states.length === 0 ? '' : `card_state IN (${states.map(() => '?').join(', ')})`, states, 200))
+          .filter(r => status === undefined || stateOf(r, scope.nowMs) === status).slice(0, LIST_MAX)
+      },
+    }
+  }
   const theirs = (row: OutboxActionRow) => row.asked_by === scope.memberId && (!scope.othersRead || row.chat_id === scope.chatId)
   const mine = (row: OutboxActionRow | null) => (row && theirs(row) ? row : null)
   return {
     port,
     get: async (id: string) => mine(await port.get(viewer, id)),
-    // Filtered on the state the agent is shown: a waiting card past its 7 days that the sweep hasn't moved yet is
-    // `expired`, so it's read with the stored `waiting` rows and kept under `expired`, never under `waiting`.
     list: async (status: ActionState | undefined) =>
-      (await port.list(viewer, status ? { states: status === 'expired' ? ['expired', 'waiting'] : [status] } : {}))
+      (await port.list(viewer, status ? { states: storedStates(status) } : {}))
         .filter(r => theirs(r) && (status === undefined || stateOf(r, scope.nowMs) === status))
         .slice(0, LIST_MAX),
   }
 }
 
 export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring | null): Partial<Record<InhouseToolName, ToolHandler>> {
+  // A connected tool answers its asker alone. A routine's run isn't them, and others may read its report.
+  const sentAnswer = (row: OutboxActionRow, scope: ToolScope, deps: ToolDeps) =>
+    (scope.memberId === SYSTEM_MEMBER_ID ? null : wiringOf(deps)?.sentResult?.(row) ?? null)
   return {
     approval_request: tool({
       input: RequestInput,
@@ -208,7 +250,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
               { ...(await view(deps.db, r.action, scope)), created: !r.existing },
             )
           case 'existing':
-            return answer(partly(r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs)), { ...(await view(deps.db, r.action, scope)), created: false })
+            return answer(partly(r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs), r.action.approver_kind), { ...(await view(deps.db, r.action, scope)), created: false })
           case 'approved':
             // `ask_only` never runs (store.ts `decide`). Reaching here is a bug in the outbox: fail loud, never report a send.
             throw new Error(`approval_request: the outbox approved ${r.action.id} under ask_only`)
@@ -216,7 +258,8 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
             // The request joined one card other calls share. It's answered from its own item: its
             // state, never the card's (other calls' items are on it too).
             const state = itemState(r.item, r.action)
-            const text = r.existing ? TEXT.replay(r.action.id, state) : TEXT.collected(r.action.id, r.item.n)
+            const part = partForAgent(state, r.item.result_json)
+            const text = part !== null ? TEXT.partly(r.action.id, part) : r.existing ? TEXT.replay(r.action.id, state, r.action.approver_kind) : TEXT.collected(r.action.id, r.item.n)
             return answer(text, { ...(await view(deps.db, r.action, scope)), status: state, item: r.item.n, created: !r.existing })
           }
         }
@@ -236,17 +279,17 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
           const answers: Record<string, unknown>[] = []
           const own: OwnPart[] = []
           for (const s of steps) {
-            const got = wiringOf(deps)?.sentResult?.(s) ?? null
+            const got = sentAnswer(s, scope, deps)
             if (got === null) continue
             answers.push({ step: s.group_step, ...got })
             if (await stillThere(deps.db, s)) own.push({ accountId: s.account_id, text: JSON.stringify([data.steps?.find(v => v.step === s.group_step), got]) })
           }
           const ran = row.state === 'sent' || row.state === 'failed' || row.state === 'needs_check'
-          const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs))
+          const text = row.change_note !== null ? TEXT.changeAsked(row.id) : ran ? TEXT.steps(row.id, stepsWords(steps, null), answers.length > 0) : TEXT.status(row.id, stateOf(row, scope.nowMs), row.approver_kind)
           return withOwnParts(answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) }), own)
         }
-        const result = wiringOf(deps)?.sentResult?.(row) ?? null
-        if (result === null) return answer(partly(row) ?? (row.change_note === null ? TEXT.status(row.id, stateOf(row, scope.nowMs)) : TEXT.changeAsked(row.id)), data)
+        const result = sentAnswer(row, scope, deps)
+        if (result === null) return answer(partly(row) ?? (row.change_note === null ? statusText(row, scope.nowMs) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Everything else in this answer is the card's, whose values went to this same connection.
         return await stillThere(deps.db, row) ? fromConnection(answered, row.account_id) : answered
@@ -274,7 +317,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         // withdraw them all. One call's own batch (its `tool_use_id` on the row) is that call's, like a single action.
         if (row.kind === 'batch' && row.tool_use_id === null) return refusal('conflict', TEXT.batch)
         const state = stateOf(row, scope.nowMs)
-        if (state !== 'waiting') return refusal('conflict', TEXT.notWaiting(row.id, state))
+        if (state !== 'waiting') return refusal('conflict', TEXT.notWaiting(row.id, state, row.approver_kind))
         const r = await read.port.withdraw({ kind: 'agent', chatId: scope.chatId, turnId: scope.turnId }, row.id, { ifRev: row.rev })
         if ('refused' in r) return refusal('conflict', TEXT.changed)
         return answer(TEXT.withdrawn(r.action.id), await view(deps.db, r.action, scope))

@@ -259,6 +259,35 @@ describe('live notices', () => {
     expect(t.agent.read().chat.chats.map(c => c.id)).toEqual(['c1', 'c0'])
   })
 
+  test.each(['personal', 'brand'] as const)('Undo after a forget still works once the forget\'s own notice has read the %s list without the line', async scope => {
+    const line = { key: 'mem_BBBBBBBBBBBBBBBBBBBBBB', text: 'Sort order tables by date', source: 'Sam told your Inhouse agent in a task', at: iso(2), scope: scope === 'brand' ? 'brand' : 'person' }
+    // The server: only a line in use is listed, and a team line brought back waits for an Admin's OK, so it isn't.
+    const row = { rev: 1, forgotten: false, waiting: false }
+    const listed = () => (row.forgotten || row.waiting ? [] : [{ ...line, rev: row.rev }])
+    const sent: unknown[] = []
+    const t = await live({
+      ...reads(),
+      'GET /api/memory': () => ({ body: scope === 'brand' ? { team: listed().map(l => ({ group: 'Shared with the team', lines: [l] })), personal: [] } : { team: [], personal: listed() } }),
+      [`PUT /api/memory/${scope}/${line.key}/forgotten`]: r => {
+        const b = JSON.parse(r.body!) as { forgotten: boolean; ifRev: number }
+        sent.push(b)
+        if (b.ifRev !== row.rev) return refusal(409, 'conflict', { current: { ...line, rev: row.rev } })
+        Object.assign(row, { rev: row.rev + 1, forgotten: b.forgotten, waiting: scope === 'brand' && !b.forgotten })
+        return { body: { ...line, rev: row.rev, ...(row.forgotten ? { forgotten: true } : {}), ...(row.waiting ? { waiting: true } : {}) } }
+      },
+    })
+    const keys = () => { const m = t.agent.read().memory; return [...m.team.flatMap(g => g.lines), ...m.personal].map(l => l.key) }
+    t.sockets[0].onopen?.()
+    await t.agent.forgetMemory(line.key, true)
+    t.sockets[0].say({ type: 'changed', lists: ['memory'] })
+    await settle(); await settle()
+    expect(keys()).toEqual([])
+    await t.agent.forgetMemory(line.key, false)
+    expect(sent).toEqual([{ forgotten: true, ifRev: 1 }, { forgotten: false, ifRev: 2 }])
+    expect(t.agent.getSnapshot().forgot).toEqual({})
+    expect(keys(), 'a person\'s own line is back; a team line waits under Pending approval').toEqual(scope === 'brand' ? [] : [line.key])
+  })
+
   test('an approvals notice hands the app the chats it names; one that names none, and a reconnect, name none', async () => {
     const t = await live()
     t.sockets[0].onopen?.()

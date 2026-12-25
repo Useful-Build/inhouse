@@ -11,7 +11,8 @@
 //  8. a turn that ended well with nothing proposed reads as stopped, or one that failed, or that ended on a question,
 //     as answered; or the task's later change isn't the fix's any more;
 //  9. what the person asks in the task later changes how the fix ended, so a card loses its button; or a turn that ended
-//     before the fix was started again says how the new start ended.
+//     before the fix was started again says how the new start ended;
+// 10. Results loses a finished fix once its task goes on, or counts a reorder or held orders as a fix.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -22,13 +23,14 @@ import { brandAgent } from '../do/brand-agent/client.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import { routineEnd } from '../routines/end.ts'
 import { endTaskId } from '../routines/keys.ts'
+import { resultsStore } from '../results/store.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
 import { FIX_SETTLE_KIND, checkedFixes, fixResumeNote, fixSettle, fixTurnFinal, settleFix } from './fix-close.ts'
 import { runBatch } from '../db/sql.ts'
 import { STARTING_MS, openFixes, restartStmt } from './fixes.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
-import { DAY, addSlot } from './test-kit.ts'
+import { DAY, SHOPIFY, addSlot } from './test-kit.ts'
 
 const db = env.DB
 const ANA = 'm_close_ana'
@@ -61,19 +63,19 @@ async function start(kind: ProblemKey, who = ANA, nowMs = NOW): Promise<string> 
 }
 let n = 0
 /** An action of the task as the outbox leaves it; `items`: a batch's, by state. */
-async function action(chatId: string, state: string, o: { result?: unknown; items?: [string, number, unknown?][]; report?: string | null; atMs?: number; hash?: string; op?: string; args?: unknown } = {}): Promise<void> {
+async function action(chatId: string, state: string, o: { result?: unknown; items?: [string, number, unknown?, unknown?][]; report?: string | null; atMs?: number; hash?: string; op?: string; args?: unknown; records?: number } = {}): Promise<void> {
   const id = `ac_close${++n}`
   const atMs = o.atMs ?? NOW
   const final = ['sent', 'failed', 'denied', 'withdrawn', 'expired'].includes(state)
   await db.prepare(
     `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key,
        args_json, payload_hash, records, units, card_json, result_json, report, final_at_ms, expires_at_ms, kind, items_n, created_at_ms, updated_at_ms)
-     VALUES (?, 1, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, ?, 1, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?)`,
-  ).bind(id, state, ANA, ANA, chatId, o.op ?? 'shopify.order.tag_add', JSON.stringify(o.args ?? {}), o.hash ?? `h_${n}`, JSON.stringify({ title: SECRET }), o.result === undefined ? null : JSON.stringify(o.result),
+     VALUES (?, 1, ?, 'exact', 'chat', 'tool', ?, ?, ?, 'shopify:store', 1, ?, 1, '{}', 'k', ?, ?, ?, 1, ?, ?, ?, ?, 9e15, ?, ?, ?, ?)`,
+  ).bind(id, state, ANA, ANA, chatId, o.op ?? 'shopify.order.tag_add', JSON.stringify(o.args ?? {}), o.hash ?? `h_${n}`, o.records ?? 1, JSON.stringify({ title: SECRET }), o.result === undefined ? null : JSON.stringify(o.result),
     o.report === undefined ? (final ? 'tool' : null) : o.report, final ? atMs : null, o.items ? 'batch' : 'single', o.items?.length ?? 0, atMs + n, atMs).run()
-  for (const [i, [itemState, records, result]] of (o.items ?? []).entries()) {
+  for (const [i, [itemState, records, result, args]] of (o.items ?? []).entries()) {
     await db.prepare(`INSERT INTO outbox_items (item_id, action_id, n, chat_id, args_json, payload_hash, line, records, units, state, result_json, created_at_ms, updated_at_ms)
-      VALUES (?, ?, ?, ?, '{}', ?, ?, ?, 1, ?, ?, ?, ?)`).bind(`oi_${id}_${i}`, id, i + 1, chatId, `h_${id}_${i}`, SECRET, records, itemState, result === undefined ? null : JSON.stringify(result), atMs, atMs).run()
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`).bind(`oi_${id}_${i}`, id, i + 1, chatId, JSON.stringify(args ?? {}), `h_${id}_${i}`, SECRET, records, itemState, result === undefined ? null : JSON.stringify(result), atMs, atMs).run()
   }
 }
 const read = async (who = ANA, nowMs = LATER) => TodayAnswerSchema.parse(await today.read(nowMs, false, who))
@@ -182,6 +184,80 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
     expect(await state(LATER + 2)).toBe('answered')
   })
 
+  describe('started again after a try that did not go through', () => {
+    const AGAIN = LATER + STARTING_MS
+    /** What the fix says once the new try's agent is done. */
+    const retried = async (chat: string, retry: () => Promise<void>) => {
+      expect(await settleFix(db, chat, { finished: true, endedAtMs: LATER }, idle, LATER)).toBe(false)
+      expect(await start('late-orders', ANA, AGAIN)).toBe(chat)
+      await retry()
+      await settleFix(db, chat, { finished: true, endedAtMs: AGAIN + 60_000 }, idle, AGAIN + 60_000)
+      return row(chat)
+    }
+
+    it.each(['expired', 'denied', 'withdrawn', 'failed'])('a change of the first try that was %s gives way to the different one approved since', async state => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, state)
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1 }))).toMatchObject({ outcome: 'done', line: '1 change done.' })
+    })
+
+    it('the refused items of a batch give way to one call for them, and what went out still counts', async () => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      const order = (n: number) => ({ orderIds: [`gid://shopify/Order/${n}`] })
+      await action(chat, 'sent', { items: [['sent', 1, undefined, order(1)], ['sent', 1, undefined, order(2)], ['failed', 1, undefined, order(3)], ['failed', 1, undefined, order(4)]] })
+      const both = { orderIds: [3, 4].map(n => order(n).orderIds[0]) }
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1, args: both, records: 2 }))).toMatchObject({ outcome: 'done', line: 'All 4 changes done.' })
+    })
+
+    it.each([['a batch', true], ['one call', false]])('orders %s was refused that the retry leaves out are still not done, until a later change names them', async (_, batch) => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      const orders = (...ns: number[]) => ({ orderIds: ns.map(n => `gid://shopify/Order/${n}`) })
+      if (batch) await action(chat, 'sent', { items: [1, 2, 3, 4, 5, 6, 7, 8].map(n => [n < 7 ? 'sent' : 'failed', 1, undefined, orders(n)]) })
+      else { await action(chat, 'sent', { args: orders(1, 2, 3, 4, 5, 6), records: 6 }); await action(chat, 'failed', { args: orders(7, 8), records: 2 }) }
+      expect(await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1, args: orders(7) }))).toMatchObject({ outcome: null })
+      expect((await today.read(AGAIN + 60_000, false, ANA)).fixes![await itemId('late-orders', DAY)]!.result).toEqual({ verdict: 'partly', line: '7 of 8 done. 1 didn’t go out.' })
+      await action(chat, 'sent', { atMs: AGAIN + 2, args: orders(8) })
+      await settleFix(db, chat, { finished: true, endedAtMs: AGAIN + 90_000 }, idle, AGAIN + 90_000)
+      expect(await row(chat)).toMatchObject({ outcome: 'done', line: 'All 8 changes done.' })
+    })
+
+    it('a call that went out for some orders keeps the refused ones no later change names', async () => {
+      const gid = (n: number) => `gid://shopify/Order/${n}`
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, 'sent', { args: { orderIds: [1, 2, 3].map(gid) }, result: { partial: { sent: ['1'], refused: ['2', '3'], unclear: [] } } })
+      const one = await retried(chat, () => action(chat, 'sent', { atMs: AGAIN + 1, args: { orderIds: [gid(2)] } }))
+      expect(one).toMatchObject({ outcome: null })
+      expect((await today.read(AGAIN + 60_000, false, ANA)).fixes![await itemId('late-orders', DAY)]!.result!.line).toBe('2 of 3 done. 1 didn’t go out.')
+      await action(chat, 'sent', { atMs: AGAIN + 2, args: { orderIds: [gid(3)] } })
+      await settleFix(db, chat, { finished: true, endedAtMs: AGAIN + 90_000 }, idle, AGAIN + 90_000)
+      expect(await row(chat)).toMatchObject({ outcome: 'done', line: 'All 3 changes done.' })
+    })
+
+    it('keeps the first try while nothing new is proposed, and always one that came back with an error', async () => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      await action(chat, 'expired')
+      await action(chat, 'sent', { result: { toolError: true } })
+      const line = async () => (await today.read(AGAIN + 60_000, false, ANA)).fixes![await itemId('late-orders', DAY)]!.result!.line
+      await retried(chat, async () => { expect(await line()).toBe('0 of 2 done. 1 came back with an error, 1 wasn’t answered in time.') })
+      await action(chat, 'sent', { atMs: AGAIN + 1 })
+      expect(await line()).toBe('1 of 2 done. 1 came back with an error.')
+    })
+
+    it("keeps what Shopify said of an order's hold, so a hold it says is gone isn't called on hold", async () => {
+      await found(['late-orders'], NOW)
+      const chat = await start('late-orders')
+      const hold = (state: string, order: string, atMs: number, result?: unknown) => action(chat, state, { op: 'shopify.order.hold', args: { orderId: order }, atMs, ...(result === undefined ? {} : { result }) })
+      await hold('sent', '1', NOW)
+      await hold('failed', '1', NOW, { nothing_to_hold: true })
+      expect(await retried(chat, () => hold('sent', '2', AGAIN + 1))).toMatchObject({ outcome: null })
+    })
+  })
+
   it('an answer written just before the press is forgotten by it (failure 9)', async () => {
     await found(['low-stock'], NOW)
     const chat = await start('low-stock')
@@ -268,7 +344,6 @@ describe("closing when the task's agent is done (failures 2, 3 and 4)", () => {
 })
 
 describe('what a later check says of it (failure 5)', () => {
-  const HUB = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} }] }) }
   const CONNECT = { listConnections: async () => ({ ok: true, value: [] }), listAccounts: async () => ({ ok: true, value: [] }) }
   /** A check that began at `claimed`, ran a minute and found these kinds, through the real end and the real object. */
   async function check(claimed: number, o: { finds?: ProblemKey[]; gaps?: string[]; leftOut?: ProblemKey } = {}): Promise<void> {
@@ -278,7 +353,7 @@ describe('what a later check says of it (failure 5)', () => {
     const items = (o.finds ?? []).map(key => ({ key, sev: PROBLEM_KINDS[key].sevs[0], area: PROBLEM_KINDS[key].area, title: key, sub: '', cost: null, costNote: '', next: 'n', found: [], sources: [], since: null }))
     const structuredOutput = { coverage: o.gaps ? 'incomplete' : 'complete', gaps: o.gaps ?? [], items, leads: [], ignored: o.leftOut ? [{ rule: 1, kind: o.leftOut, count: 2, sev: PROBLEM_KINDS[o.leftOut].sevs[0] }] : [] }
     const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: claimed, attempts: 0, payload: { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput } }
-    await routineEnd(task, { nowMs: claimed + 60_000, env: { DB: db, HUB, HUB_CONNECT: CONNECT, BRAND_AGENT: env.BRAND_AGENT } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
+    await routineEnd(task, { nowMs: claimed + 60_000, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: CONNECT, BRAND_AGENT: env.BRAND_AGENT } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
   }
   const AT_2PM = Date.parse('2026-06-01T17:59:00Z')
   const DONE = '1 change done.'
@@ -396,6 +471,67 @@ describe('a fix that holds orders', () => {
     await action(chat, 'sent', order('hold', 1))
     await runBatch(db, await checkedFixes(db, { clear: ['oversold'], claimedAtMs: NOW + 1000, clock: '2:00 PM', nowMs: NOW + STARTING_MS + 2000, tasks: idle }))
     expect(await row(chat)).toMatchObject({ line: '1 order on hold, not shipped. The 2:00 PM check didn’t find it any more.' })
+  })
+})
+
+describe('what Results counts as a fix (failure 10)', () => {
+  const fixed = async (period = '2026-06', nowMs = LATER) => (await resultsStore({ db }).read(period, { memberId: ANA, role: 'member' }, nowMs))!.fixes.map(f => ({ kind: f.kind, at: f.closedAt.ms }))
+  const settle = (chat: string, atMs = LATER) => settleFix(db, chat, { finished: true, endedAtMs: atMs }, idle, atMs)
+  const hold = (n: number, op = 'hold') => ({ op: `shopify.order.${op}`, args: { orderId: `gid://shopify/Order/${n}` } })
+
+  it.each(['failed', 'denied', 'expired', 'needs_check'])('a finished fix stays, on its day, when a change asked in its task later is %s', async state => {
+    await found(['late-orders'], NOW)
+    const chat = await start('late-orders')
+    await action(chat, 'sent')
+    await settle(chat)
+    await action(chat, state)
+    expect(await settle(chat, LATER + 3 * 86_400_000)).toBe(true)
+    expect((await row(chat))!.outcome).not.toBe('done')
+    expect(await fixed()).toEqual([{ kind: 'late-orders', at: LATER }])
+  })
+
+  it('a purchase order is no fix: its stock is still on the way', async () => {
+    await found(['out-of-stock'], NOW)
+    const chat = await start('out-of-stock')
+    await action(chat, 'sent', { op: 'purchase_order.create' })
+    await settle(chat)
+    expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 change done.' })
+    expect(await fixed()).toEqual([])
+  })
+
+  it('a purchase order made later in its task takes no finished fix away', async () => {
+    await found(['late-orders'], NOW)
+    const chat = await start('late-orders')
+    await action(chat, 'sent')
+    await settle(chat)
+    await action(chat, 'sent', { op: 'purchase_order.create' })
+    await settle(chat, LATER + 1000)
+    expect(await fixed()).toEqual([{ kind: 'late-orders', at: LATER }])
+  })
+
+  it('orders on hold are no fix, alone or beside other changes, until the last is released', async () => {
+    await found(['oversold'], NOW)
+    const chat = await start('oversold')
+    await action(chat, 'sent', hold(1))
+    await action(chat, 'sent')
+    await settle(chat)
+    expect(await row(chat)).toMatchObject({ outcome: 'done', line: '1 order on hold, not shipped. 1 other change done.' })
+    expect(await fixed()).toEqual([])
+    await action(chat, 'sent', hold(1, 'release_hold'))
+    await settle(chat, LATER + 1000)
+    expect(await fixed()).toEqual([{ kind: 'oversold', at: LATER + 1000 }])
+  })
+
+  it('a stopped fix a check closes counts when all of it was done, never for a purchase order or a held order', async () => {
+    await found(['late-orders', 'oversold', 'out-of-stock', 'refund-spike'], NOW)
+    await action(await start('late-orders'), 'sent')
+    await action(await start('oversold'), 'sent', hold(1))
+    await action(await start('out-of-stock'), 'sent', { op: 'purchase_order.create' })
+    await action(await start('refund-spike'), 'denied')
+    const nowMs = NOW + STARTING_MS + 2000
+    await runBatch(db, await checkedFixes(db, { clear: ['late-orders', 'oversold', 'out-of-stock', 'refund-spike'], claimedAtMs: NOW + 1000, clock: '2:00 PM', nowMs, tasks: idle }))
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM today_fixes WHERE closed_at_ms IS NOT NULL').first('n')).toBe(4)
+    expect(await fixed()).toEqual([{ kind: 'late-orders', at: nowMs }])
   })
 })
 

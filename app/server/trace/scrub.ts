@@ -29,17 +29,14 @@
 // or can only start where the character before it can't continue its body, the value readers read each character
 // once, and a hit is reread from at most `OVERRUN_REACH` characters back and `TAIL` on.
 
-import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, MARKER_START, merged, needleIndex, needleReach } from './scrub-known.ts'
+import { cutKnownStart, decodedLayers, failureTable, inLastLayer, knownNeedles, knownWordSpans, levelAt, merged, needleIndex, needleReach } from './scrub-known.ts'
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
+import { marker, markerAt, MARKER_SOURCE, MARKER_START } from './scrub-marker.ts'
+import type { Kind } from './scrub-marker.ts'
 import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, oauthContext, QUERY_BOUNDARY, queryHasOAuth } from './scrub-names.ts'
 import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
 export { CREDENTIAL_WORDS, OAUTH_NAMES } from './scrub-names.ts'
-
-type Kind = 'known' | 'private_key' | 'jwt' | 'anthropic' | 'api_key' | 'oauth' | 'bearer' | 'cookie' | 'credential'
-
-const marker = (kind: Kind): string => `[secret:${kind}]`
-const MARKER_SOURCE = String.raw`\[secret:[a-z_]{1,24}\]`
 
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
@@ -234,7 +231,7 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   const start = quoted ? q + 1 : at
   const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
   // No value, or one already replaced: the scan goes on from the next character, which the first scrub also read.
-  if (end === start || text.startsWith(MARKER_START, start)) return undefined
+  if (end === start || markerAt(text, start)) return undefined
   // An Authorization value is a scheme and a credential, in a header line, after `=` (a Java map, a form field) or bare
   // after a quoted name. Read before the prose check, which would take the scheme word and leave the credential.
   if (kind === 'bearer' && !quoted) {
@@ -244,9 +241,10 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
       AUTH_WORD.lastIndex = start
       const word = AUTH_WORD.exec(text)
       // After an unlisted word, prose ("required for all requests") is told from a credential by the next word alone.
-      // A secret there (`ok Bearer <token>`) is the credential too, as the marker it becomes is on the next scrub.
+      // A secret there (`ok Bearer <token>`) is the credential too, as the marker it becomes is on the next scrub, and
+      // so is anything that starts as a marker does, whatever its word: no sentence holds one.
       const next = word?.[1]
-      if (next !== undefined && (next.length >= 12 || credentialShaped(next, name) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
+      if (next !== undefined && (next.length >= 12 || next.startsWith(MARKER_START) || credentialShaped(next, name) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
       AUTH_WORD_ONLY.lastIndex = start
       if (word === null && AUTH_WORD_ONLY.test(text) && contexts.hitAt(AUTH_WORD_ONLY.lastIndex)) credential = AUTH_WORD_ONLY.lastIndex
     }
@@ -574,7 +572,7 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
   let pre: Hit[] = []
   if (scanner.known !== null && written.includes('%')) {
     pre = [...written.matchAll(scanner.known)]
-      .filter((m) => !m[0].startsWith(MARKER_START))
+      .filter((m) => !markerAt(m[0], 0))
       .map((m): Hit => ({ start: m.index, end: m.index + m[0].length, kind: 'known' }))
     // Only where a match here runs into it: a cut start alone is left to the decoded scan, which still reads a secret
     // glued in front of it (`ghp_...` then a known value's start) whole.

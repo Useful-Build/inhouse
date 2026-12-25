@@ -784,8 +784,8 @@ describe('a refused photo goes back to what the server has, whatever the client 
   const NAME = 'PUT /api/settings/personal/g:name'
   /** A Member who may not read the team: the list is never read, so the client holds no row for them. */
   const alone = (photoUrl: string | null) => ({ ...reads({ me: me({ role: 'member', can: can(false), photoUrl }) }), 'GET /api/members': refusal(403, 'forbidden') })
-  /** A person whose row is on a later page of the team than the one read. */
-  const offPage = (photoUrl: string | null) => ({ ...reads({ me: me({ photoUrl }) }), 'GET /api/members': { body: { items: [member('m_dana')], nextCursor: 'm_dana' } } })
+  /** A person whose own row isn't in the team as read. */
+  const offPage = (photoUrl: string | null) => ({ ...reads({ me: me({ photoUrl }) }), 'GET /api/members': { body: { items: [member('m_dana')], nextCursor: null } } })
   /** The team read after a save is refused for a person who may not read it, and the client says so on the console. */
   async function quiet<T>(run: () => Promise<T>): Promise<T> {
     const warn = console.warn
@@ -897,7 +897,7 @@ describe('a refused photo goes back to what the server has, whatever the client 
         ...reads({ settings: { personal: [record('g:name', 'Sam Mercer', 1)] } }),
         'GET /api/me': () => ({ body: me({ ...(team === 'not readable' ? { role: 'member', can: can(false) } : {}), photoUrl: url() }) }),
         'GET /api/members': () => (team === 'not readable' ? refusal(403, 'forbidden') : {
-          body: team === 'mine' ? { items: [member(ME_ID, { role: 'admin', photo: url(), rev }), member('m_dana')], nextCursor: null } : { items: [member('m_dana')], nextCursor: 'm_dana' },
+          body: team === 'mine' ? { items: [member(ME_ID, { role: 'admin', photo: url(), rev }), member('m_dana')], nextCursor: null } : { items: [member('m_dana')], nextCursor: null },
         }),
         'PUT /api/photo': photo,
         'DELETE /api/photo': photo,
@@ -930,13 +930,13 @@ describe('a refused photo goes back to what the server has, whatever the client 
 describe('the rev a photo leaves on the member row', () => {
   const own = `/api/members/${ME_ID}/photo`
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
-  /** A person whose own row is not on the first page of the team list, on a server whose row is at `rev` and revs as the real one does. */
+  /** A person whose own row is not in the team list as read, on a server whose row is at `rev` and revs as the real one does. */
   function offPage(opts: { photoRev?: number; rev?: number } = {}) {
     let rev = opts.rev ?? 4
     const sent: { name: number[]; role: number[] } = { name: [], role: [] }
     const routes = {
       ...reads({ me: me({ photoUrl: null }), members: [member('m_dana')], settings: { personal: [record('g:name', 'Sam Mercer', 4)] } }),
-      'GET /api/members': { body: { items: [member('m_dana')], nextCursor: 'm_dana' } },
+      'GET /api/members': { body: { items: [member('m_dana')], nextCursor: null } },
       'PUT /api/photo': () => { rev = opts.photoRev ?? rev + 1; return { body: { photoUrl: own, rev } } },
       'DELETE /api/photo': () => { rev++; return { body: { photoUrl: null, rev } } },
       'PUT /api/settings/personal/g:name': (r: Req): Answer => {
@@ -1008,8 +1008,7 @@ describe('the rev a photo leaves on the member row', () => {
       'PUT /api/photo': { body: { photoUrl: own, rev: 2 } },
     })
     await agent.setPhoto(ME_ID, PNG)
-    await agent.loadMore('members')
-    expect(page).toBe(1)
+    expect(page, 'the first load, and the read after the photo, both from before it').toBe(2)
     const mine = agent.read().people.members.find(m => m.id === ME_ID)!
     expect(mine).toMatchObject({ rev: 2, photo: own })
     expect(agent.me()?.photoUrl).toBe(own)
@@ -1166,6 +1165,53 @@ describe('a photo that is not valid base64', () => {
     })
 })
 
+describe('a team of more than one page', () => {
+  const pages = (rev = () => 1): Record<string, Answer | (() => Answer)> => ({
+    ...reads(),
+    'GET /api/members': { body: { items: [member(ME_ID, { role: 'admin' })], nextCursor: 'c' } },
+    'GET /api/members?cursor=c': { body: { items: [member('m_dana')], nextCursor: 'd' } },
+    'GET /api/members?cursor=d': () => ({ body: { items: [member('m_far', { rev: rev(), title: `Title ${rev()}` })], nextCursor: null } }),
+  })
+
+  test('the first load reads everyone, so nobody is missing from the page, the counts or the names', async () => {
+    const { agent } = await loaded(pages())
+    expect(agent.read().people.members.map(m => m.id)).toEqual([ME_ID, 'm_dana', 'm_far'])
+    expect(agent.read().meta.brand.staff).toBe(3)
+    expect(agent.read().more.members).toBe(false)
+  })
+
+  test('a refresh reads everyone again, a person on the last page too', async () => {
+    let rev = 1
+    const { agent } = await loaded(pages(() => rev))
+    rev = 2
+    await agent.refresh('members')
+    expect(agent.read().people.members.find(m => m.id === 'm_far')).toMatchObject({ rev: 2, title: 'Title 2' })
+  })
+
+  test('a page that fails fails the list, never a team with people missing; Retry reads it whole', async () => {
+    let down = true
+    const { agent } = await loaded({ ...pages(), 'GET /api/members?cursor=c': () => (down ? refusal(503, 'unavailable') : { body: { items: [member('m_dana')], nextCursor: null } }) })
+    expect(agent.read().resources.members.status).toBe('error')
+    expect(agent.read().people.members).toEqual([])
+    down = false
+    await agent.retry('members')
+    expect(agent.read().people.members.map(m => m.id)).toEqual([ME_ID, 'm_dana'])
+  })
+})
+
+describe('the last active Admin', () => {
+  test.each([
+    ['stepping down', `PUT /api/members/${ME_ID}/role`, (a: AgentClient) => a.setMemberRole(ME_ID, 'member')],
+    ['being removed', `DELETE /api/members/${ME_ID}?ifRev=1`, (a: AgentClient) => a.removeMember(ME_ID)],
+  ])('%s is refused with the rule, not as someone else\'s change, and nothing on screen stays changed', async (_what, route, write) => {
+    const { agent, heard } = await loaded({ ...reads(), [route]: refusal(409, 'conflict', { reason: 'last_admin' }) })
+    const e = await errorOf(write(agent)) as AgentError
+    expect(e).toMatchObject({ code: 'conflict', reason: 'last_admin' })
+    expect(heard).toEqual([{ type: 'error', code: 'conflict', text: 'There has to be at least one active Admin. Another Admin has to sign in first.' }])
+    expect(agent.read().people.members.find(m => m.id === ME_ID)).toMatchObject({ role: 'admin', status: 'active' })
+  })
+})
+
 describe('paging', () => {
   test('loadMore appends the next page and ignores a second call while one is in flight', async () => {
     let release: (() => void) | undefined
@@ -1179,7 +1225,7 @@ describe('paging', () => {
     const slow: typeof fetch = async (i, init) => { if (String(i).includes('cursor=abc')) await gate; return s.fetch(i, init) }
     const agent = new HttpAgent({ fetch: slow })
     await agent.whenLoaded()
-    expect(agent.read().more).toEqual({ audit: true, members: false })
+    expect(agent.read().more).toEqual({ audit: true, members: false, chats: false })
     const first = agent.loadMore('audit')
     const second = agent.loadMore('audit')
     release!()
@@ -1361,7 +1407,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { body: { ...approvedLine, rev: 4 } },
     })
     expect(await agent.waitingMemory()).toEqual(list.facts)
-    await agent.reviewMemory(waiting.key, true)
+    await agent.reviewMemory(waiting.key, 3, true)
     expect(calls.filter(c => c.method === 'PUT').map(c => [c.path, JSON.parse(c.body!)])).toEqual([['/api/memory/brand/mem_WWWWWWWWWWWWWWWWWWWWWW/approved', { approved: true, ifRev: 3 }]])
     expect(agent.read().memory).toEqual(after)
   })
@@ -1370,7 +1416,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list }, [PUT]: { body: { ...approvedLine, rev: 4, forgotten: true } } })
     await agent.waitingMemory()
     const reads0 = calls.filter(c => c.path === '/api/memory').length
-    await agent.reviewMemory(waiting.key, false)
+    await agent.reviewMemory(waiting.key, 3, false)
     expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([{ approved: false, ifRev: 3 }])
     expect(calls.filter(c => c.path === '/api/memory').length).toBe(reads0)
   })
@@ -1382,7 +1428,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { status: 409, body: { error: { code: 'conflict', current: { ...approvedLine, rev: 4 } } } },
     })
     await agent.waitingMemory()
-    await agent.reviewMemory(waiting.key, true)
+    await agent.reviewMemory(waiting.key, 3, true)
     expect(heard.filter(n => n.type === 'error')).toEqual([])
     expect(memoryReads).toBe(2)
     expect(agent.read().memory).toEqual(after)
@@ -1394,7 +1440,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
       [PUT]: { status: 409, body: { error: { code: 'conflict', current: { ...approvedLine, rev: 4, forgotten: true } } } },
     })
     await agent.waitingMemory()
-    await agent.reviewMemory(waiting.key, false)
+    await agent.reviewMemory(waiting.key, 3, false)
     expect(heard.filter(n => n.type === 'error')).toEqual([])
   })
 
@@ -1405,15 +1451,31 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
         [PUT]: { status: 409, body: { error: { code: 'conflict', current } } },
       })
       await agent.waitingMemory()
-      const e = await errorOf(agent.reviewMemory(waiting.key, true))
+      const e = await errorOf(agent.reviewMemory(waiting.key, 3, true))
       expect(e, JSON.stringify(current)).toMatchObject({ code: 'conflict', current })
       expect(heard.filter(n => n.type === 'error'), JSON.stringify(current)).toHaveLength(1)
     }
   })
 
+  test('a decision goes at the rev it was drawn with, and names what it was shown', async () => {
+    const [change, retire] = [{ ...waiting, proposed: 'Kestrel wants paper' }, { ...waiting, retiring: true }]
+    for (const [shown, body] of [[change, { approved: false, ifRev: 3, proposal: 'change' }], [retire, { approved: false, ifRev: 3, proposal: 'retire' }]] as const) {
+      const newer = { ...shown, rev: 4 }
+      let listReads = 0
+      const { agent, calls } = await loaded({
+        ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': () => ({ body: { facts: [{ ...(listReads++ === 0 ? shown : newer), kind: 'memory' }] } }),
+        [PUT]: { status: 409, body: { error: { code: 'conflict', current: newer } } },
+      })
+      await agent.waitingMemory()
+      await agent.waitingMemory()
+      expect(await errorOf(agent.reviewMemory(waiting.key, 3, false))).toMatchObject({ code: 'conflict', current: newer })
+      expect(calls.filter(c => c.method === 'PUT').map(c => JSON.parse(c.body!))).toEqual([body])
+    }
+  })
+
   test('a line the list never showed is refused locally, nothing sent; a member is refused the list', async () => {
     const { agent, calls } = await loaded({ ...reads(), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': { body: list } })
-    expect(await errorOf(agent.reviewMemory(waiting.key, true))).toMatchObject({ code: 'not_found' })
+    expect(await errorOf(agent.reviewMemory(waiting.key, 3, true))).toMatchObject({ code: 'not_found' })
     expect(calls.filter(c => c.method === 'PUT')).toEqual([])
     const m = await loaded({ ...reads({ me: me({ role: 'member', can: can(false) }) }), 'GET /api/memory': { body: before }, 'GET /api/memory/waiting': refusal(403, 'forbidden') })
     expect(await errorOf(m.agent.waitingMemory())).toMatchObject({ code: 'forbidden' })

@@ -4,10 +4,12 @@
 //  - a failed read leaves the page blank under the search box, with no error and no Retry;
 //  - a failed read still offers the catalog's Connect (which tools are connected isn't known then);
 //  - Retry doesn't bring the list back;
-//  - a Retry over a list already drawn (the custom-tools line) flashes its rows to skeletons while it reads.
+//  - a Retry over a list already drawn (the custom-tools line) flashes its rows to skeletons while it reads;
+//  - a built-in tool's page offers a Reconnect that this client can only refuse, and doesn't say who fixes the login.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { SUPPORT_LINE } from '../../../shared/support-contact'
 import type { MockAgent } from '../../agent/mock'
 
 const store = new Map<string, string>()
@@ -23,7 +25,7 @@ const { agent, demo } = await import('../../agent')
 // The demo entry's client is the mock, with its test hook for a failed read.
 const mock = agent as MockAgent
 const { useUi } = await import('../../state/store')
-const { Tools } = await import('../Tools')
+const { Tools, ToolPage } = await import('../Tools')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -79,4 +81,21 @@ test('the custom-tools Retry keeps the drawn rows while it reads again, with no 
     expect(host.querySelector('[data-list-loading]')).toBeNull()
     expect(host.textContent).toContain('Connected')
   } finally { read.mockRestore() }
+})
+
+test.each([[true, true], [false, false]])('a signed-out Shopify, with a client that signs built-in tools in (%s): Reconnect offered %s, else who fixes it', async (signsIn, offered) => {
+  const from = agent.read()
+  const tools = { ...from.tools, connection: { ...from.tools.connection, shopify: { status: 'disconnected' as const, since: from.routines[0]!.last!.at } } }
+  const read = vi.spyOn(agent, 'read').mockReturnValue({ ...from, tools })
+  const can = vi.spyOn(agent, 'signsInBuiltIns').mockReturnValue(signsIn)
+  try {
+    useUi.setState({ page: 'app', appKey: 'shopify' })
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(TooltipProvider, null, createElement(ToolPage))))
+    await flush()
+    expect(buttons('Reconnect')).toHaveLength(offered ? 1 : 0)
+    expect(host.textContent?.includes(`Inhouse sets up this login. ${SUPPORT_LINE}`)).toBe(!offered)
+    // Pausing still works either way.
+    expect(buttons('Pause access')).toHaveLength(1)
+  } finally { read.mockRestore(); can.mockRestore() }
 })

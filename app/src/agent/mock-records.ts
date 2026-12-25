@@ -60,6 +60,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
   /** The demo has no sign-in at a tool: the address is this app's own, which the Tools page reads as "connected" (no navigation). */
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
+  signsInBuiltIns(): boolean { return true }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   /**
    * An Admin walks the connect flow in the demo on sample data (mock-connections.ts): an address is found, the sign-in is skipped
@@ -229,22 +230,27 @@ export class MockAgentRecords extends MockAgentCore {
 
   waitingMemory(): Promise<WaitingMemory[]> {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', WAITING_REFUSED, false)
-    const facts = this.server.memoryWaiting.map(l => {
+    // A change goes with its line: one the person forgot, or a brand with no such rule yet, has nothing to change.
+    const counts = new Set(this.read().memory.team.flatMap(g => g.lines.map(l => l.key)).filter(k => !this.state.forgot[k]))
+    const facts = this.server.memoryWaiting.filter(l => (l.proposed === undefined && l.retiring !== true) || counts.has(l.key)).map(l => {
       const rec = `memory:${l.key}`
       this.seen[rec] = this.rev(rec, l.rev)
       return { ...l, rev: this.rev(rec, l.rev), scope: 'brand' as const, waiting: true as const, kind: 'memory' as const }
     })
     return Promise.resolve([...facts].reverse())
   }
-  reviewMemory(key: string, approved: boolean) {
+  reviewMemory(key: string, rev: number, approved: boolean) {
     if (!this.me()?.can.approveMemory) return this.rejected('forbidden', DECIDING_REFUSED, true)
     const line = this.server.memoryWaiting.find(l => l.key === key)
     if (!line) return this.rejected(NOT_FOUND, 'That rule no longer waits for approval.', true)
     const rec = `memory:${key}`
+    this.seen[rec] = rev
     const stale = this.conflict(rec, line.rev, () => ({ ...line, rev: this.rev(rec, line.rev), waiting: true }))
     if (stale) return stale
     const memoryWaiting = this.server.memoryWaiting.filter(l => l.key !== key)
-    const memoryApproved = approved ? [...this.server.memoryApproved, line] : this.server.memoryApproved
+    if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting })
+    const { proposed, ...rest } = line
+    const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), { ...rest, text: proposed ?? line.text }] : this.server.memoryApproved
     return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved })
   }
   setSetting(key: string, value: string | null) {

@@ -265,7 +265,7 @@ export interface AgentClient {
    * ahead. Words of the person's never travel. True when it went; false when it couldn't (no open socket). Absent in the demo.
    */
   prepareChat?(chatId: string, model: string): boolean
-  /** One page of the person's chats, newest first (`deleted` lists the deleted ones). Each answer carries the `rev` the writes below send as `ifRev`. */
+  /** One page of the person's chats, newest first (`deleted` lists the deleted ones; the first live page may carry older `pinned` ones apart). Each answer carries the `rev` the writes below send as `ifRev`. */
   listChats(opts?: { cursor?: string; limit?: number; deleted?: boolean }): Promise<ChatList>
   /** A chat's history, newest first from `cursor`, and `runs`: the live run and any ended run whose turns aren't all stored yet (attach to each, from 0). Rejects with not found for a chat the person doesn't have. */
   getChat(id: string, cursor?: string): Promise<ChatPage>
@@ -342,20 +342,22 @@ export interface AgentClient {
   setToolPaused(key: string, paused: boolean): Promise<void>
   /** An Admin connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
   connectTool(key: string): Promise<{ authorizeUrl: string }>
+  /** Whether `connectTool` can sign in a built-in tool. The real client can't: that login is the deployment's own setup, so no screen offers it. */
+  signsInBuiltIns(): boolean
   /** An Admin disconnects an OAuth tool. `revoked: false`: its access wasn't removed at the tool, so they remove the app there too. */
   disconnectTool(key: string): Promise<{ revoked: boolean }>
   forgetMemory(key: string, forgotten: boolean): Promise<void>
   /**
-   * The team facts waiting for an OK, newest first. Read when the Team memory page opens, for someone with
-   * `me().can.approveMemory` (an Admin); anyone else is refused. The demo has none.
+   * What waits on the team's facts, newest first: a new one, new words for one that counts, or a request to retire one. Read when the Team memory page opens, for someone with
+   * `me().can.approveMemory` (an Admin); anyone else is refused.
    */
   waitingMemory(): Promise<WaitingMemory[]>
   /**
-   * Approves (`true`) or rejects a waiting team fact, at the rev the last `waitingMemory()` read. Approved, it joins the
-   * team's memory; rejected, it's gone. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
+   * Approves (`true`) or rejects what waits on a team fact, at the `rev` its line was drawn with. Approved, a new
+   * fact joins the team's memory, a change takes its place there and a retired one leaves it; rejected, only what waited goes. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
    * again). A conflict showing this same decision already landed (an earlier send's answer was lost) resolves as done.
    */
-  reviewMemory(key: string, approved: boolean): Promise<void>
+  reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
   /** A settings dropdown or text field. Null puts it back to the default. Rejects with `invalid` for a key or value the settings registry (shared/contract/settings.ts) refuses. */
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */
@@ -439,8 +441,11 @@ export interface AgentClient {
   setMemberRole(id: string, role: MemberRole): Promise<void>
   /** Rejects with `conflict` (reason: the last Admin) for the last Admin. */
   removeMember(id: string): Promise<void>
-  /** The next page of a list. Does nothing when `read().more` says there is none. */
-  loadMore(list: 'audit' | 'members'): Promise<void>
+  /**
+   * The next page of a list. Does nothing when `read().more` says there is none; a call while that page is on its way waits
+   * for it. A page of chats that fails sends no notice: the screen that asked says so where the tasks would be.
+   */
+  loadMore(list: 'audit' | 'members' | 'chats'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */
   retry(resource: ResourceKey): Promise<void>
   /** Reads the Memory pages' lines again, without the page showing as loading: a fact the agent saved since the last read shows. One read at a time (an open while one runs joins it). Nothing to read in the demo. */

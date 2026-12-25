@@ -8,7 +8,9 @@ import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, type H
 import type { HelperName } from '../../../shared/protocol/index.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
+import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
+import { MARKER_SOURCE } from '../../trace/scrub-marker.ts'
 import { ACTIONS_TOOL_PREFIX, WENT_OUT_FAILED } from './invocations.ts'
 
 /**
@@ -179,6 +181,13 @@ export function helperName(description: unknown): string | null {
   return `${out.trimEnd()}…`
 }
 
+// A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
+const LABEL = String.raw`\[((?:[^[\]]|${MARKER_SOURCE})*)\]`
+const ADDRESS = String.raw`\((?:[^()]|\([^()]*\))*\)`
+const MARKDOWN_IMAGE = new RegExp(`!${LABEL}${ADDRESS}`, 'g')
+const MARKDOWN_LINK = new RegExp(`(?!${MARKER_SOURCE})${LABEL}${ADDRESS}`, 'g')
+const MARKDOWN_REF_LINK = new RegExp(String.raw`(?!${MARKER_SOURCE})${LABEL}\[[^[\]]*\]`, 'g')
+
 /** One pass of markdown stripped from a helper's result: headings dropped (kept only when the result is nothing else),
  * code fences and their contents dropped, list and quote marks removed, links and images to their text, emphasis and
  * code markers removed. */
@@ -207,10 +216,9 @@ function helperMarkdownOnce(text: string): string {
     .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
     .replace(/^(?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+)+/gm, '')
     .replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, '')
-    // A label may hold a scrub marker, but never nests another bracket; a marker itself stays whole.
-    .replace(/!\[((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/\[(?!secret:)((?:[^[\]]|\[secret:[a-z_]{1,24}\])*)\]\[[^[\]]*\]/g, '$1')
+    .replace(MARKDOWN_IMAGE, '$1')
+    .replace(MARKDOWN_LINK, '$1')
+    .replace(MARKDOWN_REF_LINK, '$1')
     .replace(/`+([^`]*)`+/g, '$1')
     .replace(/\*\*|__|~~/g, '')
     .replace(/(^|[\s([{])_(?=\S)([^_\n]*?)(?<=\S)_(?=[\s)\]},.!?:;]|$)/gm, '$1$2')
@@ -274,6 +282,10 @@ function firstSentence(line: string): string | null {
 const LIST_ITEM = /^ *(?:> ?)* *(?:[-*+]|\d+[.)]) /
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** Parts any `[…](…)` still in the text with a space, so it reads as text and no link or image: the strip keeps a
+ *  secret's marker as a label and reads only one level of brackets in an address. */
+const partLinkShapes = (text: string): string => text.replace(/(\[[^\]]*\])(?=\([^)]*\))/g, '$1 ')
 
 /**
  * The text's lines, markdown stripped and blank ones dropped, and which of them were list items. A line that ends with a
@@ -343,7 +355,7 @@ function helperReport(text: string): string {
 /**
  * A helper's one-line finding from its `Agent` call result (its report, without the SDK's frame): the first whole
  * sentence, a list item's only when no other line has one, else the first line, never a table row while there is
- * another; markdown stripped, spaces and control marks made one, known secrets scrubbed, then cut to
+ * another; markdown stripped, spaces and control marks made one, known secrets scrubbed, no link shape left, then cut to
  * `HELPER_SUMMARY_MAX_CHARS`. Null when nothing is left (empty, only whitespace or markdown).
  */
 export function helperSummary(text: string, known: readonly string[] = []): string | null {
@@ -358,7 +370,8 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
   // A secret found only now can run across lines, so only the scrubbed whole is safe to pick from.
-  const units = clean === flat ? lines : [clean]
+  // Parted after the scrub, which can put a marker before a bracket; scrubbed again, as parting must join up no secret.
+  const units = (clean === flat ? lines : [clean]).map(unit => scrubSecrets(partLinkShapes(unit), known))
   const prose = units.filter(line => !line.startsWith('|'))
   // A list item is a detail, so its full stop counts only when no other line holds a sentence.
   const ranked = [...prose.filter(line => !items.has(line)), ...prose.filter(line => items.has(line))]
@@ -387,6 +400,9 @@ function stampedToolLinks(stamp: unknown): string[] {
   return stamp.every((l): l is string => typeof l === 'string' && toolLinkShape(l) === l) ? stamp : []
 }
 
+/** The call says whom a save is for. A change and a retirement name only the fact, so their words stay general. */
+const savesForTeam = (block: Record<string, unknown>): boolean => block.name === 'mcp__inhouse__memory_save' && isRecord(block.input) && block.input.scope === 'brand'
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []
@@ -410,7 +426,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
       const words = stepOf(block.name)
       const starts = !subagent && HELPER_TOOLS.has(block.name) ? startedHelper(block) : undefined
       out.push({
-        kind: 'step', label: words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
+        kind: 'step', label: savesForTeam(block) ? TEAM_RULE_LABEL : words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
         ...(typeof block.id === 'string' ? { toolUseId: block.id } : {}), ...(parent !== undefined ? { parentToolUseId: parent } : {}),
         ...(helperId !== undefined ? { helperId } : {}), ...(starts !== undefined ? { startsHelper: starts } : {}),
       })

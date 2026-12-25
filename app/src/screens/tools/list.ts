@@ -6,6 +6,7 @@ import type { SlackTeammate, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import { STATE } from './page/states'
 import type { State } from './page/states'
+import { LOGIN_BY_US } from '../../../shared/support-contact'
 import { SLACK_NOT_SET_UP } from '../../../shared/contract/error-codes'
 import { SLACK_KEY } from '../../shell/tool-route'
 import { failedWhy } from './page/view'
@@ -58,6 +59,8 @@ export interface ListInput {
   slack: SlackTeammate | null
   /** A built-in tool's state and its list line, as its page says them (`toolView`). */
   view: (key: string) => { state: ToolState; listLine: string }
+  /** Whether a built-in tool can be signed in from here (the agent's `signsInBuiltIns`). */
+  signsInBuiltIns: boolean
   /** When a built-in tool's first login failed, as the page words a time, or null. */
   failedAt: (key: string) => string | null
   /** The one-click catalog a brand is offered (`listedCatalog()`). */
@@ -109,8 +112,8 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     notConnected.push({
       kind: 'catalog', key: c.k, name: c.name,
       status: failed !== null ? "Didn't connect" : null,
-      reason: failed !== null ? `Its login failed at ${failed}.` : null,
-      action: admin && c.accountId !== undefined ? { label, does: 'signin' } : null,
+      reason: failed !== null ? `Its login failed at ${failed}.${input.signsInBuiltIns ? '' : ` ${LOGIN_BY_US}`}` : null,
+      action: admin && c.accountId !== undefined && input.signsInBuiltIns ? { label, does: 'signin' } : null,
       remove: false, offered: failed === null,
     })
   }

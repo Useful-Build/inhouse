@@ -38,6 +38,8 @@ export interface EgressDeps {
   typedLinks(turnId: string): Promise<string[]>
   /** The links the chat's connected tools returned (tool-links.ts): recorded at capture, kept by the answer check. */
   toolLinks: ToolLinkStore
+  /** The words of the team facts an admin approved that hold any of these addresses (memory/store.ts `approvedTexts`), kept by the answer check. */
+  approvedFacts(addresses: readonly string[]): Promise<readonly string[]>
   /** The chat files table (files-io/store.ts). */
   files: FileStore
   newFileId(): string

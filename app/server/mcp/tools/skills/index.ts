@@ -12,8 +12,9 @@ import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../../server/tool.ts'
 
 export const NEEDS_PERSON_TEXT = 'A skill is made by a person in a chat, not by a routine. Tell the person in the summary instead.'
-// These two start "Not saved", so the person hears plainly that nothing changed.
-export const SHARED_TEXT = 'Not saved: this skill is shared with the whole team, so it can\'t be changed in a chat. Tell the person: to change it, the person who made it (or an admin) switches it back to "Only you" on the Skills page first. Or offer to save it under a new name.'
+// These three start "Not saved", so the person hears plainly that nothing changed.
+export const SHARED_TEXT = 'Not saved: this skill is shared with the whole team, so it can\'t be changed in a chat. Tell the person: to change it, they switch it back to "Only you" on the Skills page first, and the team\'s tasks and routines go without it until they share it again. Or offer to save it under a new name.'
+export const SHARED_BY_OTHER_TEXT = 'Not saved: this skill is shared with the whole team, and only the person who made it can change what it says. Tell the person: they can ask whoever made it, or you can save their version under a new name.'
 export const NAME_TAKEN_TEXT = 'Not saved: that name is already taken. Offer to save it under another name.'
 export const LIMIT_TEXT = `Not saved. ${PRIVATE_SKILLS_FULL_TEXT} Tell the person: they can delete one of theirs, or share one with the whole team, on the Skills page first.`
 export const TOO_LARGE_TEXT = `Not saved. ${SKILLS_TOO_LARGE_TEXT} Tell the person.`
@@ -34,7 +35,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         switch (o.refused) {
           case 'invalid': return refusal('invalid', `Not saved. ${o.why}`)
           case 'inactive': return refusal('forbidden', 'Only an active team member can save a skill.')
-          case 'shared': return refusal('forbidden', SHARED_TEXT)
+          case 'shared': return refusal('forbidden', o.mine ? SHARED_TEXT : SHARED_BY_OTHER_TEXT)
           case 'name_taken': return refusal('conflict', NAME_TAKEN_TEXT)
           case 'limit': return refusal('skill_limit', LIMIT_TEXT)
           case 'too_large': return refusal('too_large', TOO_LARGE_TEXT)

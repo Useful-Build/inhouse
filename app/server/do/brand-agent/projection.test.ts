@@ -13,6 +13,7 @@
 //     where the live stream showed a failure, a stopped note or a "busy" / "paused" line (a pause during a cold boot
 //     leaves the turn `ended`, not `cancelled`); the row isn't replayed by a flush retry; or it lands in the agent's own
 //     history (`user`/`agent` rows);
+//     or a result's turn that was stopped while it waited leaves rows that say the agent went on, though it never ran;
 //  6. a turn's file notes (a file not saved, earlier files left out) are live only, so a reload drops them, or show twice.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -155,6 +156,22 @@ describe('a failed or never-run turn keeps its end (failure 5)', () => {
       expect(rows[1]).toEqual(endRow(s, 'x', 1, { outcome: 'stopped' }, T0))
       const page = await stores.chats.messages(c, null, 50)
       expect(page.find(m => m.id === `${s.turnId}.x`)).toMatchObject({ role: 'event', end: { outcome: 'stopped' } })
+    })
+  })
+
+  it("a result's turn stopped while it waited keeps nothing of itself, and the next turn's rows follow on", async () => {
+    const c = await chat()
+    await inAgent(async h => {
+      const a = await send(h, c, 'key-proj24'); await settle()
+      const result = await h.core.submitTurn({
+        chatId: c, by: { kind: 'person', memberId: owner }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
+        input: { clientTurnKey: 'act_ac_0123456789012345678901', text: 'An automatic note', priority: 'next', model: 'sonnet', attachments: [] },
+      }, { source: 'action' })
+      if ('refused' in result) throw new Error('refused')
+      expect(h.core.stop(result.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+      answer(h, a.turnId, 'done'); await settle()
+      expect((await d1Rows(c)).map(r => [r.id, r.pos])).toEqual([[`${a.turnId}.u`, 0], [`${a.turnId}.0`, 1]])
+      expect(h.turn(result.turnId)).toMatchObject({ outcome: 'stopped', d1_flushed: 1 })
     })
   })
 

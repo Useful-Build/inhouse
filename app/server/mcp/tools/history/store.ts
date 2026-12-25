@@ -26,6 +26,10 @@ export interface HistoryMessage {
   role: 'user' | 'agent'
   text: string
   atMs: number
+  /** What the person quoted with this message: an answer they replied to, or what a Slack thread said before they asked. */
+  quote: string | null
+  /** The names of the files they attached to it. */
+  attachments: string[]
 }
 
 export interface HistoryChat {
@@ -83,12 +87,16 @@ export function historyStore({ db, chatId: readerChatId }: { db: D1Database; cha
         chatId, ...chats.params,
       ))
       if (!chat) return null
-      const rows = await all<HistoryMessage>(db, stmt(
-        `SELECT pos, role, text, at_ms AS atMs FROM chat_messages
+      const rows = await all<Omit<HistoryMessage, 'quote' | 'attachments'> & { extra: string | null }>(db, stmt(
+        `SELECT pos, role, text, at_ms AS atMs, extra_json AS extra FROM chat_messages
          WHERE chat_id = ? AND role IN ('user', 'agent') AND ${personOrAgent('chat_messages')} AND pos >= ? ORDER BY pos LIMIT ?`,
         chatId, fromPos, limit + 1,
       ))
-      const messages = rows.slice(0, limit)
+      const messages = rows.slice(0, limit).map(({ extra, ...m }): HistoryMessage => {
+        // As do/brand-agent/projection.ts writes it (an agent row's holds neither).
+        const sent = (extra === null ? {} : JSON.parse(extra)) as { quote?: string; attachments?: { name: string }[] }
+        return { ...m, quote: sent.quote ?? null, attachments: (sent.attachments ?? []).map(a => a.name) }
+      })
       return { ...chat, messages, nextPos: rows.length > limit ? rows[limit].pos : null }
     },
   }

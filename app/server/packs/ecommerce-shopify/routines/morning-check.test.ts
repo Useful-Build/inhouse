@@ -8,7 +8,7 @@
 // leads with money isn't told what its cost adds up.
 import { describe, expect, it } from 'vitest'
 import { headlineOf } from '../../../../shared/today-headline.ts'
-import { MORNING_CHECK_PROMPT_V9, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V10, MORNING_CHECK_PROMPT_VERSION } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, MEASURES } from '../../../../shared/contract/today-kinds.ts'
@@ -16,7 +16,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V9
+const PROMPT = MORNING_CHECK_PROMPT_V10
 /** Every kind but low stock, which the server works out itself (server/stock/card.ts). */
 const ASKED_KEYS = KIND_KEYS.filter(k => k !== 'low-stock')
 const AMBER = 'Amber'
@@ -28,7 +28,7 @@ const KINDS: [key: string, area: string, severity: string][] = [
 
 describe('the morning check prompt v2', () => {
   it('is the morning-check routine prompt and starts with the routine preamble', () => {
-    expect(MORNING_CHECK_PROMPT_VERSION).toBe(9)
+    expect(MORNING_CHECK_PROMPT_VERSION).toBe(10)
     expect(SYSTEM_ROUTINE_PROMPTS['morning-check']).toBe(PROMPT)
     expect(PROMPT.startsWith(ROUTINE_PREAMBLE)).toBe(true)
     expect(PROMPT).not.toMatch(/placeholder/i)
@@ -51,6 +51,9 @@ describe('the morning check prompt v2', () => {
       'not restocked within 2 days', 'at least 3 refunds in the last 24 hours AND at least twice the daily average of the 14 days before',
       'exactly 0 available', 'negative available stock']) expect(PROMPT).toContain(t)
     expect(PROMPT).toContain('amber #b97a14, red #b23c22')
+  })
+  it('leaves test orders out of everything it reports', () => {
+    expect(PROMPT).toContain('Leave out every order and refund with `test: true`, in the problem kinds, the leads and every count and sum: it is a test order, not a real sale.')
   })
   it('keeps the coverage rule and the no-items rule', () => {
     expect(PROMPT).toContain('set `coverage` to "complete" only after every read you needed succeeded')

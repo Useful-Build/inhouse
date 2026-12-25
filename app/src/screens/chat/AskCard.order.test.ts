@@ -53,6 +53,18 @@ describe("a purchase order's card", () => {
     expect(host.querySelector('[data-card-risk]')).toBeNull()
     expect(host.querySelector('[data-card-rows]')).toBeNull()
   })
+  test('a day worked out from the delivery days moves with the approval, and no card says a day that has passed is to come', async () => {
+    const expected = () => host.querySelector('[data-order-expected]')!.textContent
+    // Asked on Nov 9: 14 days from then would be Nov 23.
+    await show(card({ ...ORDER, expectedOn: '2026-11-23', deliveryDays: 14 }))
+    expect(expected()).toBe('ExpectedMon, Nov 30, if approved today')
+    act(() => root.render(null))
+    await show(card({ ...ORDER, expectedOn: '2026-11-13' }))
+    expect(expected()).toBe('ExpectedFri, Nov 13, already passed')
+    act(() => root.render(null))
+    await show(settled({ state: 'denied', purchaseOrder: { ...ORDER, expectedOn: '2026-11-23', deliveryDays: 14 } }))
+    expect(host.querySelector('[data-order-line]')!.textContent).toBe('3 items, $34,470, expected 14 days after approval')
+  })
   test('a long one shows its first products with the whole total, and all of them in its panel', async () => {
     const lines = Array.from({ length: 14 }, (_, i) => line(`Item ${i + 1}`, null, 10, 100))
     await show(card({ ...ORDER, lines }))

@@ -51,12 +51,12 @@ export function XLabels({ frame, xs, labels }: { frame: Frame; xs: number[]; lab
 
 /**
  * Category labels left of sideways bars, centred on each bar's band: as many as fit down the axis (`step` px a row),
- * each cut to the `room` px of the column so none runs off the svg.
+ * each cut to the `room` px of the column so none runs off the svg. `offset`: how far left of the plot the column ends.
  */
-export function YLabels({ ys, labels, step, room }: { ys: number[]; labels: string[]; step: number; room: number }) {
+export function YLabels({ ys, labels, step, room, offset }: { ys: number[]; labels: string[]; step: number; room: number; offset: number }) {
   return (
     <g aria-hidden>
-      {spacedRows(labels.length, step).map(i => <text key={i} x={-8} y={ys[i]} dy={DY} textAnchor="end" className="fill-foreground-3 text-xs" data-chart-x>{fit(labels[i], room)}</text>)}
+      {spacedRows(labels.length, step).map(i => <text key={i} x={-8 - offset} y={ys[i]} dy={DY} textAnchor="end" className="fill-foreground-3 text-xs" data-chart-x>{fit(labels[i], room)}</text>)}
     </g>
   )
 }

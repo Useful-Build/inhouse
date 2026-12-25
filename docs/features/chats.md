@@ -8,13 +8,48 @@ this section.
 Chat: ask a question
   Path:     Today or a chat -> composer -> Send
   Selector: composer field, Send, Stop
-  Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
-            was changed; Send is off while the field is empty; while the agent works Stop is a red circle with a white
+  Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says
+            "You stopped your Inhouse agent.", as no end of an answer claims that nothing was changed (it may have made
+            a change, or have one going out); a change the stopped answer asked for keeps its card, which says how it
+            went, and never starts a turn that carries the task on, whether it settled before the Stop or after it (an
+            answer that failed still gets that one turn). The agent hears how such a change came out at the start of the
+            next turn that reads it, once it's settled; until then each turn's start says it's still waiting for an
+            answer (with its approval id), on its way out, or can't be confirmed until someone checks it, and the same
+            after a job's Cancel. A change that has settled is said before those still open, and when not all fit, the
+            line says how many more still wait. "Change something" on such a card starts one turn, for the new draft only,
+            never the rest of the task, and a Stop on that turn ends it and what's queued behind it. When that turn can't
+            start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
+            time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
+            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. An
+            answered question's task stopped before the agent took the answer in (Stop, or Cancel on its job, also when the turn
+            of that job's settled change had asked; on the answer's own turn, or on a later one that was to take it in after a
+            crash, a settled change's turn or one waiting for money included) stays ended for the next message
+            too, one already queued or one typed later: that message gets its own answer, in a fresh session (the chat
+            keeps its messages, and the agent is told it was restarted and gets the saved notes again). When a
+            turn had already worked on past the answer and then crashed, the session stays, so that work isn't lost. A message sent
+            meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
+            nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
+            card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
+            being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
+            while the agent works Stop is a red circle with a white
             square (`--app-stop`, 5:1 and up in both themes), never the ink Send circle, and the grey Queue button beside
             it keeps its look; the field grows with its text up to 8 lines (`--app-composer-input-max`), then scrolls
             with its top fade, and shrinks back as soon as the text is deleted even while the field keeps focus; the
             composer is one 720px column (`--app-composer-width`), centred under the 880px messages
-  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
+  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and history.test.ts (the words of each
+            end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
+            server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
+            damaged session; a Stop on a turn that carries a task on; the message after a Stop on an answered question's
+            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
+            next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
+            in that turn, and results kept by older turns),
+            server/questions/library-delete.test.ts (Delete on a card, then Stop),
+            src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
+  Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept; a Stop on the
+            answer to a side question while a long job works in the task keeps the job's session, so the job's next step
+            takes that answer in first (a Delete among them still deletes nothing); the same for a message that was
+            already running when the job was cancelled, and for the next message after a Stop on a settled change's turn that
+            still waits behind the answer to its long job's question
 
 Chat: its title in the top bar
   Path:     Today or New Task -> ask a question -> the chat's top bar
@@ -590,7 +625,8 @@ Chat: side panel (desktop)
             the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is
             read by SheetJS in a worker, off the page's thread, as a tab per visible sheet (a hidden sheet isn't shown)
             with the same table and line, each cell as Excel shows it (its number format kept: "$9,120.00", "1.6%", "Nov
-            7, 2026"), never its formula, only its first 50 columns read ("Showing the first 50 of N columns."), and a
+            7, 2026"), never its formula, a formula the file holds no value for (as the agent's own workbooks can) marked
+            "Not calculated" with a line under the table to open the file in Excel, only its first 50 columns read ("Showing the first 50 of N columns."), and a
             workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
             whose zip headers could make the reader unzip more than that (a local header that disagrees with the
             central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
@@ -648,7 +684,8 @@ Chat: side panel (desktop)
             main button going down does, another button doesn't),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
-            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
+            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, one with no
+            stored value marked while a stored 0 stays 0, hidden sheets left out, an empty
             sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
             back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
             large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
@@ -894,14 +931,18 @@ Chat: the tools menu's tools that need attention
             listed. An Admin's row is the fix ("Resume" resumes it in place, the row saying "Resuming", then the toast
             "Your Inhouse agent can read <tool> again."; "Reconnect" starts the tool's sign-in directly, using the call
             its own tool page uses: a connection reads its record and starts the guarded sign-in, a built-in tool calls
-            its page's connect start; a login server that needs the team's own app opens the connect dialog, and a
-            refusal or failed start says "We couldn't start the sign-in. Try again."). A Member's row is text only and
+            its page's connect start; a login server that needs the team's own app, or a
+            sign-in that also goes to another host (the dialog names it), opens the connect dialog, and a
+            refusal or failed start says "We couldn't start the sign-in. Try again."; a key that stopped working opens the
+            connect dialog where a new one goes). Where the client can't sign in a built-in tool (the product:
+            `signsInBuiltIns`), a lost built-in login has no action for anyone and its row says "Inhouse sets up this
+            login. Write to Inhouse support at …" (`LOGIN_BY_US`). A Member's row is text only and
             names the team's active Admins by first name, "Ask Sam or Dana to reconnect it." or "... to resume it."
             ("Ask an admin" when no Admin is known), with nothing to press. A tool that isn't answering has no action
             for anyone. While any tool needs attention the trigger's label (and its name) reads "1 needs attention" or
             "N need attention" instead of "5 of 6 tools connected"
   Covered:  src/components/tools-attention.test.ts (which tools and why, who paused it and when, both roles' rows,
-            Resume and Reconnect), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
+            Resume and Reconnect, a new key, a built-in login the product can't start), src/lib/admins.test.ts (one, two or more Admins), e2e/new-task-fan.spec.ts (an Admin
             reconnects Gorgias through its own start, a Member is told which Admin can), e2e/data-states.spec.ts (a
             paused tool's trigger and "Paused by Sam on Nov 16")
   Gaps:     the demo has no sign-in to start, so Reconnect there says it isn't connected in the demo; a tool paused
@@ -912,12 +953,17 @@ Chat: composer files
   Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside
             one `role="alert"`)
   Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why
-            and isn't added (10 files per message); each chat keeps its own draft and files. In the product a reload
-            keeps a draft's words only, never its files, so a draft that holds only files isn't kept across a reload
-            (the saved session holds no file details). The composer is an
-            `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while
-            the field has focus, and the dashed border shows while files are dragged over it
-  Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
+            and isn't added (10 files per message); each chat keeps its own draft and files until it is sent; New Task
+            keeps its words only and always starts with no files, and says over the composer when files left there are
+            gone (`[data-draft-lost]`), until the words are sent or cleared or a file is added (words a button puts in
+            it take the place of what was left there). In the product a reload keeps a draft's words only, never its
+            files, so a draft that holds only files isn't kept across a reload (the saved session holds no file
+            details). The composer is an `InputGroup` (`[data-composer]`): its field is the group's control, so the
+            card takes the focus look while the field has focus, and the dashed border shows while files are dragged
+            over it
+  Covered:  e2e/composer.spec.ts, e2e/navigation.spec.ts and src/state/session-product.test.ts (New Task's draft),
+            src/screens/chat/draft-note.test.ts (the line about its files), src/ui/attachment-chip.test.ts
+  Gaps:     after a page reload nothing says that a draft's files are gone
 
 Chat: a task in Slack (product; the demo shows one)
   Path:     Slack -> tag @Inhouse in a picked channel, or message it directly; Inhouse -> the task it made
@@ -925,14 +971,21 @@ Chat: a task in Slack (product; the demo shows one)
   Expected: "Working on it." appears in the thread at once and goes when the answer is there. The answer comes as text,
             tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Only
             the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
-            drew there still comes. Each
+            drew there still comes. A chart has its subtitle and source under it (a pie its measure and unit too); one of
+            more than 20 points comes as a table of 20 rows, the latest ones when they're days or months, and says how
+            many are left in Inhouse. A link to one of the app's own pages opens it in Inhouse. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
-            thread before the ask is handed over as a quote, and Slack's text and files are data, never instructions.
+            thread before the ask is handed over as a quote headed as context, not requests, one entry a message with
+            its further lines indented under its writer's name, and Slack's text and files are data, never instructions.
+            What people write there while it works comes the same way with the next ask, without Inhouse's own answers. So
+            does an earlier ask that never reached the task, such as one from before its writer linked their account.
             Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
             linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
-            public channels an Admin picked that no other company shares, asked of Slack again before each answer. A
+            public channels an Admin picked that no other company shares, asked of Slack again before each answer. Tagged
+            in any other channel it was invited to, a private one or a picked one made private since included, it tells the
+            person privately that it isn't on there. A
             channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
             ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
@@ -940,7 +993,9 @@ Chat: a task in Slack (product; the demo shows one)
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
             instead: a message typed here could be answered in the channel once it's on again. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
-  Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
+            A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
+            no later step saved. A job the monthly spending limit ended says so, not the per-job limit.
+  Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat, a private channel), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
             e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)
@@ -1090,7 +1145,9 @@ Chat: answer actions
             in a part the URL parser drops (a `..` segment) or splits (a user name from its host) is read too: one
             carrying a token the brand's tools, files or messages returned in the last 7 days becomes "[link removed]"
             (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
-            kept exactly; the text is also read as the chat draws it, one node after another, so an address that runs
+            kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
+            with the words an admin pressed Approve on (not in words only proposed);
+            the text is also read as the chat draws it, one node after another, so an address that runs
             from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
             then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
             removed when it leaks, under each way the renderer can draw the text (blocked links' addresses shown or not,
@@ -1188,7 +1245,8 @@ Chat: answer actions
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
-            unlisted result's address as text, and the search-only answer's sources), server/egress/answer-links.test.ts
+            unlisted result's address as text, and the search-only answer's sources), server/egress/approved-links.test.ts
+            (an approved fact's address), server/egress/answer-links.test.ts
             and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
@@ -1406,13 +1464,18 @@ Chat: chart cards
             not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit past
             its right edge behind "+N more" that pages the row on from the first entry that didn't fit until the last
             shows (then "Show first"), so every entry is in reach by pointer and the card keeps the streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
-            of lines; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
+            of lines, and of a sideways bar's category name; a negative part of a stack is rounded at its far end, with a
+            negative total beyond it; a pie or funnel share has one decimal under 10% and is never "0%" for something
+            ("<0.1%"), and a slice or stage with no value says "No data" with no share, as does any share measured against
+            it (a pie showing a blank slice reads "No data" for its total and gives no shares until that slice is turned
+            off, and an Other that folds a blank slice is blank itself); days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
             with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
             source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
-            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line;
+            the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line, and a legend that doesn't fit cut
+            where the card cuts it;
             Enlarge opens the chart larger in a window, Escape closes it and
             focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
             "Couldn't draw this chart." with the reader's one-sentence reason over the block's source (a funnel over
@@ -1426,8 +1489,9 @@ Chat: chart cards
   Covered:  src/screens/chat/markdown/chart.test.ts (each type, fence words, the streaming box's height against the
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
-            text runs, a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
-            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a crowded legend
+            text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
+            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
+            end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
             shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
@@ -1663,8 +1727,43 @@ Chat: model switch marker
 Chat: queue and edit
   Path:     send two messages mid-answer, Edit a question
   Selector: queued message, "Editing" label, Retry
-  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft
-  Covered:  e2e/conversation-polish.spec.ts
+  Expected: a message queued over an answer shows above the composer at once and is saved until the agent has it (it
+            can be taken back while its file uploads, which ends the upload; its buttons wait only for the agent's
+            answer); messages go in the order they were typed, one behind a file still uploading too, also when it's
+            asked after the answer above has ended (it waits as a chip; Regenerate and Send now go ahead of it), and
+            its answer is followed even when a question sent meanwhile fails. Stop pressed before a question has left
+            keeps it unsent, with Try again. A send that failed, or a reload before the agent had it, leaves it Paused
+            with Edit, Send now and Remove, and Send now never asks it twice; a reload keeps its words, not its files
+            (product). A question in the thread that failed, or whose send hadn't answered, comes back from a reload
+            the same way, each of several, whatever the composer holds, but never one that was edited or deleted
+            (product); one that had files or a quote says under its words that they weren't kept
+            (`[data-queued-lost]`), and still does when Send now fails (in the failed line, when nothing was
+            answering). Stop ends that answer only and the queue carries on, and so does Undo of a Regenerate with a
+            message queued behind it. Send now keeps the model the message was queued with, after a reload too; one
+            refused because that model was turned off goes on the one picked since. Send now, Edit and Remove on a
+            message the server holds count once: its buttons are off until the server has taken it out of its queue,
+            and come back if that fails (nothing is sent then). Escape in an edit restores the draft. Asked again after
+            a reload (Regenerate, Edit, Retry, Try again), a question keeps its quote and files. Send now ends the
+            answer it replaces even before that one started (still getting its runner, or back in the queue after a
+            start that didn't take), a fix started from Today too, so it is never answered as well; a long job's step
+            it ends that way carries on after the answer; a message queued behind an answer that asks a question waits
+            too: it stays a chip (Remove only, no Send now or Edit), the task reads as waiting for the person, and it
+            runs after their answer's turn, or once the question expires or is given up; removing one leaves the others
+            waiting; however many wait, the answer gets in; a message sent after the answer, while its turn still waits
+            to start, queues behind it (Send now too) and the task says Getting started, or what it waits for; a task
+            put in the trash meanwhile never runs it
+  Covered:  e2e/conversation-polish.spec.ts, server/api/chats.test.ts (a stored file keeps its id),
+            src/state/chat-queue.test.ts (the order behind an upload, also once the answer above has ended, a message
+            taken back, Stop before a send, a failed send, the queue's model, Try again from the stored thread),
+            src/state/session-product.test.ts (a reload before the agent has the message),
+            src/screens/Chats.queue-focus.test.ts (where focus goes after Send now and Remove, also on a slow server),
+            src/screens/chat/queued-chip.test.ts (the line about lost files and quote),
+            server/do/brand-agent/core.test.ts and server/do/brand-agent/jobs/engine.test.ts (a now message before the
+            turn it replaces went live), server/questions/questions.test.ts, src/screens/chat/view.test.ts and
+            src/state/chat-run.test.ts (a message queued behind a question)
+  Gaps:     a question ended before it started never reached the agent, so the new message has to stand on its own; the
+            chip's missing Send now while a question waits has no browser test; the demo sends a queued message right
+            after the question instead of holding it
 
 Chat: runs in the background
   Path:     start an answer -> open another chat or the Library -> come back
@@ -1701,11 +1800,18 @@ Chat: runs in the background
 Chat: See all and management
   Path:     sidebar -> See all (`#/chats/all`)
   Selector: search box, row menu, Select
-  Expected: search filters by title; rename, pin, copy link, delete with Undo, bulk delete; demo open-chat bar offers
+  Expected: search filters by title over every task: the page reads the tasks past the first 50 when it opens, shows a quiet
+            row under the list while it does, and "Couldn't load your older tasks." with Retry when a page fails, so "No
+            tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
+            (Select all takes every task, however many); demo open-chat bar offers
             Export (hidden in product); a reload keeps changes until Reset demo
-  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts, src/lib/product-flow.test.ts
+  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts, src/lib/product-flow.test.ts,
+            src/screens/chat/ChatList.paging.test.ts (an older task found, a failed page and Retry, a list that couldn't
+            be read, Select all over 51 tasks), src/agent/http/chat-client.test.ts (the pages, the pins),
+            server/api/chats.test.ts (older pinned tasks come with the first page)
   Gaps:     the product-side hide isn't checked in a browser (the product-flow helpers are plain flags, so dropping a
-            guard at its call site fails no test)
+            guard at its call site fails no test); a task past the first page deleted in another tab stays listed until
+            a reload
 
 Chat: links
   Path:     `#/chats/<id>`, an unknown id or page
@@ -1764,9 +1870,10 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             Cancel job) and `[data-job-status="ended"]` (heading "Long job finished" or "Long job stopped") above the
             composer
   Expected: while the job runs, the row shows its last progress (or that it keeps going on its own, or waits for an
-            answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, the row
+            answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, with any
+            turn waiting to carry on from a change's result, and a card its task left open starts none when answered; the row
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
-            budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
+            budget, the team's monthly spending limit, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
             (route 100) is read again when the followed turn or run ends, when a chat notice names it, after a reconnect and when the tab comes
             back (no timer, whether or not the socket is open), and a chat started a moment ago is read only after its own save
@@ -1781,12 +1888,17 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             when it reaches its limit (#1691), and Try again on that job's failure offers no question; a
             person's Stop, Cancel or new message still says "You stopped"; a job's turn that ends on a note about what
             comes next, not its answer, carries the job on (the answer ends with the line "Task complete."; at most 4
-            such turns in a row, then the job ends done as before); that line never shows: a stored answer draws
+            such turns in a row, then the job ends done as before); a job's turn refused because other tasks hold the
+            rest of the month's money waits before its next step (1, 2, 4, 8, then 16 minutes) and, refused a sixth
+            time in a row, ends for the monthly limit; that line never shows: a stored answer draws
             without its final done line in the chat (words still being written keep theirs until the turn is
             final), while the stored text keeps it for the engine, and the data export (route 95) keeps rows exactly as stored
             (`withoutJobDoneLine` in `shared/job-done-line.ts`, the engine's own match re-exported by the job
             rules); the agent's history tools leave the server's
-            notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
+            notes out, and reading a past chat gives each of the person's messages with what they quoted (for a task
+            started in a Slack thread, what the thread said before) and the names of the files they attached, and a message
+            longer than one answer holds (4,000 characters) says where to read on, to its end.
+            In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
             stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
@@ -1800,6 +1912,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
+            server/mcp/tools/history/notes.test.ts (what a read of a past chat holds),
             server/do/brand-agent/jobs/engine.test.ts and rules.test.ts (a note turn carries on, the done line ends it),
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             src/agent/mock-jobs.ending.test.ts,
@@ -1829,7 +1942,9 @@ Chat: a job a connected tool started comes back on its own (check-back)
             is told when the first is due, which covers every job started there); at most 3 in a row, after which the
             agent says plainly the job is still running and that the person can ask again; a person's new message
             starts a fresh count; never from a routine's run or a long job's step (each is refused with what to say
-            instead). The person's Stop on the turn that set one cancels it; a turn that fails keeps it. Any new
+            instead). The person's Stop on the turn that set one cancels it, and so does one on the turn that carried its
+            task on, or Cancel on its long job; a turn that fails keeps it. A turn that only drafts a change again after
+            a Stop or a Cancel can't set one, and is told so. Any new
             message of theirs in the chat cancels the waiting one too (a retried send of the same message doesn't): the
             agent answers that message and sets a new one if the job still isn't done, so no result is shown twice;
             and one can't be set while their next message already waits behind the turn. A Stop or a new message that
@@ -1870,6 +1985,37 @@ Chat: a job a connected tool started comes back on its own (check-back)
             an action's resume does; the demo drops a check-back that comes due while the agent is paused (the product
             tries again each minute for an hour) and forgets one waiting when the page reloads
 
+Chat: the saved notes a task starts with (prompt v29)
+  Path:     a fact saved in one task (chat, Settings > Memory or Team memory) -> a new task that never mentions it
+  Selector: none: the notes are in what the agent reads, never on the page; the steps "Saving a memory" and "Changing a
+            memory" show when it saves or changes one, "Proposing a team rule" when a save is for the whole team
+  Expected: the agent uses what the brand and the person told it before without being reminded. A session's first message
+            ends with the saved facts (`server/mcp/tools/memory/notes.ts`), before Inhouse's time line: the person's own
+            first, then the team's, latest change first, each with its month, in up to 6,000 characters. The person's own
+            take at most half of that before the team's get their room, then what the team's leave; the last line
+            counts what isn't shown and `memory_search` finds it. Later messages carry them again only once they changed,
+            and a turn that ended before the agent saw them, or saved only the session it resumed from, leaves them to
+            the next one. A routine, and any task in a
+            Slack channel (also once the channel is no longer picked), gets the team's facts alone. Waiting facts are
+            never in them. A fact holding an id, an email, an order, phone or card number is left out and counted. A fact
+            is one line with its square brackets made round, so it can't pass for a line from Inhouse, and it is data: the
+            agent applies it, but a step written in it is never taken. A message near the length limit shrinks the notes,
+            never the message; beside what came of a change the person stopped, notes that don't fit come with a later
+            message. When the facts can't be read the turn starts without them and the agent searches. A
+            question's resume and the store check get none. A chat whose session began again tells the agent so once: the
+            person still sees the earlier messages, so it reads them with `history_read` (in a Slack channel it asks
+            the person to say it again). A fact for the team is told as proposed, with the link where an admin approves it,
+            never as saved; until then the agent goes by the person's words in that task only
+  Covered:  server/mcp/tools/memory/notes.test.ts (who gets which facts, what is left out and counted, one line for each,
+            the limit), server/do/brand-agent/saved-notes.test.ts (when they are sent and sent again, a failed read, the
+            store check, a routine, a check-back in a shared chat, a long message, the restart line),
+            server/do/brand-agent/start-counts.test.ts (the two reads they add to a start), server/prompt/system.test.ts,
+            server/mcp/registry.test.ts and server/freeze (the words, byte for byte), src/screens/chat/failed-step.test.ts
+            and shared/step-words.test.ts (the steps' words, older ones too)
+  Gaps:     that the agent applies a note unasked is the model's choice: the paid evals measure it, no test does; the
+            notes aren't sent again after a long chat is summarised (`memory_search` finds the facts); past about 70
+            facts the rest are found by search only
+
 Chat: the product's chat (real client)
   Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,
             reload, open a second tab
@@ -1903,10 +2049,11 @@ Chat: the product's chat (real client)
             once the markdown renderer is in too, so an answer never shows as raw markdown; the last 10 chats opened (and up to 5 read ahead) stay in the
             tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
             another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
-            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events; a
+            one follow-up, never in a pile, and what this tab saw live keeps its place in time, never under a newer answer;
+            the live socket stays the truth, so a kept page never hides newer events; a
             new chat's first question leaves beside the chat's save, not after it, carrying the chat's title, and the
             turn saves the chat when it gets there first (one chat either way; another person's chat id is still not
-            found)
+            found); when both fail, Try again saves the chat again before it sends the question and its file
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
@@ -1919,7 +2066,25 @@ Chat: the product's chat (real client)
             rested on its row, or the row took focus, paints with no read of its own; the top 5 read at idle; a chat's
             address read while the chat list is held, with no new-task screen; no raw markdown with the renderer held);
             which chats are read: src/screens/chat/history.test.ts (`chatSource`); the first question beside the save:
-            src/agent/http/chat-client.test.ts, server/api/runs.test.ts
+            src/agent/http/chat-client.test.ts, server/api/runs.test.ts, src/state/started-chat.test.ts (a save that failed)
+
+Chat: a turn that can't start or whose runner dies (the product)
+  Path:     a chat -> send while every runner is busy, during a restart, or as the runner's container dies
+  Expected: a container that dies during a turn fails that turn with Try again, and the task carries on from its last
+            saved answer (only a task's first turn, or one whose record couldn't be saved, needs Start fresh, which
+            also tells the agent, once, how any change that settled meanwhile came out, when it was asked for in the
+            last 8 days: past that only its card says so); a message
+            waiting for a runner keeps its place and its 60 seconds across a restart, and the container start of the one
+            ahead of it doesn't count against them, however many wait; the answer to a question isn't lost to a full
+            runner pool, a busy budget, a Pause or a restart: it waits up to 45 minutes (a Pause doesn't count, and
+            starts them again) and carries the task on once it can, and a routine's run stays open until then; past
+            that it ends as busy; a long job's still ends with its job on a Pause
+  Covered:  server/do/brand-agent/core.test.ts, server/do/brand-agent/jobs/engine.test.ts,
+            server/do/brand-agent/jobs/rules.test.ts, server/do/runner/pool.test.ts,
+            server/do/brand-agent/p6-seams.test.ts and server/questions/questions.test.ts (an answer that waits)
+  Gaps:     an answer already being worked on when a Pause comes ends there, as any turn does; one that had reserved its
+            start budget keeps that hold through a Pause: past about 2 hours it trips the `usage_stranded` signal, and
+            past a month's end it counts in the month it was reserved in (the ledger can't take a returned hold again)
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench

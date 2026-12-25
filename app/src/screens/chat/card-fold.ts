@@ -14,7 +14,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, MessagePart, Question } from '../../agent/types'
 import type { ChatPageCards, StoredMessage } from '../../../shared/contract/chats'
-import { NEEDS_CHECK } from '../../../shared/contract/action-states'
+import { NEEDS_CHECK, partOnly } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
 import type { CardWait } from './status'
 
@@ -27,7 +27,7 @@ type Known = { at: 'open'; card?: ActionCard } | { at: 'settled'; fold: CardFold
 /**
  * The states whose card stays in the thread: still waiting on a person, approved and going out, or needing a check
  * (ask-card.ts `OPEN_STATES`), or ended without going out (failed, expired), which the person must see where it was asked.
- * A sent batch with failed items stays too (`staysOf`).
+ * A sent batch not all of which went out stays too (`staysOf`).
  */
 const STAYS = new Set<ActionCard['state']>(['waiting', 'approved', 'sending', NEEDS_CHECK, 'failed', 'expired'])
 
@@ -71,7 +71,7 @@ function set(key: string, k: Known): void {
 }
 
 /** A card that stays: its state says so, or it went out only in part (seen where it was asked). */
-const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && ((card.batch?.failedCount ?? 0) > 0 || card.partDone === true))
+const staysOf = (card: ActionCard): boolean => STAYS.has(card.state) || (card.state === 'sent' && partOnly(card))
 
 function actionKnown(card: ActionCard): Known {
   return staysOf(card) ? { at: 'open', card } : { at: 'settled', fold: { kind: 'action', card } }

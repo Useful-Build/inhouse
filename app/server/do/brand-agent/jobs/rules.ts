@@ -1,7 +1,7 @@
 // The job engine's rules as pure functions over stored rows: which turn becomes a job, what a job turn's
-// end means for its job, which crashed job turn keeps its session (spike variant A), and what a person's message does
+// end means for its job, which crashed turn keeps its session (spike variant A), and what a person's message does
 // to a running job (Wasim's Q4 = B: the agent answers, the job carries on). No storage here: engine.ts applies them.
-import type { JobOutcome } from '../../../../shared/contract/jobs.ts'
+import type { JobEndCause, JobOutcome } from '../../../../shared/contract/jobs.ts'
 import { JOB_DONE_LINE, endsWithDoneLine } from '../../../../shared/job-done-line.ts'
 import type { CutCause } from './types.ts'
 
@@ -26,18 +26,16 @@ export interface TurnEnd {
  *   at most `MAX_UNFINISHED` times in a row;
  * - `carry`: it carries on (a per-turn limit, or the server's cut), counted by the no-progress guard;
  * - `retry`: an infrastructure end, retried from the last checkpoint, at most 3 in a row;
- * - `again`: the turn never ran for a passing reason (`budget_busy`, `pool_full`): tried again, not counted;
+ * - `again`: the turn never ran for a passing reason (`pool_full`): tried again, not counted;
+ * - `busy`: other turns hold the rest of the month's money (`budget_busy`): refused at its start, or mid-run by the
+ *   gate. Tried again after a wait, at most `MAX_BUSY` times in a row;
  * - `{ end }`: the job ends with that outcome.
  */
-export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | { end: JobOutcome; cause?: EndCause }
-
-/** Why a job ended `budget`: the brand's monthly cap, not the job's own budget (the notice says which to raise). */
-export type EndCause = 'month_cap'
+export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | 'busy' | { end: JobOutcome; cause?: JobEndCause }
 
 const CARRY = new Set(['max_turns', 'turn_budget'])
 const RETRY = new Set(['session_crashed', 'protocol', 'store', 'unknown'])
 const BUDGET = new Set(['cap_reached', 'job_budget'])
-const AGAIN = new Set(['budget_busy', 'pool_full'])
 /** The server's interrupts that carry the job on (a deadline cut ended the job before it asked). */
 const CARRYING_CUTS = new Set<string>(['job_cut', 'message'] satisfies CutCause[])
 
@@ -73,7 +71,8 @@ export function judge(t: TurnEnd, open = false): Verdict {
       if (f === 'timeout') return t.cut_cause !== null ? 'retry' : { end: 'failed' }
       if (RETRY.has(f)) return 'retry'
       if (BUDGET.has(f)) return budgetEnd(f)
-      if (AGAIN.has(f)) return 'again'
+      if (f === 'budget_busy') return 'busy'
+      if (f === 'pool_full') return 'again'
       return { end: 'failed' }
     }
     case 'cancelled': {
@@ -100,6 +99,11 @@ export const idle = (t: Pick<TurnEnd, 'steps_n' | 'parts_n' | 'cut_cause'>): boo
 export const MAX_IDLE = 2
 /** Infrastructure retries in a row before the job ends `failed`. */
 export const MAX_INFRA_RETRIES = 3
+/**
+ * Waits in a row for money other turns hold before the job ends for the monthly cap. Each wait is twice the one before
+ * (engine.ts), so from a minute they add up to 31: longer than another turn runs before the server cuts it.
+ */
+export const MAX_BUSY = 5
 
 /** What `promotable` reads besides the turn. */
 export interface PromoteFacts {
@@ -168,17 +172,18 @@ export interface RecoverFacts {
 }
 
 /**
- * N4 with the spike's variant A: a job turn that crashed after its query ran and before any checkpoint keeps the
- * chat `resumable` at the checkpoint it started from, on either crash path (fenced with the grace over, or ended
- * unfenced through `terminal()`: `endTurn` runs only once the attempt is over on both). Everything else is `damaged`
- * as before: a turn with a mirror error (the tail may have a gap), a non-job turn, a turn that started a fresh session,
- * a failure outside the retry class.
+ * N4 with the spike's variant A: a turn that crashed after its query ran and before any checkpoint keeps the chat
+ * `resumable` at the checkpoint it started from, on either crash path (fenced with the grace over, or ended unfenced
+ * through `terminal()`: `endTurn` runs only once the attempt is over on both). A person's turn as much as a job's: the
+ * facts below say the checkpoint is still good, whoever's turn came after it, and `damaged` would throw the task's
+ * memory away for a container that died. Everything else is `damaged`: a turn with a mirror error (the tail may have a
+ * gap), a turn that started a fresh session, a failure outside the retry class.
  */
 export function recoverable(
-  t: { job_id: string | null; session_id: string | null; query_ran: number; saw_checkpoint: number; mirror_error: number; outcome: string | null; failure: string | null; cut_cause: string | null },
+  t: { session_id: string | null; query_ran: number; saw_checkpoint: number; mirror_error: number; outcome: string | null; failure: string | null; cut_cause: string | null },
   f: RecoverFacts,
 ): boolean {
-  if (t.job_id === null || t.query_ran !== 1 || t.saw_checkpoint !== 0 || t.mirror_error !== 0 || !f.tokensClosed) return false
+  if (t.query_ran !== 1 || t.saw_checkpoint !== 0 || t.mirror_error !== 0 || !f.tokensClosed) return false
   if (f.expect === null || f.expect.mainEntries < 1) return false
   if (f.session !== 'resumable' || f.sessionId === null || f.sessionId !== t.session_id) return false
   if (f.checkpointMainEntries !== f.expect.mainEntries) return false

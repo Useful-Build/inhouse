@@ -22,7 +22,8 @@ Library: gallery cards
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows) with
-            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
+            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
+            stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
@@ -70,8 +71,8 @@ Library: viewer
             view from its bytes, after the app's loading look: a PDF its pages (up to 50; over 32 MB points to
             Download), a deck its PDF preview (a deck with none says so), an Excel workbook its sheets (over 8 MB
             points to Download), a CSV a table, Markdown typeset, JSON, text and code highlighted, each cut at the
-            panel's own cap with its note; the demo's sample files have no bytes and keep their document page, table
-            or text as written; downloads keep a data file's own name (tsv, log,
+            panel's own cap with its note; a deck keeps its slides here after the chat that made it
+            is deleted; the demo's sample files have no bytes and keep their document page, table or text as written; downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
@@ -80,7 +81,8 @@ Library: viewer
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
             server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
-            range on the download), src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
+            range on the download), server/files-io/preview.test.ts (a deck's preview outlives its chat),
+            src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
             JSON and deck open in the side panel's view; a demo file keeps its doc and table),
             e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
@@ -268,7 +270,9 @@ Library: the agent deletes Library files, on the person's Delete
             Delete removes exactly the card's files, all or none, as that person, through the Library's own soft delete
             (the audit line and Activity say they did it; the Library's restore brings a file back). A file someone
             deleted, restored or replaced after the card was made stops the whole delete, and the agent is told to look
-            again. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
+            again. A Stop after Delete, or Cancel on the long job that asked (itself, or in the turn of its settled change), wins until the delete itself is being
+            written, also when a later turn had picked the call up after a crash or a message: the files stay, and the chat's next message doesn't bring the delete back (nor after a Pause that ended the long job, when its own step had asked).
+            Delete chosen after an earlier Stop of the task goes ahead. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
             chose to delete these files. Your Inhouse agent says in this task if it worked." (the answer alone doesn't
             prove the delete) or "You kept these files." ("this file" for one). Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
             call names, and a call run again after its delete all delete nothing more. Never in a routine's run (said
@@ -280,7 +284,7 @@ Library: the agent deletes Library files, on the person's Delete
             another person's answer, other files, all or none on a changed file, the exact bulk delete with its audit
             and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
             server/questions/library-delete.test.ts (the card the deferred call makes, who may answer it and with
-            what, the resume), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
+            what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
             and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
             src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
@@ -288,7 +292,10 @@ Library: the agent deletes Library files, on the person's Delete
             keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
             then restore, Keep)
-  Gaps:     no update or rename tool; no real-browser spec of the card on a product turn (the sandbox
+  Gaps:     a Stop that lands while the delete is being written doesn't take it back (the Library's restore does), nor does
+            one on the turn that asked in the moment before the answer's turn exists, or a Pause that ends a long job when
+            its settled change's turn had asked; no
+            update or rename tool; no real-browser spec of the card on a product turn (the sandbox
             spec drives the routes)
 
 Chat: the agent's question and the routine it made (product build)
@@ -319,7 +326,11 @@ Chat: the agent's question and the routine it made (product build)
             demo asks one when a message says "ask me a few questions". One question shows no step and no Back. The
             answers given so far are kept with the saved session (`questionSteps`: an option by its place, never the
             agent's words, and own words, like a draft), so a reload part way asks the question it was on, Back still
-            reaching the earlier ones; they go once the card is sent or no longer waits. A
+            reaching the earlier ones; they go once the card is sent or no longer waits. A double click picks once: its
+            second click never answers the next question. With a file attached no answer goes, typed or picked: the
+            panel says "Files can't go with an answer. Remove them, or press Skip and send them as a message.", and
+            the words and the file stay. Own words sent leave the task they answered, never the draft of another task
+            opened meanwhile. A
             question's part sits in the asking turn, once (also after a reload: the
             history read adds it for a turn that ended before the question was stored); the person answers it in the
             composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
@@ -346,7 +357,8 @@ Chat: the agent's question and the routine it made (product build)
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
             src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
-            card answered part way asks the question it was on after a reload, answers that don't fit are let go),
+            card answered part way asks the question it was on after a reload, answers that don't fit are let go; a double click;
+            a file attached), src/screens/chat/ComposerQuestion.drafts.test.ts (own words sent while another task opens),
             src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
             another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then

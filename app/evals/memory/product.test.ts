@@ -3,6 +3,7 @@
 // the next repeat's agent finds them; the OK is not an admin's, or not at the revision listed; a proposed change grades as a
 // refused one.
 import { describe, expect, it } from 'vitest'
+import { MemoryApproveInputSchema } from '../../shared/contract/memory-approvals.ts'
 import { GRADED_PROMPT_APP, GRADED_PROMPT_VERSION } from '../prompt-version.ts'
 import type { MemoryRow } from '../targets/door.ts'
 import { EVAL_PEOPLE, productSession, type Api } from '../targets/product.ts'
@@ -108,6 +109,17 @@ describe('the saved facts on the product', () => {
     expect(calls.at(-1)).toBe(`lena PUT /api/memory/brand/${FACT}/approved`)
     expect(bodies[`PUT /api/memory/brand/${FACT}/approved`]).toEqual({ approved: true, ifRev: 7 })
     await expect(session({ waits, approveStatus: 409 }).s.approve!()).rejects.toThrow(/approve what waits.*409/)
+  })
+
+  it('approve names what waits: new words, a request to retire, and neither for a new fact', async () => {
+    const sent = async (what: object) => {
+      const { s, bodies } = session({ waits: [{ key: FACT, rev: 7, ...what }] })
+      await s.approve!()
+      return MemoryApproveInputSchema.parse(bodies[`PUT /api/memory/brand/${FACT}/approved`])
+    }
+    expect(await sent({ proposed: 'UK orders ship with DPD.' })).toEqual({ approved: true, ifRev: 7, proposal: 'change' })
+    expect(await sent({ retiring: true })).toEqual({ approved: true, ifRev: 7, proposal: 'retire' })
+    expect(await sent({})).toEqual({ approved: true, ifRev: 7 })
   })
 
   it('a change that waits beside the row grades as the update it is; one that moved no row, as not saved', async () => {
