@@ -77,7 +77,7 @@ export async function closeOrder(db: D1Database, number: number, why: CloseWhy, 
   const batch = [db.prepare('UPDATE purchase_orders SET closed_why = ?, closed_by = ?, closed_at_ms = ? WHERE number = ? AND closed_at_ms IS NULL').bind(why, by.memberId, by.nowMs, number)]
   if (by.memberId !== SYSTEM_MEMBER_ID) {
     batch.push(recordActivity(
-      db, { template: 'purchase_order_closed', kind: 'change', fields: { number }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: orderName(number) },
+      db, { template: 'purchase_order_closed', fields: { number }, actorId: by.memberId, atMs: by.nowMs }, { source: 'supply', key: orderName(number) },
       { sql: 'EXISTS (SELECT 1 FROM purchase_orders WHERE number = ? AND closed_by = ? AND closed_at_ms = ?)', params: [number, by.memberId, by.nowMs] },
     ))
   }

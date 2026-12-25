@@ -1,8 +1,9 @@
 // Routes 52 to 56, 68, 86 and 175: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
 // and restoring is the creator's or an Admin's (part of each write's statement); Run now is anyone's. Every write is one
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
+import type { z } from 'zod'
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'
-import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
+import type { AgentErrorCode } from '../../shared/contract/common.ts'
 import type { RoutineDef, RoutineRun } from '../../shared/contract/routine.ts'
 import type { RoutineHistoryRun } from '../../shared/contract/routines.ts'
 import { runReportId } from '../../shared/run-report-id.ts'
@@ -26,12 +27,10 @@ import { systemDescription } from '../routines/prompts.ts'
 import { RESULT_HANDLERS } from '../routines/results.ts'
 import { mayReadRunChat } from '../routines/run-access.ts'
 import { runCallSummary } from '../routines/run-tools.ts'
-import { FORMER } from '../activity/render.ts'
+import { FORMER, instantOf } from '../activity/render.ts'
 
 /** A question's `asked_of` for a routine whose creator is no longer an active member: any Admin answers it. */
 const ADMINS = 'admins'
-
-const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
 /** Who reads: whether they may switch, delete and restore any routine (an Admin). */
 interface Viewer { memberId: string; manageAll: boolean }
@@ -79,11 +78,11 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
     ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
     // The later times' own days, only when they differ from the routine's (the store check: daily, later times on weekdays).
     ...(r.more_times !== null && r.more_days_mask !== null && r.more_days_mask !== r.days_mask && r.month_day === null ? { moreDaysMask: r.more_days_mask } : {}),
-    next: instant(next.dueAtMs),
+    next: instantOf(next.dueAtMs),
     need: r.need as 0 | 1 | 2,
     ...(ended ? {
       last: {
-        at: instant(r.last_ended_at_ms as number),
+        at: instantOf(r.last_ended_at_ms as number),
         result: resultWords({ state: r.last_state as SlotRow['state'], result_text: r.last_result_text, failure: r.last_failure, outcome: r.last_outcome, reason: r.last_reason }),
         ...(r.last_summary_text !== null && lastReadable ? { summary: r.last_summary_text } : {}),
         ...(r.last_turn_id !== null && !lastReadable ? { privateTo: r.creator_name ?? FORMER } : {}),
@@ -92,11 +91,11 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
         ...(r.last_ask_of !== null ? { openQuestion: openQuestion(r.last_ask_of, r.last_ask_name, viewer) } : {}),
       },
     } : {}),
-    ...(notRun === null ? {} : { notRun: { at: instant(notRun.atMs), result: notRun.result } }),
+    ...(notRun === null ? {} : { notRun: { at: instantOf(notRun.atMs), result: notRun.result } }),
     // A system routine is Inhouse's own; a team routine names its maker, unless they're a former member.
     ...(r.origin === 'system' ? { builtIn: true as const, by: 'Inhouse' } : r.creator_name !== null ? { by: r.creator_name } : {}),
     drafts: r.drafted === 1,
-    ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: r.creator_id === viewer.memberId ? personalTools(r.personal_tools_json) : [] } } : {}),
+    ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: r.creator_id === viewer.memberId ? stringList(r.personal_tools_json, 'personal_tools_json') : [] } } : {}),
     canManage: viewer.manageAll || r.creator_id === viewer.memberId,
     rev: r.rev,
   }
@@ -108,9 +107,6 @@ function stringList(json: string, what: string): string[] {
   if (!Array.isArray(list) || !list.every(n => typeof n === 'string')) throw new Error(`routineDef: ${what} is not a list of strings`)
   return list
 }
-
-/** The creator's own connections' names, as `EXTRA_COLUMNS` reads them (a JSON array of strings). */
-const personalTools = (json: string): string[] => stringList(json, 'personal_tools_json')
 
 /** The brand's zone, or the 503 when its stored value isn't one (the tick stops deciding then too; the signal is red). */
 async function zoneOf(c: ApiCtx): Promise<string | Response> {
@@ -154,39 +150,27 @@ export async function listRoutines(c: HandlerContext): Promise<Response> {
   }))
 }
 
-/** Route 53, `PUT /api/routines/:id/enabled` `{ on, ifRev }`: on or off (a change moves its cursor to now). */
-export async function setRoutineEnabled(c: HandlerContext): Promise<Response> {
-  const viewer = viewerOf(c)
-  if (!viewer) return apiError('forbidden')
-  const id = routineIdOf(c)
-  if (!id) return apiError('not_found')
-  const body = await readBody(c.request, RoutineEnabledInputSchema)
-  if ('error' in body) return body.error
-  const tz = await zoneOf(c)
-  if (tz instanceof Response) return tz
-  const o = await storesOf(c).routines.setEnabled(id, body.ok.on, body.ok.ifRev, writer(c))
-  if ('ok' in o) await poke(c)
-  return answerWrite(o, tz, viewer, c.nowMs)
-}
-
-/** Routes 55 and 56, `POST /api/routines/:id/delete` and `/restore` `{ ifRev }`. */
-function revWrite(which: 'remove' | 'restore') {
+/** A write to one routine by its body (53, 55 and 56): answered as the store decided it, with a poke when the tick must see it. */
+function routineWrite<S extends z.ZodType>(schema: S, write: (c: HandlerContext, id: string, input: z.infer<S>) => Promise<ListedOutcome>, pokes: boolean) {
   return async (c: HandlerContext): Promise<Response> => {
     const viewer = viewerOf(c)
     if (!viewer) return apiError('forbidden')
     const id = routineIdOf(c)
     if (!id) return apiError('not_found')
-    const body = await readBody(c.request, RoutineRevInputSchema)
+    const body = await readBody(c.request, schema)
     if ('error' in body) return body.error
     const tz = await zoneOf(c)
     if (tz instanceof Response) return tz
-    const o = await storesOf(c).routines[which](id, body.ok.ifRev, writer(c))
-    if ('ok' in o && which === 'restore') await poke(c)
+    const o = await write(c, id, body.ok)
+    if ('ok' in o && pokes) await poke(c)
     return answerWrite(o, tz, viewer, c.nowMs)
   }
 }
-export const deleteRoutine = revWrite('remove')
-export const restoreRoutine = revWrite('restore')
+/** Route 53, `PUT /api/routines/:id/enabled` `{ on, ifRev }`: on or off (a change moves its cursor to now). */
+export const setRoutineEnabled = routineWrite(RoutineEnabledInputSchema, (c, id, b) => storesOf(c).routines.setEnabled(id, b.on, b.ifRev, writer(c)), true)
+/** Routes 55 and 56, `POST /api/routines/:id/delete` and `/restore` `{ ifRev }`. */
+export const deleteRoutine = routineWrite(RoutineRevInputSchema, (c, id, b) => storesOf(c).routines.remove(id, b.ifRev, writer(c)), false)
+export const restoreRoutine = routineWrite(RoutineRevInputSchema, (c, id, b) => storesOf(c).routines.restore(id, b.ifRev, writer(c)), true)
 
 /**
  * Route 54, `POST /api/routines/:id/run` `{ clientKey }`: one claimed Run now the tick submits (never here). The same key
@@ -200,7 +184,7 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
   const body = await readBody(c.request, RoutineRunInputSchema)
   if ('error' in body) return body.error
   const o = await storesOf(c).routines.runNow(id, body.ok.clientKey, writer(c))
-  const run = (s: SlotRow): RoutineRun => RoutineRunAnswerSchema.parse({ routine: s.routine_id, at: instant(s.claimed_at_ms) })
+  const run = (s: SlotRow): RoutineRun => RoutineRunAnswerSchema.parse({ routine: s.routine_id, at: instantOf(s.claimed_at_ms) })
   if ('ok' in o) {
     await poke(c)
     return apiJson(run(o.ok))
@@ -221,7 +205,7 @@ export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
   const readable = mayReadRoutineTrace(s.creator_id, { memberId: viewer.memberId, admin: viewer.manageAll })
   const chat = mayReadRunChat(s, viewer.memberId)
   return {
-    at: instant(s.started_at_ms ?? s.due_at_ms),
+    at: instantOf(s.started_at_ms ?? s.due_at_ms),
     outcome: runOutcome(s),
     result: resultWords(s),
     manual: s.kind === 'manual',
@@ -302,6 +286,6 @@ export function withRunReport(page: readonly StoredMessage[], chatId: string, ru
   if (run.turn_id === null || run.run_id === null) throw new Error('route 175: a run that started has no turn or run id')
   return [{
     id: runReportId(chatId), role: 'agent', part: { type: 'text', text: report }, trace: run.turn_id, turnId: run.turn_id, runId: run.run_id,
-    at: instant(run.ended_at_ms ?? run.started_at_ms ?? run.claimed_at_ms), pos: Math.max(-1, ...page.map(m => m.pos)) + 1,
+    at: instantOf(run.ended_at_ms ?? run.started_at_ms ?? run.claimed_at_ms), pos: Math.max(-1, ...page.map(m => m.pos)) + 1,
   }, ...kept]
 }

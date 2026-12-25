@@ -1,6 +1,7 @@
 // What the members and settings handlers share: the context they read (the part of server/routes.ts's
 // `HandlerContext` they use), the body and query parsing (400 `invalid`) and the keyset cursor (p2-design section 5).
 import type { z } from 'zod'
+import type { Role } from '../../shared/contract/me.ts'
 import { PageRequestSchema } from '../../shared/contract/paging.ts'
 import { apiError } from '../http.ts'
 import type { At } from './members.ts'
@@ -24,6 +25,13 @@ export function writer(c: ApiCtx): At {
   const p = c.principal
   if (p.kind === 'service' && (p.name === 'monitor' || p.name === 'release')) throw new Error(`${p.name} writes nothing here`)
   return { actorId: p.memberId, requestId: c.requestId, nowMs: c.nowMs }
+}
+
+/** The person asking, on a route whose matrix row lets only brand people through; anything else is a wiring bug. */
+export function personViewer(c: Pick<ApiCtx, 'principal'>): { memberId: string; role: Role } {
+  const p = c.principal
+  if (p.kind !== 'person') throw new Error('only a brand person reaches this route')
+  return { memberId: p.memberId, role: p.role }
 }
 
 /** The bodies these routes take are small; anything past this many bytes is refused. */

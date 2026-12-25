@@ -2,23 +2,14 @@
 // Admins only (the matrix); whose question it is is the question's own rule (`asked_of`: this member, or every admin).
 // Both read the BrandAgent's waits, so a question whose turn no longer waits on it is withdrawn, never answered.
 import { AnswerQuestionInputSchema, QuestionIdSchema, QuestionSchema, QuestionsListSchema } from '../../shared/contract/questions.ts'
-import { readBody, readQuery, storesOf } from '../db/handler-kit.ts'
-import type { ApiCtx } from '../db/handler-kit.ts'
+import { personViewer, readBody, readQuery, storesOf } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { HandlerContext } from '../routes.ts'
 import { apiError, apiJson } from '../http.ts'
 import { answerQuestion, openQuestions, settledQuestion } from '../questions/flow.ts'
 import type { QuestionAgent } from '../questions/flow.ts'
 import { toQuestion } from '../questions/types.ts'
-import type { QuestionViewer } from '../questions/types.ts'
 import { z } from 'zod'
-
-/** The person asking. The matrix lets only brand people through; anything else is a wiring bug. */
-function viewerOf(c: ApiCtx): QuestionViewer {
-  const p = c.principal
-  if (p.kind !== 'person') throw new Error('questions: only a brand person reaches these routes')
-  return { memberId: p.memberId, role: p.role }
-}
 
 /** The BrandAgent's waits and resume, over its RPC. */
 function agentOf(c: Pick<HandlerContext, 'env'>): QuestionAgent {
@@ -35,10 +26,10 @@ export async function listQuestions(c: HandlerContext): Promise<Response> {
   const query = readQuery(c.request, z.object({ settled: QuestionIdSchema.optional() }).strict())
   if ('error' in query) return query.error
   if (query.ok.settled !== undefined) {
-    const row = await settledQuestion(storesOf(c).questions, viewerOf(c), query.ok.settled)
+    const row = await settledQuestion(storesOf(c).questions, personViewer(c), query.ok.settled)
     return apiJson(QuestionsListSchema.parse({ items: row === null ? [] : [toQuestion(row)] }))
   }
-  const rows = await openQuestions(storesOf(c).questions, agentOf(c), viewerOf(c), c.nowMs)
+  const rows = await openQuestions(storesOf(c).questions, agentOf(c), personViewer(c), c.nowMs)
   const inChannel = await storesOf(c).slack.readByOthers(rows.map(r => r.chat_id))
   return apiJson(QuestionsListSchema.parse({ items: rows.map(r => ({ ...toQuestion(r), ...(inChannel.has(r.chat_id) ? { inChannel: true } : {}) })) }))
 }
@@ -56,7 +47,7 @@ export async function answerQuestionRoute(c: HandlerContext): Promise<Response> 
   if (!id.success) return apiError('not_found')
   const body = await readBody(c.request, AnswerQuestionInputSchema)
   if ('error' in body) return body.error
-  const viewer = viewerOf(c)
+  const viewer = personViewer(c)
   const out = await answerQuestion(storesOf(c).questions, agentOf(c), {
     id: id.data, answer: body.ok, viewer, at: { actorId: viewer.memberId, requestId: c.requestId, nowMs: c.nowMs },
   })

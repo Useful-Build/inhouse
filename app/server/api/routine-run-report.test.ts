@@ -125,11 +125,9 @@ describe("a store check's run opens with its report (failures 1, 2 and 4)", () =
       '- **Trail Rain Jacket is oversold by 4**',
       '  Next: Count the real stock and correct it',
     ].join('\n'))
-    expect(report).not.toContain('undefined')
     // The cards Today stored are the cards the report names.
     const stored = (await db.prepare('SELECT item_json FROM today_items').all<{ item_json: string }>()).results.map(r => (JSON.parse(r.item_json) as { title: string }).title)
     expect(stored.sort()).toEqual([LATE.title, OVERSOLD.title].sort())
-    for (const title of stored) expect(report).toContain(title)
     // Kept on the run, never in the chat: the chat's rows are the prompt and the note, as before the end.
     expect((await db.prepare('SELECT id FROM chat_messages WHERE chat_id = ? ORDER BY pos').bind(s.chatId).all<{ id: string }>()).results.map(r => r.id)).toEqual([`${s.turnId}.u`, `${s.turnId}.1`])
     expect(await db.prepare('SELECT report_text FROM routine_slots WHERE slot_key = ?').bind(s.key).first<string>('report_text')).toBe(report)

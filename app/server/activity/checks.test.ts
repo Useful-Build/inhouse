@@ -2,11 +2,11 @@
 //  1. a field the template doesn't declare (or an inherited key such as toString), a missing field, a value with a
 //     capital, a space, an @ or an m_ prefix, a negative or fractional count gets through;
 //  2. a template names a slot nobody fills (a field it doesn't declare), or a table row carries a name slot;
-//  3. an activity line with a missing actor or subject, the wrong source or kind, or a notice with a wrong audience
+//  3. an activity line with a missing actor or subject, the wrong source, or a notice with a wrong audience
 //     pair gets through;
 //  4. a body is accepted on a template that doesn't allow one, missing where it's required, or over its maximum
 //     (counted in code points, never truncated).
-//  5. a trace, minStage, icon, link id, audience or body (a NUL) outside its shape gets through, or a link's extra keys
+//  5. a trace, icon, link id, audience or body (a NUL) outside its shape gets through, or a link's extra keys
 //     are stored; an actor or person the template has no slot for is accepted.
 // The oracles are literal lists and patterns written here, not read from the code under test.
 import { fc, test } from '@fast-check/vitest'
@@ -73,13 +73,12 @@ describe('the tables (failure 2)', () => {
       'routine_lost', 'routine_made', 'routine_missed', 'routine_ran', 'routine_refused', 'routine_restored', 'supply_saved', 'today_done', 'today_set_aside',
     ])
   })
-  it("every notice row fills only declared field slots and person; P4's own rows take no body", () => {
+  it("every notice row fills only declared field slots and person", () => {
     for (const [id, t] of Object.entries(NOTICE_TEMPLATES)) {
       const allowed = new Set([...Object.keys(t.fields), 'person'])
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
-    for (const id of ['morning_check_found', 'check_found_later', 'memory_waiting', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_one_tool_changed', 'connection_tools_changed', 'connection_signin_ended', 'connection_key_ended', 'connection_admin_step', 'connection_login_given', 'routine_ready', 'routine_incomplete', 'routine_missed', 'routine_lost', 'routine_refused', 'routine_over_limit']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
-    // The rows that carry a body; its own test checks them against a hand-copied list.
+    // Which rows carry a body has its own test below.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
       'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_key_ended', 'connection_login_given', 'connection_one_tool_changed', 'connection_signin_ended', 'connection_tool_changed', 'connection_tools_changed', 'job_finished', 'job_stopped', 'memory_decided', 'memory_waiting', 'morning_check_found',
       'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed', 'routine_incomplete', 'routine_lost', 'routine_missed', 'routine_over_limit', 'routine_ready', 'routine_refused', 'spend_alert',
@@ -88,23 +87,20 @@ describe('the tables (failure 2)', () => {
 })
 
 describe('checkActivity (failure 3)', () => {
-  const made: ActivityInput = { template: 'routine_made', fields: {}, kind: 'change', actorId: 'm_dana', atMs: 1 }
+  const made: ActivityInput = { template: 'routine_made', fields: {}, actorId: 'm_dana', atMs: 1 }
   const at = { source: 'routine', key: 'k1' }
   it('accepts a well-formed line', () => expect(() => checkActivity(made, at)).not.toThrow())
-  it('refuses a missing actor, a stray subject, the wrong source or kind, an unknown template and a bad id', () => {
+  it('refuses a missing actor, a stray subject, the wrong source, an unknown template and a bad id', () => {
     expect(() => checkActivity({ ...made, actorId: undefined }, at)).toThrow(/needs an actor/)
     expect(() => checkActivity({ ...made, subjectId: 'm_lee' }, at)).toThrow(/subject/)
     expect(() => checkActivity(made, { source: 'library', key: 'k' })).toThrow(/belongs to source routine/)
-    expect(() => checkActivity({ ...made, kind: 'problem' }, at)).toThrow(/is a change line/)
     expect(() => checkActivity({ ...made, template: 'nope' as never }, at)).toThrow(/unknown activity template/)
     expect(() => checkActivity({ ...made, actorId: 'Dana Kim' }, at)).toThrow(/member ids/)
     expect(() => checkActivity(made, { source: 'routine', key: '' })).toThrow(/needs a key/)
     expect(() => checkActivity({ ...made, fields: { name: 'Dana' } }, at)).toThrow(/doesn't declare/)
   })
-  it('refuses an actor on a template with no {actor} slot, a bad minStage and a bad trace (failure 5)', () => {
-    expect(() => checkActivity({ template: 'routine_ran', fields: {}, kind: 'read', actorId: 'm_dana', atMs: 1 }, { source: 'routine-slot', key: 'k' })).toThrow(/doesn't take an actor/)
-    for (const minStage of [3, -1, 1.5] as never[]) expect(() => checkActivity({ ...made, minStage }, at), String(minStage)).toThrow(/minStage/)
-    for (const minStage of [0, 1, 2] as const) expect(() => checkActivity({ ...made, minStage }, at)).not.toThrow()
+  it('refuses an actor on a template with no {actor} slot and a bad trace (failure 5)', () => {
+    expect(() => checkActivity({ template: 'routine_ran', fields: {}, actorId: 'm_dana', atMs: 1 }, { source: 'routine-slot', key: 'k' })).toThrow(/doesn't take an actor/)
     for (const trace of ['', 'a b', 'r/1', 'x'.repeat(65), '<run>']) expect(() => checkActivity({ ...made, trace }, at), trace).toThrow(/trace/)
     expect(() => checkActivity({ ...made, trace: 'run_1-A' }, at)).not.toThrow()
   })

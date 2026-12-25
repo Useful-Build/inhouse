@@ -131,10 +131,8 @@ describe('an Admin downloads everything (failures 2 and 3)', () => {
 })
 
 describe('what the download never holds (failure 8)', () => {
-  it.each([
-    ['an Admin', () => person(ADMIN, 'admin')],
-  ] as const)('%s gets no subject, no retired team row or its email, and no other member\'s memory, setting or chat', async (_, who) => {
-    const res = await send(who())
+  it('an Admin gets no subject, no retired team row or its email, and no other member\'s memory, setting or chat', async () => {
+    const res = await send(person(ADMIN, 'admin'))
     expect(res.status).toBe(200)
     const text = new TextDecoder().decode(await res.arrayBuffer())
     for (const secret of ['s-ih', `s-${ADMIN}`, `s-${MEMBER}`, IH_EMAIL, MEMBER_FACT, MEMBER_SETTING, SECRET_TITLE]) expect(text.includes(secret), secret).toBe(false)

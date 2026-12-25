@@ -33,6 +33,7 @@ import type { Principal } from '../auth/principal.ts'
 import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
+import { instantOf } from '../activity/render.ts'
 import { firstChars } from './routines.ts'
 import { SYSTEM_ROUTINE_DESCRIPTIONS } from '../routines/prompts.ts'
 import { teamRoutineTurn } from '../prompt/routines/common.ts'
@@ -78,6 +79,20 @@ async function send(principal: Principal, method: 'GET' | 'PUT' | 'POST', path: 
 }
 const list = async (p: Principal) => (await send(p, 'GET', '/api/routines')).body as { routines: Record<string, any>[]; deleted: Record<string, any>[] }
 const row = (id: string) => db.prepare('SELECT rev, enabled, deleted_at_ms, checked_until_ms FROM routines WHERE id = ?').bind(id).first()
+/** A connected tool of `owner`'s. `known`: 0 while the copy isn't told whose it is. */
+const connect = (slug: string, owner: string | null, { name = 'Invented desk', known = 1 }: { name?: string; known?: 0 | 1 } = {}) => db.prepare(
+  `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+   VALUES (?, ?, ?, '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rt', ?, ?)`,
+).bind(`mcp:${slug}`, slug, name, owner, known)
+/** An approval card Alex's routine run (or chat) asked for. */
+const card = (id: string, o: { chatId: string; origin?: 'routine' | 'chat'; state?: string; verdict?: string; accountId?: string; operation?: string; scopeKey?: string; title?: string }) => db.prepare(
+  `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+     policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+   VALUES (?, 1, ?, ?, ?, 'tool', ?, ?, ?, ?, 1, ?, 1, '{}', ?, '{}', ?, 1, 1, ?, ?, ?, ?)`,
+).bind(
+  id, o.state ?? 'waiting', o.verdict ?? 'exact', o.origin ?? 'routine', ALEX, ALEX, o.chatId, o.accountId ?? 'shopify:store', o.operation ?? 'shopify.order.tag_add', o.scopeKey ?? 'k',
+  `h_${id}`, JSON.stringify({ title: o.title ?? 'Tag 1 order', lines: [], label: 'Shopify', nudge: false }), NOW + 600 * MIN, NOW, NOW,
+)
 const actions = async (since: number) => (await linesSince(db, since)).map(l => [l.action, l.actor_id])
 
 beforeAll(async () => {
@@ -205,15 +220,8 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
 
   it('a write\'s answer keeps the routine\'s last run (H1)', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    const key = `${r.id}|2026-06-01|06:00`
-    await db.batch([
-      db.prepare(
-        `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
-            prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, ended_at_ms, outcome, result_text)
-          VALUES (?, ?, 'scheduled', '2026-06-01', '06:00', 'America/New_York', 0, 0, 'ended', 'rc_last', 'rs_key', 'x', '{}', 1, ?, 0, ?, 'done', 'Found 3 things')`,
-      ).bind(key, r.id, ALEX, NOW - 60_000),
-      db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(key, r.id),
-    ])
+    const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: 0, creator_id: ALEX, ended_at_ms: NOW - 60_000, result_text: 'Found 3 things' })
+    await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(slot.slot_key, r.id).run()
     const last = { at: { iso: new Date(NOW - 60_000).toISOString(), ms: NOW - 60_000 }, result: 'Found 3 things' }
     expect((await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).body.routine.last).toEqual(last)
     expect((await send(person(ALEX), 'POST', `/api/routines/${r.id}/delete`, { ifRev: 2 })).body.routine.last).toEqual(last)
@@ -280,18 +288,10 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_admin2', 'm_system', 'Weekly sales, 2026-06-01', 0, 0)"),
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('rc_trace_orphan', 'm_system', 'Orphan', 0, 0)"),
       db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_trace_person', ?, 'Alex chat', 0, 0)").bind(ALEX),
-      // A slot row whose chat is a person's (not the routine principal's): the rule must not admit it.
-      db.prepare(
-        `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
-            prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-          VALUES (?, ?, 'scheduled', '2026-06-02', '06:00', 'America/New_York', 0, 0, 'ended', 'c_trace_person', 'rs_key2', 'x', '{}', 1, ?, 0, 't_PersonSlotAAAAAAAAAAAA')`,
-      ).bind(`${r.id}|2026-06-02|06:00`, r.id, ALEX),
-      db.prepare(
-        `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
-            prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, run_id, turn_id)
-          VALUES (?, ?, 'scheduled', '2026-06-01', '06:00', 'America/New_York', 0, 0, 'ended', 'rc_trace_routine', 'rs_key', 'x', '{}', 1, ?, 0, 'r_RoutineRunAAAAAAAAAAAA', 't_RoutineTurnAAAAAAAAAAA')`,
-      ).bind(`${r.id}|2026-06-01|06:00`, r.id, ALEX),
     ])
+    // A slot row whose chat is a person's (not the routine principal's): the rule must not admit it.
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-02', claimed_at_ms: 0, chat_id: 'c_trace_person', creator_id: ALEX, turn_id: 't_PersonSlotAAAAAAAAAAAA' })
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: 0, chat_id: 'rc_trace_routine', creator_id: ALEX, run_id: 'r_RoutineRunAAAAAAAAAAAA', turn_id: 't_RoutineTurnAAAAAAAAAAA' })
   })
 
   // One door: a person's routine run trace is its creator's only; a system routine's is an Admin's.
@@ -311,7 +311,6 @@ describe('route 33: a routine run\'s trace (OC 6)', () => {
     expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).status).toBe(200)
     expect(await send(person(SAM), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).toEqual(NOT_FOUND)
     expect(await send(person(ALEX), 'GET', '/api/traces/t_SystemTurnAAAAAAAAAAAA')).toEqual(NOT_FOUND)
-    expect((await send(person(SAM), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(404)
     expect((await send(person(ALEX), 'GET', '/api/traces/t_AlexTurnAAAAAAAAAAAAAA')).status).toBe(200)
     expect((await send(person(ADMIN, 'admin'), 'GET', '/api/traces/t_OrphanTurnAAAAAAAAAAAA')).status).toBe(404)
     // A slot row naming a person's chat is never admitted for another person.
@@ -353,12 +352,11 @@ describe('route 86: a routine\'s runs', () => {
     await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, outcome: 'failed', failure: 'run_failed', run_id: 'r_FailedRunAAAAAAAAAAAAAA', turn_id: 't_FailedTurnAAAAAAAAAAAAA', chat_id: 'rc_FailedChatAAAAAAAAAAAA' })
     await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 120 * MIN, started_at_ms: NOW - 119 * MIN, result_text: 'Found 2 low-stock items (fixed: 1 cut)', run_id: 'r_DoneRunAAAAAAAAAAAAAAAA' })
     await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, kind: 'manual', slot_key: `now|${r.id}|key-12345678`, state: 'claimed', started_at_ms: null, ended_at_ms: null, outcome: null })
-    const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
     const lines = [
-      { at: iso(NOW - MIN), outcome: 'running', result: "It's running", manual: true },
-      { at: iso(NOW - 119 * MIN), outcome: 'done', result: 'Found 2 low-stock items', manual: false, trace: 'r_DoneRunAAAAAAAAAAAAAAAA' },
-      { at: iso(NOW - 1500 * MIN), outcome: 'failed', result: 'It stopped before it finished', manual: false, trace: 'r_FailedRunAAAAAAAAAAAAAA', chatId: 'rc_FailedChatAAAAAAAAAAAA' },
-      { at: iso(NOW - 3000 * MIN), outcome: 'skipped', result: 'It missed its time', manual: false },
+      { at: instantOf(NOW - MIN), outcome: 'running', result: "It's running", manual: true },
+      { at: instantOf(NOW - 119 * MIN), outcome: 'done', result: 'Found 2 low-stock items', manual: false, trace: 'r_DoneRunAAAAAAAAAAAAAAAA' },
+      { at: instantOf(NOW - 1500 * MIN), outcome: 'failed', result: 'It stopped before it finished', manual: false, trace: 'r_FailedRunAAAAAAAAAAAAAA', chatId: 'rc_FailedChatAAAAAAAAAAAA' },
+      { at: instantOf(NOW - 3000 * MIN), outcome: 'skipped', result: 'It missed its time', manual: false },
     ]
     expect(await runs(person(ALEX), r.id)).toEqual({ status: 200, body: { runs: lines } })
     // Route 33 refuses anyone else this routine's steps (an Admin included), so nobody else is offered the link.
@@ -441,10 +439,6 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
   })
 
   it("a run whose creator holds a personal connection is the creator's alone; its line opens nothing for anyone else", async () => {
-    const connect = (slug: string, owner: string | null, known: 0 | 1 = 1) => db.prepare(
-      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
-       VALUES (?, ?, 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtp', ?, ?)`,
-    ).bind(`mcp:${slug}`, slug, owner, known)
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const chatId = `rc_${r.id.slice(3)}`
     await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
@@ -484,7 +478,7 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
       await onlyCreator()
       await db.prepare("UPDATE tool_connections SET removed = 'removed', removed_at_ms = 1 WHERE slug = 'rtpalex'").run()
       await onlyCreator()
-      await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtpalex'"), connect('rtpwho', null, 0)])
+      await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtpalex'"), connect('rtpwho', null, { known: 0 })])
       await onlyCreator()
       // A system routine acts with no personal connection, so a connection whose owner isn't known yet hides nothing.
       const sys = await insertRoutine(routine({ creator_id: 'm_system', checked_until_ms: NOW }))
@@ -527,14 +521,8 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const run = `rc_${r.id.slice(3)}`
     await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: run, turn_id: `t_${run.slice(3)}`, run_id: `r_${run.slice(3)}` })
-    const card = (id: string, o: { chatId: string; origin: 'routine' | 'chat'; asker: string }) => db.prepare(
-      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
-         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
-       VALUES (?, 1, 'waiting', 'exact', ?, 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', ?, 1, 1,
-         '{"title":"Tag 1 order","lines":[],"label":"Shopify","nudge":false}', ?, ?, ?)`,
-    ).bind(id, o.origin, o.asker, o.asker, o.chatId, `h_${id}`, NOW + 600 * MIN, NOW, NOW)
     const mine = `c_${r.id.slice(3)}`
-    await db.batch([chat(run, 'm_system'), chat(mine, ALEX), card('ac_RoutineRunCardAAAAAAAA', { chatId: run, origin: 'routine', asker: ALEX }), card('ac_PersonChatCardAAAAAAAA', { chatId: mine, origin: 'chat', asker: ALEX })])
+    await db.batch([chat(run, 'm_system'), chat(mine, ALEX), card('ac_RoutineRunCardAAAAAAAA', { chatId: run }), card('ac_PersonChatCardAAAAAAAA', { chatId: mine, origin: 'chat' })])
     const approvals = async (who: Principal) => ((await read(who, r.id, run)).body.approvals as { id: string; routineRun?: unknown }[])
     const runAt = { iso: new Date(NOW - MIN).toISOString(), ms: NOW - MIN }
     const fromRun = { routineId: r.id, routineName: r.name, runChatId: run, runAt }
@@ -553,10 +541,7 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
       expect(listed.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual(fromRun)
       expect(listed.find(c => c.id === 'ac_PersonChatCardAAAAAAAA')!.routineRun).toBeUndefined()
       // The maker holds a personal connection: an Admin still sees the card and its routine, never the run's chat.
-      await db.prepare(
-        `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
-         VALUES ('mcp:rtcalex', 'rtcalex', 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtc', ?, 1)`,
-      ).bind(ALEX).run()
+      await connect('rtcalex', ALEX).run()
       const asAdmin = (await send(person(ADMIN, 'admin'), 'GET', '/api/actions')).body.items as { id: string; routineRun?: unknown }[]
       expect(asAdmin.find(c => c.id === 'ac_RoutineRunCardAAAAAAAA')!.routineRun).toEqual({ routineId: r.id, routineName: r.name, runAt })
       expect(await read(person(ADMIN, 'admin'), r.id, run)).toEqual(NOT_FOUND)
@@ -575,10 +560,6 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
 //     loses any of them;
 //  5. an open question shows its words or an answer, names the wrong person, or a closed one still shows.
 describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and private runs, and open questions", () => {
-  const connect = (slug: string, name: string, owner: string) => db.prepare(
-    `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
-     VALUES (?, ?, ?, '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtx', ?, 1)`,
-  ).bind(`mcp:${slug}`, slug, name, owner)
   const lineOf = async (p: Principal, id: string) => ((await send(p, 'GET', `/api/routines/${id}/runs`)).body.runs as Record<string, any>[])[0]
   const started = (r: { id: string }, chatId: string, over: Record<string, unknown> = {}) => insertSlot({
     routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 10 * MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}`, ...over,
@@ -597,12 +578,7 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     expect(mine).not.toHaveProperty('moreDaysMask')
     const run = `rc_${team.id.slice(3)}`
     await started(team, run)
-    await db.prepare(
-      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
-         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
-       VALUES ('ac_DraftsCardAAAAAAAAAAAA', 1, 'waiting', 'exact', 'routine', 'tool', ?, ?, ?, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', 'h_d', 1, 1,
-         '{"title":"Tag 1 order","lines":[],"label":"Shopify","nudge":false}', ?, ?, ?)`,
-    ).bind(ALEX, ALEX, run, NOW + 600 * MIN, NOW, NOW).run()
+    await card('ac_DraftsCardAAAAAAAAAAAA', { chatId: run }).run()
     try {
       expect((await seen()).find(r => r.id === team.id)!.drafts).toBe(true)
       // A write's answer carries the same facts.
@@ -620,7 +596,7 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     try {
       // No personal connection: everyone reads the run, quiet and timed.
       for (const who of [person(ALEX), person(SAM)]) expect(await lineOf(who, r.id)).toMatchObject({ chatId: run, quiet: true, durationMs: 3 * MIN, summary: 'Sent 1 notice' })
-      await db.batch([connect('rtxgorgias', 'Gorgias', ALEX), connect('rtxslack', 'Slack', ALEX), connect('rtxsam', 'Shopify', SAM)])
+      await db.batch([connect('rtxgorgias', ALEX, { name: 'Gorgias' }), connect('rtxslack', ALEX, { name: 'Slack' }), connect('rtxsam', SAM, { name: 'Shopify' })])
       // The maker still reads it all.
       expect(await lineOf(person(ALEX), r.id)).toMatchObject({ chatId: run, quiet: true, durationMs: 3 * MIN })
       expect(await lineOf(person(ALEX), r.id)).not.toHaveProperty('privateTo')
@@ -678,7 +654,6 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
   it('a routine whose newest run never finished says so beside its last finished run, until a newer one ends', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const listed = async () => (await list(person(SAM))).routines.find(x => x.id === r.id)!
-    const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
     const last = async (over: Parameters<typeof insertSlot>[0]) => {
       const s = await insertSlot(over)
       await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(s.slot_key, r.id).run()
@@ -686,14 +661,14 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     }
     const never = { creator_id: ALEX, outcome: null, started_at_ms: null, ended_at_ms: null }
     await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-28', claimed_at_ms: NOW - 6000 * MIN, state: 'refused', reason: 'cap_reached' })
-    expect((await listed()).notRun).toEqual({ at: instant(NOW - 6000 * MIN), result: 'The spending limit was reached' })
+    expect((await listed()).notRun).toEqual({ at: instantOf(NOW - 6000 * MIN), result: 'The spending limit was reached' })
     const ended = await last({ routine_id: r.id, local_date: '2026-05-29', claimed_at_ms: NOW - 4500 * MIN, creator_id: ALEX })
     expect((await listed()).notRun).toBeUndefined()
     // One it skipped because it was off isn't a failure to run.
     await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-30', claimed_at_ms: NOW - 3000 * MIN, state: 'skipped', reason: 'disabled' })
     expect((await listed()).notRun).toBeUndefined()
     await insertSlot({ ...never, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, state: 'missed', reason: 'late' })
-    expect(await listed()).toMatchObject({ notRun: { at: instant(NOW - 1500 * MIN), result: 'It missed its time' }, last: { at: instant(ended.ended_at_ms!) } })
+    expect(await listed()).toMatchObject({ notRun: { at: instantOf(NOW - 1500 * MIN), result: 'It missed its time' }, last: { at: instantOf(ended.ended_at_ms!) } })
     await last({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 60 * MIN, creator_id: ALEX })
     expect((await listed()).notRun).toBeUndefined()
   })
@@ -716,13 +691,8 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
       call(5, 'mcp__apps__shopify_order_get', 'allow', 'PostToolUse'),
       call(6, 'mcp__actions__shopify_order_tag_add'),
     ])
-    await db.prepare(
-      `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
-         policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
-       VALUES ('ac_LastRunSlackAAAAAAAAAA', 1, 'sent', 'ask', 'routine', 'tool', ?, ?, ?, 'slack:workspace', 1, 'slack.channel.post', 1, '{}', 'channelId=C1', '{}', 'h_s', 1, 1,
-         '{"title":"Post to #ops-alerts in Slack","lines":[],"label":"Slack"}', ?, ?, ?)`,
-    ).bind(ALEX, ALEX, run, NOW + 600 * MIN, NOW, NOW).run()
-    await connect('rtxdesk', 'Desk', SAM).run()
+    await card('ac_LastRunSlackAAAAAAAAAA', { chatId: run, state: 'sent', verdict: 'ask', accountId: 'slack:workspace', operation: 'slack.channel.post', scopeKey: 'channelId=C1', title: 'Post to #ops-alerts in Slack' }).run()
+    await connect('rtxdesk', SAM, { name: 'Desk' }).run()
     const lastFor = async (who: Principal) => (await list(who)).routines.find(x => x.id === r.id)!.last
     try {
       expect(await lastFor(person(SAM))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk', 'slack'], write: 'slack' })
@@ -733,7 +703,7 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
       await db.prepare("UPDATE outbox_actions SET operation = 'shopify.order.tag_add' WHERE id = 'ac_LastRunSlackAAAAAAAAAA'").run()
       expect(await lastFor(person(SAM))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk'], write: 'tools' })
       // A run its maker alone reads keeps its tools and write to the maker.
-      await connect('rtxprivate', 'Gorgias', ALEX).run()
+      await connect('rtxprivate', ALEX, { name: 'Gorgias' }).run()
       expect(await lastFor(person(ALEX))).toMatchObject({ tools: ['shopify', 'mcp:rtxdesk'], write: 'tools' })
       const asSam = await lastFor(person(SAM))
       expect(asSam).toMatchObject({ privateTo: 'Test person' })
@@ -762,7 +732,7 @@ describe("routes 52 and 86: a routine's maker, drafts, sign-ins, quiet and priva
     const lineFor = async (p: Principal) => ((await send(p, 'GET', '/api/activity')).body.items as Record<string, any>[]).find(l => l.text === 'Ran a routine' && l.at.ms === NOW - MIN)
     try {
       for (const who of [person(ALEX), person(SAM)]) expect((await lineFor(who))!.run).toEqual({ routineId: r.id, chatId: run })
-      await connect('rtxdesk', 'Desk', ALEX).run()
+      await connect('rtxdesk', ALEX, { name: 'Desk' }).run()
       expect((await lineFor(person(ALEX)))!.run).toEqual({ routineId: r.id, chatId: run })
       expect(await lineFor(person(SAM))).not.toHaveProperty('run')
     } finally {

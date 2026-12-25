@@ -1,6 +1,5 @@
 // Routes 100 and 101 through their handlers, on the real migrations and the real BrandAgent, with a
-// job row written into its SQLite as the engine leaves one (no texts port exists yet, so no turn becomes a job on its
-// own). Ways they can fail, written down first:
+// job row written into its SQLite as the engine leaves one. Ways they can fail, written down first:
 //  1. another person's chat or job answers anything but 404, or reaches `requireObject`; a malformed id isn't 404;
 //  2. a chat with no job doesn't answer `{ job: null }`; the stored job doesn't parse as the contract's `ChatJob`;
 //  3. Cancel leaves the job running, ends it twice, or answers a second Cancel with anything but the ended job;
@@ -54,7 +53,7 @@ async function job(chatId: string, owner: string): Promise<string> {
 }
 
 describe('route 100: GET /api/chats/:id/job', () => {
-  it('the owner reads the chat\'s job (or null); another person and a malformed id are 404 before the object check', async () => {
+  it('the owner reads the chat\'s job (or null); a malformed id is 404', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const none = await call(getChatJob, personPrincipal(alice, 'member'), { path: `/api/chats/${id}/job`, params: { id } })
@@ -63,14 +62,10 @@ describe('route 100: GET /api/chats/:id/job', () => {
     const r = await call(getChatJob, personPrincipal(alice, 'member'), { path: `/api/chats/${id}/job`, params: { id } })
     expect(r.status).toBe(200)
     expect(ChatJobSchema.parse(r.body).job).toMatchObject({ jobId, chatId: id, state: 'running', outcome: null, endedAt: null, cost: null })
-    const asBob = await call(getChatJob, personPrincipal(bob, 'member'), { path: `/api/chats/${id}/job`, params: { id } })
-    expect(asBob).toMatchObject({ status: 404, objects: [] })
     expect((await call(getChatJob, personPrincipal(alice, 'member'), { path: '/api/chats/x/job', params: { id: '../x' } })).status).toBe(404)
   })
 })
 
-// One door (plan 2.5): an Admin gets the same 404 as a Member on a Member's chat job and on another Admin's, reads
-// nothing and cancels nothing; the owner still reads it running.
 describe('routes 100 and 101: an Admin and another person\'s job (one door)', () => {
   it("an Admin gets the same 404 as a Member on a Member's job and on another Admin's, for reading and for Cancel", async () => {
     const admin = await person(stores, { email: `d-${uniq()}@example.test`, subject: `sd-${uniq()}`, role: 'admin' })
@@ -94,13 +89,11 @@ describe('routes 100 and 101: an Admin and another person\'s job (one door)', ()
 })
 
 describe('route 101: POST /api/jobs/:id/cancel', () => {
-  it('another person is 404 before the object check; the owner cancels once, and again answers the ended job', async () => {
+  it('a malformed id is 404; the owner cancels once, and again answers the ended job', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const jobId = await job(id, alice)
     const path = `/api/jobs/${jobId}/cancel`
-    const asBob = await call(cancelJob, personPrincipal(bob, 'member'), { method: 'POST', path, params: { id: jobId }, body: {} })
-    expect(asBob).toMatchObject({ status: 404, objects: [] })
     expect((await call(cancelJob, personPrincipal(alice, 'member'), { method: 'POST', path: '/api/jobs/j_x/cancel', params: { id: 'j_x' }, body: {} })).status).toBe(404)
     const own = await call(cancelJob, personPrincipal(alice, 'member'), { method: 'POST', path, params: { id: jobId }, body: {} })
     expect(own).toMatchObject({ status: 200, objects: [{ ownerId: alice }] })

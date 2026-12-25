@@ -55,7 +55,7 @@ const endRoutineGrants = (db: D1Database, id: string, stamp: string, reason: 'ro
  * own batch and guarded like its audit line, so it commits exactly when the write changed the row.
  */
 const personLine = (db: D1Database, template: ActivityTemplateId, at: At, key: string, guard?: Gate) =>
-  recordActivity(db, { template, fields: {}, kind: 'change', actorId: at.actorId, atMs: at.nowMs }, { source: 'routine', key }, guard)
+  recordActivity(db, { template, fields: {}, actorId: at.actorId, atMs: at.nowMs }, { source: 'routine', key }, guard)
 
 /** The creator, or an active Admin, inside the statement. Params: `manageParams(at)`. */
 const MAY_MANAGE = `(creator_id = ?

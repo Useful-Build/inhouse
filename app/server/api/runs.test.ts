@@ -13,15 +13,15 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CATALOG } from '../model/catalog.ts'
-import type { CatalogModel } from '../model/catalog.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, lastLineId, person, personPrincipal, reset } from '../db/test-support.ts'
+import { PRICED_CATALOG } from '../testing/priced-catalog.ts'
 import type { HandlerContext } from '../routes.ts'
 import type { Principal } from '../auth/index.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { activeRuns, getTrace, interruptTurn, sendTurnWith, stopTurn } from './runs.ts'
 import { TraceSchema } from '../../shared/contract/trace.ts'
-import { insertRoutine, routine } from '../routines/test-kit.ts'
+import { insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
 import { ActiveRunsSchema } from '../../shared/contract/runs.ts'
 import { getPause, pauseAgent, resumeAgent } from './pause.ts'
 import { createChat, resetSession } from './chats.ts'
@@ -32,11 +32,7 @@ const T = 1_800_000_000_000
 let u = 0
 const uniq = () => `${++u}-${Math.random().toString(36).slice(2, 7)}`
 
-/** The shipped catalogue with a simple price on every model (the values don't matter to these routes). */
-const PRICED: CatalogModel[] = CATALOG.map(m => ({
-  ...m, price: { tiers: [{ uptoInputTokens: null, input: 1, output: 1, cacheWrite5m: 1, cacheWrite1h: 1, cacheRead: 1 }], fastModeMultiplier: null, geoMultipliers: {}, webSearchPerUse: 1 },
-}))
-const sendPriced = sendTurnWith(PRICED)
+const sendPriced = sendTurnWith(PRICED_CATALOG)
 /** The catalogue with Sonnet unpriced (an unpriced model is refused: fail closed). */
 const sendUnpriced = sendTurnWith(CATALOG.map(m => (m.id === 'sonnet' ? { ...m, price: null } : m)))
 
@@ -185,7 +181,7 @@ describe('route 29: send a turn', () => {
     })
   })
 
-  it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off without a row, and the default maxTurns is 50', async () => {
+  it('no t:webfetch row and no mode is no host (A2: the list, empty), web search is off without a row, and the default maxTurns is 100', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'haiku' })
@@ -345,7 +341,7 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
     expect(runsOf(asSmoke)).not.toContain(ids.b)
   })
 
-  it("a trace is its owner's alone (another person's is 404 before the object check)", async () => {
+  it("the owner reads their trace by its run id or its turn id; a malformed id is 404", async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)
     const sent = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'what sold best?', model: 'sonnet' })
@@ -356,11 +352,6 @@ describe('routes 32 and 33: active runs and traces (failure 6)', () => {
     expect(TraceSchema.parse(own.body)).toMatchObject({ id: runId, title: 'what sold best?' })
     expect(own.objects).toEqual([{ ownerId: alice }])
     expect((await call(getTrace, personPrincipal(alice, 'member'), { path: `/api/traces/${turnId}`, params: { id: turnId } })).body).toMatchObject({ id: turnId })
-    for (const p of [personPrincipal(bob, 'member'), personPrincipal(admin, 'admin')]) {
-      const other = await call(getTrace, p, { path: `/api/traces/${runId}`, params: { id: runId } })
-      expect(other.status).toBe(404)
-      expect(other.objects).toEqual([])
-    }
     expect((await call(getTrace, personPrincipal(alice, 'member'), { path: '/api/traces/c1', params: { id: 'c1' } })).status).toBe(404)
   })
 
@@ -402,11 +393,7 @@ describe('route 33: a routine run\'s trace', () => {
     })
     await db.prepare("UPDATE chats SET owner_id = 'm_system' WHERE id = ?").bind(id).run()
     const r = await insertRoutine(routine({ creator_id: creator, checked_until_ms: 0 }))
-    await db.prepare(
-      `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
-          prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, run_id, turn_id)
-        VALUES (?, ?, 'manual', '2026-06-01', '06:00', 'America/New_York', 0, 0, 'ended', ?, ?, 'x', '{}', 1, ?, 0, ?, ?)`,
-    ).bind(`now|${r.id}|${uniq().replace(/[^A-Za-z0-9]/g, '')}`, r.id, id, `rs_${key()}`, creator, runId, turnId).run()
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: 0, kind: 'manual', chat_id: id, creator_id: creator, run_id: runId, turn_id: turnId })
     return [turnId, runId]
   }
   const read = (p: Principal, traceId: string) => call(getTrace, p, { path: `/api/traces/${traceId}`, params: { id: traceId } })

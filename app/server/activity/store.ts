@@ -6,14 +6,11 @@
 import { checkFields, TemplateError } from './fields.ts'
 import type { FieldValues } from './fields.ts'
 import { ACTIVITY_TEMPLATES, isActivityTemplate, memberSlots } from './templates.ts'
-import type { ActivityKind, ActivityTemplateId } from './templates.ts'
+import type { ActivityTemplateId } from './templates.ts'
 
 export interface ActivityInput {
   template: ActivityTemplateId
   fields: FieldValues
-  kind: ActivityKind
-  /** Shown only from this stage up. */
-  minStage?: 0 | 1 | 2
   /** The member who did it; absent for the agent or the system. Required when the template names an `{actor}`. */
   actorId?: string
   /** A second member the line names. Required exactly when the template has a `{subject}` slot. */
@@ -37,9 +34,7 @@ export function checkActivity(line: ActivityInput, at: { source: string; key: st
   if (slots.actor !== (line.actorId !== undefined)) throw new TemplateError(`template ${line.template} ${slots.actor ? 'needs' : "doesn't take"} an actor`)
   if (slots.subject !== (line.subjectId !== undefined)) throw new TemplateError(`template ${line.template} ${slots.subject ? 'needs' : "doesn't take"} a subject`)
   for (const id of [line.actorId, line.subjectId]) if (id !== undefined && !MEMBER_ID.test(id)) throw new TemplateError('actor and subject are member ids')
-  if (line.minStage !== undefined && ![0, 1, 2].includes(line.minStage)) throw new TemplateError('minStage is 0, 1 or 2')
   if (line.trace !== undefined && !TRACE.test(line.trace)) throw new TemplateError('trace is a run id')
-  if (line.kind !== t.kind) throw new TemplateError(`template ${line.template} is a ${t.kind} line`)
   if (!Number.isSafeInteger(line.atMs)) throw new TemplateError('atMs must be an integer')
 }
 
@@ -69,7 +64,7 @@ export function recordActivity(db: D1Database, line: ActivityInput, at: { source
   return db
     .prepare(guard ? guardedInsertSql(guard.sql) : ACTIVITY_INSERT_SQL)
     .bind(
-      `a_${crypto.randomUUID().replaceAll('-', '')}`, line.atMs, line.kind, line.minStage ?? null, line.template, JSON.stringify(line.fields),
+      `a_${crypto.randomUUID().replaceAll('-', '')}`, line.atMs, ACTIVITY_TEMPLATES[line.template].kind, null, line.template, JSON.stringify(line.fields),
       line.actorId ?? null, line.subjectId ?? null, line.trace ?? null, at.source, at.key, ...(guard?.params ?? []),
     )
 }

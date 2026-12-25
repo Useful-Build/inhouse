@@ -17,13 +17,12 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ChatPageSchema } from '../../shared/contract/chats.ts'
-import { CATALOG } from '../model/catalog.ts'
-import type { CatalogModel } from '../model/catalog.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { chatStore } from '../db/chats.ts'
 import { StoreUnavailableError } from '../db/sql.ts'
 import { ctx, person, personPrincipal, reset } from '../db/test-support.ts'
+import { PRICED_CATALOG } from '../testing/priced-catalog.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import type { HandlerContext } from '../routes.ts'
 import type { Principal } from '../auth/index.ts'
@@ -36,9 +35,7 @@ const stores = openStores(env)
 const NOW = 1_800_000_000_000
 let u = 0
 const uniq = () => `${++u}${Math.random().toString(36).slice(2, 7)}`
-const sendPriced = sendTurnWith(CATALOG.map((m): CatalogModel => ({
-  ...m, price: { tiers: [{ uptoInputTokens: null, input: 1, output: 1, cacheWrite5m: 1, cacheWrite1h: 1, cacheRead: 1 }], fastModeMultiplier: null, geoMultipliers: {}, webSearchPerUse: 1 },
-})))
+const sendPriced = sendTurnWith(PRICED_CATALOG)
 
 let alice: string
 let bob: string
@@ -646,11 +643,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     expect(await deletedCount([id])).toBe(1)
     expect((await del(me(alice), { ids: [id] })).status).toBe(200)
     // Straight to the BrandAgent (route 29 would refuse from D1 first): the chat is refused there too.
-    const answer = await brandAgent(env).submitTurn({
-      chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
-      maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key${uniq()}`, text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
-    })
-    expect(answer).toEqual({ refused: { code: 'not_found' } })
+    expect(await agentSend(id)).toEqual({ refused: { code: 'not_found' } })
   })
 
   /** A send straight to the BrandAgent (route 29 would refuse from D1 first): what the object itself says. */
@@ -658,6 +651,14 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     chatId: id, by: { kind: 'person', memberId: alice }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key${uniq()}`, text: 'hi', priority: 'next', model: 'sonnet', attachments: [] },
   })
+  /** Stores whose first D1 batch fails. */
+  const failsOnce = (): Stores => {
+    let failOnce = true
+    return { ...stores, chats: chatStore({ db: { prepare: (q: string) => db.prepare(q), batch: async (b: D1PreparedStatement[]) => {
+      if (failOnce) { failOnce = false; throw new Error('D1_ERROR: scripted failure') }
+      return db.batch(b)
+    } } as unknown as D1Database }) }
+  }
   /** Stores whose `statesOf` runs `between` after its read, before the handler goes on (a request landing in the gap). */
   const readThen = (between: () => Promise<void>): Stores => ({ ...stores, chats: { ...stores.chats, statesOf: async ids => { const r = await stores.chats.statesOf(ids); await between(); return r } } })
 
@@ -705,12 +706,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     const id = `c-${uniq()}`
     await chat(id, alice)
     expect((await del(me(alice), { ids: [id] })).status).toBe(200)
-    let failOnce = true
-    const flaky: Stores = { ...stores, chats: chatStore({ db: { prepare: (q: string) => db.prepare(q), batch: async (b: D1PreparedStatement[]) => {
-      if (failOnce) { failOnce = false; throw new Error('D1_ERROR: scripted failure') }
-      return db.batch(b)
-    } } as unknown as D1Database }) }
-    await expect(call(restoreChats, me(alice), { method: 'POST', path: '/api/chats/restore', body: { ids: [id] } }, flaky)).rejects.toBeInstanceOf(StoreUnavailableError)
+    await expect(call(restoreChats, me(alice), { method: 'POST', path: '/api/chats/restore', body: { ids: [id] } }, failsOnce())).rejects.toBeInstanceOf(StoreUnavailableError)
     expect(await deletedCount([id])).toBe(1)
     expect((await restore(me(alice), { ids: [id] })).body.items).toEqual([summary(id, { rev: 3 })])
     expect(await agentSend(id)).toMatchObject({ position: expect.any(String) })
@@ -749,12 +745,7 @@ describe('routes 27 and 28: delete and restore, all or nothing (failures 4 and 6
     const id = `c-${uniq()}`
     await chat(id, alice)
     expect((await del(me(alice), { ids: [id] })).status).toBe(200)
-    let failOnce = true
-    const flaky: Stores = { ...stores, chats: chatStore({ db: { prepare: (q: string) => db.prepare(q), batch: async (b: D1PreparedStatement[]) => {
-      if (failOnce) { failOnce = false; throw new Error('D1_ERROR: scripted failure') }
-      return db.batch(b)
-    } } as unknown as D1Database }) }
-    await expect(call(restoreChats, me(alice), { method: 'POST', path: '/api/chats/restore', body: { ids: [id] } }, flaky)).rejects.toBeInstanceOf(StoreUnavailableError)
+    await expect(call(restoreChats, me(alice), { method: 'POST', path: '/api/chats/restore', body: { ids: [id] } }, failsOnce())).rejects.toBeInstanceOf(StoreUnavailableError)
     // Five seconds later. The rev moves; the deletion time stays the first delete's.
     const again = await call(deleteChats, me(alice), { method: 'POST', path: '/api/chats/delete', body: { ids: [id] }, nowMs: NOW + 5_000 })
     expect(again.body.items).toEqual([summary(id, { deleted: true, rev: 3 })])
