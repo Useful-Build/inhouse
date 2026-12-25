@@ -126,16 +126,17 @@ describe('a tool nobody has reviewed, which may move money', () => {
   const REST = 'It goes out now. The rest of what it sends is behind Show more.'
   const refund = (o: Partial<ActionCard> = {}) => card(undefined, { title: 'Refund order in Acme', tool: { accountId: 'mcp:acme', label: 'Acme' }, lines: ['order_id: 1001', 'reason: "late"', 'note: "x"', 'amount: 500'], ...o })
   const args = () => [...host.querySelectorAll('[data-arg]')].map(a => a.textContent)
+  const FIELDS = Array.from({ length: 6 }, (_, i) => `field_${i + 1}: "x"`)
 
   test('how much comes first and is never one of the inputs behind Show more', async () => {
-    await show(refund())
-    expect(args()).toEqual(['Amount500', 'Order id1001'])
+    await show(refund({ lines: ['order_id: 1001', 'reason: "late"', 'note: "x"', ...FIELDS, 'amount: 500'] }))
+    expect(args()).toEqual(['Amount500', 'Order id1001', 'Reasonlate', 'Notex', 'Field 1x', 'Field 2x', 'Field 3x', 'Field 4x'])
     expect(host.querySelector('[data-card-more]')!.textContent).toBe('and 2 moreShow 2 more')
     expect(caption()).toBe(REST)
   })
 
   test('Approve says "exactly as shown" only where every input is: in the panel, and on a card with none hidden', async () => {
-    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', 'status: "solved"', 'note: "x"'] }))
+    await show(refund({ title: 'Close ticket in Acme', lines: ['ticket_id: 4821', 'status: "solved"', 'note: "x"', ...FIELDS] }))
     expect(caption()).toBe(REST)
     vi.useRealTimers()
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-card-more] button')!.click() })

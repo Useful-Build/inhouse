@@ -31,11 +31,17 @@ export const isUnreviewed = (card: Pick<ActionCard, 'guardrail' | 'batch'>): boo
 export const isUnknown = (card: Pick<ActionCard, 'guardrail' | 'batch' | 'movesMoney' | 'spend'>): boolean =>
   isUnreviewed(card) && !card.movesMoney && (card.spend === undefined || card.spend.maybe === true)
 
+/**
+ * The most inputs an `isUnknown` card shows before "Show N more", unless what a person needs first takes more. Nothing else
+ * on it says what the call does, so a message to a customer must not wait behind a button at the usual `CARD_ROWS`.
+ */
+export const UNKNOWN_ROWS = 8
+
 /** A card's inputs as it shows them: for `isUnknown`, what a person needs first (`neededFirst`), and `cap` rows keep it in view. */
 export function inputsOf<C extends Pick<ActionCard, 'guardrail' | 'batch' | 'lines' | 'movesMoney' | 'spend'>>(card: C): { card: C; unknown: boolean; cap: number } {
   if (!isUnknown(card)) return { card, unknown: false, cap: CARD_ROWS }
   const { lines, needed } = neededFirst(card.lines)
-  return { card: { ...card, lines }, unknown: true, cap: Math.min(ARGS_SHOWN, Math.max(CARD_ROWS, needed)) }
+  return { card: { ...card, lines }, unknown: true, cap: Math.min(ARGS_SHOWN, Math.max(UNKNOWN_ROWS, needed)) }
 }
 
 /**
