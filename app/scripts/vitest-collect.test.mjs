@@ -80,6 +80,27 @@ describe('vitest-collect', () => {
     expect(ids.sort()).toEqual(['a.test.js one', 'a.test.js two', 'b.test.js one', 'b.test.js two'])
   })
 
+  // Work a file starts as it loads, which throws while the file is still loading.
+  const lateThrow = when => `if (${when}) Promise.resolve().then(() => { throw new TypeError('late work crashed') })\nawait new Promise(r => setTimeout(r, 100))\n`
+
+  test('late work that crashes only on a shared graph loads every file on its own, with a warning', { timeout: 60_000 }, () => {
+    const file = `${lateThrow('globalThis.loaded')}globalThis.loaded = true\nit('row', () => {})\n`
+    const dir = workspace({ 'a.test.js': file, 'b.test.js': file })
+    writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { globals: true, maxWorkers: 1, include: ['**/*.test.js'] } }\n")
+    const r = collect(dir)
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout).toMatch(/::warning::Every test file is loaded on its own: an unhandled error .*late work crashed/)
+    expect(r.stdout).toContain('2 tests in 2 files, 2 loaded again on their own')
+  })
+
+  test('late work that also crashes on a file\'s own graph still fails the collect', { timeout: 60_000 }, () => {
+    const dir = workspace({ 'a.test.js': `${lateThrow('true')}it('row', () => {})\n` })
+    const r = collect(dir)
+    expect(r.stdout).toContain('::warning::Every test file is loaded on its own')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('late work crashed')
+  })
+
   test('only an EnvironmentTeardownError counts as a lazy import that outlived its file', () => {
     expect(isTeardownOnly(Object.assign(new Error('x'), { name: 'EnvironmentTeardownError' }))).toBe(true)
     expect(isTeardownOnly(new Error('EnvironmentTeardownError'))).toBe(false)
