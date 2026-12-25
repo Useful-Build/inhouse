@@ -22,7 +22,7 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
-import { finishedEvent, parkedTurnIdOf, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
+import { ACTIVE, finishedEvent, parkedTurnIdOf, questionIdOf, resumeKeyOf, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Resume, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
@@ -35,6 +35,7 @@ export type ReserveAnswer = Awaited<ReturnType<BrandAgentPorts['usage']['reserve
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: Extra['source']; askedJobId?: Extra['askedJobId']; admitIf?: Extra['admitIf'] }): Promise<SendTurnResult | Refusal>
   abstract advance(runId: string): string | null
+  protected abstract byKey(chatId: string, key: string): TurnRow | null
   protected abstract requeue(t: TurnRow, counts: boolean, advanceNow?: boolean): void
   protected readonly d: CoreDeps
   protected readonly sql: SqlStorage
@@ -91,6 +92,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
         const cs = this.chatState(chatId)
         if (cs?.session === 'waiting') this.abandonWait(cs, failure)
       },
+      answeredCall: chatId => this.answeredCall(chatId),
+      dropAnswered: chatId => this.dropAnswered(chatId, null),
       waitingTurn: chatId => {
         const cs = this.chatState(chatId)
         return cs?.session === 'waiting' ? this.waitingOf(cs)?.turnId ?? null : null
@@ -424,7 +427,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       'inhouse.cut_cause': t.cut_cause ?? undefined, 'inhouse.person_stop': t.person_stop === 1, 'inhouse.interrupt_asked': t.interrupt_asked === 1,
       'inhouse.duration_ms': Math.max(0, now - t.created_at_ms),
     }, span => markOutcome(span, t.outcome ?? state, t.outcome === 'failed'))
-    this.dropAnswered(t)
+    this.dropAnswered(t.chat_id, turnId)
     // PR 5, ask B: the turn's end task, in this same synchronous step (one implicit SQLite transaction), so no path can
     // store a final turn without it. `ensure`: a second final write can't move or replace it.
     // A deferral is not the turn's end (#168 r1 item 5): when this turn's own `deferred` (turns.deferred_json) left the
@@ -671,30 +674,38 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     if (run !== null) this.advance(run)
   }
 
-  /** A person ended this turn themselves: Stop, an interrupt, its job's Cancel, or a `now` message sent to take its place (not one a job carries on after). */
-  protected endedByPerson(t: TurnRow): boolean {
-    // `person_stop` isn't set by a `now` message: that one interrupts the turn, or ends a held one.
-    return t.person_stop === 1 || (t.cut_cause === null && (t.interrupt_asked === 1 || t.outcome === 'interrupted'))
+  /**
+   * The answered question's turn whose answer the chat's session has yet to take in, or null: the session still ends in the
+   * call that asked, and whatever resumes it runs that call again with the stored answer first, be it that turn, a job's
+   * next step or a message after a crash. Read from the turns: the one that last moved the session (`held_prompt`; each
+   * began further in than the one before) is the one that asked. An interrupted call is saved with a result of its own.
+   */
+  protected answeredCall(chatId: string): TurnRow | null {
+    const cs = this.chatState(chatId)
+    if (cs?.session !== 'resumable') return null
+    const last = this.sql.exec<{ turn_id: string; asked: number }>(
+      `SELECT turn_id, deferred_json IS NOT NULL AS asked FROM turns WHERE chat_id = ? AND session_id = ? AND held_prompt = 1
+        ORDER BY COALESCE(json_extract(start_json, '$.expect.mainEntries'), 0) DESC LIMIT 1`, chatId, cs.session_id).toArray()[0]
+    return last?.asked === 1 ? this.byKey(chatId, resumeKeyOf(questionIdOf(last.turn_id))) : null
   }
 
   /**
-   * A person ended an answered question's turn and the session still ends in the call that asked: whatever resumes it runs
-   * that call again with the stored answer, so the chat's next message would carry the stopped task on first. Whether the
-   * query had started says nothing of it: a runner that dies before the call's result is saved leaves the session there
-   * too. Kept once the turn saved past that call (an interrupted call is saved with a result of its own), and for an end
-   * nobody asked for (a failure, our cut) or one a job carries on after: the answer is still owed there.
+   * The session starts fresh once a person called its answered call off (`person_stop`: Stop, an interrupt, its job's
+   * Cancel; never a `now` message), in the step that ends the turn (`ending`) or the job, before `advance` claims the next
+   * message: that one would carry the stopped task on first. Not while another turn runs on the session or waits to take
+   * the answer in, nor while a long job lives in the chat: it would carry on in a session it never saw, so its next step
+   * takes the answer in instead.
    */
-  protected dropsAnswer(t: TurnRow): boolean {
-    return t.resume_json !== null && t.held_prompt === 0 && this.endedByPerson(t)
-  }
-
-  /** The session starts fresh when `dropsAnswer`, in the turn's own last step, before `advance` claims the next message. */
-  private dropAnswered(t: TurnRow) {
-    if (!this.dropsAnswer(t) || this.chatState(t.chat_id)?.session !== 'resumable') return
+  private dropAnswered(chatId: string, ending: string | null) {
+    const answer = this.answeredCall(chatId)
+    if (answer?.person_stop !== 1 || this.jobs.liveJobOf(chatId) !== null) return
+    const asked = parkedTurnIdOf((JSON.parse(answer.resume_json!) as Resume).questionId)
+    const others = this.count(`chat_id = ? AND turn_id NOT IN (?, ?) AND (state IN ${ACTIVE} OR (state = 'queued' AND resume_json IS NOT NULL))`,
+      chatId, ending ?? '', asked)
+    if (others > 0) return
     // The asking turn may not have let go yet: the checkpoint its `released` brings must not put that session back.
-    const { questionId } = JSON.parse(t.resume_json!) as Resume
-    this.sql.exec("UPDATE turns SET abandoned = 'answer_stopped' WHERE turn_id = ? AND state NOT IN ('ended', 'cancelled')", parkedTurnIdOf(questionId))
-    this.freshSession(t.chat_id)
+    this.sql.exec("UPDATE turns SET abandoned = 'answer_stopped' WHERE turn_id = ? AND state NOT IN ('ended', 'cancelled')", asked)
+    this.freshSession(chatId)
   }
 
   private freshSession(chatId: string) {

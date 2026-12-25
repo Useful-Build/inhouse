@@ -9,7 +9,7 @@
 //     at its expiry;
 //  4. the person's Delete doesn't resume the turn, or the resumed call deletes other files than the card's;
 //  5. Delete, then Stop (or an interrupt, or a job's Cancel) before the call's delete: the call, or the chat's next
-//     message, deletes the files all the same.
+//     message, deletes the files all the same; the same when a later turn had picked the call up.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
@@ -262,6 +262,83 @@ describe("the person's answer", () => {
     else expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('refused')
     expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
     expect(await live(ids)).toEqual(ids)
+  }))
+
+  /** A turn that ends with the session where it was: the call that asked is still the last of it. */
+  const crash = (h: Harness, turnId: string) => h.push(turnId, ev.started(), { type: 'sdk', truncated: false, message: { type: 'system', subtype: 'init' } }, ev.failed('session_crashed'), ev.released(null))
+  const liveIn = (h: Harness, chat: string) => h.turns().find(t => t.chat_id === chat && t.state === 'live')!.turn_id
+  type Taking = (h: Harness, chat: string, owner: string, resumed: string) => Promise<string | null>
+  /** The job's next step took the answered call up. */
+  const byStep: Taking = async (h, chat, _owner, resumed) => { crash(h, resumed); await settle(); await h.tick(0); return liveIn(h, chat) }
+  /** The person's next message did. */
+  const byMessage: Taking = async (h, chat, owner, resumed) => { crash(h, resumed); await settle(); ok(await h.submit(chat, `key-took-${chat}`, { member: owner })); await settle(); return liveIn(h, chat) }
+  /** `takes`: the later turn (null: none yet) that is to run the answered call. `end`: the person ends it, or its job. */
+  const laterTurns: { at: string; job: boolean; takes: Taking; end: 'stop' | 'interrupt' | 'cancel' }[] = [
+    { at: "Cancel during the job's next step, after a crash", job: true, takes: byStep, end: 'cancel' },
+    { at: "Stop on the job's next step, after a crash", job: true, takes: byStep, end: 'stop' },
+    { at: "Cancel while the job's next step waits for money", job: true, end: 'cancel', takes: async (h, chat, _owner, resumed) => {
+      crash(h, resumed)
+      await settle()
+      const free = h.usage.reserveAnswer
+      h.usage.reserveAnswer = { refused: 'budget_busy' }
+      await h.tick(0)
+      h.usage.reserveAnswer = free
+      expect(h.turns().findLast(t => t.chat_id === chat)).toMatchObject({ source: 'job', state: 'queued' })
+      return null
+    } },
+    { at: "Cancel between the job's steps, after a crash", job: true, takes: async (h, _chat, _owner, resumed) => { crash(h, resumed); await settle(); return null }, end: 'cancel' },
+    { at: "Cancel while a message sent during the job's turn runs", job: true, end: 'cancel', takes: async (h, chat, owner, resumed) => {
+      ok(await h.submit(chat, `key-took-${chat}`, { member: owner, priority: 'now' }))
+      h.push(resumed, ev.failed('interrupted'), ev.released(null, false))
+      await settle()
+      return liveIn(h, chat)
+    } },
+    { at: 'Stop on the next message, after a crash', job: false, takes: byMessage, end: 'stop' },
+    { at: 'an interrupt on the next message, after a crash', job: false, takes: byMessage, end: 'interrupt' },
+  ]
+  it.each(laterTurns)('Delete, then $at: neither that turn nor the next message deletes', ({ at: when, job, takes, end }) => inAgent(async h => {
+    const [chat, owner] = [`c-del-later-${laterTurns.findIndex(l => l.at === when)}`, 'm_dmember10']
+    const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job })
+    const taking = await takes(h, chat, owner, resumed.turn_id)
+    if (taking !== null) expect((JSON.parse(h.turn(taking).start_json!) as { expect: unknown }).expect).toMatchObject({ mainEntries: 2 })
+    if (end === 'cancel') h.core.cancelJob(resumed.job_id!, by)
+    else expect(h.core[end](taking!, by)).toEqual({ ok: true })
+    // The call of the turn that took it up, in flight or yet to come.
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    if (taking !== null) h.push(taking, ev.released(null, false))
+    await settle()
+    const next = ok(await h.submit(chat, `key-after-${chat}`, { member: owner }))
+    await settle()
+    expect(h.turn(next.turnId).state).toBe('live')
+    expect((JSON.parse(h.turn(next.turnId).start_json!) as { expect: unknown }).expect).toBeNull()
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    expect(await live(ids)).toEqual(ids)
+  }))
+
+  it("Stop on a message sent during a long job's Delete: the message's call deletes nothing, and the job, which lives on, still may", () => inAgent(async h => {
+    const [chat, owner] = ['c-del-message-stop', 'm_dmember12']
+    const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job: true })
+    const mine = ok(await h.submit(chat, 'key-d-message-stop', { member: owner, priority: 'now' }))
+    h.push(resumed.turn_id, ev.failed('interrupted'), ev.released(null, false))
+    await settle()
+    expect(h.core.stop(mine.turnId, by)).toEqual({ ok: true })
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    h.push(mine.turnId, ev.released(null, false))
+    await settle()
+    await h.tick(61_000)
+    expect(h.turns().findLast(t => t.chat_id === chat)).toMatchObject({ job_id: resumed.job_id, state: 'live' })
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ answer: 'Delete' })
+  }))
+
+  it('a message sent while the turn of a Delete starts is no Stop: the call it takes up deletes the files', () => inAgent(async h => {
+    const [chat, owner] = ['c-del-message', 'm_dmember11']
+    const { ids, resumed } = await deleteChosen(h, chat, owner)
+    ok(await h.submit(chat, 'key-d-message', { member: owner, priority: 'now' }))
+    expect(h.turn(resumed.turn_id)).toMatchObject({ interrupt_asked: 1, person_stop: 0 })
+    h.push(resumed.turn_id, ev.failed('interrupted'), ev.released(null, false))
+    await settle()
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ answer: 'Delete', deleted: [{ file_id: ids[0] }] })
+    expect(await live(ids)).toEqual([])
   }))
 
   it("a message that interrupts a long job's turn, which carries on after it, leaves the person's Delete standing", () => inAgent(async h => {

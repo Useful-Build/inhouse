@@ -209,9 +209,9 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (row.answer !== DELETE) throw new Error('library_delete: a card answered with neither of its options')
       // Deleted as the person who said yes, and only when that is the chat's own person (the card is asked of nobody else).
       if (row.answered_by !== scope.memberId) return refusal('other_person', DELETE_TEXTS.otherPerson)
-      // Last, right before the write: a Stop since the person's Delete wins over it.
+      // Last, right before the write: a Stop or a Cancel since the person's Delete wins over it.
       if (deps.answerStands === undefined) throw new Error('library_delete: no word on the answer in the MCP deps')
-      if (!(await deps.answerStands(scope, row.id))) return refusal('stopped', 'This call deleted nothing: the person stopped the task after they answered the card.')
+      if (!(await deps.answerStands(scope, row.id))) return refusal('stopped', 'This call deleted nothing: the task was stopped or cancelled after the card was answered.')
       return deleteConfirmed(card, row.id, scope, deps)
     },
   }),

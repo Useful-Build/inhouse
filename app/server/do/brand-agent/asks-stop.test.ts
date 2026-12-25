@@ -12,7 +12,8 @@
 //  7. and 9.: what the agent is told and asked for afterwards, in asks-owed.test.ts;
 //  8. a Stop that lands while a result's turn is being submitted is missed;
 // 10. an answered question's turn stopped before its session moved past the call that asked leaves the chat there, so the
-//     next message carries the stopped task on before it is read; or an end nobody asked for, or one after it moved, drops it.
+//     next message carries the stopped task on before it is read; the same when a later turn was taking the answer in; or an end
+//     nobody asked for, one after it moved, a new message, or a Stop beside a long job drops a session still in use.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { rowOf, world } from '../../outbox/test-support.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
@@ -489,7 +490,7 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     startsFresh(h, turnId, await send(h, chat))
   }))
 
-  it('one sent to take its place starts fresh', () => inAgent(async h => {
+  it("one sent while the answer's turn starts takes the answer in first, on the task's session: it is no Stop", () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     h.push(turnId, ...asksLast, ev.released(cp(2)))
     await settle()
@@ -498,7 +499,69 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     if ('refused' in mine) throw new Error(`submit refused: ${JSON.stringify(mine)}`)
     h.push(resumed, ev.failed('interrupted'), ev.released(null, false))
     await settle()
-    startsFresh(h, turnId, mine.turnId)
+    expect(h.turn(resumed)).toMatchObject({ outcome: 'interrupted', person_stop: 0 })
+    expect(startOf(h, mine.turnId)).toMatchObject({ sessionId: h.turn(turnId).session_id, expect: { mainEntries: 2 } })
+    expect(h.core.answerStands(mine.turnId, `q_${turnId.slice(2)}`)).toBe(true)
+  }))
+
+  /** The answer's turn crashes before its session moves: the chat's next turn is the one to take the answer in. */
+  const crashed = [ev.started(), init, ev.failed('session_crashed'), ev.released(null)]
+
+  it.each(['Stop', 'an interrupt'] as const)("one after %s on a message that was taking in a crashed turn's answer starts fresh", how => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast, ev.released(cp(2)))
+    await settle()
+    h.push(await answer(h, turnId, chat), ...crashed)
+    await settle()
+    const mine = await send(h, chat)
+    expect(startOf(h, mine).expect).toMatchObject({ mainEntries: 2 })
+    expect(how === 'Stop' ? h.core.stop(mine, by) : h.core.interrupt(mine, by)).toEqual({ ok: true })
+    h.push(mine, ev.released(cp(2)))
+    await settle()
+    startsFresh(h, turnId, await send(h, chat))
+  }))
+
+  it('a waiting message taken back leaves the answer to the turn that takes it in', () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast, ev.released(cp(2)))
+    await settle()
+    h.push(await answer(h, turnId, chat), ...crashed)
+    await settle()
+    const [taking, waiting] = [await send(h, chat), await send(h, chat)]
+    expect(h.core.stop(waiting, by)).toEqual({ ok: true })
+    h.push(taking, ...crashed)
+    await settle()
+    expect(startOf(h, await send(h, chat)).expect).toMatchObject({ mainEntries: 2 })
+    expect(h.core.answerStands(taking, `q_${turnId.slice(2)}`)).toBe(true)
+  }))
+
+  it.each([
+    { at: 'queued', state: 'queued' }, { at: 'live, before its query', state: 'live' }, { at: 'live, its query started and no checkpoint after', state: 'live', started: true },
+  ])("a long job the question isn't part of keeps its session when the answer's turn is stopped $at", ({ state, started }) => inAgent(async h => {
+    wireJobs(h)
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...maxTurns(3))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const mine = await send(h, chat)
+    h.push(step, ...maxTurns(8))
+    await settle()
+    await h.tick(0)
+    expect(h.turn(mine)).toMatchObject({ state: 'live', job_id: null })
+    h.push(mine, ev.started(), ev.deferred(), ev.checkpoint(10, 'u10', 9), ev.success(), ...(state === 'live' ? [ev.released(cp(10))] : []))
+    await settle()
+    const resumed = await answer(h, mine, chat)
+    expect(h.turn(resumed)).toMatchObject({ state, job_id: null })
+    if (started) h.push(resumed, ev.started(), init)
+    expect(h.core.stop(resumed, by)).toEqual({ ok: true })
+    h.push(state === 'live' ? resumed : mine, ev.released(state === 'live' ? null : cp(10), state !== 'live' || started === true))
+    await settle()
+    await h.tick(61_000)
+    const next = h.turns().find(x => x.chat_id === chat && x.state === 'live')!
+    expect(jobsOf(h)).toMatchObject([{ job_id: next.job_id, state: 'running' }])
+    expect(startOf(h, next.turn_id)).toMatchObject({ sessionId: h.turn(step).session_id, expect: { mainEntries: 10 } })
+    expect(h.core.answerStands(next.turn_id, `q_${mine.slice(2)}`)).toBe(false)
   }))
 
   it.each([

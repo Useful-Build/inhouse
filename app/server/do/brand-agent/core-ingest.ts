@@ -16,6 +16,7 @@ import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallW
 import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
+import { turnOff } from './called-off.ts'
 import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
@@ -68,8 +69,9 @@ export class AgentCoreIngest extends AgentCoreStart {
       // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
       if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
-      // Its session is dropped in `storeFinal`: what the store kept of this attempt no longer matters.
-      else if (!this.dropsAnswer(t)) this.damage(t)
+      // A person ended it before it took an answer in: the checkpoint it began from is as good as after a crash. `storeFinal`
+      // drops the session, or keeps it for the long job that lives in the chat.
+      else if (this.answeredCall(t.chat_id)?.person_stop !== 1) this.damage(t)
     }
     if (t.outcome === null) {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
@@ -112,14 +114,16 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
 
   /**
-   * Whether the answer of this turn's chat to `questionId` may still act: the turn that carries it on wasn't ended by the
-   * person. Asked by a tool right before it does what the answer allowed (`library_delete`): an interrupt leaves the
-   * turn's tools reachable, and a call already past its token check goes on after a Stop.
+   * Whether the answer of this turn's chat to `questionId` may still act: the person stopped neither the calling turn nor
+   * the answer's task, and its job wasn't cancelled. Asked by a tool right before it does what the answer allowed
+   * (`library_delete`): an interrupt leaves the turn's tools reachable, a call already past its token check goes on after a
+   * Stop, and a later turn may have picked the call up.
    */
   answerStands(turnId: string, questionId: string): boolean {
     const t = this.turn(turnId)
-    const resume = t === null ? null : this.byKey(t.chat_id, resumeKeyOf(questionId))
-    return resume !== null && !this.endedByPerson(resume)
+    if (t === null || t.person_stop === 1) return false
+    const answer = this.byKey(t.chat_id, resumeKeyOf(questionId))
+    return answer !== null && !turnOff(this.sql, answer)
   }
 
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */
