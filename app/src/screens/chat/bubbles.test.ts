@@ -13,6 +13,7 @@ const msg = (n: number, part: MessagePart): AgentMsg => ({ id: `t1.${n}`, role: 
 const text = (n: number) => msg(n, { type: 'text', text: `note ${n}` })
 const ask = (n: number) => msg(n, { type: 'ask', actionId: `a_${n}` as never })
 const draft = (n: number) => msg(n, { type: 'approval', problemId: `p${n}` })
+const rule = (n: number) => msg(n, { type: 'memory', rule: { key: `mem_${n}`, rev: 1, text: 'We restock on Fridays' } })
 const question = (n: number) => msg(n, { type: 'question', questionId: `q_${n}` as never })
 /** Folds the cards named, leaves the ones named unknown out, keeps every other part. */
 const folding = (settled: string[], unknown: string[] = []): Folds => m => (settled.includes(m.id) ? true : unknown.includes(m.id) ? undefined : false)
@@ -231,10 +232,18 @@ describe('the steps row', () => {
 })
 
 test('a proposed team rule is a card of its own after the answer, and asking a stopped answer again keeps it', () => {
-  const rule = msg(1, { type: 'memory', rule: { key: 'mem_a', rev: 1, text: 'We restock on Fridays' } })
-  const l = turnLayout([text(0), rule])
+  const l = turnLayout([text(0), rule(1)])
   expect([l.answer.map(m => m.id), l.drafts.map(m => m.id)]).toEqual([['t1.0'], ['t1.1']])
-  expect(askedAgain([text(0), rule])).toEqual(['t1.0'])
+  expect(askedAgain([text(0), rule(1)])).toEqual(['t1.0'])
+})
+
+test('a team rule proposed before the answer shows under it, while the answer is written and once the turn ends', () => {
+  const ms = [text(0), rule(1), ask(2), text(3)]
+  expect(turnSlots(ms, null).map(x => x.key)).toEqual(['t1.0', 't1.2', 't1.3', 't1.1'])
+  expect(turnSlots(ms, turnLayout(ms)).map(x => [x.kind, x.key])).toEqual([['part', 't1.2'], ['answer', 't1.3'], ['part', 't1.1']])
+  // Proposed with no words yet: the card alone, then the words above it.
+  expect(turnSlots([rule(0)], null).map(x => x.key)).toEqual(['t1.0'])
+  expect(turnSlots([rule(0), text(1)], null).map(x => x.key)).toEqual(['t1.1', 't1.0'])
 })
 
 describe('asking a stopped answer again', () => {

@@ -35,7 +35,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
-import { answerText, askedAgain, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { answerText, askedAgain, isRule, mayBeAnswer, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
 import { threadRowKeys } from './chat/row-keys'
 import { cardFoldOf, cardWaitOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import { composerWait, useCarryOn } from './chat/carry-on'
@@ -628,6 +628,8 @@ function Thread() {
                 // Live, a note just before a code mode call is in the steps row from the start (bubbles.ts `rowNotesOf`).
                 const row = streaming ? rowNotesOf(b.ms, view?.turnSteps[traceId] ?? [], traceId) : null
                 const slots = turnSlots(b.ms, layout, folds, row?.notes)
+                // The proposed rules' cards close the turn, so the words still being written go before them.
+                const beforeRules = slots.filter(x => x.kind === 'answer' || !isRule(x.m)).length
                 const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), id => b.ms.find(m => m.trace === id)?.steps ?? traceOf(id)) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
@@ -636,7 +638,9 @@ function Thread() {
                 const endedAs = live !== undefined ? view?.turns[traceId]?.state : undefined
                 const ended = endedAs === 'done' || ((endedAs === 'stopped' || endedAs === 'interrupted') && b.ms.some(m => m.role === 'agent' && m.part.type === 'text'))
                 const px = phone ? 'px-4' : 'px-5'
+                const words = streaming ? liveNotes(slots[beforeRules - 1]?.kind, px) : []
                 const space = (i: number) => {
+                  if (i === beforeRules && words.length > 0) return 'mt-2.5'
                   if (i === 0) return ''
                   const [was, is] = [slots[i - 1].kind, slots[i].kind]
                   return was === 'answer' || (was === 'note' && is === 'note') ? 'mt-1.5' : 'mt-2.5'
@@ -648,8 +652,8 @@ function Thread() {
                     {!endsTurn ? helpersFold(`steps:${rowKeys[k]}`, row) : <StepsLine trace={tr} traceId={traceId} summary={summary} live={live} ended={ended} cut={endedAs === 'stopped' || endedAs === 'interrupted' || endedAs === 'failed'} fresh={live !== undefined && seenNow.ids.has(traceId)} notes={layout?.folded} cards={layout?.cards}
                       frames={live !== undefined ? view?.helperFrames[traceId] : undefined} workedMs={workedMs} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} keep={`steps:${rowKeys[k]}`} onToggle={onToggleLong} />}
                     {/* One list, keyed by part (turnSlots): a part keeps its element from its first live word to the end, a
-                        card its state. The live blocks close the list, so the part that takes a block's place is its element. */}
-                    {[...slots.map((x, i) => {
+                        card its state. The live blocks stand where their parts will, so the part that takes a block's place is its element. */}
+                    {slots.map((x, i) => {
                       if (x.kind === 'answer') {
                         // One white card per answer: the last text part, stepped up from its note (a table just before
                         // it opens it), with what follows. Keyed by its first part, so it is the element that part had while live.
@@ -666,7 +670,7 @@ function Thread() {
                       const m = x.m
                       return x.kind === 'note'
                         ? (
-                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === slots.length - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
+                          <div key={partKey(x.key)} data-part-id={x.key} data-note="" dir="auto" className={cn(streaming && i === beforeRules - 1 && mayBeAnswer(view, liveOf) ? CARD : NOTE, STEP_UP, px, space(i))}>
                             {/* A keyed list, then the card's sources slot, as in the card: the part keeps its
                                 element and state (its reveal, its code's colours) when its note steps up. */}
                             {[<AgentPart key={partKey(m.id)} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
@@ -682,7 +686,7 @@ function Thread() {
                             {null}
                           </div>
                         )
-                    }), ...(streaming ? liveNotes(slots.at(-1)?.kind, px) : [])]}
+                    }).toSpliced(beforeRules, 0, ...words)}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
                     {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}

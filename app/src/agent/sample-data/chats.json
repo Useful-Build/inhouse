@@ -128,12 +128,12 @@
         {
           "agent": [
             {
-              "type": "text",
-              "text": "I've proposed the change. The rule stays at 21 days until an admin approves it."
-            },
-            {
               "type": "memory",
               "proposed": "Reorder when a product has under 28 days of stock."
+            },
+            {
+              "type": "text",
+              "text": "I've proposed the change. The rule stays at 21 days until an admin approves it."
             }
           ],
           "trace": "reorder-rule",

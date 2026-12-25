@@ -1886,7 +1886,8 @@ Chat: a proposed team rule
             demo's "What to feature in Friday's email" task
   Selector: `[data-rule-card]` (`waiting`, `approved`, `rejected`, `replaced`, `changed`, `withdrawn`, `removed`),
             `[data-rule-was]`, `[data-rule-text]`, buttons "Approve: <words>" and "Reject: <words>"
-  Expected: the proposal is a card of its own at the turn that made it, in the exact words that would be saved: a change
+  Expected: the proposal is a card of its own at the end of the turn that made it, under the answer (also while the
+            answer is still being written, whatever came first), in the exact words that would be saved: a change
             shows the old words, then the new, line breaks kept. Asked for again while it waits (the answer regenerated,
             a save retried), that turn shows the card of the proposal that waits, in its stored words, and an
             earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin has Approve and Reject, the same decision as Settings > Team
@@ -1902,6 +1903,7 @@ Chat: a proposed team rule
   Covered:  e2e/memory-approve.spec.ts (an Admin approves and reloads; a Member has no buttons), e2e/visual.spec.ts
             (`act-chat-team-rule`), src/screens/chat/MemoryCard.test.ts (each state, the press, late and failed reads,
             line breaks, no read once settled), src/screens/chat/open-messages.test.ts (one card per proposal),
+            src/screens/chat/bubbles.test.ts (the card under the answer, live and ended),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
             sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts

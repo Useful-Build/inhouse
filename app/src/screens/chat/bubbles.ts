@@ -4,7 +4,7 @@
 // the first of them, so it never moves), and the notes
 // before it fold into the steps row ("Worked for 1m 28s": the answer card stands alone, and the
 // row keeps the steps the note led to reachable). Cards stay where they came: a draft or an action card is never pulled into the answer
-// card, and keeps its element from live to the end (`turnSlots`). Once its question is answered or its approval settled, a
+// card, and keeps its element from live to the end (`turnSlots`); a proposed team rule comes last (`rulesLast`). Once its question is answered or its approval settled, a
 // card leaves the thread, live or ended, and its question and how it ended show as steps in the row (`cards`).
 import type { ChatMessage } from '../../agent/types'
 import type { LiveKind } from './status'
@@ -38,6 +38,15 @@ export interface TurnLayout {
 /** A draft, an action card or a proposed team rule: a card of its own, never inside the answer card. */
 export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask' || m.part.type === 'memory'
 
+/** A proposed team rule's card. */
+export const isRule = (m: AgentMsg): boolean => m.part.type === 'memory'
+
+/**
+ * The parts with the proposed rules last, live and ended: the agent proposes a rule before it writes its answer, and the
+ * person reads what they asked for first.
+ */
+const rulesLast = (ms: readonly AgentMsg[]): AgentMsg[] => [...ms.filter(m => !isRule(m)), ...ms.filter(isRule)]
+
 /** What asking a stopped answer again hides of `msgs`: all but the cards of its changes and proposed rules, which may still wait or go out. */
 export const askedAgain = (msgs: readonly ChatMessage[]): string[] =>
   msgs.filter(m => !(m.role === 'agent' && (m.part.type === 'ask' || m.part.type === 'memory'))).map(m => m.id)
@@ -46,7 +55,7 @@ export const askedAgain = (msgs: readonly ChatMessage[]): string[] =>
 const NONE: Folds = () => false
 
 export function turnLayout(all: readonly AgentMsg[], folds: Folds = NONE): TurnLayout {
-  const ms = all.filter(m => folds(m) === false)
+  const ms = rulesLast(all.filter(m => folds(m) === false))
   const at = (m: AgentMsg) => all.indexOf(m)
   const cardsAfter = (notes: readonly AgentMsg[]): FoldedCard[] =>
     all.filter(m => folds(m) === true).map(m => ({ m, after: notes.filter(n => at(n) < at(m)).length }))
@@ -84,7 +93,7 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
   const one = (m: AgentMsg): TurnSlot => ({ kind: m.part.type === 'text' ? 'note' : 'part', key: m.id, m })
   // Live, a settled card leaves at once; one not read yet shows (its own loading look) until it is. A note the steps row
   // holds from the start (`rowNotesOf`) is drawn there instead.
-  if (!layout) return ms.filter(m => folds(m) !== true && !inRow.includes(m)).map(one)
+  if (!layout) return rulesLast(ms).filter(m => folds(m) !== true && !inRow.includes(m)).map(one)
   const folded = new Set(layout.folded.map(m => m.id))
   return [
     ...layout.lead.filter(m => !folded.has(m.id)).map(one),
