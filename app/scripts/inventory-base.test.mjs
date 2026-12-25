@@ -4,17 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
-import { CARRY_STEP, listRefusal } from './ci-proof.mjs'
+import { listRefusal } from './ci-proof.mjs'
 import { COLLECTOR, decide, sourceRuns } from './inventory-base.mjs'
 
 const BASE = 'a'.repeat(40)
-const run = (id, over = {}) => ({ id, head_sha: BASE, event: 'merge_group', status: 'completed', conclusion: 'success', path: '.github/workflows/ci.yml', html_url: `u/${id}`, ...over })
-const at = min => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString()
-/** A run's jobs in its latest attempt; the inventory job ran from minute 8 to 10. */
-const job = (name, from = 0, to = 7, conclusion = 'success') => ({ name, conclusion, started_at: at(from), completed_at: at(to) })
-const JOBS = [...[1, 2, 3, 4].map(n => job(`unit (${n}/4)`)), job('inventory-lists'), job('inventory', 8, 10)]
-/** A test-ids artifact made at minute `min`. */
-const ids = (min = 9, over = {}) => ({ name: 'test-ids', expired: false, created_at: at(min), ...over })
+const run = (id, over = {}) => ({ id, head_sha: BASE, event: 'merge_group', status: 'completed', conclusion: 'success', run_attempt: 1, path: '.github/workflows/ci.yml', html_url: `u/${id}`, ...over })
+const ids = (over = {}) => ({ name: 'test-ids', expired: false, ...over })
 
 describe('sourceRun: the queue run that put the base on main', () => {
   test('only a passed ci.yml merge_group run of the base counts; the newest re-run wins', () => {
@@ -22,52 +17,24 @@ describe('sourceRun: the queue run that put the base on main', () => {
     expect(sourceRuns([run(1, { head_sha: 'b'.repeat(40) })], BASE)).toEqual([])
     expect(sourceRuns([run(1, { event: 'pull_request' })], BASE)).toEqual([])
     expect(sourceRuns([run(1, { conclusion: 'failure' })], BASE)).toEqual([])
-    expect(sourceRuns([run(1, { status: 'in_progress' })], BASE)).toEqual([])
     expect(sourceRuns([run(1, { path: '.github/workflows/deep.yml' })], BASE)).toEqual([])
   })
-  test('an expired or other artifact is not the ids', () => {
-    expect(listRefusal(JOBS, [ids(9, { expired: true }), ids(9, { name: 'unit-inventory' })])).toContain('no unexpired test-ids')
-    expect(listRefusal(JOBS, [ids()])).toBeNull()
-  })
-})
-
-describe('listRefusal: one whole list, from the job that passed', () => {
-  test("two attempts' artifacts are refused whichever has the higher id, and when one has expired", () => {
-    // As a real run left them: the failed first attempt's artifact with the higher id, which a download by name takes.
-    const first = ids(1, { id: 20 }), second = ids(9, { id: 10 })
-    for (const both of [[first, second], [second, first], [{ ...first, expired: true }, second]]) expect(listRefusal(JOBS, both)).toContain('2 test-ids artifacts')
-  })
-  test("a failed first attempt's list is refused though the re-run passed", () => {
-    expect(listRefusal(JOBS, [ids(1)])).toContain("isn't from its passed inventory job")
-    expect(listRefusal(JOBS, [ids(11)])).toContain("isn't from its passed inventory job")
-    expect(listRefusal(JOBS, [ids(9, { created_at: undefined })])).toContain("isn't from its passed inventory job")
-  })
-  test('a list made beside a failed, skipped or unfinished unit shard or list is refused', () => {
-    for (const bad of JOBS) {
-      for (const conclusion of ['failure', 'cancelled', 'skipped', null]) {
-        expect(listRefusal(JOBS.map(j => (j === bad ? { ...j, conclusion } : j)), [ids()]), `${bad.name} ${conclusion}`).toContain(`its ${bad.name} job is`)
-      }
-    }
-  })
-  test("a proven run's list comes from the proof job that carried it", () => {
-    const proven = (conclusion = 'success') => [...JOBS.map(j => ({ ...j, conclusion: 'skipped' })), { ...job('proof', 0, 2), steps: [{ name: CARRY_STEP, conclusion }] }]
-    expect(listRefusal(proven(), [ids(1)])).toBeNull()
-    expect(listRefusal(proven(), [ids(9)])).toContain("isn't from its passed proof job")
-    expect(listRefusal(proven('skipped'), [ids(1)])).toContain('no passed job made')
-  })
-  test('ci.yml uploads test-ids from inventory only when it and every unit shard passed', () => {
-    const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
-    const inventory = yml.slice(yml.indexOf('\n  inventory:\n'), yml.indexOf('\n  hub:\n'))
-    expect(inventory).toMatch(/- if: \$\{\{ success\(\) && needs\.unit\.result == 'success' \}\}\n\s+uses: actions\/upload-artifact@.*\n\s+with:\n\s+name: test-ids\n/)
+  test('an expired or other artifact is not the ids', async () => {
+    const look = (artifacts, over) => listRefusal(run(7, over), async () => ({ artifacts }))
+    expect(await look([ids({ expired: true }), ids({ name: 'unit-inventory' })])).toContain('no unexpired test-ids')
+    expect(await look([ids()])).toBeNull()
+    expect(await look([ids({ id: 10 }), ids({ id: 20 })])).toContain('2 unexpired test-ids artifacts')
+    expect(await look([ids()], { status: 'in_progress', conclusion: null })).toBe("it's in_progress")
   })
 })
 
 describe('decide: reuse, or collect here and say why', () => {
-  /** GitHub's answers: the base's runs, and per run id its artifacts (or one list for all) and jobs. */
-  const reader = (runs, artifacts, jobs = {}) => async route => {
+  /** GitHub's answers: the base's runs, any other run by id, and per run id its artifacts (or one list for all). */
+  const reader = (runs, artifacts, others = []) => async route => {
     if (route.startsWith('actions/workflows/')) return { workflow_runs: runs }
-    const [, id, what] = route.match(/^actions\/runs\/(\d+)\/(jobs|artifacts)\?/)
-    return what === 'jobs' ? { jobs: jobs[id] ?? JOBS } : { artifacts: Array.isArray(artifacts) ? artifacts : artifacts[id] ?? [] }
+    const [, id, list] = route.match(/^actions\/runs\/(\d+)(\/artifacts\?.*)?$/)
+    if (list) return { artifacts: Array.isArray(artifacts) ? artifacts : artifacts[id] ?? [] }
+    return others.find(r => String(r.id) === id)
   }
 
   test('a passed run with its artifact is reused', async () => {
@@ -86,18 +53,23 @@ describe('decide: reuse, or collect here and say why', () => {
   test('a newer passed run without the artifact (its jobs skipped) gives way to an older one that has it', async () => {
     expect((await decide(BASE, { read: reader([run(8, { event: 'push' }), run(7)], { 7: [ids()] }) })).run.id).toBe(7)
   })
-  test("a passed run with a list per attempt, or only its failed first attempt's, collects here", async () => {
-    expect(await decide(BASE, { read: reader([run(7)], [ids(9, { id: 10 }), ids(1, { id: 20 })]) })).toMatchObject({ run: null, why: expect.stringContaining('2 test-ids artifacts') })
-    expect(await decide(BASE, { read: reader([run(7)], [ids(1)]) })).toMatchObject({ run: null, why: expect.stringContaining("isn't from its passed inventory job") })
+  test('a base run that passed on a re-run collects here, though it has exactly one list', async () => {
+    // Its first attempt's unit shard died after a partial report, and the re-run's inventory can have read that one.
+    for (const run_attempt of [2, undefined]) {
+      expect(await decide(BASE, { read: reader([run(7, { run_attempt })], [ids()]) })).toMatchObject({ run: null, why: expect.stringContaining("a re-run's test ids can mix two attempts") })
+    }
   })
   test("the PR run the proof job named is reused when the base's own run has no ids, under the same check", async () => {
-    const at9 = (own, pr, jobs) => decide(BASE, { read: reader([run(7)], { 7: own, 9: pr }, jobs), idsRun: '9' })
-    expect((await at9([], [ids()])).run.id).toBe('9')
-    expect((await at9([ids()], [ids()])).run.id).toBe(7)
-    expect((await at9([], [ids(), ids(1)])).why).toContain('pull_request run 9: it has 2 test-ids artifacts')
-    expect((await at9([], [ids()], { 9: JOBS.filter(j => j.name !== 'inventory') })).why).toContain('pull_request run 9: it has no inventory job')
-    expect((await decide(BASE, { read: reader([run(7)], { 9: [ids()] }) })).run).toBeNull()
-    expect((await decide(BASE, { read: reader([], { 9: [ids()] }), idsRun: '9', collectorDiffers: true })).run).toBeNull()
+    const pr = (over = {}) => run(9, { event: 'pull_request', ...over })
+    const look = (own, list, over) => decide(BASE, { read: reader([run(7)], { 7: own, 9: list }, [pr(over)]), idsRun: '9' })
+    expect((await look([], [ids()])).run.id).toBe('9')
+    expect((await look([ids()], [ids()])).run.id).toBe(7)
+    expect((await look([], [ids(), ids()])).why).toContain('pull_request run 9: it has 2 unexpired test-ids artifacts')
+    // A re-run that started after the proof job's check, still going or done.
+    expect((await look([], [ids()], { run_attempt: 2, status: 'in_progress', conclusion: null })).why).toContain("pull_request run 9: it's in_progress")
+    expect((await look([], [ids()], { run_attempt: 2 })).why).toContain("pull_request run 9: it's on attempt 2")
+    expect((await decide(BASE, { read: reader([run(7)], { 9: [ids()] }, [pr()]) })).run).toBeNull()
+    expect((await decide(BASE, { read: reader([], { 9: [ids()] }, [pr()]), idsRun: '9', collectorDiffers: true })).run).toBeNull()
   })
   test('a change to the collector collects here, without reading the API', async () => {
     const d = await decide(BASE, { collectorDiffers: true, read: () => { throw new Error('not read') } })
@@ -105,7 +77,7 @@ describe('decide: reuse, or collect here and say why', () => {
   })
   test('no run, or no artifact, collects here', async () => {
     expect((await decide(BASE, { read: reader([], []) })).why).toContain('no passed merge_group or push run')
-    expect((await decide(BASE, { read: reader([run(7)], [ids(9, { expired: true })]) })).why).toContain('no unexpired test-ids')
+    expect((await decide(BASE, { read: reader([run(7)], [ids({ expired: true })]) })).why).toContain('no unexpired test-ids')
   })
   test('an API error collects here and names the error', async () => {
     const d = await decide(BASE, { read: async () => { throw new Error('GET x: 502') } })
@@ -118,7 +90,7 @@ test("a test this change deletes is still caught when the base's ids come from t
   const dir = mkdtempSync(join(tmpdir(), 'inventory-base-test-'))
   const inv = titles => JSON.stringify({ format: 'test-inventory/1', errors: [], tests: titles.map(title => ({ project: 'node', file: 'a.test.ts', title, status: 'passed' })) })
   const lists = { 9: inv(['kept', 'deleted by this change']) }
-  const read = async route => (route.startsWith('actions/workflows/') ? { workflow_runs: [] } : route.includes('/jobs?') ? { jobs: JOBS } : { artifacts: [ids()] })
+  const read = async route => (route.startsWith('actions/workflows/') ? { workflow_runs: [] } : route.includes('/artifacts?') ? { artifacts: [ids()] } : run(9, { event: 'pull_request' }))
   const { run: source } = await decide(BASE, { read, idsRun: '9' })
   writeFileSync(join(dir, 'base.json'), lists[source.id])
   writeFileSync(join(dir, 'declared.txt'), '')

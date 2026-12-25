@@ -7,10 +7,9 @@
 // a run's own code can upload any artifact, so nothing in it is believed until this script has worked out, from what
 // GitHub records and from git, that the run tested this tree. A candidate counts only when:
 //   - it's a run of .github/workflows/ci.yml, in this repository, from this repository's code (never a fork's);
-//   - it's completed and passed (its latest attempt: a re-run that failed, or one still going, doesn't count);
+//   - it's completed and passed on its first attempt (a re-run's test ids can mix two attempts: listRefusal);
 //   - it was a whole-suite run: every job in FULL_JOBS ran and passed in its latest attempt (a fast-set, docs-only,
-//     covered or proven run skipped them), and it has the one whole test-ids artifact later runs read as their base's
-//     ids (listRefusal);
+//     covered or proven run skipped them), and it has the one test-ids artifact later runs read as their base's ids;
 //   - what it tested has this run's tree and base tree, worked out here:
 //       push, workflow_dispatch: its head commit is what it checked out; its base is that commit's merge base with main.
 //       pull_request: it checked out GitHub's merge of its head into its target branch, and only GitHub can say which
@@ -55,8 +54,6 @@ import { pathToFileURL } from 'node:url'
 export const WORKFLOW = '.github/workflows/ci.yml'
 /** The jobs a whole-suite run runs, by display name (a matrix job is `<name> (<leg>)`). */
 export const FULL_JOBS = ['e2e', 'visual', 'unit', 'test-build', 'runner', 'hub', 'ignore-scripts', 'inventory-lists', 'inventory', 'ci']
-/** The jobs that make a run's test-ids artifact: with all of them passed, its ids are whole. */
-export const IDS_JOBS = ['unit', 'inventory-lists', 'inventory']
 /** The events whose run may skip on a proof. */
 export const REUSE_EVENTS = ['merge_group', 'push', 'workflow_dispatch']
 const PROVING_EVENTS = ['pull_request', 'push', 'workflow_dispatch']
@@ -70,9 +67,9 @@ export const CARRY_STEP = "Carry the proving run's test ids"
 
 export const artifactName = tree => `ci-proof-${tree}`
 
-/** Why `jobs` (a run's latest attempt) isn't a pass of every job in `names` (the whole suite), or null when it is. */
-export function notFull(jobs, names = FULL_JOBS) {
-  for (const name of names) {
+/** Why `jobs` (a run's latest attempt) isn't a whole-suite pass, or null when it is. */
+export function notFull(jobs) {
+  for (const name of FULL_JOBS) {
     const mine = jobs.filter(j => j.name === name || j.name.startsWith(`${name} (`))
     if (!mine.length) return `it has no ${name} job`
     const bad = mine.find(j => j.conclusion !== 'success')
@@ -142,40 +139,25 @@ async function tested(run, want, deps) {
   return { tree, base }
 }
 
-/** Why `run` isn't a passed run of ci.yml from this repository's own code, or null when it is. */
+/** Why `run` isn't a run of ci.yml from this repository's own code, or null when it is. */
 function notOurs(run, repo) {
   if (run.path !== WORKFLOW) return `it's a run of ${run.path}`
   const from = run.head_repository?.full_name
   if (run.repository?.full_name !== repo || from !== repo) return `its code came from ${from ?? 'an unknown repository'}`
-  if (run.status !== 'completed' || run.conclusion !== 'success') return `it's ${run.status}${run.conclusion ? `, ${run.conclusion}` : ''}`
   return null
 }
 
 /**
- * Why a run's test-ids can't be read as one whole list, or null when they can: exactly one artifact, uploaded while the
- * job that made it ran, and that job passed in the latest attempt (`inventory` with the lists and every unit shard, or
- * the proof job that carried a proving run's). A run keeps one artifact per attempt under the same name, a download by
- * name takes the highest id, and ids don't follow time, so with two of them a failed attempt's short list can win.
+ * Why `run`'s test ids can't be trusted as the whole list of what it tested, or null when they can: it passed on its first
+ * attempt, so every unit shard and list behind them did, and it has exactly one test-ids artifact. Never a re-run: its
+ * inventory job can read a failed attempt's unit shard (artifacts of one name sort by id, which doesn't follow time), so
+ * even a single list can be short.
  */
-export function listRefusal(jobs, artifacts) {
-  const ids = artifacts.filter(a => a.name === 'test-ids')
-  if (ids.length > 1) return `it has ${ids.length} test-ids artifacts, one per attempt, and a download can't tell them apart`
-  if (!ids.length || ids[0].expired) return 'it has no unexpired test-ids artifact'
-  const short = notFull(jobs, IDS_JOBS)
-  const maker = short
-    ? jobs.find(j => j.name === 'proof' && j.conclusion === 'success' && j.steps?.some(s => s.name === CARRY_STEP && s.conclusion === 'success'))
-    : jobs.find(j => j.name === 'inventory')
-  if (!maker) return `no passed job made its test-ids: ${short}`
-  const [made, from, to] = [ids[0].created_at, maker.started_at, maker.completed_at].map(Date.parse)
-  // Not `made < from || made > to`: a missing time is NaN, and must refuse.
-  if (!(made >= from && made <= to)) return `its test-ids artifact (${ids[0].created_at}) isn't from its passed ${maker.name} job (${maker.started_at} to ${maker.completed_at})`
-  return null
-}
-
-/** Why the latest attempt of run `id` didn't pass every job in `names`, or has no whole list of test ids; null when it did and has. */
-export async function noIds(id, names, read) {
-  const { jobs } = await read(`actions/runs/${id}/jobs?filter=latest&per_page=100`)
-  return notFull(jobs, names) ?? listRefusal(jobs, (await read(`actions/runs/${id}/artifacts?name=test-ids&per_page=10`)).artifacts)
+export async function listRefusal(run, read) {
+  if (run.status !== 'completed' || run.conclusion !== 'success') return `it's ${run.status}${run.conclusion ? `, ${run.conclusion}` : ''}`
+  if (run.run_attempt !== 1) return `it's on attempt ${run.run_attempt}, and a re-run's test ids can mix two attempts`
+  const ids = (await read(`actions/runs/${run.id}/artifacts?name=test-ids&per_page=10`)).artifacts.filter(a => a.name === 'test-ids' && !a.expired)
+  return ids.length === 1 ? null : `it has ${ids.length || 'no'} unexpired test-ids artifact${ids.length > 1 ? 's' : ''}`
 }
 
 /** `what()`, or the reason it can't be worked out as a refusal (`{ no }`). */
@@ -196,7 +178,7 @@ async function refusal(run, event, want, deps) {
   if (foreign) return foreign
   if (!PROVING_EVENTS.includes(run.event)) return `a ${run.event} run is never a proof`
   if (run.event === 'push' && event !== 'push') return `a push run's visual job passes on changed screenshots, so it proves only another push`
-  const short = await noIds(run.id, FULL_JOBS, read)
+  const short = notFull((await read(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs) ?? (await listRefusal(run, read))
   if (short) return short
   const t = await orRefuse(() => tested(run, want, deps))
   if (t.no) return t.no
@@ -242,7 +224,7 @@ async function idsRefusal(run, tree, deps) {
   const foreign = notOurs(run, deps.repo)
   if (foreign) return foreign
   if (run.event !== 'pull_request') return `it's a ${run.event} run (inventory-base.mjs looks those up by commit)`
-  const short = await noIds(run.id, IDS_JOBS, deps.read)
+  const short = await listRefusal(run, deps.read)
   if (short) return short
   const t = await orRefuse(() => testedByPr(run, tree, deps))
   if (t.no) return t.no

@@ -3,16 +3,15 @@
 // out exactly their head: a merge_group run (main only moves through the merge queue, and the queue puts on main the
 // commit its group tested) and a push run (a fleet branch's tip, the base of every PR into that fleet). A pull_request
 // run tests a merge commit, not its head, so it's never found here; the proof job looks for one whose merge commit has
-// exactly the base's tree (ci-proof.mjs `idsRun`) and names it in IDS_RUN. Either way the run must have one whole list
-// (ci-proof.mjs `listRefusal`): a re-run leaves an artifact per attempt. Reusing the ids saves about 8 minutes of the
-// job.
+// exactly the base's tree (ci-proof.mjs `idsRun`) and names it in IDS_RUN. Either way the run must have passed on its
+// first attempt (ci-proof.mjs `listRefusal`). Reusing the ids saves about 8 minutes of the job.
 // Collected here instead when:
 //   - this change edits what decides the ids (COLLECTOR): ids listed by the base's copy could differ from what this
 //     head's copy lists at the base; or ci.yml, which sets the jobs' environment (a test only listed under a new env var
 //     would be missing from the reused ids);
 //   - no run has the base's ids: its own run hasn't passed yet (a group behind another in the queue), failed, was
 //     cancelled (a fleet tip a newer merge replaced) or skipped its jobs (docs-only, or a push a ready PR covers), and no
-//     PR run tested the same tree; or the artifact's 7 days are over; or a re-run left more than one list;
+//     PR run tested the same tree; or the artifact's 7 days are over; or the run was re-run;
 //   - the API can't be read.
 // Prints which path runs and why (a warning when it collects here), and writes `run=<id>` (reuse) or `run=` (collect here) to $GITHUB_OUTPUT.
 // Usage, from app/: node scripts/inventory-base.mjs <base sha>
@@ -20,7 +19,7 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { FETCH_MS, IDS_JOBS, WORKFLOW, noIds } from './ci-proof.mjs'
+import { FETCH_MS, WORKFLOW, listRefusal } from './ci-proof.mjs'
 
 /** The scripts that decide which ids a checkout collects or its run reports, relative to app/. */
 export const COLLECTOR = ['scripts/test-ids.mjs', 'scripts/vitest-collect.mjs', 'scripts/test-inventory.mjs', 'scripts/test-inventory-vitest-reporter.mjs']
@@ -29,7 +28,7 @@ export const WATCHED = [...COLLECTOR, '../.github/workflows/ci.yml']
 
 /** The passed ci.yml runs that checked out exactly `base`, the newest first. */
 export function sourceRuns(runs, base) {
-  const ok = runs.filter(r => r.head_sha === base && (r.event === 'merge_group' || r.event === 'push') && r.status === 'completed' && r.conclusion === 'success' && r.path === WORKFLOW)
+  const ok = runs.filter(r => r.head_sha === base && (r.event === 'merge_group' || r.event === 'push') && r.conclusion === 'success' && r.path === WORKFLOW)
   return ok.sort((a, b) => b.id - a.id)
 }
 
@@ -49,13 +48,14 @@ export async function decide(base, { read = api, collectorDiffers, idsRun = '' }
     const passed = sourceRuns((await read(`actions/workflows/ci.yml/runs?head_sha=${base}&status=success&per_page=100`)).workflow_runs, base)
     const refused = passed.length ? [] : [`no passed merge_group or push run of ${base.slice(0, 12)}`]
     for (const run of passed) {
-      const no = await noIds(run.id, [], read)
+      const no = await listRefusal(run, read)
       if (!no) return { run, why: `${run.event} run ${run.id} (${run.html_url}) has them at ${base.slice(0, 12)}` }
       refused.push(`${run.event} run ${run.id}: ${no}`)
     }
     if (idsRun === '') refused.push('no PR run tested its tree')
     else {
-      const no = await noIds(idsRun, IDS_JOBS, read)
+      // Read again: minutes after the proof job's check, a re-run may have started.
+      const no = await listRefusal(await read(`actions/runs/${idsRun}`), read)
       if (!no) return { run: { id: idsRun }, why: `pull_request run ${idsRun} tested exactly the tree of ${base.slice(0, 12)} (the proof job's log says how that was checked)` }
       refused.push(`pull_request run ${idsRun}: ${no}`)
     }

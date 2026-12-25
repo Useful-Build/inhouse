@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { CARRY_STEP, FULL_JOBS, IDS_JOBS, artifactName, decide, gitAt, idsRun, notFull, underTest } from './ci-proof.mjs'
+import { CARRY_STEP, FULL_JOBS, artifactName, decide, gitAt, idsRun, notFull, underTest } from './ci-proof.mjs'
 
 // A real repository, so trees and merges are git's own:
 //   main: c0 (a) -> c1 (a, b), with origin/main at c1
@@ -43,9 +43,8 @@ beforeAll(() => {
   git = gitAt(dir)
 })
 
-const fullJobs = () => [...FULL_JOBS.flatMap(n => (['e2e', 'unit'].includes(n) ? [1, 2, 3, 4].map(s => `${n} (${s}/4)`) : n === 'test-build' ? ['test-build (api)', 'test-build (real)'] : [n])).map(name => ({ name, status: 'completed', conclusion: 'success', started_at: '2026-01-01T00:00:00Z', completed_at: '2026-01-01T00:10:00Z' })), { name: 'pr-gates', conclusion: 'success' }]
-const ghRun = (id, over = {}) => ({ id, path: '.github/workflows/ci.yml', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: c.h, html_url: `u/${id}`, repository: { full_name: REPO }, head_repository: { full_name: REPO }, ...over })
-const testIds = (over = {}) => ({ name: 'test-ids', expired: false, created_at: '2026-01-01T00:09:00Z', ...over })
+const fullJobs = () => [...FULL_JOBS.flatMap(n => (['e2e', 'unit'].includes(n) ? [1, 2, 3, 4].map(s => `${n} (${s}/4)`) : n === 'test-build' ? ['test-build (api)', 'test-build (real)'] : [n])).map(name => ({ name, status: 'completed', conclusion: 'success' })), { name: 'pr-gates', conclusion: 'success' }]
+const ghRun = (id, over = {}) => ({ id, path: '.github/workflows/ci.yml', event: 'pull_request', status: 'completed', conclusion: 'success', run_attempt: 1, head_sha: c.h, html_url: `u/${id}`, repository: { full_name: REPO }, head_repository: { full_name: REPO }, ...over })
 const art = (runId, tree, over = {}) => ({ name: artifactName(tree), expired: false, workflow_run: { id: runId, repository_id: 1, head_repository_id: 1 }, ...over })
 
 // GitHub's OIDC signing key, faked: tokens are real RS256 JWTs, checked against this JWKS.
@@ -74,7 +73,7 @@ function fake(arts, runs, { jobs = {}, ids = {}, records = {} } = {}) {
     let m
     if (route.startsWith('actions/artifacts?')) return { artifacts: arts }
     if ((m = route.match(/^actions\/runs\/(\d+)\/jobs/))) return { jobs: jobs[m[1]] ?? fullJobs() }
-    if ((m = route.match(/^actions\/runs\/(\d+)\/artifacts/))) return { artifacts: ids[m[1]] ?? [testIds()] }
+    if ((m = route.match(/^actions\/runs\/(\d+)\/artifacts/))) return { artifacts: ids[m[1]] ?? [{ name: 'test-ids', expired: false }] }
     if ((m = route.match(/^actions\/runs\/(\d+)$/))) return runs.find(r => String(r.id) === m[1]) ?? Promise.reject(new Error(`GET ${route}: 404`))
     if ((m = route.match(/^git\/commits\/(\S+)$/))) return ghCommit(m[1])
     throw new Error(`unexpected ${route}`)
@@ -177,10 +176,8 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
   test('a run without its test-ids artifact is refused (later runs read it as their base ids)', async () => {
     expect(await refused([ghRun(7)], { ids: { 7: [{ name: 'test-ids', expired: true }] } })).toContain('no unexpired test-ids')
   })
-  test("a run with a list per attempt, or only its failed first attempt's, is refused", async () => {
-    const old = testIds({ id: 20, created_at: '2025-12-31T23:50:00Z' })
-    expect(await refused([ghRun(7)], { ids: { 7: [testIds({ id: 10 }), old] } })).toContain('2 test-ids artifacts')
-    expect(await refused([ghRun(7)], { ids: { 7: [old] } })).toContain("isn't from its passed inventory job")
+  test('a run that passed on a re-run is refused: the queue would carry its test ids', async () => {
+    expect(await refused([ghRun(7, { run_attempt: 2 })])).toContain("it's on attempt 2")
   })
   test('a merge_group run is never a proof', async () => {
     expect(await refused([ghRun(7, { event: 'merge_group', head_sha: c.q })])).toContain('a merge_group run is never a proof')
@@ -288,12 +285,11 @@ describe("idsRun: only a passed PR run that tested exactly the base's tree lends
     await refused("it's completed, failure", { conclusion: 'failure' })
     await refused("it's in_progress", { status: 'in_progress', conclusion: null })
   })
-  test('a run without whole ids is refused: a list or unit job that skipped or failed, or no artifact', async () => {
-    for (const name of ['unit (2/4)', 'inventory-lists', 'inventory']) {
-      await refused(`its ${name} job is skipped`, {}, { jobs: fleetJobs().map(j => (j.name === name ? { ...j, conclusion: 'skipped' } : j)) })
-    }
-    await refused('no unexpired test-ids', {}, { ids: { 7: [{ name: 'test-ids', expired: true }] } })
-    await refused('2 test-ids artifacts', {}, { ids: { 7: [testIds({ id: 10 }), testIds({ id: 20, created_at: '2025-12-31T23:50:00Z' })] } })
+  test('a run that passed on a re-run, or without exactly one list, is refused', async () => {
+    await refused("it's on attempt 2", { run_attempt: 2 })
+    const list = { name: 'test-ids', expired: false }
+    await refused('no unexpired test-ids', {}, { ids: { 7: [{ ...list, expired: true }] } })
+    await refused('2 unexpired test-ids', {}, { ids: { 7: [list, list] } })
   })
   test('no record is no run; an API error is no run with a warning', async () => {
     expect((await idsRun(tree(), fake([], []))).why).toMatch(/no run has recorded/)
@@ -320,7 +316,7 @@ const ciJobs = ciJobIds
 test('every FULL_JOBS name is a job in ci.yml', () => {
   const names = ciJobs().map(j => j.name)
   expect(names.length).toBeGreaterThan(10)
-  for (const name of [...FULL_JOBS, ...IDS_JOBS]) expect(names, name).toContain(name)
+  for (const name of FULL_JOBS) expect(names, name).toContain(name)
 })
 
 // A new job the proof skips but FULL_JOBS doesn't name would let a run that skipped it count as a whole-suite pass.

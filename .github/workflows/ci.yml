@@ -836,10 +836,8 @@ jobs:
           node scripts/test-inventory.mjs removed "${args[@]}" --declared "$RUNNER_TEMP/ids/declared.txt" --markdown "$RUNNER_TEMP/ids/removed.md" || rc=$?
           { echo "### Test inventory"; cat "$RUNNER_TEMP/ids/removed.md"; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
-      # What a later run reuses as its base's ids (head/), and what a layout diff compares. Only from a whole pass: a unit
-      # shard that failed can report short, and a re-run doesn't replace an earlier attempt's artifact. A failed run's
-      # lists are in the inventory-lists and unit-inventory-<n> artifacts.
-      - if: ${{ success() && needs.unit.result == 'success' }}
+      # What a later run reuses as its base's ids (head/), and what a layout diff compares.
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-ids
