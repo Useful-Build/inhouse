@@ -17,6 +17,7 @@ import { ARG_GUARD_REFUSAL_TEXT, argGuard, decideArgGuard } from './arg-guard.ts
 import {
   CONNECTION_TOKENS_MAX_ROWS, digestToken, extractArgCandidates, MAX_ARG_CANDIDATES, TAINT_TTL_MS, taintStore, type TaintStore,
 } from './taint.ts'
+import { recordingD1 } from '../testing/counting-d1.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -472,14 +473,7 @@ describe('connection_tokens retention and per-connection cap (N49)', () => {
   })
 
   it('anyTainted lower-cases tokens before deduplicating', async () => {
-    const sql: string[] = []
-    const watched = new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
-        const v = Reflect.get(target, prop) as unknown
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-      },
-    })
+    const { db: watched, sql } = recordingD1(db)
     const store = taintStore(watched, HASH_KEY, () => BASE_NOW)
     await store.capture(hubBody({ email: 'Alice@Example.com' }), { route: 'hub', tool: 'a', accountId: 'mcp:alpha' })
     sql.length = 0

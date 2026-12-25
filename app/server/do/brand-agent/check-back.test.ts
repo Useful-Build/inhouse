@@ -467,17 +467,17 @@ describe('where it never opens (failure 7)', () => {
     cbs(h).set(gone.turnId, { minutes: 1, note: NOTE })
     await finish(h, gone.turnId)
     await d1Chat(gone.chat, MEMBER, 1)
+    await h.tick(MIN)
+    expect(opened(h, gone.chat)).toEqual([])
+    expect(waiting(h, gone.chat)).toBeNull()
     const removed = await liveTurn(h)
     cbs(h).set(removed.turnId, { minutes: 1, note: NOTE })
     await finish(h, removed.turnId)
-    h.clock.now += MIN
-    const task = taskOf(h, removed.chat)
-    await h.tick(0)
-    expect(opened(h, gone.chat)).toEqual([])
-    expect(waiting(h, gone.chat)).toBeNull()
+    // The authority sweep isn't due yet, so the row is still there when the check-back comes due.
     h.sql.exec("INSERT INTO authority (kind, id, at_ms) VALUES ('member', ?, 0)", MEMBER)
-    expect(await cbs(h).due(task)).toEqual({ done: true })
-    expect(h.turns().filter(t => t.source === 'check_back' && t.client_key === checkBackKey(removed.turnId, 1) && t.created_at_ms > task.dueAtMs)).toEqual([])
+    await h.tick(MIN)
+    expect(opened(h, removed.chat)).toEqual([])
+    expect(waiting(h, removed.chat)).toBeNull()
   }, on))
 
   it('a long job took the chat over: the job carries the task on, so no second turn reads the same result', () => inAgent(async h => {

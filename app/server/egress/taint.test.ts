@@ -13,6 +13,7 @@ import {
   filterKeyOf, TAINT_MAX_ROWS, TAINT_MAX_TOKENS_PER_RESULT, TAINT_FULL_GUARD_MS, TAINT_TTL_MS, TaintOverflowError, taintStore, type TaintStore,
 } from './taint.ts'
 import { egressRequest, GRANT, harness } from './testing/harness.ts'
+import { recordingD1 } from '../testing/counting-d1.ts'
 import { handleWebFetch, webRefusalBody, type FetchRecord } from './webfetch.ts'
 import { decodeJsonEscapes } from '../../shared/taint/tokens.ts'
 
@@ -427,14 +428,7 @@ describe('expiry and row cap', () => {
   })
 
   it('counts rows only when the rowid span passes the cap, and keeps the cap after refresh churn', async () => {
-    const sql: string[] = []
-    const watched = new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
-        const v = Reflect.get(target, prop) as unknown
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-      },
-    })
+    const { db: watched, sql } = recordingD1(db)
     let now = BASE_NOW
     const store = taintStore(watched, HASH_KEY, () => now, { maxRows: 6, evictBatch: 10 })
     await store.capture('a1@example.com a2@example.com a3@example.com', { route: 'mcp' })
@@ -502,14 +496,7 @@ describe('a flood of junk closes fetch rather than opening it (#427, M3-F)', () 
   })
 
   it('the full check counts rows only when the oldest row is recent and the rowid span reaches the cap', async () => {
-    const sql: string[] = []
-    const watched = new Proxy(db, {
-      get(target, prop) {
-        if (prop === 'prepare') return (q: string) => { sql.push(q); return target.prepare(q) }
-        const v = Reflect.get(target, prop) as unknown
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v
-      },
-    })
+    const { db: watched, sql } = recordingD1(db)
     let now = BASE_NOW
     const store = taintStore(watched, HASH_KEY, () => now, { maxRows: 3, evictBatch: 10 })
     await store.capture('c1@example.com c2@example.com', { route: 'mcp' })
@@ -704,12 +691,11 @@ describe('a text file past 5,000 tokens: the per-file filter (S-18)', () => {
   })
 
   it('a filter lookup reads its own bucket through the index, never the whole table', async () => {
-    const plan = await db
-      .prepare(
-        "EXPLAIN QUERY PLAN SELECT 1 AS hit FROM json_each(?) AS c CROSS JOIN egress_taint_files AS f WHERE f.bucket = substr(c.value, 1, 3) AND f.seen_at_ms >= ? AND instr(f.digests, ',' || c.value || ',') > 0 LIMIT 1",
-      )
-      .bind('["0123"]', 0)
-      .all<{ detail: string }>()
+    const { db: watched, sql } = recordingD1(db)
+    await taintStore(watched, HASH_KEY, () => BASE_NOW).anyTainted(['buyer7777@shop-example.net'])
+    const lookups = sql.filter(q => q.includes('egress_taint_files'))
+    expect(lookups).toHaveLength(1)
+    const plan = await db.prepare(`EXPLAIN QUERY PLAN ${lookups[0]!}`).bind('["0123"]', 0).all<{ detail: string }>()
     const details = plan.results.map(r => r.detail)
     expect(details.some(d => /SEARCH f USING INDEX sqlite_autoindex_egress_taint_files_1 \(bucket=\?\)/.test(d)), details.join(' | ')).toBe(true)
   })

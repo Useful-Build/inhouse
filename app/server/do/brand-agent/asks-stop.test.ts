@@ -251,7 +251,7 @@ describe("Stop on a turn that carries a task on (failure 5)", () => {
   }))
 
   it('it holds up the chain: a result of a result', () => inAgent(async h => {
-    const { chat, y, first } = await carrying(h)
+    const { chat, x, y, first } = await carrying(h)
     const z = await asked(h, first, chat, 3)
     await d1Reports(db).set(z, 'later', [null])
     await finish(h, first, 3)
@@ -263,7 +263,7 @@ describe("Stop on a turn that carries a task on (failure 5)", () => {
     await stopped(h, second.turn_id, 4)
     await settled(y)
     await asksOf(h).deliver(y)
-    expect(results(h, chat).map(t => t.client_key)).toEqual([resumeKey(results(h, chat)[0]!.client_key.slice(4)), resumeKey(z)])
+    expect(results(h, chat).map(t => t.client_key)).toEqual([resumeKey(x), resumeKey(z)])
   }))
 
   it("it ends the task's long job too, and an interrupt stays an interrupt", () => inAgent(async h => {

@@ -79,9 +79,8 @@ describe("W4's usage tasks on the BrandAgent", () => {
 
   it('a start ensures the hourly sweep and today\'s audit copy', () => inAgent(async h => {
     const h2 = h.restart()
-    const ids = h2.dueTasks().map(t => t.id)
     // T0 is 2100-01-01T00:00Z: the sweep an hour on, today's copy at 02:00 UTC.
-    expect(h2.dueTasks().filter(t => ids.includes(t.id) && (t.id === 'usage-sweep' || t.id.startsWith('audit-copy:')))).toEqual([
+    expect(h2.dueTasks().filter(t => t.id === 'usage-sweep' || t.id.startsWith('audit-copy:'))).toEqual([
       { id: 'audit-copy:2100-01-01', due_at_ms: T0 + 2 * 60 * MIN },
       { id: 'usage-sweep', due_at_ms: T0 + 60 * MIN },
     ])

@@ -708,8 +708,7 @@ describe('live frames (the live lane)', () => {
     expect(h.core.liveFrames(hash, { turnId: 't_other', frames: [text(0, 'Hi', 0)] })).toEqual({ refused: 'scope' })
     h.push(a.turnId, ev.checkpoint(1), ev.success())
     v2.take()
-    const after = h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 2)] })
-    expect('refused' in after || !after.followed).toBe(true)
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 2)] })).toEqual({ followed: false })
     expect(v2.take()).toEqual([])
   }))
 
