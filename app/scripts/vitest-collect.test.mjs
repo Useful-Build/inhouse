@@ -60,6 +60,16 @@ describe('vitest-collect', () => {
     expect(r.stderr).toContain('b.test.js: broken at load')
   })
 
+  test('a file that cannot load beside another is loaded again alone, and both are listed', { timeout: 60_000 }, () => {
+    const once = "import './state.js'\nif (globalThis.seeded) throw new Error('seeded before')\nglobalThis.seeded = true\nit('row', () => {})\n"
+    const dir = workspace({ 'state.js': '\n', 'a.test.js': once, 'b.test.js': once })
+    writeFileSync(path.join(dir, 'vitest.config.mjs'), "export default { test: { globals: true, maxWorkers: 1, include: ['**/*.test.js'] } }\n")
+    const r = collect(dir)
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout).toContain('2 tests in 2 files, 1 loaded again on their own')
+    expect(JSON.parse(readFileSync(path.join(dir, 'ids.json'), 'utf8')).tests.map(t => t.file).sort()).toEqual(['a.test.js', 'b.test.js'])
+  })
+
   test('only an EnvironmentTeardownError counts as a lazy import that outlived its file', () => {
     expect(isTeardownOnly(Object.assign(new Error('x'), { name: 'EnvironmentTeardownError' }))).toBe(true)
     expect(isTeardownOnly(new Error('EnvironmentTeardownError'))).toBe(false)

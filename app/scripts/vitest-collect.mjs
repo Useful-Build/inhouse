@@ -49,17 +49,31 @@ export async function collect({ dir, root = dir, suite, projects = [], vitestFro
   dir = realpathSync(dir); root = realpathSync(root)
   const req = createRequire(path.join(vitestFrom, 'package.json'))
   const { createVitest } = await import(pathToFileURL(req.resolve('vitest/node')).href)
-  const vitest = await createVitest('test', { root: dir, watch: false, run: true, ...(projects.length ? { project: projects } : {}) })
-  try {
-    const { testModules, unhandledErrors } = await vitest.collect([], { staticParse: false })
-    const other = unhandledErrors.filter(e => !isTeardownOnly(e))
-    if (other.length) throw new Error(`${other.length} unhandled error(s) while collecting; the first: ${String(other[0]?.stack ?? other[0]).split('\n').slice(0, 4).join('\n')}`)
-    const { tests, failed } = entriesOf(testModules, { root, suite })
-    if (failed.length) throw new Error(`${failed.length} test file(s) failed to load:\n${failed.slice(0, 20).join('\n')}`)
-    return { inventory: { format: FORMAT, errors: [], tests }, files: testModules.length, teardownOnly: unhandledErrors.length - other.length }
-  } finally {
-    await vitest.close()
+  const load = async (filters, extra) => {
+    const vitest = await createVitest('test', { root: dir, watch: false, run: true, ...(projects.length ? { project: projects } : {}), ...extra })
+    try {
+      const { testModules, unhandledErrors } = await vitest.collect(filters, { staticParse: false })
+      const other = unhandledErrors.filter(e => !isTeardownOnly(e))
+      if (other.length) throw new Error(`${other.length} unhandled error(s) while collecting; the first: ${String(other[0]?.stack ?? other[0]).split('\n').slice(0, 4).join('\n')}`)
+      return { testModules, teardownOnly: unhandledErrors.length - other.length }
+    } finally {
+      await vitest.close()
+    }
   }
+  // No test runs, so a file needs no module graph of its own: each worker imports a module once and every later file
+  // reuses it, where importing the graph anew for each file was nearly all of a collect's time. A file that can't load
+  // beside others (it seeds the database as it loads, say) is loaded again on its own graph, as a run does.
+  const shared = await load([], { isolate: false })
+  const broken = m => m.errors().length > 0 || m.state() === 'failed'
+  const key = m => JSON.stringify([m.project.name, m.moduleId])
+  const again = new Set(shared.testModules.filter(broken).map(key))
+  const alone = again.size ? await load([...new Set(shared.testModules.filter(broken).map(m => m.moduleId))], {}) : { testModules: [], teardownOnly: 0 }
+  const retried = alone.testModules.filter(m => again.has(key(m)))
+  if (retried.length !== again.size) throw new Error(`${again.size} test file(s) failed beside others, but ${retried.length} of them loaded again`)
+  const testModules = [...shared.testModules.filter(m => !broken(m)), ...retried]
+  const { tests, failed } = entriesOf(testModules, { root, suite })
+  if (failed.length) throw new Error(`${failed.length} test file(s) failed to load:\n${failed.slice(0, 20).join('\n')}`)
+  return { inventory: { format: FORMAT, errors: [], tests }, files: testModules.length, alone: again.size, teardownOnly: shared.teardownOnly + alone.teardownOnly }
 }
 
 function parseArgs(argv) {
@@ -81,10 +95,10 @@ function parseArgs(argv) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     const opts = parseArgs(process.argv.slice(2))
-    const { inventory, files, teardownOnly } = await collect(opts)
+    const { inventory, files, alone, teardownOnly } = await collect(opts)
     if (!inventory.tests.length) throw new Error('the collect names no test')
     writeFileSync(opts.out, JSON.stringify(inventory) + '\n')
-    console.log(`${path.basename(opts.out)}: ${inventory.tests.length} tests in ${files} files${teardownOnly ? ` (${teardownOnly} lazy import(s) outlived their file's collection; tests were already registered)` : ''}`)
+    console.log(`${path.basename(opts.out)}: ${inventory.tests.length} tests in ${files} files${alone ? `, ${alone} loaded again on their own` : ''}${teardownOnly ? ` (${teardownOnly} lazy import(s) outlived their file's collection; tests were already registered)` : ''}`)
     // Vitest's pools can keep the event loop alive after close.
     process.exit(0)
   } catch (e) {
