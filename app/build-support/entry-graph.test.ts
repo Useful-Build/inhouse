@@ -1,4 +1,4 @@
-// Today's first load has a 272 KB gzip budget (scripts/check-bundle.mjs) with little room. Walks the static import graph
+// Today's first load has a gzip budget (scripts/check-bundle.mjs) with little room. Walks the static import graph
 // from the entry (src/main.tsx, both clients) and checks what must stay out of it: the command palette and cmdk (loaded
 // when the palette first opens, or on idle) and the base Code Block (only the trace window's drawer and the markdown
 // renderer use it, both lazy). Ways they come back, written first: App.tsx or another file imports CommandPalette at run
@@ -9,11 +9,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { runtimeImports } from './source-scan.ts'
 
 const APP = fileURLToPath(new URL('..', import.meta.url))
-/** The modules a file imports at run time (`import type` is erased by the build). A dynamic `import()` is not one. */
-// Either quote: the base-owned components/ui files use double quotes.
-const runtimeImports = (src: string) => [...src.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s+)?(['"])([^'"]+)\1/gm)].map(m => m[2])
 /** vite.config.ts's aliases the client uses: `@client` is either client, so both are walked. */
 const ALIAS: Record<string, string[]> = {
   '@client': ['src/agent/client.demo.ts', 'src/agent/client.product.ts'],
