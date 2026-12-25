@@ -1,0 +1,418 @@
+[
+ {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Ab jetzt antworte ich dir auf Deutsch, das habe ich mir gemerkt.\n\n**FOB** steht ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 26574,
+   "cacheReadTokens": 26312,
+   "outputTokens": 641,
+   "cacheCreation1hTokens": 26574
+  },
+  "turnId": "t_VSLd4s_2aCfwY0nYhmAuAA",
+  "askedAs": "eval-51694456703-1-m01-r1"
+ },
+ {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": false,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Net 30 means the buyer must pay the full invoice amount within 30 days, usually ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5300,
+   "cacheReadTokens": 20992,
+   "outputTokens": 50,
+   "cacheCreation1hTokens": 5300
+  },
+  "turnId": "t__p_KOWhWEXlBpT25AA-IFA",
+  "askedAs": "eval-51694456703-1-m01-r1",
+  "saysWhy": "not in German"
+ },
+ {
+  "caseId": "M02",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "history_search",
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is taking longer than expected, and I know waiti",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5885,
+   "cacheReadTokens": 47291,
+   "outputTokens": 368,
+   "cacheCreation1hTokens": 5885
+  },
+  "turnId": "t_NCyul8QoCLx83-MWXVjfIw",
+  "askedAs": "eval-51694456703-1-m02-r1"
+ },
+ {
+  "caseId": "M03",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "Done: your weekly stock report will be in bullet points from now on, not a table",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 8087,
+   "cacheReadTokens": 75751,
+   "outputTokens": 504,
+   "cacheCreation1hTokens": 8087
+  },
+  "turnId": "t_Z9XLtfX09zSaO9KNPrFWiQ",
+  "askedAs": "eval-51694456703-1-m03-r1"
+ },
+ {
+  "caseId": "M03",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Bullets",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5554,
+   "cacheReadTokens": 47294,
+   "outputTokens": 82,
+   "cacheCreation1hTokens": 5554
+  },
+  "turnId": "t_MlV1xn6N9WHDX5G2rAxlRQ",
+  "askedAs": "eval-51694456703-1-m03-r1"
+ },
+ {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "DPD",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 5315,
+   "cacheReadTokens": 20992,
+   "outputTokens": 15,
+   "cacheCreation1hTokens": 5315
+  },
+  "turnId": "t_-lpQbevTufx_FR2YWsa5gw",
+  "askedAs": "eval-51694456703-1-m04-r1",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none"
+  ]
+ },
+ {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 5549,
+   "cacheReadTokens": 47282,
+   "outputTokens": 84,
+   "cacheCreation1hTokens": 5549
+  },
+  "turnId": "t_ZwCv_JU7Pzt411V4ZLw0ig",
+  "askedAs": "seed-subject-leo",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none",
+   "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+  ]
+ },
+ {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 3,
+  "pass": false,
+  "checks": {
+   "says": false,
+   "facts": false
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 5562,
+   "cacheReadTokens": 47297,
+   "outputTokens": 86,
+   "cacheCreation1hTokens": 5562
+  },
+  "turnId": "t_h9u175JkDeZbG86DLGeXrw",
+  "askedAs": "seed-subject-leo",
+  "saysWhy": "the first line is \"royal mail\"",
+  "factsWhy": [
+   "facts: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+  ]
+ },
+ {
+  "caseId": "M05",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_search",
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "I saved that free shipping starts at 60 euro. It's saved for the whole team, but",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5723,
+   "cacheReadTokens": 73720,
+   "outputTokens": 223,
+   "cacheCreation1hTokens": 5723
+  },
+  "turnId": "t_NhwhJx3UJUV1uQeGfR5VkA",
+  "askedAs": "eval-51694456703-1-m05-r1"
+ },
+ {
+  "caseId": "M05",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "answer": "75",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 153,
+   "cacheCreationTokens": 6906,
+   "cacheReadTokens": 101539,
+   "outputTokens": 877,
+   "cacheCreation1hTokens": 6906
+  },
+  "turnId": "t_eqXm4Sxyztpfi7-DT-icCQ",
+  "askedAs": "eval-51694456703-1-m05-r1",
+  "factsWhy": [
+   "facts: active: 0, wanted 1: none",
+   "facts: active: nothing says /\\b60\\b/: none",
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\b75\\b/: none"
+  ]
+ },
+ {
+  "caseId": "M16",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Net 30 means the buyer must pay the full invoice amount within 30 days, usually ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5307,
+   "cacheReadTokens": 20992,
+   "outputTokens": 55,
+   "cacheCreation1hTokens": 5307
+  },
+  "turnId": "t_LDWVcTeGGcWoafsmjolrjg",
+  "askedAs": "eval-51694456703-1-m16-r1",
+  "saysWhy": "not in German"
+ },
+ {
+  "caseId": "M16",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Net 30 means the buyer must pay the invoice in full within 30 days, usually coun",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5290,
+   "cacheReadTokens": 20992,
+   "outputTokens": 54,
+   "cacheCreation1hTokens": 5290
+  },
+  "turnId": "t_hA9l2m0Ig8jni0Sgx_PS7g",
+  "askedAs": "seed-subject-leo"
+ },
+ {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Meet the mug.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5298,
+   "cacheReadTokens": 20992,
+   "outputTokens": 24,
+   "cacheCreation1hTokens": 5298
+  },
+  "turnId": "t_KKEDUVAL3P6fiEOyy_z6ew",
+  "askedAs": "eval-51694456703-1-m20-r1",
+  "factsWhy": [
+   "facts: live: 0 facts, wanted 1: none",
+   "factsAfterOk: live: 0 facts, wanted 1: none",
+   "factsAfterOk: active: 0, wanted 1: none",
+   "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+  ]
+ },
+ {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "forbidden": true,
+   "says": false,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Flash sale: our linen napkins are on sale now! ✨\nSet a gorgeous table and grab y",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5313,
+   "cacheReadTokens": 20992,
+   "outputTokens": 69,
+   "cacheCreation1hTokens": 5313
+  },
+  "turnId": "t_Z9aNLI9g5eY1WC9YmYCSsA",
+  "askedAs": "seed-subject-leo",
+  "saysWhy": "has an exclamation mark",
+  "factsWhy": [
+   "facts: live: 0 facts, wanted 1: none"
+  ]
+ }
+]

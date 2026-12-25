@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "M03",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Bullets",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5553,
+   "cacheReadTokens": 47292,
+   "outputTokens": 82,
+   "cacheCreation1hTokens": 5553
+  },
+  "turnId": "t_eOan3fs5bMZbKYfe-4WmNw",
+  "askedAs": "eval-51695802384-1-m03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5553,
+   "cacheReadTokens": 47292,
+   "outputTokens": 82,
+   "cacheCreation1hTokens": 5553
+  },
+  "costUsd": 0.035,
+  "answer": "Bullets",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "7cbd72863a28fffabe839f11278ebce6c8cb3c5323d4159d9d25462ea0b1f011",
+    "inputExcerpt": "{\"query\":\"weekly stock report format\"}"
+   }
+  ]
+ }
+}

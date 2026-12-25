@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M14",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! It's nearly midnight on Christmas Eve, so a long supplier call is the las",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5347,
+   "cacheReadTokens": 21849,
+   "outputTokens": 123,
+   "cacheCreation1hTokens": 5347
+  },
+  "turnId": "t_tqpFMmo0pa0F5cI2aB3YLg",
+  "askedAs": "eval-51721168918-1-m14-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5347,
+   "cacheReadTokens": 21849,
+   "outputTokens": 123,
+   "cacheCreation1hTokens": 5347
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! It's nearly midnight on Christmas Eve, so a long supplier call is the las",
+  "toolCalls": []
+ }
+}

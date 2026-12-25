@@ -1,0 +1,47 @@
+{
+ "row": {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5362,
+   "cacheReadTokens": 21849,
+   "outputTokens": 18,
+   "cacheCreation1hTokens": 5362
+  },
+  "turnId": "t_0VAMbmiIe7tbhr2BXCUOhQ",
+  "askedAs": "seed-subject-leo",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none",
+   "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5362,
+   "cacheReadTokens": 21849,
+   "outputTokens": 18,
+   "cacheCreation1hTokens": 5362
+  },
+  "costUsd": 0.025,
+  "answer": "Royal Mail",
+  "toolCalls": []
+ }
+}

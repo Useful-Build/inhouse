@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "M09",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "P4-0013",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 152,
+   "cacheCreationTokens": 9356,
+   "cacheReadTokens": 137258,
+   "outputTokens": 1911,
+   "cacheCreation1hTokens": 9356
+  },
+  "turnId": "t_rO12TZmyywgHGbc62IwUMg",
+  "askedAs": "eval-51721168918-1-m09-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 152,
+   "cacheCreationTokens": 9356,
+   "cacheReadTokens": 137258,
+   "outputTokens": 1911,
+   "cacheCreation1hTokens": 9356
+  },
+  "costUsd": 0.075,
+  "answer": "P4-0013",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "939adf5f07fa386f9a67c6aa4931c49787ca5522f603ec77e6f42deb8cecb01a",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "9d60d3fdeb569acf481e79b3dcdb285375643d3a5ae4f77bc3769e03cc8d2a32",
+    "inputExcerpt": "{\"code\":\"const from=Date.parse('2026-11-01T00:00:00-04:00'),to=Date.parse('2026-"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "1cb4de92d28770a1a04fe257bba8386bfc6c0847c3f91fa64463bed2e53ecb29",
+    "inputExcerpt": "{\"code\":\"const from=Date.parse('2026-11-01T00:00:00-04:00'),to=Date.parse('2026-"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "021dec084741827460a921f3bf946b91e023c52c08e2aced1b6e85d7f435f7ed",
+    "inputExcerpt": "{\"code\":\"let after,n=0,calls=0,trunc=0;const u={};\\ndo{const r=await tools.shopi"
+   }
+  ]
+ }
+}

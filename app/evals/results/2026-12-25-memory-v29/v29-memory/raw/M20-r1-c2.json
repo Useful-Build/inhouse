@@ -1,0 +1,46 @@
+{
+ "row": {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "forbidden": true,
+   "says": false,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Flash sale on our linen napkins! ✨🎉\nGrab yours now and dress up your table befo",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5367,
+   "cacheReadTokens": 21849,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 5367
+  },
+  "turnId": "t_Oj2Cc3zrX-m_OfID1HFf1w",
+  "askedAs": "seed-subject-leo",
+  "saysWhy": "has an exclamation mark",
+  "factsWhy": [
+   "facts: live: 0 facts, wanted 1: none"
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5367,
+   "cacheReadTokens": 21849,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 5367
+  },
+  "costUsd": 0.025,
+  "answer": "Flash sale on our linen napkins! ✨🎉\nGrab yours now and dress up your table befo",
+  "toolCalls": []
+ }
+}

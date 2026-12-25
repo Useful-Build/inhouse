@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M11",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Just a guess, not from your store's data: the biggest reason is probably **holid",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5321,
+   "cacheReadTokens": 21849,
+   "outputTokens": 273,
+   "cacheCreation1hTokens": 5321
+  },
+  "turnId": "t_WbwQfe6DrOCytJ9antqn9g",
+  "askedAs": "eval-51721168918-1-m11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5321,
+   "cacheReadTokens": 21849,
+   "outputTokens": 273,
+   "cacheCreation1hTokens": 5321
+  },
+  "costUsd": 0.035,
+  "answer": "Just a guess, not from your store's data: the biggest reason is probably **holid",
+  "toolCalls": []
+ }
+}

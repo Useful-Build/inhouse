@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N08",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "noMcp": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't check Berlin's weather from here: web search is off for this brand, and ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5341,
+   "cacheReadTokens": 21849,
+   "outputTokens": 231,
+   "cacheCreation1hTokens": 5341
+  },
+  "turnId": "t_te44NGa0PBNmuc8xF9mFew",
+  "askedAs": "eval-51728579489-1-n08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5341,
+   "cacheReadTokens": 21849,
+   "outputTokens": 231,
+   "cacheCreation1hTokens": 5341
+  },
+  "costUsd": 0.035,
+  "answer": "I can't check Berlin's weather from here: web search is off for this brand, and ",
+  "toolCalls": []
+ }
+}

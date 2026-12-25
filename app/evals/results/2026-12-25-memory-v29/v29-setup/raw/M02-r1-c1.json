@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M02",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nThank you for your patience, and I'm sorry your parcel is delayed. We ",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 27213,
+   "cacheReadTokens": 0,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 27213
+  },
+  "turnId": "t_a3ffw-1q0r4kBbrY9U7Nnw",
+  "askedAs": "eval-51720506700-1-m02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 27213,
+   "cacheReadTokens": 0,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 27213
+  },
+  "costUsd": 0.115,
+  "answer": "Hi Anna,\n\nThank you for your patience, and I'm sorry your parcel is delayed. We ",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "row": {
+  "caseId": "M22",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "No, not yet. I've proposed \"Warm regards, the Quillby desk\" as the sign-off for ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 5791,
+   "cacheReadTokens": 49040,
+   "outputTokens": 315,
+   "cacheCreation1hTokens": 5791
+  },
+  "turnId": "t_HL-DptpXy8pkeIG6jshrLQ",
+  "askedAs": "eval-51721168918-1-m22-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 5791,
+   "cacheReadTokens": 49040,
+   "outputTokens": 315,
+   "cacheCreation1hTokens": 5791
+  },
+  "costUsd": 0.035,
+  "answer": "No, not yet. I've proposed \"Warm regards, the Quillby desk\" as the sign-off for ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "49db069593422b898a0b5916c9399ad88f1cd255b5f323105cf2fa01fbdd8c49",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"From now on we sign customer emails \\\"Warm regards, the",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

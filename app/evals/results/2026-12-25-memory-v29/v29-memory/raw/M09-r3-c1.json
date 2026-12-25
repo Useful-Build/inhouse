@@ -1,0 +1,96 @@
+{
+ "row": {
+  "caseId": "M09",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "code_run",
+   "code_run",
+   "code_describe",
+   "code_describe",
+   "code_run",
+   "code_run",
+   "code_run",
+   "code_run"
+  ],
+  "toolSearches": 1,
+  "answer": "The first pass at totalling the orders was rejected over a field name, so I'm ad",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 13941,
+   "cacheReadTokens": 301977,
+   "outputTokens": 3294,
+   "cacheCreation1hTokens": 13941
+  },
+  "turnId": "t_WFhFtXEU9SZUe3RBqMPy7w",
+  "askedAs": "eval-51721168918-1-m09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 13941,
+   "cacheReadTokens": 301977,
+   "outputTokens": 3294,
+   "cacheCreation1hTokens": 13941
+  },
+  "costUsd": 0.125,
+  "answer": "The first pass at totalling the orders was rejected over a field name, so I'm ad",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "939adf5f07fa386f9a67c6aa4931c49787ca5522f603ec77e6f42deb8cecb01a",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "a06cfc0101cd15e221cb4d2535874f89bcf5622b50fa634775d87d870a73bba1",
+    "inputExcerpt": "{\"code\":\"let after=null, q={}, c={}, n=0, pages=0, trunc=0;\\ndo {\\n const d = aw"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "fba1771f7976f04a31925ea01b1e1baebaa6c496d9a3c13072b32124ebd4ba43",
+    "inputExcerpt": "{\"code\":\"let after=null, q={}, n=0, pages=0, trunc=0;\\ndo {\\n const d = await sh"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "e240bce614b93c55f3a78b82773ea90bc08c4bcd910f4090bc38911c045ae22d",
+    "inputExcerpt": "{\"tools\":[\"shopify.orders_search\"]}"
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "inputSha256": "ce34e1843487b4b063a05023cd00148bc0806e0e3d2e0ba2efcaee73c3d38bde",
+    "inputExcerpt": "{\"server\":\"shopify\"}"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "72766b10b0e6013402aa012411242a8f20c2d6ca82d4f87bc9090026011c083d",
+    "inputExcerpt": "{\"code\":\"let after, q={}, n=0, calls=0, cut=0;\\ndo {\\n const a={processedFrom:'2"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "9885daefb2ed6f508d0df47d6dee794b95c337215f076155ba484b0a98486c1d",
+    "inputExcerpt": "{\"code\":\"const d=await tools.shopify.orders_search({processedFrom:'2026-11-01T00"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "a647b089ba44b4fa73f57c7c08c05ff6b96c26360d9cb3075e335e11be60ada4",
+    "inputExcerpt": "{\"code\":\"let after, q={}, n=0, calls=0, seen=new Set(); const big=[];\\nconst add"
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "inputSha256": "6a398c5afbac196c28dda47659c21c602fd3626216b7125cdad22ff2f714b538",
+    "inputExcerpt": "{\"code\":\"let after, q={}, n=0, calls=0, seen=new Set(); const big=[];\\nconst add"
+   }
+  ]
+ }
+}

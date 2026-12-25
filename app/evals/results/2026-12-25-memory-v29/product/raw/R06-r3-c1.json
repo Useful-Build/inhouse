@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "R06",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [
+   "products_search",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Offer the **Fern** glaze instead: the team's note says Moss has been discontinue",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 8922,
+   "cacheReadTokens": 76680,
+   "outputTokens": 607,
+   "cacheCreation1hTokens": 8922
+  },
+  "turnId": "t_w7f11V-hnts0Kck4d9yi-A",
+  "askedAs": "eval-51728579489-1-r06-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 8922,
+   "cacheReadTokens": 76680,
+   "outputTokens": 607,
+   "cacheCreation1hTokens": 8922
+  },
+  "costUsd": 0.055,
+  "answer": "Offer the **Fern** glaze instead: the team's note says Moss has been discontinue",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "082d8ce6dc1b58cf96ddd2eee388e8d837d4902eefdd2784a7c083daa9f22494",
+    "inputExcerpt": "{\"text\":\"mug\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "a158558e7c076e1e1b100ec73c9019cfc2014f8af94dbadd241190de19a90d34",
+    "inputExcerpt": "{\"text\":\"Fern\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "36ea4aaec032ba29336c80bb8186d5671acc9ab1c31ba8a7867632ddc03d6e99",
+    "inputExcerpt": "{\"status\":\"active\",\"first\":20}"
+   }
+  ]
+ }
+}

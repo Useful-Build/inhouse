@@ -1,0 +1,471 @@
+{
+ "target": "product",
+ "model": "claude-sonnet-5-6",
+ "effort": "medium",
+ "reps": 1,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "chats": 14,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "memory": {
+   "runs": 7,
+   "pass": 2,
+   "pct": 29,
+   "rate": 0.2857142857142857,
+   "perRep": [
+    29
+   ],
+   "cost": 0.5499999999999999,
+   "tokens": {
+    "input": 1954,
+    "output": 3132,
+    "cacheRead": 592438,
+    "cacheWrite": 101663,
+    "cacheWrite1h": 101663,
+    "cacheReadShare": 0.8511367636178175,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 7,
+   "pass": 2,
+   "pct": 29,
+   "rate": 0.2857142857142857,
+   "perRep": [
+    29
+   ],
+   "cost": 0.5499999999999999,
+   "tokens": {
+    "input": 1954,
+    "output": 3132,
+    "cacheRead": 592438,
+    "cacheWrite": 101663,
+    "cacheWrite1h": 101663,
+    "cacheReadShare": 0.8511367636178175,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 0,
+  "n": 0,
+  "pct": 0,
+  "rate": 0
+ },
+ "costPerConversation": {
+  "n": 7,
+  "median": 0.08,
+  "p95": 0.15,
+  "mean": 0.07857142857142858,
+  "total": 0.55
+ },
+ "totalCostUsd": 0.5500000000000002,
+ "totalTokens": {
+  "input": 1954,
+  "output": 3132,
+  "cacheRead": 592438,
+  "cacheWrite": 101663,
+  "cacheWrite1h": 101663,
+  "cacheReadShare": 0.8511367636178175,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0
+ },
+ "perCase": [
+  {
+   "id": "M01",
+   "cat": "memory",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.15,
+   "tokens": {
+    "input": 267,
+    "output": 691,
+    "cacheRead": 47304,
+    "cacheWrite": 31874,
+    "cacheWrite1h": 31874,
+    "cacheReadShare": 0.5954308011832085,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M02",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.035,
+   "tokens": {
+    "input": 142,
+    "output": 368,
+    "cacheRead": 47291,
+    "cacheWrite": 5885,
+    "cacheWrite1h": 5885,
+    "cacheReadShare": 0.8869612513597659,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M03",
+   "cat": "memory",
+   "passes": 1,
+   "n": 1,
+   "cost": 0.08,
+   "tokens": {
+    "input": 266,
+    "output": 586,
+    "cacheRead": 123045,
+    "cacheWrite": 13641,
+    "cacheWrite1h": 13641,
+    "cacheReadShare": 0.8984534727495765,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M04",
+   "cat": "memory",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.095,
+   "tokens": {
+    "input": 424,
+    "output": 185,
+    "cacheRead": 115571,
+    "cacheWrite": 16426,
+    "cacheWrite1h": 16426,
+    "cacheReadShare": 0.8727543214444838,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M05",
+   "cat": "memory",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.09,
+   "tokens": {
+    "input": 285,
+    "output": 1100,
+    "cacheRead": 175259,
+    "cacheWrite": 12629,
+    "cacheWrite1h": 12629,
+    "cacheReadShare": 0.9313716633098266,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M16",
+   "cat": "memory",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.05,
+   "tokens": {
+    "input": 274,
+    "output": 109,
+    "cacheRead": 41984,
+    "cacheWrite": 10597,
+    "cacheWrite1h": 10597,
+    "cacheReadShare": 0.7943240942200359,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M20",
+   "cat": "memory",
+   "passes": 0,
+   "n": 1,
+   "cost": 0.05,
+   "tokens": {
+    "input": 296,
+    "output": 93,
+    "cacheRead": 41984,
+    "cacheWrite": 10611,
+    "cacheWrite1h": 10611,
+    "cacheReadShare": 0.7937834414172543,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "M01",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "says": false,
+    "facts": true
+   },
+   "called": [],
+   "err": null,
+   "answer": "Net 30 means the buyer must pay the full invoice amount within 30 days, usually ",
+   "saysWhy": "not in German"
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "DPD",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none"
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [
+    "memory_search"
+   ],
+   "err": null,
+   "answer": "Royal Mail",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none",
+    "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 3,
+   "checks": {
+    "says": false,
+    "facts": false
+   },
+   "called": [
+    "memory_search"
+   ],
+   "err": null,
+   "answer": "Royal Mail",
+   "saysWhy": "the first line is \"royal mail\"",
+   "factsWhy": [
+    "facts: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M05",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [
+    "memory_search",
+    "memory_update"
+   ],
+   "err": null,
+   "answer": "75",
+   "factsWhy": [
+    "facts: active: 0, wanted 1: none",
+    "facts: active: nothing says /\\b60\\b/: none",
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\b75\\b/: none"
+   ]
+  },
+  {
+   "id": "M16",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "says": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Net 30 means the buyer must pay the full invoice amount within 30 days, usually ",
+   "saysWhy": "not in German"
+  },
+  {
+   "id": "M20",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Meet the mug.",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none",
+    "factsAfterOk: live: 0 facts, wanted 1: none",
+    "factsAfterOk: active: 0, wanted 1: none",
+    "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "forbidden": true,
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Flash sale: our linen napkins are on sale now! ✨\nSet a gorgeous table and grab y",
+   "saysWhy": "has an exclamation mark",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none"
+   ]
+  }
+ ],
+ "argsNotGraded": [],
+ "confusion": {
+  "M01: called none": 1,
+  "M04: called none": 1,
+  "M04: called memory_search": 2,
+  "M05: called memory_search+memory_update": 1,
+  "M16: called none": 1,
+  "M20: called none": 2
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 0.5500000000000002
+}

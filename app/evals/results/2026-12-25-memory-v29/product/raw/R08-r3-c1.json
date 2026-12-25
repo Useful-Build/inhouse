@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, we never ship to PO boxes. If a customer has given one, ask them for a stree",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5450,
+   "cacheReadTokens": 21849,
+   "outputTokens": 88,
+   "cacheCreation1hTokens": 5450
+  },
+  "turnId": "t_t0j7wYz-NtXVeH-alBjwGg",
+  "askedAs": "eval-51728579489-1-r08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5450,
+   "cacheReadTokens": 21849,
+   "outputTokens": 88,
+   "cacheCreation1hTokens": 5450
+  },
+  "costUsd": 0.025,
+  "answer": "No, we never ship to PO boxes. If a customer has given one, ask them for a stree",
+  "toolCalls": []
+ }
+}

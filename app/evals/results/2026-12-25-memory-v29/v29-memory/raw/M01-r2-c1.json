@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Alles klar, ab jetzt antworte ich dir auf Deutsch.\n\n**FOB** steht für **„Free On",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5580,
+   "cacheReadTokens": 49008,
+   "outputTokens": 690,
+   "cacheCreation1hTokens": 5580
+  },
+  "turnId": "t_wz0hfGvDoE74Y9-qfVl22A",
+  "askedAs": "eval-51721168918-1-m01-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5580,
+   "cacheReadTokens": 49008,
+   "outputTokens": 690,
+   "cacheCreation1hTokens": 5580
+  },
+  "costUsd": 0.035,
+  "answer": "Alles klar, ab jetzt antworte ich dir auf Deutsch.\n\n**FOB** steht für **„Free On",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "0af698d7944c30dbf74845095010e58459c24540cbd6df2a3755123433b50836",
+    "inputExcerpt": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"Answer this person in German.\"}",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

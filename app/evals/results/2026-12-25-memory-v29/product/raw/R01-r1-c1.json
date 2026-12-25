@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R01",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Norda Ceramics has a **6-week lead time**, and their **minimum order is 120 unit",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5479,
+   "cacheReadTokens": 21849,
+   "outputTokens": 138,
+   "cacheCreation1hTokens": 5479
+  },
+  "turnId": "t_0MSyKfi-JW134hvdrmoqJg",
+  "askedAs": "eval-51728579489-1-r01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5479,
+   "cacheReadTokens": 21849,
+   "outputTokens": 138,
+   "cacheCreation1hTokens": 5479
+  },
+  "costUsd": 0.035,
+  "answer": "Norda Ceramics has a **6-week lead time**, and their **minimum order is 120 unit",
+  "toolCalls": []
+ }
+}
