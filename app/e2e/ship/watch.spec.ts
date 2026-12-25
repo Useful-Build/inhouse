@@ -15,16 +15,17 @@
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/watch.spec.ts --project=ship-desktop --project=ship-phone
-import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
 import { ensureFastDefault } from '../api/kit.ts'
-import { originFor, people, signInAs } from '../support/clients/real.js'
-import type { Who } from '../support/clients/real.js'
+import { people } from '../support/clients/real.js'
 import { expect, signIn, test } from '../support/test-build/index.js'
 import { settleAnimations } from '../support/settle-animations.js'
 import { pickFast } from '../support/composer.js'
+import { ready, openAs, pageFor, api, closeOpenedAfterEach } from '../support/ship.js'
 
-const phone = () => test.info().project.name === 'ship-phone'
+
+closeOpenedAfterEach()
 
 const main = (page: Page) => page.getByRole('main')
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -56,44 +57,6 @@ async function shot(page: Page, name: string) {
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
 }
 
-async function ready(page: Page) {
-  if (phone()) await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
-  else await expect(page.getByRole('button', { name: /, account and settings$/ })).toBeVisible()
-}
-
-// One browser context per person, so a second person's tab never shares the first one's sign-in header. The test's own
-// `context` and `page` are the first person; the others close after the test.
-const opened: BrowserContext[] = []
-test.afterEach(async () => { for (const c of opened.splice(0)) await c.close() })
-
-async function newContext(browser: Browser, timezoneId?: string): Promise<BrowserContext> {
-  const { viewport, hasTouch, isMobile, userAgent, deviceScaleFactor } = test.info().project.use
-  const context = await browser.newContext({ viewport, hasTouch, isMobile, userAgent, deviceScaleFactor, ...(timezoneId ? { timezoneId } : {}) })
-  opened.push(context)
-  return context
-}
-
-async function openAs(context: BrowserContext, page: Page, who: Who, hash = '') {
-  await signInAs(context, who)
-  await page.goto(`${originFor(who)}/${hash}`)
-  await ready(page)
-}
-
-/** A new tab for someone, loaded. */
-async function pageFor(browser: Browser, who: Who, hash = '', timezoneId?: string): Promise<Page> {
-  const context = await newContext(browser, timezoneId)
-  const page = await context.newPage()
-  await openAs(context, page, who, hash)
-  return page
-}
-
-/** A request from inside the page: same origin, so it carries the page's sign-in and Origin. */
-async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return page.evaluate(async ([m, p, b]) => {
-    const res = await fetch(p as string, { method: m as string, ...(b === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })
-    return { status: res.status, json: await res.json().catch(() => null) }
-  }, [method, path, body ?? null] as const)
-}
 
 /** Goes to a screen by its hash, as the sidebar's rows do (on a phone the drawer stays out of the way). */
 async function goTo(page: Page, hash: string) {

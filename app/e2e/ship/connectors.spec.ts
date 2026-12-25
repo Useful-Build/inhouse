@@ -38,8 +38,8 @@ import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 import { settleAnimations } from '../support/settle-animations.js'
 import { pickFast } from '../support/composer.js'
+import { ready, api } from '../support/ship.js'
 
-const phone = () => test.info().project.name === 'ship-phone'
 
 const main = (page: Page) => page.getByRole('main')
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -66,23 +66,10 @@ async function shot(page: Page, name: string) {
 /** Attaches a JSON value to the test report under a name. */
 const attachJson = (name: string, value: unknown) => test.info().attach(name, { body: JSON.stringify(value, null, 2), contentType: 'application/json' })
 
-async function ready(page: Page) {
-  if (phone()) await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible()
-  else await expect(page.getByRole('button', { name: /, account and settings$/ })).toBeVisible()
-}
-
 async function openAs(context: Parameters<typeof signInAs>[0], page: Page, who: Who, hash = '') {
   await signInAs(context, who)
   await page.goto(`${originFor(who)}/${hash}`)
   await ready(page)
-}
-
-/** A request from inside the page: same origin, so it carries the page's sign-in and Origin. */
-async function api(page: Page, method: string, path: string, body?: unknown): Promise<{ status: number; json: any }> {
-  return page.evaluate(async ([m, p, b]) => {
-    const res = await fetch(p as string, { method: m as string, ...(b === null ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }) })
-    return { status: res.status, json: await res.json().catch(() => null) }
-  }, [method, path, body ?? null] as const)
 }
 
 /** A read that feeds an assertion: it must answer 200 with a JSON body, so a failed read can't pass as an empty one. */
