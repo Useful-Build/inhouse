@@ -398,6 +398,13 @@ export abstract class AgentCoreState extends AgentCoreStatics {
             AND json_extract(w.json, '$.tool') = json_extract(f.json, '$.tool'))`, t.turn_id).one().n
   }
 
+  /** The actions the chat's turns asked for or were answered with, those of the turns before a question included. */
+  private askedActionsOf(t: TurnRow): string[] {
+    return this.sql.exec<{ action_id: string }>(
+      'SELECT DISTINCT p.action_id FROM ask_parts p JOIN turns a ON a.turn_id = p.turn_id WHERE a.chat_id = ? ORDER BY p.action_id', t.chat_id)
+      .toArray().map(r => r.action_id)
+  }
+
   /**
    * THE one synchronous step that stores a turn as final (`ended` or `cancelled`), on every path: finished, failed,
    * stopped, interrupted, cancelled while queued or starting (pause, stop, removal, delete), fence and watchdog
@@ -428,7 +435,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     const deferredEnd = t.deferred_json !== null && cs?.session === 'waiting' && this.waitingOf(cs)?.turnId === t.turn_id
     if (t.on_end_json !== null && !deferredEnd) {
       const onEnd = JSON.parse(t.on_end_json) as OnEnd
-      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t, this.apiErrorOf(t), this.failedReadsOf(t)) })
+      this.d.scheduler.ensure({ id: onEnd.id, kind: onEnd.kind, dueAtMs: now, payload: endPayload(t, this.apiErrorOf(t), this.failedReadsOf(t), this.askedActionsOf(t)) })
     }
     // A job's end task parked on a question makes the job wait; a person's turn that hit a limit becomes a job.
     if (t.on_end_json !== null && deferredEnd) this.jobs.parked(JSON.parse(t.on_end_json) as OnEnd)

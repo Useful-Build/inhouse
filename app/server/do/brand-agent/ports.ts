@@ -317,6 +317,11 @@ export interface TurnEndPayload {
    * they hold went unread. Absent when none had.
    */
   failedReads?: number
+  /**
+   * On a `done` end only: the actions the chat's turns asked for, or were answered with. One of them may be a card an
+   * earlier run of the same routine left waiting, which holds no row in this chat. Absent when there were none.
+   */
+  askedActions?: string[]
 }
 
 // ---------- PR 6: the P6 seams (p6-design section 14, asks 3-5) and P8 C1's person data ----------
