@@ -6,7 +6,7 @@ import type { ChatEvent } from '../../../shared/contract/runs'
 import { withFrames, withStored } from '../../state/live-words'
 import type { LiveTurn } from '../../state/live-words'
 import type { LiveFrame } from '../../agent/types'
-import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, liveKind, statusLine as lineOf } from './status'
+import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, helpersTurn, liveKind, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
 
@@ -14,12 +14,19 @@ const AT = { iso: '2026-12-10T10:00:00.000Z', ms: Date.UTC(2026, 11, 10, 10) }
 const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 const queued: ChatEvent = { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' }
 const started: ChatEvent = { type: 'turn.started', turnId: T, model: 'sonnet' }
-const step: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Reading Shopify', tool: 'mcp__shopify__orders' }
+const step: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Looking at your Shopify', tool: 'mcp__shopify__orders' }
 const view = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, 'r_Rrrrrrrrrrrrrrrrrrrrrr'), emptyView())
 const frames = (t: LiveTurn | undefined, ...f: LiveFrame[]) => withFrames(t, f)
 /** The line from the chat's live turn, by way of the kind the screen follows. */
 const statusLine = (answering: boolean, v: ChatView, live: LiveTurn | undefined, acked: boolean) => lineOf(answering, v, liveKind(v, live), acked)
 const state = (s: 'thinking' | 'writing'): LiveFrame => ({ kind: 'state', turnId: T, state: s })
+
+test("a turn's helpers take the line only while it says the run's own state", () => {
+  const shown = (['starting', 'thinking', 'step', 'writing', 'held', 'waiting'] as const).filter(kind => helpersTurn({ kind, text: 'x' }))
+  expect(shown).toEqual(['thinking', 'step', 'writing'])
+  expect(helpersTurn({ kind: 'words' })).toBe(false)
+  expect(helpersTurn(null)).toBe(false)
+})
 
 describe('statusLine', () => {
   test('nothing before the server takes the send, then Starting until the run says more; nothing once not answering', () => {
@@ -35,7 +42,7 @@ describe('statusLine', () => {
     expect(statusLine(true, v, live, true)).toEqual({ kind: 'thinking', text: THINKING })
     v = reduce(v, step, AT)
     live = withStored(live, step).turn
-    expect(statusLine(true, v, live, true)).toEqual({ kind: 'step', text: 'Reading Shopify' })
+    expect(statusLine(true, v, live, true)).toEqual({ kind: 'step', text: 'Looking at your Shopify' })
     live = frames(live, state('thinking'))
     expect(statusLine(true, v, live, true)).toEqual({ kind: 'thinking', text: THINKING })
   })

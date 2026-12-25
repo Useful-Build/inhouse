@@ -4,6 +4,7 @@ import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { settleAnimations } from './support/settle-animations.js'
+import { sendFromToday } from './support/today-ask.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -120,7 +121,7 @@ test('Composer: a multi-line question grows the field and keeps its lines; Send 
   await field.fill('And last month?')
 
   await stop.click()
-  await expect(page.getByText('You stopped your Inhouse agent. Nothing was changed.')).toBeVisible()
+  await expect(page.getByText('You stopped your Inhouse agent.', { exact: true })).toBeVisible()
   await expect(stop).toHaveCount(0)
   await expect(composer(page).getByRole('button', { name: 'Send' })).toBeEnabled()
   await page.clock.runFor(30_000)
@@ -281,7 +282,7 @@ test('Composer: each chat keeps its own draft and files, Today keeps its own, se
   await side(page).getByRole('button', { name: 'Today', exact: true }).click()
   await expect(todayField(page)).toHaveValue('Draft on Today')
   await expect(composer(page).getByRole('button', { name: 'Remove today-note.txt' })).toBeVisible()
-  await todayField(page).press('Enter')
+  await sendFromToday(page, () => todayField(page).press('Enter'))
   const sent = page.locator('main [data-chat-msg]').filter({ hasText: 'Draft on Today' })
   await expect(sent).toContainText('today-note.txt')
   await expect(chatField(page)).toHaveValue('')

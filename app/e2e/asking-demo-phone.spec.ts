@@ -35,11 +35,11 @@ async function fits(page: Page, selector: string) {
 for (const theme of ['light', 'dark'] as const) {
   test(`the ask cards fit a phone in their chat; Always allow lands on Auto-approvals, and Remove takes it away (${theme})`, async ({ page }) => {
     await start(page, '#/chats/order-tags', theme)
-    await expect(cardOf(page, WHOLESALE).locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
-    // Stage 2 A4 (design 4B): the line saying what Always allow covers wraps inside the card at phone width.
-    const always = cardOf(page, WHOLESALE).locator('[data-card-always]')
+    await expect(cardOf(page, WHOLESALE).locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
+    // The caption saying what Always allow covers wraps inside the card at phone width.
+    const always = cardOf(page, WHOLESALE).locator('[data-card-caption]')
     await expect(always).toHaveText('Always allow covers tagging orders “Wholesale”, up to 50 a day, 5 orders at a time. Other tags still ask.')
-    await fits(page, '[data-action-card] [data-card-always]')
+    await fits(page, '[data-action-card] [data-card-caption]')
     await fits(page, '[data-action-card]')
     await checked(page, `demo-asks-chat-phone-${theme}`)
 

@@ -1,0 +1,34 @@
+{
+  "id": "RK2",
+  "arm": "after",
+  "rep": 3,
+  "text": "Google brand search leads November at 6.3 ROAS, and Pinterest is last at 1.1.\n\n```chart\ntype: bar\nhorizontal: true\ntitle: Google brand search led November ROAS at 6.3; Pinterest trailed at 1.1\nunit: ROAS\nsource: Figures you provided, November 2026\ncampaign,ROAS\nGoogle brand search,6.3\nMeta retargeting,4.8\nGoogle Shopping,3.9\nTikTok spark ads,2.2\nMeta prospecting,1.7\nPinterest,1.1\n```\n\n| Rank | Campaign | ROAS |\n|---|---|---|\n| 1 | Google brand search | 6.3 |\n| 2 | Meta retargeting | 4.8 |\n| 3 | Google Shopping | 3.9 |\n| 4 | TikTok spark ads | 2.2 |\n| 5 | Meta prospecting | 1.7 |\n| 6 | Pinterest | 1.1 |\n\n- **Top tier:** brand search, retargeting and Shopping all return $3.90 or more per $1 spent. Brand search and retargeting mostly reach people who already know you, so their high ROAS partly reflects that.\n- **Weakest:** Pinterest returns only about $1.10 per $1. Once product costs are counted, that's likely at or below break-even.\n- **Prospecting:** Meta prospecting (1.7) and TikTok (2.2) are the channels bringing in new customers. Lower ROAS is expected there, but they're worth watching against your margin.\n\nI ranked these from the numbers you gave me and didn't pull them from the ad platforms, so I haven't verified them. Spend per campaign wasn't included either, so I can't say how much of the budget sits in the weaker campaigns.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 700,
+    "cache_read_input_tokens": 5485,
+    "output_tokens": 588,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 700,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0093721,
+  "ms": 4410,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

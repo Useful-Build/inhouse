@@ -23,11 +23,11 @@ import { describe, expect, it } from 'vitest'
 import { mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
 import type { FakeSlackWeb } from '../../test/upstreams/slack/server'
 import { signInSlack, slackWorld } from '../connectors/slack/testing/kit'
-import type { CallerScope, HubResult } from '../index/contract'
-import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withoutFixed } from '../connectors/mcp/manifests/index'
+import { SYNC_JOB, type CallerScope, type HubResult } from '../index/contract'
+import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withWords, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
-import { prepareConnection } from './gateway'
+import { listConnections, prepareConnection } from './gateway'
 import { connectionReads, READ_CALL, READ_TOOLS, refusedArgOf } from './read'
 import { buildRegistry, callReadyTool, type ReadyGatewayDeps } from '../registry/registry'
 import { preparedRecord, type ConnectionRecord } from './record'
@@ -267,6 +267,32 @@ describe('Slack connected on the runtime model', () => {
     expect(reached(slack, 'slack_read_channel')[0]!.args).toEqual({ channel_id: 'C0TEST0001', limit: 25, response_format: 'concise' })
   })
 
+  it('a channel search sent as `query` or as one string reaches Slack as keywords', async () => {
+    const { w, slack } = await connect([])
+    for (const args of [{ query: 'ops' }, { keywords: 'ops' }, { keywords: ['ops'] }]) {
+      expect(must(await read(w, 'slack_search_channels', args))).not.toHaveProperty('isError')
+    }
+    expect(reached(slack, 'slack_search_channels').map(c => c.args.keywords)).toEqual([['ops'], ['ops'], ['ops']])
+    expect(codeOf(await read(w, 'slack_search_channels', { query: 'ops', keywords: ['ops'] }))).toBe('invalid_args')
+  })
+
+  test.prop([fc.array(fc.stringMatching(/^[a-z]{1,8}$/), { maxLength: 4 })])(
+    'the words are reshaped only where the schema declares a list and no `query`',
+    words => {
+      const sent = { query: words.join(' ') }
+      const list = { properties: { keywords: { type: 'array' } } }
+      expect(withWords(SLACK_MANIFEST, 'slack_search_channels', sent, list)).toEqual({ keywords: words })
+      for (const properties of [{ query: { type: 'string' } }, { keywords: { type: 'string' } }, { keywords: { type: 'array' }, query: {} }, {}]) {
+        expect(withWords(SLACK_MANIFEST, 'slack_search_channels', sent, { properties })).toBe(sent)
+      }
+    },
+  )
+
+  it('a quoted phrase stays one word', () => {
+    const schema = { properties: { keywords: { type: 'array' } } }
+    expect(withWords(SLACK_MANIFEST, 'slack_search_public', { keywords: '"fern mug" late' }, schema)).toEqual({ keywords: ['"fern mug"', 'late'] })
+  })
+
   it('a DM\'s or a user\'s id never reaches Slack on a read', async () => {
     const { w, slack } = await connect([])
     for (const id of ['D0TEST0001', 'U0TEST0001', 'W0TEST0001']) {
@@ -444,6 +470,28 @@ describe('Slack connected on the runtime model', () => {
     w.policies = []
     expect(await reads()).not.toContain(PRIVATE)
     expect(await reads()).toContain('teamslack_slack_search_public')
+  })
+
+  it('a search stored as Needs approval by a list before its review counted is a read again after the turn-start sync, with no Admin; one an Admin set to ask still asks', async () => {
+    const { w } = await connect([])
+    const r = record(w)
+    const reads = async () => (must(await w.deps().object(ID).connectionOp(ID, READ_TOOLS, {})) as { tools: { hubName: string }[] }).tools.map(t => t.hubName)
+    // As an older list left the record: the search `added`, the user search on an Admin's own Ask each time.
+    w.store(ID).put('record', {
+      ...r,
+      tools: r.tools.map(t => (t.name === 'slack_search_public' ? { ...t, mode: 'ask', added: true } : t.name === 'slack_search_users' ? { ...t, mode: 'ask' } : t)),
+      list: { ...r.list!, fetchedAtMs: w.clock.ms - r.list!.ttlMs - 1 },
+    } satisfies ConnectionRecord)
+    w.evict(ID)
+    expect(await reads()).not.toContain('teamslack_slack_search_public')
+    must(await listConnections(w.deps(), { kind: 'server', job: SYNC_JOB, requestId: 'req-sync' }))
+    expect(modes(w)).toMatchObject({ slack_search_public: 'read', slack_search_users: 'ask', slack_send_message: 'ask' })
+    expect(await reads()).toContain('teamslack_slack_search_public')
+    // Settled: the next sync, its list stale again, asks Slack nothing more.
+    const listed = record(w).list!.fetchedAtMs
+    w.clock.ms += record(w).list!.ttlMs + 1
+    must(await listConnections(w.deps(), { kind: 'server', job: SYNC_JOB, requestId: 'req-sync' }))
+    expect(record(w).list!.fetchedAtMs).toBe(listed)
   })
 
   it('a sign-in again without the policy never stores a tool the manifest hides, though Slack lists it', async () => {

@@ -67,22 +67,50 @@ export interface At {
 }
 
 /**
- * The listed files as one table. `?` slots: none. Members' names only while they have one (a pseudonymised member has
- * none). An output of a chat the system owns (`m_system`) is a routine run's.
+ * The listed chat outputs in `from`, which joins `chat_files f`, `chats c` and `library_marks m`. Members' names only
+ * while they have one (a pseudonymised member has none). An output of a chat the system owns (`m_system`) is a routine run's.
  */
-const LISTED = `
-  SELECT x.*, COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms FROM (
-    SELECT 'chat' AS source, f.id AS id, f.name AS name, f.content_type AS content_type, f.bytes AS bytes,
-      f.created_at_ms AS at_ms, f.r2_key AS r2_key, f.chat_id AS chat_id, c.owner_id AS owner_id, COALESCE(c.custom_title, c.title) AS chat_title,
-      CASE WHEN c.deleted_at_ms IS NULL THEN 0 ELSE 1 END AS chat_deleted, NULL AS created_by,
-      (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name, f.sha256 AS sha256
-    FROM chat_files f JOIN chats c ON c.id = f.chat_id
-    WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL
-    UNION ALL
-    SELECT 'upload', u.id, u.name, u.content_type, u.bytes, u.created_at_ms, u.r2_key, NULL, NULL, NULL, NULL, u.created_by,
-      (SELECT p.name FROM members p WHERE p.id = u.created_by AND p.pseudonymised_at_ms IS NULL), u.sha256
-    FROM library_uploads u WHERE u.state = 'saved'
-  ) x LEFT JOIN library_marks m ON m.file_id = x.id AND m.source = x.source`
+const outputs = (from: string) => `
+  SELECT 'chat' AS source, f.id AS id, f.name AS name, f.content_type AS content_type, f.bytes AS bytes,
+    f.created_at_ms AS at_ms, f.r2_key AS r2_key, f.chat_id AS chat_id, c.owner_id AS owner_id, COALESCE(c.custom_title, c.title) AS chat_title,
+    CASE WHEN c.deleted_at_ms IS NULL THEN 0 ELSE 1 END AS chat_deleted, NULL AS created_by,
+    (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name, f.sha256 AS sha256,
+    COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms
+  FROM ${from}
+  WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL`
+/** The listed team uploads in `from`, which joins `library_uploads u` and `library_marks m`: the same columns. */
+const uploads = (from: string) => `
+  SELECT 'upload' AS source, u.id AS id, u.name AS name, u.content_type AS content_type, u.bytes AS bytes,
+    u.created_at_ms AS at_ms, u.r2_key AS r2_key, NULL AS chat_id, NULL AS owner_id, NULL AS chat_title,
+    NULL AS chat_deleted, u.created_by AS created_by,
+    (SELECT p.name FROM members p WHERE p.id = u.created_by AND p.pseudonymised_at_ms IS NULL) AS person_name, u.sha256 AS sha256,
+    COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms
+  FROM ${from}
+  WHERE u.state = 'saved'`
+// `CROSS JOIN` keeps SQLite reading the first table first (https://www.sqlite.org/optoverview.html, "manual control of
+// query plans using CROSS JOIN"): a page's order comes from that table's index.
+const LISTED_CHAT = outputs("chat_files f CROSS JOIN chats c ON c.id = f.chat_id LEFT JOIN library_marks m ON m.file_id = f.id AND m.source = 'chat'")
+const LISTED_UPLOADS = uploads("library_uploads u LEFT JOIN library_marks m ON m.file_id = u.id AND m.source = 'upload'")
+/** The listed files as one table. `?` slots: none. */
+const LISTED = `${LISTED_CHAT} UNION ALL ${LISTED_UPLOADS}`
+
+/**
+ * A page of the live files, or of the deleted ones: `?1` and `?2` are the cursor's time and id, `?3` the limit. Each
+ * half stops at the limit by itself, off an index in the page's own order (0240, 0951), so a page reads about a page of
+ * rows however many files the brand has. The plans are pinned in store.test.ts.
+ */
+const half = (listed: string, only: string, atMs: string, id: string) =>
+  `SELECT * FROM (${listed} AND ${only} AND (${atMs}, ${id}) < (?1, ?2) ORDER BY ${atMs} DESC, ${id} DESC LIMIT ?3)`
+const LIVE = 'm.deleted_at_ms IS NULL'
+const LIVE_PAGE = `${half(LISTED_CHAT, LIVE, 'f.created_at_ms', 'f.id')} UNION ALL ${half(LISTED_UPLOADS, LIVE, 'u.created_at_ms', 'u.id')}
+  ORDER BY at_ms DESC, id DESC LIMIT ?3`
+const DELETED_CHAT = outputs('library_marks m CROSS JOIN chat_files f ON f.id = m.file_id CROSS JOIN chats c ON c.id = f.chat_id')
+const DELETED_UPLOADS = uploads('library_marks m CROSS JOIN library_uploads u ON u.id = m.file_id')
+const gone = (source: LibraryRow['source']) => `m.source = '${source}' AND m.deleted_at_ms IS NOT NULL`
+const DELETED_PAGE = `${half(DELETED_CHAT, gone('chat'), 'm.deleted_at_ms', 'm.file_id')} UNION ALL ${half(DELETED_UPLOADS, gone('upload'), 'm.deleted_at_ms', 'm.file_id')}
+  ORDER BY deleted_at_ms DESC, id DESC LIMIT ?3`
+/** The first page's cursor: past every time there is. */
+const START = { atMs: Number.MAX_SAFE_INTEGER, id: '' }
 
 /**
  * Holds while a file is still what `live` returned: listed, not deleted, at the same revision (a copy into a chat is
@@ -176,17 +204,22 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
   }
 
   return {
-    /** A page of listed files, newest first (ties by id), live ones or deleted ones only. */
+    /** A page of live files, newest first, or of deleted ones, last deleted first (ties by id). */
     async page(q: { deleted: boolean; limit: number; before: { atMs: number; id: string } | null }): Promise<{ rows: LibraryRow[]; last: { atMs: number; id: string } | null }> {
-      const b = q.before
-      const found = await all<LibraryRow>(db, stmt(
-        `SELECT * FROM (${LISTED}) WHERE (deleted_at_ms IS NOT NULL) = ?
-          AND (? IS NULL OR at_ms < ? OR (at_ms = ? AND id < ?)) ORDER BY at_ms DESC, id DESC LIMIT ?`,
-        q.deleted ? 1 : 0, b?.atMs ?? null, b?.atMs ?? null, b?.atMs ?? null, b?.id ?? null, q.limit + 1,
-      ))
+      const key = q.deleted ? 'deleted_at_ms' : 'at_ms'
+      const before = q.before ?? START
+      const found = await all<LibraryRow>(db, stmt(q.deleted ? DELETED_PAGE : LIVE_PAGE, before.atMs, before.id, q.limit + 1))
       const rows = found.slice(0, q.limit)
       const lastRow = rows[rows.length - 1]
-      return { rows, last: found.length > q.limit && lastRow ? { atMs: lastRow.at_ms, id: lastRow.id } : null }
+      return { rows, last: found.length > q.limit && lastRow ? { atMs: lastRow[key]!, id: lastRow.id } : null }
+    },
+
+    /** The listed files with these ids (deleted or not), by id: an id the Library doesn't list is absent. */
+    byIds: resolve,
+    /** The ids among these whose delete this member made: deleted now, by them (not one a teammate deleted). */
+    async deletedBy(ids: readonly string[], memberId: string): Promise<Set<string>> {
+      const rows = await all<{ file_id: string }>(db, stmt('SELECT file_id FROM library_marks WHERE deleted_at_ms IS NOT NULL AND deleted_by = ? AND file_id IN (SELECT value FROM json_each(?))', memberId, JSON.stringify(ids)))
+      return new Set(rows.map(r => r.file_id))
     },
 
     /** One listed file (deleted or not), or null. */
@@ -245,9 +278,9 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       return { rows: hits, capped: hits.length < q.limit && more }
     },
 
-    /** A file's bytes with their stored size, or null when R2 has none. */
-    async readObject(row: Pick<LibraryRow, 'r2_key'>): Promise<{ body: ReadableStream; size: number } | null> {
-      const o = await storage('R2', () => bucket.get(row.r2_key))
+    /** A file's bytes (only `range` of them, when given) with the whole object's stored size, or null when R2 has none. */
+    async readObject(row: Pick<LibraryRow, 'r2_key'>, range?: { offset: number; length: number }): Promise<{ body: ReadableStream; size: number } | null> {
+      const o = await storage('R2', () => bucket.get(row.r2_key, range ? { range } : undefined))
       return o ? { body: o.body, size: o.size } : null
     },
 

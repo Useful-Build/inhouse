@@ -1,0 +1,18 @@
+// Why the hub refused a Shopify write after reading what the store has now. Each is `upstream_rejected` with that detail,
+// which `hubError` (hub/index/errors.ts) puts after the code's fixed text. Nothing was sent.
+// - a product setting (hub/packs/ecommerce-shopify/write/ops/product.ts): `already` (it has the value asked for) or
+//   `changed` (it is neither that nor the value the write starts from);
+// - an order's hold (ops/order-hold.ts): `already_held`, `nothing_to_hold` (all of it shipped or was cancelled),
+//   `cannot_hold` (Shopify doesn't let the rest be held now) or, for a release, `no_hold` (none that Inhouse placed);
+// - a refund with a restock (ops/refund-create.ts): `shipping_changed` (a line has shipped, or hasn't, against what was
+//   approved for it) or `restock_part_fulfilled` (a line has units that shipped and units that didn't);
+// - a stock change (ops/inventory.ts): `stock_not_editable` (Shopify doesn't let apps change that item's stock).
+// No imports: the server and the hub's own tests (hub/outbox-entry/shopify-product.test.ts and shopify-order-hold.test.ts,
+// which drive the hub's real answers through this) share it.
+export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable'] as const
+export type SettingRefusal = (typeof SETTING_REFUSALS)[number]
+const PREFIX = 'upstream rejected the request: '
+
+/** Which one, or null for any other answer. */
+export const settingRefusalOf = (code: string, message: string | undefined): SettingRefusal | null =>
+  code === 'upstream_rejected' ? SETTING_REFUSALS.find(r => message === PREFIX + r) ?? null : null

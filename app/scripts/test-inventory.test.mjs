@@ -179,6 +179,18 @@ describe('the command line', () => {
     expect(JSON.parse(readFileSync(out, 'utf8')).tests).toEqual([{ project: 'node', file: 'a.test.ts', title: 'x', status: 'listed' }])
     expect(run('check', put('r.json', inv([['node', 'a.test.ts', 'x']])), '--collected', out, '--require', 'node').code).toBe(0)
   })
+  test('normalize puts a suite\'s shards back together, and a shard that never reported fails by name', () => {
+    const one = put('shard-1.json', inv([['node', 'a.test.ts', 'x'], ['server', 's.test.ts', 'row 1', 'failed']]))
+    const two = put('shard-2.json', { ...inv([['node', 'b.test.ts', 'y', 'skipped', 'later']]), errors: ['boom'] })
+    const out = path.join(dir, 'shards.json')
+    expect(run('normalize', one, two, '--out', out).code).toBe(0)
+    const whole = JSON.parse(readFileSync(out, 'utf8'))
+    expect(whole.tests.map(t => `${t.file} ${t.title} ${t.status}`)).toEqual(['a.test.ts x passed', 's.test.ts row 1 failed', 'b.test.ts y skipped'])
+    expect(whole.errors).toEqual(['boom'])
+    const r = run('normalize', one, path.join(dir, 'shard-3.json'), '--out', out)
+    expect(r.code).toBe(2)
+    expect(r.out).toContain('shard-3.json')
+  })
   test('compare --alias renames a project on both sides (an A/B that moves files to server-pure)', () => {
     const before = put('ab-before.json', inv([['server', 's.test.ts', 'x'], ['node', 'n.test.ts', 'y']]))
     const after = put('ab-after.json', inv([['server-pure', 's.test.ts', 'x'], ['node', 'n.test.ts', 'y']]))

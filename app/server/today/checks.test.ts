@@ -12,12 +12,13 @@
 import fc from 'fast-check'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { ToolInfo } from '../../hub/index/contract.ts'
 import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
 import { endTaskId } from '../routines/keys.ts'
 import { routineEnd } from '../routines/end.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
+import { quietStock } from '../stock/testing/support.ts'
+import { SHOPIFY, storeCalls } from './test-kit.ts'
 import { itemId } from './ids.ts'
 import { todayStore } from './store.ts'
 
@@ -26,12 +27,11 @@ const ROUTINE = 'routine-morning-check'
 const DAY = '2026-06-01' // a Monday: 06:00, 13:00 and 18:00 in New York (the default zone)
 const at = (iso: string) => Date.parse(iso)
 const MEMBER = 'm_checks_member'
-const SHOPIFY = { listTools: async () => ({ ok: true as const, value: [{ name: 'orders_list', connector: 'shopify', description: 'x', inputSchema: {} } satisfies ToolInfo] }) }
 
-/** The tests' names for five kinds, and the store areas each is read from (the plan's rule 4 list, written again here). */
+/** The tests' names for the kinds the model reports (low stock is the server's own, server/stock/check.test.ts), and the store areas each is read from (the plan's rule 4 list, written again here). */
 const KIND = {
   a: ['late-orders', 'Orders', ['orders']], b: ['oversold', 'Stock', ['products', 'inventory']], c: ['refund-spike', 'Money', ['refunds']],
-  d: ['low-stock', 'Stock', ['orders', 'products', 'inventory']], e: ['open-returns', 'Orders', ['returns', 'orders']], f: ['unpaid-orders', 'Money', ['orders']],
+  e: ['open-returns', 'Orders', ['returns', 'orders']], f: ['unpaid-orders', 'Money', ['orders']],
   g: ['returns-not-restocked', 'Stock', ['returns', 'inventory']], h: ['out-of-stock', 'Stock', ['orders', 'products', 'inventory']],
 } as const
 type Name = keyof typeof KIND
@@ -39,7 +39,7 @@ const NAMES = Object.keys(KIND) as Name[]
 const AREAS = ['orders', 'products', 'inventory', 'refunds', 'returns'] as const
 const RED = '#b23c22'
 const AMBER = '#b97a14'
-const SEV = { a: RED, b: RED, c: RED, d: AMBER, e: AMBER, f: AMBER, g: AMBER, h: RED } as const
+const SEV = { a: RED, b: RED, c: RED, e: AMBER, f: AMBER, g: AMBER, h: RED } as const
 const item = (name: Name, run: number, sev: string = SEV[name]) => ({
   key: KIND[name][0], sev, area: KIND[name][1], title: `Title of ${name}`, sub: `seen by run ${run}`, cost: null, costNote: '', next: 'Look at it',
   found: [], sources: [{ n: '#1001', text: 'x' }], since: null,
@@ -58,14 +58,15 @@ async function addSlot(time: string, claimedIso: string, localDate = DAY) {
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
      VALUES (?, ?, 'scheduled', ?, ?, 'America/New_York', ?, ?, 'started', ?, ?, 'p', '{}', 1, 'm_system', ?, ?)`,
   ).bind(key, ROUTINE, localDate, time, claimed, claimed + 600_000, `rc_checks${id}`, `rs_checks${id}`, claimed, turnId).run()
-  await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, 0, ?, 'm_system', 'pre', 'mcp__apps__orders_list', 'allow', 1, 'x', 1)").bind(turnId, `rc_checks${id}`).run()
+  await storeCalls(turnId, `rc_checks${id}`)
+  await quietStock(claimed)
   return { key, turnId, runId: `r_checks_${id}`, claimed }
 }
 type Slot = Awaited<ReturnType<typeof addSlot>>
 const deliver = (s: Slot, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
+  return routineEnd(task, { nowMs, env: { DB: db, HUB: SHOPIFY, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }) } } as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
 }
 type Run = { kind: 'complete' | 'incomplete' | 'failed' | 'invalid'; found: Name[]; gaps: (typeof AREAS)[number][] }
 async function runAt(i: number, r: Run): Promise<Slot> {
@@ -89,6 +90,8 @@ beforeEach(async () => {
     db.prepare('DELETE FROM today_aside'), db.prepare('DELETE FROM today_items'), db.prepare('DELETE FROM tool_calls'), db.prepare('DELETE FROM routine_slots'),
     db.prepare('DELETE FROM activity_lines'), db.prepare('DELETE FROM notice_reads'), db.prepare('DELETE FROM notices'),
     db.prepare('UPDATE routines SET enabled = 1, deleted_at_ms = NULL WHERE id = ?').bind(ROUTINE),
+    // These cases are written for a day of 06:00, 13:00 and 18:00 runs: the seeded times are the migration test's.
+    db.prepare("UPDATE routines SET hour = 6, minute = 0, more_times = '13:00,18:00', catch_up_within_min = 240 WHERE id = ?").bind(ROUTINE),
     db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'person', 'member', 'active', 'Name of member', 1)").bind(MEMBER),
   ])
 })
@@ -160,6 +163,56 @@ describe('rules 5 and 6: a failed later run changes nothing; set-asides hold for
   })
 })
 
+describe('a card that turns urgent after it was set aside', () => {
+  it('is back when a later run finds it red, and still there after the next one does; set aside again, it stays away though the next run finds it red once more', async () => {
+    const found = async (time: string, sev: string) => {
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await deliver(s, { coverage: 'complete', gaps: [], items: [item('a', 0, sev), item('g', 0)] }, s.claimed + 180_000)
+    }
+    const today = async (time: string) => {
+      const t = await read(`2026-06-01T${time}:00-04:00`)
+      return { listed: t.items.map(p => nameOfTitle(p.title)), handled: t.handled.map(h => nameOfTitle(h.item.title)), rev: t.aside[await idOf('a')]?.rev ?? 0 }
+    }
+    const dismiss = async (time: string, ifRev: number) => todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev }, { actorId: MEMBER, requestId: `r-${time}`, nowMs: at(`2026-06-01T${time}:00-04:00`) })
+    await found('06:00', AMBER)
+    expect(await dismiss('07:00', 0)).toHaveProperty('ok')
+    await found('08:00', AMBER)
+    expect(await today('09:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 1 })
+    await found('10:00', RED)
+    const back = await today('11:00')
+    expect(back).toEqual({ listed: expect.arrayContaining(['a', 'g']) as unknown, handled: [], rev: 1 })
+    await found('11:30', RED)
+    expect(await today('11:45')).toEqual(back)
+    expect(await dismiss('12:00', back.rev)).toHaveProperty('ok')
+    await found('13:00', RED)
+    expect(await today('14:00')).toEqual({ listed: ['g'], handled: ['a'], rev: 2 })
+  })
+
+  /** 06:00 finds the late orders amber and they're dismissed; 10:00 finds them red, so they're back. */
+  async function backAt10() {
+    const check = async (time: string, structured: unknown) => {
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await deliver(s, structured, s.claimed + 180_000)
+      return shownNames(`2026-06-01T${time.slice(0, 2)}:50:00-04:00`)
+    }
+    const late = (sev: string) => ({ coverage: 'complete', gaps: [], items: [item('a', 0, sev), item('g', 0)] })
+    await check('06:00', late(AMBER))
+    expect(await todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev: 0 }, { actorId: MEMBER, requestId: 'r1', nowMs: at('2026-06-01T07:00:00-04:00') })).toHaveProperty('ok')
+    expect((await check('10:00', late(RED))).sort()).toEqual(['a', 'g'])
+    return { check, late }
+  }
+
+  it('goes away again when a later run finds it amber', async () => {
+    const { check, late } = await backAt10()
+    expect(await check('13:00', late(AMBER))).toEqual(['g'])
+  })
+
+  it("stays when a later run can't read its area", async () => {
+    const { check } = await backAt10()
+    expect((await check('13:00', { coverage: 'incomplete', gaps: ['orders'], items: [item('g', 0)] })).sort()).toEqual(['a', 'g'])
+  })
+})
+
 describe('overlapping runs: the one claimed later wins', () => {
   it('a Run now claimed after the 06:00 ends first: it is the first find; the 06:00 ending behind it rings nothing and shows nothing', async () => {
     const early = await addSlot('06:00', '2026-06-01T10:00:00Z')
@@ -209,10 +262,12 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
       // The oracle, from the rules in words: one stored row per kind and day, which a run claimed later takes over; an
       // incomplete run takes the unread kinds' rows from the newest valid run claimed before it; Today lists the rows of
       // the newest-claimed valid run; the bell rings for ids not stored yet unless a newer-claimed valid run already ended.
+      // A card set aside stays hidden until a later check turns it from amber to red, and again if one turns it back.
       const rows = new Map<Name, { slot: number; first: number; sev: string }>()
       const ended: number[] = [] // valid runs, in the order they ended
       const bell: (readonly [string, number])[] = []
       const hidden = new Set<Name>()
+      const back = new Set<Name>() // red since it turned, so shown though it was set aside
       const slots = await Promise.all(day.runs.map((_, i) => addSlot(TIMES[i][0], TIMES[i][1])))
       let endMs = 0
       for (const [j, i] of day.ends.entries()) {
@@ -230,6 +285,8 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
           if (fresh.length > 0) bell.push([ended.some(k => k < i) ? 'check_found_later' : 'morning_check_found', fresh.length])
           for (const [x, it] of r.found.map((x, n) => [x, items[n]] as const)) {
             const row = rows.get(x)
+            if (it.sev !== RED) back.delete(x)
+            else if (row !== undefined && row.sev !== RED) back.add(x)
             if (row === undefined) rows.set(x, { slot: i, first: i, sev: it.sev })
             else if (i > row.slot) rows.set(x, { ...row, slot: i, sev: it.sev })
           }
@@ -245,6 +302,7 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
           const res = await todayStore({ db }).setAside({ id: await idOf(aside.name), reason: aside.reason, ifRev: 0 }, { actorId: MEMBER, requestId: `req-${j}`, nowMs: endMs + 30_000 })
           expect('ok' in res).toBe(true)
           hidden.add(aside.name)
+          back.delete(aside.name)
         }
       }
       const shownSlot = Math.max(-1, ...ended)
@@ -252,7 +310,7 @@ describe('the model: a random day of 1 to 3 runs against the oracle', () => {
       const t = await read('2026-06-01T23:30:00Z')
       const items = t.items.filter(p => !p.id.startsWith('p_check_'))
       const names = items.map(p => nameOfTitle(p.title))
-      const want = NAMES.filter(x => rows.get(x)?.slot === shownSlot && !hidden.has(x))
+      const want = NAMES.filter(x => rows.get(x)?.slot === shownSlot && (!hidden.has(x) || back.has(x)))
       expect(new Set(names).size).toBe(names.length)
       expect([...names].sort()).toEqual(want)
       for (const p of items) {

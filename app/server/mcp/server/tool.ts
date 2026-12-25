@@ -2,9 +2,11 @@
 // runs as the run's person only (`memberId` from the run token's grant, never from the arguments).
 import type { KeyedBucket } from '../../db/r2-keys.ts'
 import type { z } from 'zod'
-import type { RoutineCard } from '../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
+import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
+import type { CheckOffDoor } from '../tools/routines/check-off.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
 export interface ToolScope {
@@ -24,6 +26,8 @@ export interface ToolScope {
   connectionsOff?: readonly string[]
   /** The turn is the person's own message in their chat, no job's step (the run's grant). Absent: anything else. */
   personAsking?: true
+  /** Others read this chat (slack/shared.ts): a tool uses and shows only what's the whole team's or this chat's. */
+  othersRead?: true
 }
 
 /** An MCP `CallToolResult` (2025-11-25): text the model reads, the same data as `structuredContent`, `isError` on a refusal. */
@@ -33,7 +37,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 23 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find` and the two Library tools); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 28 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back` and the three supply tools); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -42,9 +46,31 @@ export const INHOUSE_TOOL_NAMES = [
   'history_search', 'history_read',
   'notification_send', 'member_find',
   'skill_save',
-  'library_search', 'library_get',
+  'library_search', 'library_get', 'library_delete',
+  'check_back',
+  'supply_get', 'supply_save', 'purchase_order_close',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
+
+/**
+ * What each tool may do in a chat others read. `team`: it only ever gives the team's own things. `narrowed`: its handler
+ * leaves out what's the person's alone (`ToolScope.othersRead`). `refused`: all it gives or keeps is theirs. A new tool is
+ * decided here first.
+ */
+export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'refused'> = {
+  memory_search: 'narrowed', memory_save: 'narrowed', memory_update: 'narrowed', memory_forget: 'narrowed', memory_list: 'narrowed',
+  approval_request: 'team', approval_get: 'narrowed', approval_list: 'narrowed', approval_withdraw: 'narrowed',
+  question_ask: 'team', connect_propose: 'team',
+  // A routine runs in a task of its own, as its maker and with their connections, so none is made, changed or run from here.
+  routine_create: 'refused', routine_list: 'narrowed', routine_update: 'refused', routine_delete: 'refused', routine_run_now: 'refused',
+  history_search: 'refused', history_read: 'refused',
+  notification_send: 'team', member_find: 'team',
+  skill_save: 'refused',
+  library_search: 'team', library_get: 'team', library_delete: 'team',
+  check_back: 'team',
+  // The plan, the supply facts and the team's rules are the team's, the same for every member.
+  supply_get: 'team', supply_save: 'team', purchase_order_close: 'team',
+}
 
 /** What a handler gets besides its arguments: the Worker's bindings it reads through (each area opens its own store). */
 export interface ToolDeps {
@@ -57,6 +83,16 @@ export interface ToolDeps {
   bucket?: KeyedBucket
   // A routine the agent made or changed: its card in the asking turn (the egress's BrandAgent hop). Absent: no card.
   routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
+  // A team rule the agent proposed: its card in the asking turn, as `routineCard`. Absent: no card.
+  ruleCard?: (scope: ToolScope, rule: ProposedRule) => Promise<void>
+  // check_back's hop to the turn's BrandAgent, which owns the chat's one check-back. Absent: the tool says it isn't available.
+  checkBack?: (scope: ToolScope, ask: CheckBackAsk) => Promise<CheckBackAnswer>
+  // Whether the answer to this chat's question may still act: false once the person stopped its task, or the turn that
+  // takes it in (the egress's BrandAgent hop). Absent: a tool that gives an answer, or does what one allowed, throws.
+  answerStands?: (scope: ToolScope, questionId: string) => Promise<boolean>
+  // The one brand setting a tool may change, the tools the store check leaves out, and nothing else of the settings.
+  // Absent: that change throws.
+  checkOff?: CheckOffDoor
 }
 
 /**
@@ -84,6 +120,26 @@ export function answer(text: string, data: Record<string, unknown>): ToolResult 
 export function refusal(error: string, text: string): ToolResult {
   return { content: [{ type: 'text', text }], structuredContent: { error, message: text }, isError: true }
 }
+
+/** The connection whose own answer a tool's result carries (never on the wire): the egress captures its tokens as that connection's. */
+const resultSources = new WeakMap<ToolResult, string>()
+/** `result`, marked as carrying `accountId`'s own answer. */
+export function fromConnection(result: ToolResult, accountId: string): ToolResult {
+  resultSources.set(result, accountId)
+  return result
+}
+/** The connection whose own answer `result` carries, if any. */
+export const resultSource = (result: ToolResult): string | undefined => resultSources.get(result)
+
+/** What one connection's own answer is of a result that carries several: only its tokens in `text` are that connection's. */
+export interface OwnPart { accountId: string; text: string }
+const resultParts = new WeakMap<ToolResult, readonly OwnPart[]>()
+/** `result`, marked with the parts that are a connection's own; the rest of it is nobody's, so one never takes another's data as its own. */
+export function withOwnParts(result: ToolResult, parts: readonly OwnPart[]): ToolResult {
+  resultParts.set(result, parts)
+  return result
+}
+export const ownPartsOf = (result: ToolResult): readonly OwnPart[] => resultParts.get(result) ?? []
 
 /** Types a handler's call from its own schema, then widens it for the area's map. */
 export const tool = <S extends z.ZodType>(t: ToolHandler<S>): ToolHandler => t as unknown as ToolHandler

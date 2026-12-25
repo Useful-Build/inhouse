@@ -163,9 +163,12 @@ Settings: Members and approvers
             them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one
             audit line, and the server refuses to demote or remove the last active Admin (409 `last_admin`, nothing
-            written)
+            written), and the person reads "There has to be at least one active Admin. Another Admin has to sign in
+            first."; the page lists everyone, however many people the team has ever had, so the counts and names are
+            whole (a page of the list that can't be read fails the list, with Retry)
   Covered:  e2e/page-details.spec.ts, e2e/edge-cases.spec.ts, e2e/cross-screen.spec.ts, server/api/members.test.ts,
-            server/api/routes-wired.test.ts, e2e/api/members.spec.ts
+            server/api/routes-wired.test.ts, e2e/api/members.spec.ts, src/agent/http/client.test.ts (a team of three
+            pages, the last Admin's words)
 
 Settings: Slack notifications
   Path:     Settings -> Slack notifications
@@ -178,13 +181,15 @@ Settings: Slack notifications
             list. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
             person's OK as a card unless a live grant covers that channel (then it posts at once), and goes to
-            the run person's bell while Slack posts are off (every deployable build, N2), or while Slack isn't connected
-            or no one can approve it, with the agent told it didn't go to Slack; a brand Admin marking a channel for
-            alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope
+            the run person's bell (the chat's owner; for a team routine, its creator only; the Admins for a system
+            routine) while Slack posts are off (every deployable build, N2), or while Slack isn't connected or no one can
+            approve it (with that person no longer active it's refused, and no bell gets it), with the agent told it
+            didn't go to Slack; a brand Admin marking a channel for alerts gives the brand's grant to post there (the list's API shows it on the alerts channel with its scope
             and daily limit; moving the mark off takes it back; a mark while the operation is off or Slack isn't
             connected gives none), and the server's own fixed notices (an approval is waiting: a new card; a routine
-            failed) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
-            a card's lines; once per card or run slot; nothing without an alerts channel or Slack). Stage 1 M3-C (N27):
+            failed; monthly spending reached the alert level) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
+            a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack); "Open in Inhouse" on any Slack
+            notice opens the page it names (the chat, the routine, Approvals or Activity). Stage 1 M3-C (N27):
             the list says whether posting is on (`posting`, with the daily limit a mark would give: the smaller of the
             grant's own 50 and the ceiling's daily maximum); in the product, while posting is on, the Alerts channel
             dropdown says "Marking this channel lets the agent post here without asking, up to N posts a day. Approvals,
@@ -199,11 +204,19 @@ Settings: Slack notifications
             moving or taking off the mark ends it; the list lives until a reload. A fresh demo lists #ops-alerts with
             posting on (#653), and unlisting it takes away the permissions to post there and sends a post approved but not yet
             claimed back to waiting ("The channel isn’t listed any more, so this needs your approval again.")
+            The dropdown "Morning summary" (off until an Admin picks a listed channel; the demo has it too): what it
+            posts, once a day without asking, and that it posts as Inhouse, or under the name of whoever connected Slack if
+            Inhouse can't post there, are said before the pick, and the pick asks "Post the morning summary in #<name>?".
+            It gives the brand a permission of its own for the summary alone, 1 a day, which Auto-approvals lists; None, another pick, or taking the
+            channel off the list ends it, and neither mark's permission touches the other's. While Slack posting is off
+            only None (or the current pick) is offered; when the permission ended (Slack connected again, or removed in
+            Auto-approvals) the row says it isn't posting and how to turn it back on. What it posts is in `today.md`.
   Covered:  src/screens/settings/slack-page.test.ts, src/agent/mock-actions.test.ts (the demo's unlisted channel),
             src/screens/settings/slack-disclosure.test.ts, src/agent/http/notifications.test.ts,
             server/notify-slack/routes.test.ts, server/notify-slack/send.test.ts,
             server/notify-slack/alerts-notices.test.ts, server/mcp/tools/notifications/send.test.ts,
-            server/outbox/write-safety.property.test.ts (the notice steps), e2e/api/notify-slack.spec.ts,
+            server/outbox/write-safety.property.test.ts (the notice steps), shared/notify/bound.test.ts and
+            hub/connectors/slack/delivery.test.ts (where each link goes), e2e/api/notify-slack.spec.ts,
             e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the disclosure, the question
             and the standing permission row, desktop and phone, axe in both themes),
             src/agent/mock.questions-ceiling.test.ts (the demo's disclosure, the mark and the permission it gives;
@@ -213,20 +226,43 @@ Settings: Slack notifications
 
 Settings: Team memory
   Path:     Settings -> Team memory
-  Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in a task"
-  Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin in the product
-            (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
-            an email, phone or street address always wait even when Ask is off and carry a "Has contact details" note);
-            Forget removes a line with an Undo toast and the Inhouse agent page's count follows; the switch turns off
-            (when off, rules without contact details from an active admin's chat count at once while rules from members'
-            chats and routines still wait); both survive a reload and Reset demo clears them; Add in a task opens a
-            new task holding "Remember that "
+  Selector: buttons "Forget", button "Add in a task"
+  Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin
+            (Approve and Reject side by side, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
+            an email, phone or street address carry a "Has contact details" note). A team rule changes only when an admin
+            presses Approve on the exact words, whoever proposed it: a save, a change or a retirement from any task (an
+            admin's own, a routine's, a shared Slack channel's) waits here, and the agent says who approves it, with a
+            link to this page. It can also be decided on its card in the task that proposed it (chats.md, "a proposed team
+            rule"), by the same rules. A proposed change waits beside the approved words, which count for everyone until an admin
+            decides: its row reads "Now: ..."
+            with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
+            the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page
+            says so and shows it again. A row whose words change while the page is open stays in its place and says
+            "Changed since you opened this"; the first press on it decides nothing and says what it is now. An approve
+            names the words it approved. A rule's text with a character nobody can see is refused when the agent saves it,
+            and one saved before carries a note. In a task, only whoever proposed a change, in a chat nobody else reads, can
+            replace it or take it back, and that leaves an audit line; anyone else, an admin included, hears that a
+            change waits, without its words. Each rule
+            names who last changed it and when, and the words before the last change are kept. The admins get one bell a
+            day while something waits (it opens this page and turns read once nothing does), and whoever proposed a rule
+            gets one with the decision, also when an admin's Forget settles it. No line says how often it
+            was used. The demo has one change and one retirement waiting;
+            Forget (an Admin's; a Member sees the rules with no button) removes a line at once, with an Undo toast once
+            it's saved (an undone line waits under Pending approval again), and the Inhouse agent page's count follows;
+            it survives a reload and Reset demo clears it; the page says "A team rule counts once an admin approves it."
+            and has no switch for it (a brand's older choice stays stored and changes nothing); Add in a task opens a new
+            task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
-            server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts
-  Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page
-            shows Off; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
-            store's tests prove it)
+            src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
+            server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
+            server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),
+            src/screens/settings/waiting-list.test.ts (a row that changed, a press on it),
+            src/agent/mock.memory-approval.test.ts (the demo)
+  Gaps:     no browser test opens this page from the bell or from the agent's link; the ship spec doesn't show a
+            routine's team fact waiting (the store's tests prove it); the contact check reads common formats
+            only; when an answer holds an address the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
+            so the lookup grows with the log
 
 Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Settings -> Auto-approvals (`#/settings/you-permissions`); the demo, the same page (Sam's Add
@@ -276,7 +312,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             permissions made under the old values cover nothing; only `server/permissions/ceiling.ts` writes the table.
             One-door slice 4: a connected tool's write (`mcp.tool.call`) has no row here (route 151 answers 404 for it);
             what governs it is the tool an Admin confirmed as a write at its pinned hash, its exact per-call OK, the
-            leak rule and Pause. In the demo the page is the same: seven operations at the values the server suggests
+            leak rule and Pause. In the demo the page is the same: thirteen operations at the values the server suggests
             (server/outbox/demo-parity.test.ts holds the rows equal to the server's), and an Admin's edits apply and
             survive a reload (`MockActions.setCeiling` keeps the revision check, the bounds and who changed it; lowering
             a limit or switching an action off ends that action's auto-approvals, as `lowered_rev` does, and the
@@ -302,7 +338,8 @@ Settings: Memory
             the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
             demo clears them; Team memory is not touched; Forget works on a phone
   Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
-            e2e/support/memory-scenarios.test.ts
+            e2e/support/memory-scenarios.test.ts, src/agent/http/socket-client.test.ts (Undo after the forget's own live
+            notice has read the list again, for a person's line and a team one)
 
 Settings: Inhouse agent
   Path:     Settings -> Inhouse agent
@@ -329,11 +366,18 @@ Settings: Spending limits
             its toast and the top bar agree (the top bar's status pill, shown while paused, reads "Paused", named
             "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting;
             only an Admin gets the button (a Member can't pause: the server refuses it); a cap and alert level show on
-            Usage; a wrong amount says why and isn't saved; a cap below spend shows the cap banner and the capped state,
-            and the spend bar shows the reached state also when the usage read says the cap is reached (its start hold
-            can pause runs a little before spend alone reaches it); the currency pick saves; values survive a reload; on
-            a phone it reads as text
-  Covered:  e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
+            Usage; when the month's spend reaches the alert level, or work pauses a little short of the limit, every Admin
+            gets a bell notice and the alerts channel (when one is set, and the row says so only then) a post, once per
+            month, limit and level, so a raised limit is told again (no email); a wrong amount says why and isn't saved;
+            a cap below spend shows the cap banner and the capped state, and the spend bar shows the reached state also
+            when the usage read says the cap is reached (its start hold can pause runs a little before spend alone reaches it); the currency pick saves; values survive a reload; on
+            a phone it reads as text; a model call that may search the web makes at most 1 search and holds it at its
+            fee plus 25,000 tokens of results (house's 8 measured search calls read 11,713 to 16,079 input tokens in
+            all), and is refused before it runs (the turn ends `cap_reached`) when that hold doesn't fit under the
+            monthly limit, so a search never settles past it unless its results pass that allowance (logged as
+            `egress_model_over_bound` on the production route)
+  Covered:  server/egress/search-cap.test.ts (the search hold and the cap), server/usage/spend-alert.test.ts (the alert),
+            e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
             e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts
             and e2e/state.spec.ts (Pause and its Undo), src/agent/mock.asking.test.ts (Pause in a card's hold),
             src/screens/settings/web-and-spend.test.ts, e2e/api/web-switches.spec.ts, e2e/real/product-settings.spec.ts,
@@ -360,7 +404,8 @@ Settings: Data and privacy
             personal memories, personal settings, photo or chats, and members as the Members page shows them (no sign-in
             subject, no service row); the export's chats and requester ids are the caller's own
             (ops/export/brand-for-caller.ts); the export includes shared connector status and listed Slack channels
-            without attribution and excludes credentials and delivery history; a brand too big for one request or
+            without attribution and excludes credentials, delivery history and the internal log of what each cleanup
+            removed (it grows every night, so it never counts toward the size limit); a brand too big for one request or
             storage down shows a plain toast in the app, no download and no audit line; in the demo it downloads a small
             invented sample in the same shape with a toast saying so; the delete row says Inhouse support does it and
             shows the support address (`shared/support-contact.ts`) as plain text, nothing to click; on a phone it reads

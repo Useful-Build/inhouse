@@ -62,7 +62,7 @@ export function lossyDb(real: D1Database = db): { db: D1Database; loseNext: () =
   return { db: wrapped, loseNext: () => { lose = true }, lost: () => lost }
 }
 
-/** A turn's reserve input on Sonnet 5.5 (ceiling $14.68) at `NOV`. */
+/** A turn's reserve input on Sonnet 5.6 (ceiling $14.68) at `NOV`. */
 export const turnIn = (turnId: string, o: Partial<{ model: string; chatId: string; memberId: string; nowMs: number }> = {}) => ({
-  turnId, runId: `r_${turnId}`, chatId: o.chatId ?? `c_${turnId}`, memberId: o.memberId ?? 'm_ada', model: o.model ?? 'claude-sonnet-5-5', nowMs: o.nowMs ?? NOV,
+  turnId, runId: `r_${turnId}`, chatId: o.chatId ?? `c_${turnId}`, memberId: o.memberId ?? 'm_ada', model: o.model ?? 'claude-sonnet-5-6', nowMs: o.nowMs ?? NOV,
 })

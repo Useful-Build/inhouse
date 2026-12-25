@@ -224,6 +224,8 @@ export const ConnectionToolSchema = z.object({
   rejectedWhy: ToolRefusalSchema.nullable().optional(),
   /** The server added it after connect and the hub set it to Needs approval: no admin has set its level yet. Absent from an older hub. */
   added: z.boolean().optional(),
+  /** It spends the brand's balance at the service, so it always asks: Always allow is refused. Absent: the review doesn't say so. */
+  spends: z.literal(true).optional(),
 })
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>
 export const ConnectionToolsAnswerSchema = z.object({

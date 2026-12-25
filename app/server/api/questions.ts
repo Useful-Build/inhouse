@@ -23,7 +23,7 @@ function viewerOf(c: ApiCtx): QuestionViewer {
 /** The BrandAgent's waits and resume, over its RPC. */
 function agentOf(c: Pick<HandlerContext, 'env'>): QuestionAgent {
   const agent = brandAgent(c.env)
-  return { waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId) => agent.questionResume(chatId, questionId) }
+  return { waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs) }
 }
 
 /**
@@ -39,14 +39,15 @@ export async function listQuestions(c: HandlerContext): Promise<Response> {
     return apiJson(QuestionsListSchema.parse({ items: row === null ? [] : [toQuestion(row)] }))
   }
   const rows = await openQuestions(storesOf(c).questions, agentOf(c), viewerOf(c), c.nowMs)
-  return apiJson(QuestionsListSchema.parse({ items: rows.map(toQuestion) }))
+  const inChannel = await storesOf(c).slack.readByOthers(rows.map(r => r.chat_id))
+  return apiJson(QuestionsListSchema.parse({ items: rows.map(r => ({ ...toQuestion(r), ...(inChannel.has(r.chat_id) ? { inChannel: true } : {}) })) }))
 }
 
 /**
  * Route 141, `POST /api/questions/:id/answer` `{ choice }` or `{ text }` (the person's own words), or `{ answers }` (one
  * per question, for a card of several): the answered question.
  * 404 for a question not asked of this person; 400 for a choice that isn't one of its options, or own words on a connect
- * card; 409 with `current` when it was answered by someone else, or
+ * card or a routine's question asked of every Admin; 409 with `current` when it was answered by someone else, or
  * expired or was withdrawn (its `state` says which); 503 when the answer is kept but the waiting turn couldn't be
  * reached (the same answer again resumes it).
  */

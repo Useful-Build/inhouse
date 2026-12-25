@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Meet the mug.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5310,
+   "cacheReadTokens": 20992,
+   "outputTokens": 46,
+   "cacheCreation1hTokens": 5310
+  },
+  "turnId": "t__ytq00R7YGqP63Gro9BudA",
+  "askedAs": "eval-51695802384-1-m20-r1",
+  "factsWhy": [
+   "facts: live: 0 facts, wanted 1: none",
+   "factsAfterOk: live: 0 facts, wanted 1: none",
+   "factsAfterOk: active: 0, wanted 1: none",
+   "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5310,
+   "cacheReadTokens": 20992,
+   "outputTokens": 46,
+   "cacheCreation1hTokens": 5310
+  },
+  "costUsd": 0.025,
+  "answer": "Meet the mug.",
+  "toolCalls": []
+ }
+}

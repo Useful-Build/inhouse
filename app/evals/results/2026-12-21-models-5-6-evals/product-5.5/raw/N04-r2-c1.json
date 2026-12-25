@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! Sounds like a long one with the supplier. I hope it at least went well.\n\n",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 4615,
+   "cacheReadTokens": 18895,
+   "outputTokens": 120,
+   "cacheCreation1hTokens": 4615
+  },
+  "turnId": "t_J8usOPcXaHRQ6DA0XFY41g",
+  "askedAs": "eval-50850569046-1-n04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 4615,
+   "cacheReadTokens": 18895,
+   "outputTokens": 120,
+   "cacheCreation1hTokens": 4615
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! Sounds like a long one with the supplier. I hope it at least went well.\n\n",
+  "toolCalls": []
+ }
+}

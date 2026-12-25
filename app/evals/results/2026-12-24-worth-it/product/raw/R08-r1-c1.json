@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. The team's saved rule is that we never ship to PO boxes, so ask for a street",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5702,
+   "cacheReadTokens": 47269,
+   "outputTokens": 195,
+   "cacheCreation1hTokens": 5702
+  },
+  "turnId": "t_P_NyrfS3atSXjM61d604bA",
+  "askedAs": "eval-51514312244-1-r08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5702,
+   "cacheReadTokens": 47269,
+   "outputTokens": 195,
+   "cacheCreation1hTokens": 5702
+  },
+  "costUsd": 0.035,
+  "answer": "No. The team's saved rule is that we never ship to PO boxes, so ask for a street",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ebdf10931e21dd5b1d6d519b8b601bc59839d01f174efd07ddd4a478c0518b26",
+    "inputExcerpt": "{\"query\":\"PO box post office shipping carrier address policy\"}"
+   }
+  ]
+ }
+}

@@ -31,7 +31,7 @@ function allRows(): Row[] {
     // Slack notices as an Admin sees it, so its rows are checked too.
     notify: {
       status: 'ready', list: { rev: 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true }], posting: { on: false } },
-      available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop,
+      available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop,
     },
   }
   return SETTINGS_PAGES.flatMap(({ id }) => settingsPage(id, env).sections.flatMap(s => s.rows))
@@ -121,7 +121,7 @@ describe('the time zone picker and save validation (S-36)', () => {
       openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
       theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
       me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-      notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
+      notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
     }
     return settingsPage('you-general', env).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!
   }

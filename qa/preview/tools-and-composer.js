@@ -9,7 +9,7 @@ const main = pg.getByRole("main");
 // Logos are <img alt="">; the fallback is initials in a text tile.
 const hasLogo = (loc) => loc.evaluate((el) => el.querySelector("img") !== null);
 // The demo's invented vendors have no logo file, so initials are right for them.
-const NO_LOGO = ["Larkdesk", "Ledgerline"];
+const NO_LOGO = ["Larkdesk", "Ledgerline", "Tidewell"];
 // Per-item checks stop at the first MAX menu items, said in the report; the count check covers all.
 const MAX = 12;
 let names = [], count = NaN;
@@ -43,7 +43,7 @@ await qa.step("The composer's tools menu", async () => {
 
 await qa.step("Tools matches the composer", async () => {
   await pg.goto("__TARGET__/#/tools");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools", { timeout: 15000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 15000 });
   const heads = (await main.getByRole("heading", { level: 2 }).allInnerTexts()).map((h) => h.replace(/\s+/g, " ").trim());
   qa.note(`sections: ${heads.join(" | ")}`);
   await qa.check("Exactly Connected and Not connected", async () => heads.length === 2 && /^Connected · /.test(heads[0]) && /^Not connected · /.test(heads[1]));
@@ -58,7 +58,8 @@ await qa.step("Tools matches the composer", async () => {
 
 await qa.step("Unfinished entries have their action and Remove", async () => {
   // Only a resumable entry has Remove (tools/list.ts); a catalog row's Try again or Connect has none.
-  const actions = await main.getByRole("button", { name: /^(Continue|Review tools), / }).all();
+  // Ledgerline's sign-in was refused, so its row reads Try again rather than Continue.
+  const actions = await main.getByRole("button", { name: /^(Continue|Review tools|Try again), / }).all();
   await qa.check("The demo shows an unfinished entry", async () => actions.length > 0);
   for (const a of actions) {
     const name = (await a.getAttribute("aria-label")).replace(/^[^,]+, /, "");

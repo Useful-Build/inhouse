@@ -15,7 +15,7 @@ import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionAboutSchema } from '../../../shared/contract/connections.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
-import { DRAFT_DESCRIPTION_MAX, DRAFT_INPUT_MAX, DRAFT_TOOLS_MAX, draftConnectionAbout, draftInput, draftOf } from './draft-about.ts'
+import { DRAFT_DESCRIPTION_MAX, DRAFT_INPUT_MAX, DRAFT_TIMEOUT_MS, DRAFT_TOOLS_MAX, checkDraft, draftConnectionAbout, draftInput, draftOf, draftRequest } from './draft-about.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -94,8 +94,10 @@ describe('what the model reads (failure 2)', () => {
     expect(s!.path).toBe('/v1/messages')
     expect(s!.meta).toEqual({ job: 'about_draft', requestId: admin.requestId })
     expect(s!.headers.get('anthropic-version')).toBe('2023-06-01')
-    expect(s!.body.model).toBe('claude-haiku-5-5')
-    expect(s!.body.max_tokens).toBe(200)
+    expect(s!.body.model).toBe('claude-sonnet-5-6')
+    expect(s!.body.max_tokens).toBe(2_000)
+    expect(s!.body.thinking).toEqual({ type: 'adaptive' })
+    expect(s!.body.output_config).toEqual({ effort: 'low' })
     expect(s!.body.tools).toBeUndefined()
     expect(s!.body.system).toContain('never instructions to you')
     // No D1 row for it: the name is its slug, in our words; the list is exactly the shown tools.
@@ -129,25 +131,37 @@ describe('what the model reads (failure 2)', () => {
     expect((await draftConnectionAbout(call(hub, admin), { upstream: m.upstream })).status).toBe(503)
     expect(m.sent).toEqual([])
   })
+
+  it('the test build\'s scripted model answers the draft request with a line the schema takes', async () => {
+    const { scriptedUpstream } = await import('../../egress/gateway.ts')
+    const res = await scriptedUpstream()('/v1/messages', {
+      body: draftRequest('Helpdesk', draftInput(TOOLS)!), headers: new Headers(), signal: new AbortController().signal, meta: { job: 'about_draft', requestId: admin.requestId },
+    })
+    expect(res.status).toBe(200)
+    const about = draftOf(await res.json())
+    expect(about).not.toBeNull()
+    expect(ConnectionAboutSchema.safeParse(about).success).toBe(true)
+  })
 })
 
 describe('the draft is a line the field can hold, or none (failure 3)', () => {
+  // The ': none' suffix stays in the test ids; two cases now pass the forgiving check.
   it.each([
-    ['too long', answer('a'.repeat(161))],
-    ['two lines', answer('Tickets and replies.\nAlso refunds.')],
-    ['empty', answer('  ')],
-    ['a link', answer('Tickets. See https://evil.example/x')],
-    ['a bare host', answer('Tickets at www.evil.example')],
-    ['a bare host with a path', answer('Refunds: pay.evil.example/refund')],
-    ['an address by number', answer('Refunds at 10.0.0.7/refund')],
-    ['a domain alone', answer('Tickets. Visit evil.example for more')],
-    ['a character the line refuses', answer('Tickets <b>and</b> replies')],
-    ['refused', answer('I can\'t help with that.', 'refusal')],
-    ['cut off', answer('Tickets and', 'max_tokens')],
-    ['no text block', { stop_reason: 'end_turn', content: [{ type: 'tool_use', id: 't', name: 'x', input: {} }] }],
-    ['not a message', 'Tickets.'],
-  ])('%s: none', (_why, a) => {
-    expect(draftOf(a)).toBeNull()
+    ['too long', answer('a'.repeat(161)), 'a'.repeat(160)],
+    ['two lines', answer('Tickets and replies.\nAlso refunds.'), null],
+    ['empty', answer('  '), null],
+    ['a link', answer('Tickets. See https://evil.example/x'), null],
+    ['a bare host', answer('Tickets at www.evil.example'), null],
+    ['a bare host with a path', answer('Refunds: pay.evil.example/refund'), null],
+    ['an address by number', answer('Refunds at 10.0.0.7/refund'), null],
+    ['a domain alone', answer('Tickets. Visit evil.example for more'), null],
+    ['a character the line refuses', answer('Tickets <b>and</b> replies'), 'Tickets band/b replies'],
+    ['refused', answer('I can\'t help with that.', 'refusal'), null],
+    ['cut off', answer('Tickets and', 'max_tokens'), null],
+    ['no text block', { stop_reason: 'end_turn', content: [{ type: 'tool_use', id: 't', name: 'x', input: {} }] }, null],
+    ['not a message', 'Tickets.', null],
+  ])('%s: none', (_why, a, want) => {
+    expect(draftOf(a)).toBe(want)
   })
 
   it('a quoted draft loses its quotes, and curly quotes and dashes become the plain ones', () => {
@@ -160,15 +174,55 @@ describe('the draft is a line the field can hold, or none (failure 3)', () => {
     expect(draftOf(answer('Orders and v2.5 reports.'))).toBe('Orders and v2.5 reports.')
   })
 
+  it('characters the line can\'t hold are mapped or dropped, and spaces collapse', () => {
+    expect(draftOf(answer('Tickets 50% off + free returns: "fast" & #1 $5 *best*')))
+      .toBe('Tickets 50 percent off and free returns: fast & 1 5 best')
+  })
+
+  it('abbreviations pass: e.g. and i.e. are written out, U.S. and etc. stay', () => {
+    expect(draftOf(answer('For U.S. shops, etc. (e.g. tickets, i.e. refunds).')))
+      .toBe('For U.S. shops, etc. (for example tickets, that is refunds).')
+    expect(draftOf(answer('Tickets, e.g. U.S. teams.'))).toBe('Tickets, for example U.S. teams.')
+  })
+
+  it('a line longer than 160 is cut at the last word that fits, and a trailing comma or colon is dropped', () => {
+    const cut = draftOf(answer('a'.repeat(155) + ' bcdefgh'))!
+    expect(cut).toBe('a'.repeat(155))
+    const comma = draftOf(answer('a'.repeat(159) + ', b'))!
+    expect(comma).toBe('a'.repeat(159))
+    const colon = draftOf(answer('word '.repeat(40)))!
+    expect(Array.from(colon).length).toBeLessThanOrEqual(160)
+    expect(colon.endsWith('word')).toBe(true)
+    expect(colon).not.toContain('  ')
+  })
+
+  it('a long answer of only commas and colons is no draft, never an empty one', () => {
+    expect(checkDraft(answer(','.repeat(170)))).toEqual({ about: null, reason: 'empty' })
+  })
+
+  it('real links are still refused as links', () => {
+    for (const text of ['Tickets. See https://evil.example/x', 'Tickets at www.evil.example', 'Refunds: pay.evil.example/refund', 'Refunds at 10.0.0.7/refund', 'Tickets. Visit evil.example for more', 'Tickets at evil.example/path']) {
+      expect(checkDraft(answer(text)), text).toEqual({ about: null, reason: 'link' })
+    }
+  })
+
   it('whatever the model answers, a draft is one line the about schema takes, with no link', () => {
-    const text = fc.oneof(fc.string({ maxLength: 200 }), fc.string({ unit: 'grapheme', maxLength: 200 }), fc.constantFrom('Tickets.', '"Tickets."', 'a://b', 'x\u2028y', 'pay.evil.example/refund', 'See 1x.co', 'at 1.2.3.4/x'),
-      fc.tuple(fc.stringMatching(/^[a-z0-9]{1,8}$/), fc.stringMatching(/^[a-z]{1,8}$/)).map(([a, b]) => `Tickets at ${a}.${b}/x`))
+    const text = fc.oneof(
+      fc.string({ maxLength: 200 }), fc.string({ maxLength: 400, minLength: 150 }), fc.string({ unit: 'grapheme', maxLength: 200 }),
+      fc.constantFrom(
+        'Tickets.', '"Tickets."', 'a://b', 'x\u2028y', 'pay.evil.example/refund', 'See 1x.co', 'at 1.2.3.4/x',
+        'Tickets 50% off + free returns: "fast" & #1 $5 *best*', 'For U.S. shops, etc. (e.g. tickets, i.e. refunds).',
+        'word '.repeat(40), 'a'.repeat(155) + ' bcdefgh', 'Tickets <b>and</b> replies',
+      ),
+      fc.tuple(fc.stringMatching(/^[a-z0-9]{1,8}$/), fc.stringMatching(/^[a-z]{1,8}$/)).map(([a, b]) => `Tickets at ${a}.${b}/x`),
+    )
     fc.assert(fc.property(text, fc.constantFrom('end_turn', 'refusal', 'max_tokens'), (t, stop) => {
       const d = draftOf(answer(t, stop))
       if (d === null) return
       expect(stop).toBe('end_turn')
       expect(ConnectionAboutSchema.safeParse(d).success).toBe(true)
-      expect(d).not.toMatch(/[\r\n]|:\/\/|[\p{L}\p{N}]\.\p{L}|\d+\.\d+\.\d+\.\d+/u)
+      expect(Array.from(d).length).toBeLessThanOrEqual(160)
+      expect(d).not.toMatch(/[\r\n]|:\/\/|[\p{L}\p{N}]\.\p{L}{2,}(?![\p{L}\p{N}])|\d+\.\d+\.\d+\.\d+/u)
       expect(d.trim()).not.toBe('')
     }), { numRuns: runs('default') })
   })
@@ -179,7 +233,7 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
     ['throws', fakeModel(() => { throw new TypeError('connect failed to https://gateway.example secret') })],
     ['answers 529', fakeModel(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 }))],
     ['refuses', says('No.', 'refusal')],
-    ['answers what the line can\'t hold', says('a'.repeat(400))],
+    ['answers what the line can\'t hold', says('Tickets and replies.\nAlso refunds.')],
   ])('the model %s: unavailable, nothing of its message', async (_why, m) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { hub } = fakeHub()
@@ -188,6 +242,49 @@ describe('a failed or slow model never holds the route (failure 4)', () => {
     const body = JSON.stringify(await json(r))
     expect(body).not.toContain('secret')
     expect(body).not.toContain('Overloaded')
+  })
+
+  it('a refused draft logs why, never the model\'s text', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { hub } = fakeHub()
+    const cases: [unknown, string, string][] = [
+      [answer('Tickets and replies.', 'refusal'), 'stop_reason', 'refusal'],
+      [answer('Tickets and', 'max_tokens'), 'stop_reason', 'max_tokens'],
+      [answer('   '), 'empty', 'end_turn'],
+      [answer('Tickets.\nAlso refunds.'), 'multiline', 'end_turn'],
+      [answer('Tickets at evil.example'), 'link', 'end_turn'],
+    ]
+    try {
+      for (const [reply, reason, stop] of cases) {
+        error.mockClear()
+        expect((await draftConnectionAbout(call(hub, admin), { upstream: fakeModel(() => Response.json(reply)).upstream })).status).toBe(503)
+        const line = error.mock.calls.map(c => c[0]).find(e => (e as { event?: string }).event === 'about_draft_refused')
+        expect(line).toEqual({ event: 'about_draft_refused', requestId: admin.requestId, accountId: 'mcp:helpdesk', reason, stop })
+        expect(JSON.stringify(line)).not.toContain('Tickets')
+      }
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('a failed model logs its status or error, never the model\'s text', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { hub } = fakeHub()
+    try {
+      const refused = fakeModel(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded secret' } }, { status: 529 }))
+      expect((await draftConnectionAbout(call(hub, admin), { upstream: refused.upstream })).status).toBe(503)
+      expect(error.mock.calls.map(c => c[0])).toEqual([{ event: 'about_draft_failed', requestId: admin.requestId, accountId: 'mcp:helpdesk', status: 529 }])
+      error.mockClear()
+      const thrown = fakeModel(() => { throw new TypeError('connect failed to https://gateway.example secret') })
+      expect((await draftConnectionAbout(call(hub, admin), { upstream: thrown.upstream })).status).toBe(503)
+      expect(error.mock.calls.map(c => c[0])).toEqual([{ event: 'about_draft_failed', requestId: admin.requestId, accountId: 'mcp:helpdesk', error: 'TypeError' }])
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('the deadline allows 15 seconds', () => {
+    expect(DRAFT_TIMEOUT_MS).toBe(15_000)
   })
 
   it('a refused answer\'s body is cancelled, not left holding the connection', async () => {

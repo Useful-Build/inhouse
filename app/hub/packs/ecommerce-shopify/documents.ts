@@ -11,6 +11,12 @@ export const SHOPIFY_API_VERSION = '2026-10'
 export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'] as const
 
 /**
+ * Said by every tool that reads orders. Without `read_all_orders` Shopify leaves out orders older than 60 days with no
+ * sign of it, so a longer period would otherwise read as complete.
+ */
+export const ORDER_WINDOW_NOTE = 'Only orders from the last 60 days can be read: anything older is unread, not zero, so say so.'
+
+/**
  * Nested limits per tool. Every result list is capped by one of these, so each tool's worst-case JSON stays under
  * 24 KiB (shape.test.ts computes it). A list without pageInfo (Order.refunds) is requested longer than its cap, so the
  * mapper can tell "more" from "exactly full".
@@ -22,12 +28,19 @@ export const LIMITS = {
   // full"); refunds: the most returned per order.
   refundsSearch: { maxFirst: 10, defaultFirst: 10, scan: 5, refunds: 2, refundLines: 3, maxItems: 20 },
   returnsSearch: { maxFirst: 5, defaultFirst: 5, returns: 3, returnLines: 5, maxItems: 15 },
-  productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3 },
+  // oneProduct: the variants a page holds when one product is asked for by id.
+  productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3, oneProduct: 50 },
   inventoryLevelsGet: { first: 3, levels: 10 },
+  // Shipments read per order to find the first one that went out.
+  fulfillments: 10,
   // The server-only figure reads: sums only, so no string and no nested list reaches a result. `first`
   // is the page size; refunds is the most refunds read per order (one more is asked for, to tell "more" from "exactly
   // full"). Each page's calculated cost stays under Shopify's single-query limit of 1,000 (figures.test.ts).
   figures: { salesFirst: 250, refundsFirst: 25, waitingFirst: 250, refunds: 10 },
+  // The server-only stock reads, under the same cost limit. lines and levels: read of each order and variant on a page;
+  // orderLines and allLevels: when one is read alone (an order with more lines, a variant at more locations). fewer: a
+  // page of at most `variants` reads more locations of each, so a store with many needs no read for every variant.
+  stock: { ordersFirst: 40, lines: 10, orderLines: 250, variants: 30, levels: 10, fewer: [{ variants: 10, levels: 40 }, { variants: 3, levels: 140 }], allLevels: 250 },
 } as const
 
 /** String caps, in bytes of the string's JSON encoding (escapes and multibyte characters counted), cut at a code point. */
@@ -41,16 +54,18 @@ export const CAPS = {
   reason: 60,
   location: 60,
   sku: 64,
+  vendor: 60,
 } as const
 
 /** The recorder's nested limits and page sizes (smaller than the tools' where the fixture is small; see record docs). */
 export const RECORDER = {
-  pages: { orders: 40, refunds: 18, returns: 10, products: 17 },
+  pages: { orders: 30, refunds: 18, returns: 10, products: 17 },
   lines: 5,
   refunds: 3,
   refundLines: 5,
   returns: 3,
   returnLines: 5,
+  fulfillments: 3,
   variants: 3,
   levels: 2,
   maxCost: 900,
@@ -58,21 +73,26 @@ export const RECORDER = {
 
 export const QUANTITY_NAMES = ['available', 'on_hand', 'committed', 'incoming'] as const
 
+/** The one quantity the stock read asks each level for (`available` is the variant's own sellable quantity). */
+export const STOCK_INCOMING = ['incoming'] as const
+
 const MONEY = '{ shopMoney { amount currencyCode } }'
 const L = LIMITS
 const R = RECORDER
+const fulfillments = (first: number) => `fulfillments(first: ${first}) { createdAt status }`
 const QUANTITIES = `quantities(names: [${QUANTITY_NAMES.map(n => `"${n}"`).join(', ')}]) { name quantity }`
 const RETURN_LINE = '... on ReturnLineItem { quantity unprocessedQuantity returnReasonDefinition { name } fulfillmentLineItem { lineItem { sku } } }'
 
 export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $query: String) {
   orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT, reverse: true) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
       currentSubtotalLineItemsQuantity
       lineItems(first: ${L.ordersSearch.lines}) { nodes { sku currentQuantity } pageInfo { hasNextPage } }
+      ${fulfillments(L.fulfillments)}
     }
     pageInfo { hasNextPage endCursor }
   }
@@ -81,14 +101,15 @@ export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $
 export const ORDER_GET = `query OrderGet($query: String!) {
   orders(first: ${L.orderGet.first}, query: $query) {
     nodes {
-      id name processedAt cancelledAt
+      id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
       totalRefundedSet ${MONEY}
       lineItems(first: ${L.orderGet.lines}) {
-        nodes { sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} discountedUnitPriceAfterAllDiscountsSet ${MONEY} }
         pageInfo { hasNextPage }
       }
+      ${fulfillments(L.fulfillments)}
       refunds(first: ${L.orderGet.refunds + 1}) {
         createdAt note
         totalRefundedSet ${MONEY}
@@ -108,7 +129,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
 export const REFUNDS_SEARCH = `query RefundsSearch($first: Int!, $after: String, $query: String!) {
   orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT, reverse: true) {
     nodes {
-      id name
+      id name test
       refunds(first: ${L.refundsSearch.scan + 1}) {
         createdAt note
         totalRefundedSet ${MONEY}
@@ -164,12 +185,42 @@ export const FIGURES_WAITING_PAGE = `query FiguresWaitingPage($first: Int!, $aft
   }
 }`
 
-export const PRODUCTS_SEARCH = `query ProductsSearch($first: Int!, $after: String, $query: String, $sortKey: ProductSortKeys!) {
+// Server-only stock reads (docs read 2026-12-23: LineItem, ProductVariant, InventoryItem, `nodes`, rate limits). Units ordered per variant,
+// orders oldest first as the sales figures; and stock by variant id. A line's `quantity` counts what was ordered,
+// returned units too, so only a cancellation changes a closed day.
+export const STOCK_SALES_PAGE = `query StockSalesPage($first: Int!, $after: String, $query: String!, $lines: Int!, $linesAfter: String) {
+  orders(first: $first, after: $after, query: $query, sortKey: PROCESSED_AT) {
+    nodes {
+      id processedAt cancelledAt test
+      lineItems(first: $lines, after: $linesAfter) { nodes { quantity variant { id } } pageInfo { hasNextPage endCursor } }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+export const STOCK_LEVELS_PAGE = `query StockLevelsPage($ids: [ID!]!, $levels: Int!) {
+  shop { name currencyCode }
+  nodes(ids: $ids) {
+    ... on ProductVariant {
+      id sku title inventoryQuantity
+      product { title vendor status }
+      inventoryItem {
+        tracked unitCost { amount currencyCode }
+        inventoryLevels(first: $levels) { nodes { quantities(names: ["incoming"]) { name quantity } } pageInfo { hasNextPage } }
+      }
+    }
+  }
+}`
+
+export const PRODUCTS_SEARCH = `query ProductsSearch($first: Int!, $after: String, $query: String, $sortKey: ProductSortKeys!, $variants: Int!, $variantsAfter: String) {
   shop { currencyCode }
   products(first: $first, after: $after, query: $query, sortKey: $sortKey) {
     nodes {
       id title status totalInventory tracksInventory
-      variants(first: ${L.productsSearch.variants}) { nodes { id sku title price } pageInfo { hasNextPage } }
+      variants(first: $variants, after: $variantsAfter) {
+        nodes { id sku title price inventoryQuantity inventoryPolicy inventoryItem { tracked } }
+        pageInfo { hasNextPage endCursor }
+      }
     }
     pageInfo { hasNextPage endCursor }
   }
@@ -178,10 +229,10 @@ export const PRODUCTS_SEARCH = `query ProductsSearch($first: Int!, $after: Strin
 export const INVENTORY_LEVELS_GET = `query InventoryLevelsGet($query: String!) {
   productVariants(first: ${L.inventoryLevelsGet.first}, query: $query) {
     nodes {
-      id sku title product { title }
+      id sku title inventoryPolicy product { id title status }
       inventoryItem {
-        tracked
-        inventoryLevels(first: ${L.inventoryLevelsGet.levels}) { nodes { location { name } ${QUANTITIES} } pageInfo { hasNextPage } }
+        id tracked
+        inventoryLevels(first: ${L.inventoryLevelsGet.levels}) { nodes { location { id name } ${QUANTITIES} } pageInfo { hasNextPage } }
       }
     }
     pageInfo { hasNextPage }
@@ -204,9 +255,10 @@ export const RECORD_ORDERS = `query RecordOrders($first: Int!, $after: String) {
       totalRefundedSet ${MONEY}
       currentSubtotalLineItemsQuantity
       lineItems(first: ${R.lines}) {
-        nodes { sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
+        nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
         pageInfo { hasNextPage }
       }
+      ${fulfillments(R.fulfillments)}
     }
     pageInfo { hasNextPage endCursor }
   }
@@ -248,10 +300,10 @@ export const RECORD_PRODUCTS = `query RecordProducts($first: Int!, $after: Strin
       id title status totalInventory tracksInventory
       variants(first: ${R.variants}) {
         nodes {
-          id sku title price
+          id sku title price inventoryQuantity inventoryPolicy
           inventoryItem {
-            tracked
-            inventoryLevels(first: ${R.levels}) { nodes { location { name } ${QUANTITIES} } pageInfo { hasNextPage } }
+            id tracked
+            inventoryLevels(first: ${R.levels}) { nodes { location { id name } ${QUANTITIES} } pageInfo { hasNextPage } }
           }
         }
         pageInfo { hasNextPage }
@@ -271,6 +323,8 @@ export const TOOL_OPERATIONS = {
   FiguresSalesPage: FIGURES_SALES_PAGE,
   FiguresRefundsPage: FIGURES_REFUNDS_PAGE,
   FiguresWaitingPage: FIGURES_WAITING_PAGE,
+  StockSalesPage: STOCK_SALES_PAGE,
+  StockLevelsPage: STOCK_LEVELS_PAGE,
 } as const
 
 export const RECORDER_OPERATIONS = {
@@ -300,7 +354,7 @@ export function currentDocumentHashes(): Record<string, string> {
 }
 
 // The search-query clauses search.ts builds and the recorded upstream's query.ts parses back. Types only.
-export type EqField = 'financial_status' | 'fulfillment_status' | 'return_status' | 'sku' | 'name' | 'status'
+export type EqField = 'financial_status' | 'fulfillment_status' | 'return_status' | 'sku' | 'name' | 'status' | 'id'
 export type EqClause = { kind: 'eq'; field: EqField; value: string; negate?: true }
 export type Clause =
   | EqClause

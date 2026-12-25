@@ -21,5 +21,5 @@ export function questionWaits(sql: SqlStorage, chatIds: string[]): Record<string
 
 /** A task's view of the BrandAgent: the same reads and the same in-object resume as the routes'. */
 export function inObjectAgent(ctx: Pick<TaskContext, 'sql' | 'resumeDeferred'>): QuestionAgent {
-  return { waits: async chatIds => questionWaits(ctx.sql, chatIds), resume: (chatId, questionId) => ctx.resumeDeferred(chatId, 'allow', questionId) }
+  return { waits: async chatIds => questionWaits(ctx.sql, chatIds), resume: (chatId, questionId, answeredAtMs) => ctx.resumeDeferred(chatId, 'allow', questionId, answeredAtMs) }
 }

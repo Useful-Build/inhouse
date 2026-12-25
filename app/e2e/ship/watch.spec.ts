@@ -125,7 +125,7 @@ async function attachRunDiagnostics(page: Page) {
 
 /**
  * The brand's Default model must be Fast (Sonnet) before any run: the routine's turn takes the brand default, which nothing
- * seeds, so it is Opus; the scripted model answers only claude-sonnet-5-5, so an Opus request is a 400 miss and the run ends
+ * seeds, so it is Opus; the scripted model answers only claude-sonnet-5-6, so an Opus request is a 400 miss and the run ends
  * `sdk_error`. (Its model check is not loosened for this: chats work around it by picking Fast in the composer.) Technical
  * settings are written by an Admin (a Member never writes them): it writes
  * g:mode, and the setting is read back as a Member.
@@ -191,10 +191,10 @@ async function pickFast(page: Page) {
   await page.keyboard.press('Escape')
 }
 
-/** A person starts a chat from Today with a question, on the Fast model; returns the new chat's id. */
-async function askFromToday(page: Page, text: string): Promise<string> {
-  await goTo(page, '#/today')
-  await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeVisible()
+/** A person starts a chat from New Task with a question, on the Fast model; returns the new chat's id. */
+async function askInNewTask(page: Page, text: string): Promise<string> {
+  await goTo(page, '#/chats/new')
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   await page.locator('[data-composer] textarea').fill(text)
   await pickFast(page)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -204,7 +204,7 @@ async function askFromToday(page: Page, text: string): Promise<string> {
 
 /** Dana asks the agent to make a file and waits for the answer that says it is saved. Returns the chat's id. */
 async function makeFile(page: Page): Promise<string> {
-  const id = await askFromToday(page, `scenario:write-output make the table ${uid()}`)
+  const id = await askInNewTask(page, `scenario:write-output make the table ${uid()}`)
   await expect(log(page).getByText(SAVED, { exact: true })).toBeVisible({ timeout: 150_000 })
   // The file reaches the Library when the run's outputs are saved, which can be just after the answer: wait on the list, not the clock.
   await expect.poll(async () => {
@@ -258,7 +258,7 @@ test('S3: Ask which orders are late and the answer shows with a bounded table an
   needsContainer()
   test.setTimeout(240_000)
   await openAs(context, page, 'dana', '#/today')
-  await askFromToday(page, `scenario:late-orders which orders are late? ${uid()}`)
+  await askInNewTask(page, `scenario:late-orders which orders are late? ${uid()}`)
   await expect(log(page).getByText(LATE_INTRO, { exact: true })).toBeVisible({ timeout: 150_000 })
   const table = log(page).locator('[data-md-table]')
   await expect(table).toHaveCount(1)
@@ -384,8 +384,8 @@ test('S7: Routines shows the morning check\'s next run on the brand\'s time zone
   const row = other.locator('li').filter({ has: other.locator(`[data-routine-open="${MORNING_CHECK}"]`) })
   await expect(row).toBeVisible()
   const text = plain(await row.innerText())
-  // Only the time after "Next run" ("Tue, Nov 17 at 7:00 AM"): the row also holds the last run's time.
-  const shown = /Next run\s+[^\n]*?\bat (\d{1,2}:\d{2} [AP]M)/.exec(text)?.[1]
+  // Only the time after "Next" ("Next Tue, Nov 17 at 7:00 AM"): the row also holds the last run's time.
+  const shown = /Next\s+[^\n]*?\bat (\d{1,2}:\d{2} [AP]M)/.exec(text)?.[1]
   expect(shown, `the row's Next run in: ${text}`).toBe(clock(BRAND_TZ))
   await shot(other, 'S7-next-run')
 })

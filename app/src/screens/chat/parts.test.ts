@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 import { AgentPart } from './Parts'
 
 vi.mock('../../state/store', () => ({
+  useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }),
   useCtx: () => ({ agent: { settings: { 't:webfetch': 'api.example.test\ndocs.example.test' } } }),
   useUi: () => undefined,
 }))
@@ -53,6 +54,16 @@ test('S-26: a link the person typed (read once in its turn) on an unlisted host 
   const html = renderPart({ type: 'text', text: 'You sent https://typed.example.test/page?id=7 and [it](https://typed.example.test/page?id=7).', linksChecked: true })
   expect(html).not.toMatch(/<a\b/)
   expect(html).toContain('>You sent https://typed.example.test/page?id=7 and it (https://typed.example.test/page?id=7).</p>')
+})
+
+test('a stored answer draws without the job engine\'s done line; the same words mid-text stay', () => {
+  const done = renderPart({ type: 'text', text: 'All done.\nTask complete.' })
+  expect(done).toContain('>All done.</p>')
+  expect(done).not.toContain('Task complete')
+
+  const mid = renderPart({ type: 'text', text: 'The line "Task complete." ends a job.\n\nMore follows.' })
+  expect(mid).toContain('ends a job.')
+  expect(mid).toContain('More follows.')
 })
 
 // A worded control in a chat says what it does: no tooltip repeats it (kept only on icon-only controls).

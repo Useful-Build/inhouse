@@ -23,6 +23,9 @@ export const POLICY_REV = 4
  */
 export const SWITCH_APPROVER = 'switch'
 
+/** The account an action that stays in Inhouse is made on: always there, and never made anew, so its generation never moves. */
+export const OWN_ACCOUNT = { accountId: 'inhouse', accountGen: 1, label: 'Inhouse' } as const
+
 /** "Always allow" is offered first after this many "Allow once" answers for the same operation and scope... */
 export const NUDGE_AFTER = 3
 /** ...within this window. */

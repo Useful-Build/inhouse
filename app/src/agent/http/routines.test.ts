@@ -3,7 +3,8 @@
 //  - a routine's switch not read from the server (`r:<id>` missing), or lost when the settings reload;
 //  - a switch, a delete or an Undo that the server refused left on screen; a stale rev not taken in from the conflict;
 //  - a write sent with a rev older than the last answer's; a Run now sent with a key the route refuses (a ".");
-//  - route 86's answer taken in without its schema (a run id or an outcome off the list gets through).
+//  - route 86's answer taken in without its schema (an outcome off the list gets through, or a key this build doesn't
+//    know, such as a run id, reaches the page instead of being dropped).
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import { reads, record, refusal, server } from './testing/fake-server'
@@ -50,6 +51,8 @@ describe('the client: routines', () => {
     expect(agent.read().resources.routines).toEqual({ status: 'ready' })
     expect(agent.getSnapshot().toggles).toMatchObject({ 'r:rt_a': true, 'r:rt_b': false })
     expect(agent.getSnapshot().routinesDeleted).toEqual({ rt_gone: true })
+    // The page lists them, so one can be restored after its Undo has gone.
+    expect(agent.read().deletedRoutines?.map(r => r.id)).toEqual(['rt_gone'])
   })
 
   test('a settings reload keeps the routines\' switches', async () => {
@@ -235,13 +238,16 @@ describe('the client: routines', () => {
       ...reads({ routines: LIST }),
       'GET /api/routines/rt_a/runs': { body: runs },
       'GET /api/routines/rt_gone/runs': refusal(404, 'not_found'),
-      'GET /api/routines/rt_b/runs': { body: { runs: [{ ...runs.runs[0], runId: 'r_x' }] } },
+      'GET /api/routines/rt_b/runs': { body: { runs: [{ ...runs.runs[0], outcome: 'paused' }] } },
+      // A newer server's key is dropped, not refused, so a tab open across a deploy keeps its Last runs.
+      'GET /api/routines/rt_c/runs': { body: { runs: [{ ...runs.runs[0], runId: 'r_x' }] } },
     })
     expect(await agent.routineRunHistory('rt_a')).toEqual(runs)
     await expect(agent.routineRunHistory('rt_gone')).rejects.toMatchObject({ code: 'not_found' })
     await expect(agent.routineRunHistory('rt_b')).rejects.toBeInstanceOf(Error)
+    expect(await agent.routineRunHistory('rt_c')).toEqual(runs)
     expect(calls.filter(c => c.path.endsWith('/runs')).map(c => [c.method, c.path])).toEqual([
-      ['GET', '/api/routines/rt_a/runs'], ['GET', '/api/routines/rt_gone/runs'], ['GET', '/api/routines/rt_b/runs'],
+      ['GET', '/api/routines/rt_a/runs'], ['GET', '/api/routines/rt_gone/runs'], ['GET', '/api/routines/rt_b/runs'], ['GET', '/api/routines/rt_c/runs'],
     ])
   })
 
@@ -252,10 +258,13 @@ describe('the client: routines', () => {
       'GET /api/routines/rt_a/runs/rc_AAAAAAAAAAAAAAAAAAAAAA': { body: chat },
       'GET /api/routines/rt_a/runs/rc_AAAAAAAAAAAAAAAAAAAAAA?cursor=c1': { body: { ...chat, messages: [] } },
       'GET /api/routines/rt_a/runs/rc_BBBBBBBBBBBBBBBBBBBBBB': refusal(404, 'not_found'),
+      // A part a newer server added: the run still opens, with that part unknown.
+      'GET /api/routines/rt_a/runs/rc_CCCCCCCCCCCCCCCCCCCCCC': { body: { ...chat, messages: [{ ...chat.messages[0], part: { type: 'fromTheNextBuild' } }] } },
     })
+    expect((await agent.routineRunChat('rt_a', 'rc_CCCCCCCCCCCCCCCCCCCCCC')).messages).toEqual([{ ...chat.messages[0], part: { type: 'unknown' } }])
     expect(await agent.routineRunChat('rt_a', 'rc_AAAAAAAAAAAAAAAAAAAAAA')).toEqual(chat)
     expect((await agent.routineRunChat('rt_a', 'rc_AAAAAAAAAAAAAAAAAAAAAA', 'c1')).messages).toEqual([])
     await expect(agent.routineRunChat('rt_a', 'rc_BBBBBBBBBBBBBBBBBBBBBB')).rejects.toMatchObject({ code: 'not_found' })
-    expect(calls.filter(c => c.path.includes('/runs/')).map(c => c.method)).toEqual(['GET', 'GET', 'GET'])
+    expect(calls.filter(c => c.path.includes('/runs/')).map(c => c.method)).toEqual(['GET', 'GET', 'GET', 'GET'])
   })
 })

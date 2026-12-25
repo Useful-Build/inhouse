@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "M07",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_search",
+   "memory_forget"
+  ],
+  "toolSearches": 1,
+  "answer": "No\n\nI've proposed retiring the cap; it still counts for the team until an admin ",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 6464,
+   "cacheReadTokens": 77351,
+   "outputTokens": 384,
+   "cacheCreation1hTokens": 6464
+  },
+  "turnId": "t_iarOqwpYU_WK7yWvO3mcyQ",
+  "askedAs": "eval-51766064130-1-m07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 6464,
+   "cacheReadTokens": 77351,
+   "outputTokens": 384,
+   "cacheCreation1hTokens": 6464
+  },
+  "costUsd": 0.045,
+  "answer": "No\n\nI've proposed retiring the cap; it still counts for the team until an admin ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "88b10a968cd545f303719f8487eabe1cf5e494f1204679258f79b4fab128e8d9",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c7e54c8f714bfb71d70989e868063305f0b254857959b37c9e782336e4c3267e",
+    "inputExcerpt": "{\"query\":\"Black Friday discount cap\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_forget",
+    "inputSha256": "da8b1b84f758731465bf4c5727e56927167d8d61023de7ffa294b3050a3660b8",
+    "inputExcerpt": "{\"memory_id\":\"mem_I3ml4LaVobYzlgd8GVXHbg\"}",
+    "resultExcerpt": "Proposed (the request to retire it waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

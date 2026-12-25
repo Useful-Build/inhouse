@@ -8,6 +8,8 @@ import type { ToolContext } from '../../registry/registry'
 import { currencyDigits } from '../../../shared/currency-digits.ts'
 
 export class MapError extends Error {}
+/** An amount in finer steps than its currency has: well formed, so a caller may read it as not known. */
+export class PrecisionError extends MapError {}
 
 export function fail(why: string): never {
   throw new MapError(why)
@@ -42,7 +44,7 @@ export function money(amount: string, currency: string): Money {
   // Shopify's Decimal prints at least one fraction digit ("1500.0" for JPY): extra digits are fine when they're zeros.
   let frac = m[3] ?? ''
   if (frac.length > exponent) {
-    if (!/^0+$/.test(frac.slice(exponent))) fail('amount precision')
+    if (!/^0+$/.test(frac.slice(exponent))) throw new PrecisionError('amount precision')
     frac = frac.slice(0, exponent)
   }
   const digits = `${m[2]}${frac.padEnd(exponent, '0')}`
@@ -107,6 +109,16 @@ export function cap(cut: Cut, s: string, maxBytes: number): string {
 }
 
 export const capNullable = (cut: Cut, s: string | null, maxBytes: number): string | null => (s === null ? null : cap(cut, s, maxBytes))
+
+export const zFulfillments = z.array(z.object({ createdAt: z.string(), status: z.string() }))
+
+/** When the order's first shipment that wasn't cancelled or failed was recorded; null when nothing has shipped. */
+export function shippedAt(list: readonly { createdAt: string; status: string }[]): Instant | null {
+  const sent = list.filter(f => enumValue(f.status) === 'SUCCESS').map(f => instant(f.createdAt))
+  return sent.length === 0 ? null : sent.reduce((a, b) => (b.ms < a.ms ? b : a))
+}
+
+export const zInventoryPolicy = z.enum(['DENY', 'CONTINUE'])
 
 /** A list must not be longer than requested: an upstream that sends more is malformed. */
 export function within<T>(list: readonly T[], max: number): readonly T[] {

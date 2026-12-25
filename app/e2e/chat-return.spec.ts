@@ -3,8 +3,11 @@
 // checks what the reader finds. It would fail if:
 //  - a chat the reader had scrolled up in comes back anywhere but on the row they were reading, within 2 px;
 //  - an answer's steps the reader had opened come back closed;
+//  - an answer first shown cut by a page comes back, whole by then, as another row: the reader's place and its open steps,
+//    both kept by row, find nothing;
 //  - a chat the reader left where it opened comes back anywhere else (a place kept for a reader who never scrolled away).
 import type { Page } from '@playwright/test'
+import type { Fx } from './support/fx.js'
 import { expect, test } from './support/fx.js'
 
 const TURNS = 20
@@ -44,14 +47,16 @@ const back = async (page: Page) => {
   await expect(log(page).locator('[data-chat-msg]').first()).toBeVisible()
 }
 
-test.beforeEach(async ({ page, fx }) => {
-  await fx.seed({ scenario: 'Normal', demo: { longChat: TURNS } })
+/** The long chat, open where it opens, each answer `parts` messages. */
+async function openLong(page: Page, fx: Fx, parts = 1) {
+  await fx.seed({ scenario: 'Normal', demo: { longChat: TURNS, longChatParts: parts } })
   await page.goto(`/?demo#/chats/${LONG}`)
   await expect(log(page).locator('[data-chat-msg]').first()).toBeVisible()
   await still(page)
-})
+}
 
-test("scrolled up with an answer's steps open: back from another chat, the reader's row and the steps are as they were", async ({ page }) => {
+test("scrolled up with an answer's steps open: back from another chat, the reader's row and the steps are as they were", async ({ page, fx }) => {
+  await openLong(page, fx)
   await log(page).hover()
   await page.mouse.wheel(0, -SCROLL_UP_PX)
   await still(page)
@@ -80,7 +85,39 @@ test("scrolled up with an answer's steps open: back from another chat, the reade
   expect(Math.abs(await topOf(page, reader.id) - reader.top), "the reader's row stays").toBeLessThanOrEqual(ROW_PX)
 })
 
-test('left where it opened: back from another chat, the chat opens where it opens', async ({ page }) => {
+test('on an answer a page had cut, its steps open: back from another chat, the row and the steps are as they were', async ({ page, fx }) => {
+  // Answers of two messages: 60 stored, so the newest page of 50 starts on an answer, its question on the page before.
+  await openLong(page, fx, 2)
+  const cut = await log(page).locator('> [data-message-id]').first().getAttribute('data-message-id')
+  expect(cut, 'the newest page starts part way into a turn').toMatch(/^turn:top:/)
+  await log(page).hover()
+  await page.mouse.wheel(0, -(await scrollTop(page)))
+  await expect(page.locator('[data-earlier-pages]'), 'the earlier page came in').toHaveCount(0)
+  await still(page)
+  // Found by the question above it from here on, whatever the row itself is called.
+  const question = await page.evaluate(id => document.querySelector(`[data-message-id="${id}"]`)!.previousElementSibling!.getAttribute('data-message-id')!, cut)
+  const answer = log(page).locator(`[data-message-id="${question}"] + [data-answer]`)
+  const answerTop = async () => topOf(page, (await answer.getAttribute('data-message-id'))!)
+  const steps = answer.locator('[data-steps] > button')
+  await steps.click()
+  await expect(steps).toHaveAttribute('aria-expanded', 'true')
+  await still(page)
+  // The answer's top just above the view's: it is the first row in the view, so the one the reader is on.
+  await page.mouse.wheel(0, await answerTop() + 8)
+  await still(page)
+  const left = await answerTop()
+  expect(left, "the answer's top is just above the view").toBeLessThan(0)
+
+  await away(page)
+  await back(page)
+  await still(page)
+  // Soft, so a failure says whether the place, the steps or both were lost.
+  await expect.configure({ soft: true }).poll(async () => Math.abs(await answerTop() - left), { message: "the reader's row where they left it" }).toBeLessThanOrEqual(ROW_PX)
+  await expect(steps, 'the steps they opened are open').toHaveAttribute('aria-expanded', 'true')
+})
+
+test('left where it opened: back from another chat, the chat opens where it opens', async ({ page, fx }) => {
+  await openLong(page, fx)
   const opened = await scrollTop(page)
   await away(page)
   await back(page)

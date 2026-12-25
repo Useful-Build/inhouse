@@ -9,19 +9,24 @@
 // is the only source of a write's connection, tool, `defHash`, generation and policy revision: the product never
 // takes any of them from a request. The connection's name (`label`) is the one thing read from D1's copy
 // (`tool_connections.name`, the name an Admin typed, our words): display only, never an input to a decision.
-// An answer that can't be read answers nothing (logged with a fixed code): every MCP write is then refused.
+// An answer that can't be read answers nothing (logged with a fixed code): every MCP write is then refused. An answer the
+// hub marked `partial` (it skipped a connection it couldn't read now) is short of that connection's writes for now, and
+// says so; so does one that can't be read, which is short of every connection's.
 import { z } from 'zod'
 import type { CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'
 import { all, stmt } from '../../db/sql.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts } from '../../permissions/types.ts'
 import { safeError } from '../../safe-error.ts'
 import { CONNECTION_TOOLS_MAX, TOOL_TEXT_MAX } from '../../../shared/contract/connections.ts'
+import { SPEND_MAKES } from '../../../shared/spend.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 
 /** One confirmed write tool as the `actions` server lists it: its facts, plus the confirmed text and schema it shows. */
 export type ListedWriteTool = ConnectionWriteToolFacts & { description: string; inputSchema: Record<string, unknown> }
 /** A connection with its listed write tools: what `resolve` reads (`ConnectionFacts`) and what the listing shows. */
 export type ConnectionWriteTools = Omit<ConnectionFacts, 'writeTools'> & { writeTools: readonly ListedWriteTool[] }
+/** The hub's write list by connection; `partial` when it is short of a connection the hub couldn't read now. */
+export type HubWriteTools = { connections: ConnectionWriteTools[]; partial?: true }
 
 /**
  * The most write tools one answer can name: every tool of a brand's 20 connections (the hub's `CONNECTION_CAPS.perBrand`).
@@ -44,7 +49,10 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       policyRev: z.int().min(1),
       trusted: z.boolean(),
       mode: z.enum(['write', 'ask']),
+      reads: z.literal(true).optional(),
+      spends: z.object({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/).optional(), money: z.literal(true).optional() }).optional(),
     })).max(WRITE_TOOLS_ANSWER_MAX),
+    partial: z.literal(true).optional(),
   }),
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
 ])
@@ -53,19 +61,21 @@ type WriteToolsDeps = {
   connect: Pick<ConnectGateway, 'listWriteTools'>; db: D1Database; requestId: string; log(e: Record<string, unknown>): void
   /** The run's acting member (routines/acting.ts): the hub lists their personal connections' writes, no one else's. Null: none. */
   actingMemberId: string | null
+  /** One connection's tools only (`mcp:<slug>`): what a call by a tool's name needs, with no other connection waited on. */
+  only?: string
 }
 
-/** The hub's confirmed write tools now, by connection (module header). */
-export async function hubWriteTools(d: WriteToolsDeps): Promise<ConnectionWriteTools[]> {
-  return (await readHubWriteTools(d)) ?? []
+/** The hub's confirmed write tools now, by connection (module header); none, and short, when its answer can't be read. */
+export async function hubWriteTools(d: WriteToolsDeps): Promise<HubWriteTools> {
+  return (await readHubWriteTools(d)) ?? { connections: [], partial: true }
 }
 
 /** hubWriteTools, with an answer that can't be read as null (logged), so a copy of it can keep its last good one. */
-export async function readHubWriteTools(d: WriteToolsDeps): Promise<ConnectionWriteTools[] | null> {
+export async function readHubWriteTools(d: WriteToolsDeps): Promise<HubWriteTools | null> {
   const scope: CallerScope = { kind: 'server', job: 'actions.write_tools', requestId: d.requestId, ...(d.actingMemberId !== null ? { actingMemberId: d.actingMemberId } : {}) }
   let raw: unknown
   try {
-    raw = await settledAnswer(d.connect.listWriteTools(scope))
+    raw = await settledAnswer(d.connect.listWriteTools(scope, ...(d.only !== undefined ? [{ only: d.only }] : [])))
   } catch (err) {
     d.log({ event: 'actions_write_tools_unreadable', why: 'threw', error: safeError(err) })
     return null
@@ -76,8 +86,9 @@ export async function readHubWriteTools(d: WriteToolsDeps): Promise<ConnectionWr
     return null
   }
   const tools = parsed.data.value
+  const partial = parsed.data.partial === true ? { partial: true as const } : {}
   const ids = [...new Set(tools.map(t => t.accountId))]
-  if (ids.length === 0) return []
+  if (ids.length === 0) return { connections: [], ...partial }
   const names = await all<{ account_id: string; name: string }>(d.db, stmt(
     `SELECT account_id, name FROM tool_connections WHERE account_id IN (${ids.map(() => '?').join(', ')})`, ...ids,
   ))
@@ -99,8 +110,8 @@ export async function readHubWriteTools(d: WriteToolsDeps): Promise<ConnectionWr
       paused: false,
       live: true,
       trusted: first.trusted,
-      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema })),
+      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema, ...(t.reads === true ? { reads: true as const } : {}), ...(t.spends !== undefined ? { spends: t.spends } : {}) })),
     })
   }
-  return out
+  return { connections: out, ...partial }
 }

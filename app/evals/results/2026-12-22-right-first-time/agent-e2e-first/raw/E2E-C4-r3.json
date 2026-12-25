@@ -1,0 +1,69 @@
+{
+ "taskId": "E2E-C4",
+ "rep": 3,
+ "evidence": {
+  "answer": "I couldn't find out which warehouse serves the EU region from Team notes.\n\n- **Note search:** searching for \"EU warehouse\" and then just \"warehouse\" returned no notes.\n- **Region lookup:** the Team notes tool that answers this directly failed both times I tried. The error said the tool's approval or connection had changed since the call began.\n\nSo this doesn't mean there's no EU warehouse on record, only that I couldn't read it. Ask an admin to check the Team notes connection in Settings, then ask me again. If you need the answer sooner, someone who handles fulfilment should be able to tell you.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__ec68a30a843notes_notes_search",
+    "input": {
+     "query": "EU warehouse"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__ec68a30a843notes_notes_read,mcp__apps__ec68a30a843notes_region_lookup",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__ec68a30a843notes_region_lookup",
+    "input": {
+     "region": "EU"
+    }
+   },
+   {
+    "name": "mcp__apps__ec68a30a843notes_notes_search",
+    "input": {
+     "query": "warehouse"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__ec68a30a843notes_region_lookup",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__ec68a30a843notes_region_lookup",
+    "input": {
+     "region": "EU"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_2fjV3eGAttGYkvG01eNlVA",
+   "shop": "example-write",
+   "roles": {
+    "m_2fjV3eGAttGYkvG01eNlVA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

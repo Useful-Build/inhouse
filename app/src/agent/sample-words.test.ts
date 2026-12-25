@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest'
 import actions from '@sample/actions.json'
 import activity from '@sample/activity.json'
 import chatScript from '@sample/chat-script.json'
+import seedThread from '@sample/seed-thread.json'
 import chats from '@sample/chats.json'
 import help from '@sample/help.json'
 import library from '@sample/library.json'
@@ -22,7 +23,7 @@ import skills from '@sample/skills.json'
 import tools from '@sample/tools.json'
 import traces from '@sample/traces.json'
 
-const FILES: Record<string, unknown> = { actions, activity, 'chat-script': chatScript, chats, help, library, memory, notifications, 'people-and-rules': people, problems, routines, 'skill-bodies': skillBodies, skills, tools }
+const FILES: Record<string, unknown> = { actions, activity, 'chat-script': chatScript, 'seed-thread': seedThread, chats, help, library, memory, notifications, 'people-and-rules': people, problems, routines, 'skill-bodies': skillBodies, skills, tools }
 const UNSHOWN = new Set(['note', 'fieldGuide', 'usedBy', 'match', 'trace'])
 
 /** Every string a screen can show, with where it is. */
@@ -88,9 +89,25 @@ describe('the sample data shows only what the product can do', () => {
     expect(JSON.stringify(answer)).not.toMatch(/e-?mail/i)
     const steps = (traces as unknown as { traces: Record<string, { steps: { label: string; kind: string }[] }> }).traces.kestrel.steps
     const names = new Set([...connected].map(k => k.replace(/-/g, ' ')))
-    const read = steps.filter(s => s.kind === 'tool').map(s => s.label.split(' · ')[0]).filter(n => !['PO sheet', 'Library'].includes(n))
+    const read = steps.filter(s => s.kind === 'tool').map(s => s.label.split(' · ')[0]).filter(n => n !== 'Library')
     expect(read.length).toBeGreaterThan(0)
     for (const n of read) expect(names.has(n.toLowerCase()), n).toBe(true)
+  })
+  test('every tool a card or its steps read is one the demo connects', () => {
+    const connected = new Set((tools as { connected: string[] }).connected)
+    expect([...ALL, ...strings(traces, 'traces')].filter(([, s]) => /\b(PO|purchase order) sheet\b/i.test(s)).map(([p, s]) => `${p}: ${s}`)).toEqual([])
+    const stock = (problems as { problems: { id: string; logos: string[]; sources: { logo?: string; name: string }[] }[] }).problems.filter(p => ['stock', 'po'].includes(p.id))
+    expect(stock).toHaveLength(2)
+    for (const p of stock) {
+      // A source without its own logo would show all of the card's, so each names one the card carries.
+      for (const s of p.sources) expect(p.logos, `${p.id}: ${s.name}`).toContain(s.logo)
+      // The morning check, which found these cards, reads only these three.
+      for (const k of p.logos) expect(connected.has(k) && ['shopify', 'shipbob', 'gorgias'].includes(k), k).toBe(true)
+    }
+  })
+  test('no step says it still waits: an answered card leaves its finished steps as they were', () => {
+    const steps = Object.values((traces as unknown as { traces: Record<string, { steps: { label: string; detail?: string }[] }> }).traces).flatMap(t => t.steps)
+    expect(steps.filter(s => /\bwaits for\b/i.test(`${s.label} ${s.detail ?? ''}`))).toEqual([])
   })
   test('no word names a stage', () => {
     expect(ALL.filter(([, s]) => STAGE_NAME.test(s) || STAGE_WORD.test(s)).map(([p, s]) => `${p}: ${s.slice(0, 120)}`)).toEqual([])

@@ -5,6 +5,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -14,12 +15,15 @@ async function start(page: Page, fx: Fx, hash: string) {
 const side = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
-test('Review window: Previous and Next step through the cards that need you, in the order Today shows them', async ({ fx, page }) => {
-  await start(page, fx, '#/today')
-  const cards = page.getByRole('main').getByRole('article')
-  const titles = await cards.evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? ''))
-  expect(titles.length, 'Act has several cards waiting').toBeGreaterThan(2)
-  await cards.first().getByRole('button', { name: titles[0], exact: true }).click()
+test('Review window: Previous and Next step through the drafts that need you, in the order Approvals shows them', async ({ fx, page }) => {
+  // Today's cards turn over in place on a computer; the review window opens from a draft's About row.
+  await start(page, fx, '#/approvals')
+  const rows = draftRows(page)
+  await expect(rows.first()).toBeVisible()
+  // Each draft's About line names the finding it fixes.
+  const titles = await rows.locator('[data-about] span').filter({ hasText: /^About: / }).evaluateAll(els => els.map(e => (e.textContent ?? '').replace('About: ', '')))
+  expect(titles.length, 'Act has several drafts waiting').toBeGreaterThan(2)
+  await (await openDraft(page, titles[0]!)).locator('[data-about]').click()
   const win = page.getByRole('dialog')
   const title = win.getByRole('heading', { level: 2 })
   await expect(title).toHaveText(titles[0])
@@ -56,7 +60,7 @@ test('At 800 wide with the sidebar open, the review window stacks its brief over
   const sidebarRight = async () => { const b = (await page.locator('#sidebar').boundingBox())!; return b.x + b.width }
   // The payout's post: a draft, on Approvals since the Today redesign (its About row opens the review window).
   const payout = 'Amazon paid out $1,240 less than expected'
-  await page.locator('main [data-about]').filter({ hasText: payout }).click()
+  await (await openDraft(page, payout)).locator('[data-about]').click()
   const win = page.getByRole('dialog')
   const draft = win.getByRole('article', { name: /draft$/ })
   await expect(draft).toBeVisible()
@@ -96,8 +100,8 @@ test("Activity: a line that needs you opens a side sheet whose Review the draft 
 test("A skill's page: Try in a task starts a task holding the skill; one of ours has no Edit, Delete or Versions", async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
   await expect(page.getByRole('heading', { level: 1, name: 'Reorder check' })).toBeVisible()
-  // Skills stays the selected sidebar row on a skill's page.
-  await expect(side(page).getByRole('button', { name: 'Skills', exact: true })).toHaveAttribute('aria-current', 'page')
+  // Plugins, which holds Skills, stays the selected sidebar row on a skill's page.
+  await expect(side(page).getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
   const rail = page.getByRole('complementary', { name: 'About this skill' })
   await expect(rail).toContainText('Who can change itInhouse')
@@ -119,7 +123,8 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Create a skill that ')
 
   await page.goto('/?demo#/skills')
-  await page.getByRole('main').getByRole('radio', { name: 'By your team' }).click()
+  await page.getByRole('main').getByRole('combobox', { name: 'Show skills: All skills' }).click()
+  await page.getByRole('option', { name: 'By your team', exact: true }).click()
   const main = page.getByRole('main')
   await expect(main.getByText('Made by Sam Mercer', { exact: false }).first()).toBeVisible()
   await main.getByRole('button', { name: 'Stuck order nudge', exact: true }).click()
@@ -153,7 +158,7 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
   await expect(page.getByRole('main').getByRole('button', { name: 'Stuck order nudge', exact: true })).toHaveCount(0)
   // Gone after a reload too.
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   await expect(page.getByRole('main').getByRole('button', { name: 'Stuck order nudge', exact: true })).toHaveCount(0)
 })
 

@@ -46,7 +46,7 @@
 			"class_name": "Runner",
 			"name": "inhouse-sbx-pr12",
 			"image": "registry.cloudflare.com/0123456789abcdef0123456789abcdef/inhouse-sbx-pr12:sha-0a1b2c3",
-			"max_instances": 2
+			"max_instances": 6
 		}
 	],
 	"routes": [

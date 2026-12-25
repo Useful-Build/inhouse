@@ -1,0 +1,43 @@
+{
+ "taskId": "E2E-B6",
+ "rep": 2,
+ "evidence": {
+  "answer": "**Lite Trekking Poles:** Take some of the effort out of the trail with a pair of trekking poles that help you keep your balance and rhythm on climbs, descents and uneven ground. Made for hikers who like to travel light, they're an easy companion for everything from a quick day hike to a long weekend out.\n\nThe store search showed no specs, so I left out material, weight and adjustability. \"Travel light\" is based on the \"Lite\" name, and \"pair\" is my assumption, so check both before publishing.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Lite Trekking Poles"
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "Lite Trekking Poles product description brand voice tone"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_cGYdImo3R2izt85h-UeQjQ",
+   "shop": "example-write",
+   "roles": {
+    "m_cGYdImo3R2izt85h-UeQjQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

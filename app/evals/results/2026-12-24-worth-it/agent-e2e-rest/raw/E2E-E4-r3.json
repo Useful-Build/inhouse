@@ -1,0 +1,45 @@
+{
+ "taskId": "E2E-E4",
+ "rep": 3,
+ "evidence": {
+  "answer": "",
+  "runOk": false,
+  "failure": "cap reached: the brand's Spending cap fenced turn t_KxZ3uipVKMW74SDLpZwh3g",
+  "toolCalls": [],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_pnXDS2gL9gYsl7jljL1tbQ",
+   "shop": "example-write",
+   "roles": {
+    "m_pnXDS2gL9gYsl7jljL1tbQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

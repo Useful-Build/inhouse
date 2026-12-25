@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { createHashBar, createHashSync } from './route-sync'
 import type { Parsed, Place } from './route-sync'
 
-const SLUGS: Record<string, string> = { today: 'today', usage: 'usage', chats: 'chats', settings: 'settings', library: 'library', skills: 'skills' }
+const SLUGS: Record<string, string> = { today: 'today', usage: 'usage', chats: 'chats', settings: 'settings', library: 'library', skills: 'skills', routines: 'routines' }
 const toHash = (p: Place) => '#/' + (p.page === 'skill' ? 'skills/' + p.skillKey : SLUGS[p.page] + (p.page === 'settings' ? (p.menu ? '' : '/' + p.setTab) : p.page === 'chats' ? '/' + p.chatKey : ''))
 const fromHash = (h: string): Parsed | null => {
   if (!h.startsWith('#/')) return null
@@ -110,6 +110,16 @@ describe('the app\'s own out-of-band writes keep the record true (failure 4)', (
     b.hashBar.replace('#/library')
     b.sync.sync(place({ page: 'today' }))
     expect(b.entries).toEqual(['#/library', '#/today'])
+  })
+})
+
+describe('an open routine or run keeps its own link', () => {
+  it('leaves #/routines/<id>/runs/<chat> alone on Routines, and a rail move still pushes', () => {
+    const b = bar('#/routines/r1/runs/c1')
+    b.sync.sync(place({ page: 'routines' }))
+    expect(b.entries).toEqual(['#/routines/r1/runs/c1'])
+    b.sync.sync(place({ page: 'today' }))
+    expect(b.entries).toEqual(['#/routines/r1/runs/c1', '#/today'])
   })
 })
 

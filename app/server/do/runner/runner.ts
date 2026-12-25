@@ -12,12 +12,13 @@
 // for each new container"; hostname intercepts before the catch-all). DO lifecycle,
 // https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/ (an operation keeps the object
 // in memory for at most 15 minutes, so nothing here waits on a long read: the runner pushes, and every push touches).
+import { z } from 'zod'
 import {
   ACCEPTED_VERSIONS, BootMarks, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
 import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
-import { SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
 import { runnerSwitchEnv, type RunnerKeepWarm } from '../../speed-switches.ts'
 import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
@@ -95,6 +96,11 @@ export interface RunnerDeps<B> {
    * `/protocol` (a start that never did is a failed start, not a restart).
    */
   exited(runner: string, gen: number, cameUp: boolean): Promise<void>
+  /**
+   * Tells the pool the kept-warm runner's container of generation `gen` is up at `protocol` (`containerUp`): a start no
+   * admission asked for, which the pool can't know of otherwise.
+   */
+  up(runner: string, gen: number, protocol: number): Promise<void>
   /** The versions this Worker speaks (the protocol's own list; a test injects another). */
   accepted?: readonly number[]
   timeout?(ms: number): AbortSignal
@@ -183,6 +189,8 @@ export class RunnerCore<B> {
   readonly #log: (entry: Record<string, unknown>) => void
   /** This object instance has a pending `monitor()` (it doesn't survive a restart). */
   #monitoring = false
+  /** The container's `/protocol` answer's accepted versions, while this object has asked it. */
+  #peerAccepted: readonly number[] | undefined
   #booting: Promise<{ gen: number; protocol: number | null }> | undefined
 
   constructor(deps: RunnerDeps<B>) {
@@ -233,23 +241,63 @@ export class RunnerCore<B> {
     if ((await this.#d.alarm.get()) === null) await this.#d.alarm.set(this.#now() + KEEP_WARM_MS)
   }
 
-  /** A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does. Otherwise start it. */
+  /**
+   * A drain on: nothing. Not running: start it. Running: its version is asked if that was never learned (a start past its
+   * deadline, an object restarted during one), then its limit is re-armed as a push's `touch()` does. The pool then hears
+   * it is up: every time, not only after a start, so one missed report is made good by the next.
+   *
+   * A running container no turn can use is ended here, and the next alarm, app open or send starts a new one. Its limit
+   * can't be left to end it: the platform counts it from when the object goes inactive (Container API, above), and the
+   * alarm wakes the object every 5 minutes.
+   * - It answers nothing: only once an ask that found it running has also gone its whole deadline. A start's own deadline
+   *   passing is not enough: a slow start may still come up.
+   * - It shares no version with this Worker: only with no turn left on it (turns from before a release still push).
+   */
   #keepUp(): Promise<void> {
     return withSpan('runner.keep_warm', { 'inhouse.runner': this.#d.name }, async span => {
       if (await this.#d.draining()) return markOutcome(span, 'draining', false)
-      if (this.#d.container.running) {
-        markOutcome(span, 'running', false)
-        return this.touch()
+      const c = this.#d.container
+      const s = this.#d.state
+      // Whoever began a start or an ask already under way hears its failure; below, this call asks for itself.
+      await this.#booting?.catch(() => undefined)
+      const found = c.running
+      const foundGen = s.gen()
+      markOutcome(span, found ? 'running' : 'starting', false)
+      if (!found || this.#known(foundGen) === undefined) {
+        try {
+          await this.#up()
+        } catch (e) {
+          if (found && e instanceof RunnerStepError) await this.#end(foundGen, 'never answered /protocol')
+          throw e
+        }
       }
-      markOutcome(span, 'starting', false)
-      await this.#up()
+      const gen = s.gen()
+      const protocol = this.#known(gen)
+      if (!c.running || protocol === undefined) return
+      if (protocol === null) {
+        if (found && (await this.#live()) === 0) await this.#end(gen, 'no shared protocol version')
+        return
+      }
+      if (found) await this.touch()
+      await this.#d.up(this.#d.name, gen, protocol)
     })
   }
 
-  /** The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). */
-  admit(rs: RunStart): Promise<AdmitResult> {
+  /** Ends the container of generation `gen`, unless it has already stopped or been replaced. */
+  async #end(gen: number, why: string): Promise<void> {
+    if (!this.#d.container.running || this.#d.state.gen() !== gen) return
+    this.#log({ event: 'container_ended', gen, why })
+    await this.#d.container.destroy()
+    await this.#reportExit(gen, why)
+  }
+
+  /**
+   * The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). `person`:
+   * whose turn it is, for the root alone (`PERSON_HEADER`).
+   */
+  admit(rs: RunStart, person?: string): Promise<AdmitResult> {
     return withSpan('runner.admit', { 'inhouse.runner': this.#d.name, 'inhouse.turn_id': rs.runId }, async span => {
-      const r = await this.#admit(rs)
+      const r = await this.#admit(rs, person)
       // A typed refusal is the runner saying it's full or busy (the turn waits for room); every other answer but an
       // admission is a failure, `ambiguous` (the 15 s abort) above all.
       markOutcome(span, admitOutcome(r), !('accepted' in r) && !('refused' in r))
@@ -257,7 +305,7 @@ export class RunnerCore<B> {
     })
   }
 
-  async #admit(rs: RunStart): Promise<AdmitResult> {
+  async #admit(rs: RunStart, person?: string): Promise<AdmitResult> {
     let up: { gen: number; protocol: number | null }
     try {
       up = await this.#up()
@@ -274,7 +322,7 @@ export class RunnerCore<B> {
     try {
       res = await this.#port().fetch(`http://runner/runs`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol) },
+        headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(up.protocol), [COLD_WHY_HEADER]: '1', ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
         body: JSON.stringify(start),
         signal: this.#timeout(ADMIT_TIMEOUT_MS),
       })
@@ -302,9 +350,20 @@ export class RunnerCore<B> {
     if (refusal.success) return { refused: refusal.data.error, gen }
     // The runner's 409s are only "this chat / this run is live here"; a bare one is the chat's (never admitted).
     if (res.status === 409) return { refused: 'chat_live', gen }
-    const typed = ErrorBody.safeParse(body).success
-    if (typed && res.status >= 400 && res.status < 500) return { rejected: res.status, gen }
-    if (typed && res.status >= 500 && res.status < 600) return { unavailable: (body as ErrorBody).error.slice(0, 200), gen }
+    const typed = ErrorBody.safeParse(body)
+    if (typed.success && res.status >= 400 && res.status < 500) {
+      // The runner's 400 text is our own refusal or zod issue paths, never input values; cap it in the log.
+      this.#log({
+        event: 'admit_rejected',
+        turnId: rs.runId,
+        status: res.status,
+        error: typed.data.error.slice(0, 300),
+        protocol: up.protocol,
+        ...(this.#peerAccepted === undefined ? {} : { accepted: this.#peerAccepted }),
+      })
+      return { rejected: res.status, gen }
+    }
+    if (typed.success && res.status >= 500 && res.status < 600) return { unavailable: typed.data.error.slice(0, 200), gen }
     this.#log({ event: 'admit_ambiguous', turnId: rs.runId, status: res.status })
     return { ambiguous: true, gen }
   }
@@ -351,7 +410,8 @@ export class RunnerCore<B> {
     try {
       up = await this.#up()
       if (newerThan !== null && up.gen <= newerThan) {
-        const live = await this.#live(up.protocol)
+        if (up.protocol === null) throw new RunnerStepError('no shared protocol version with the runner')
+        const live = await this.#live()
         if (live > 0) return { ok: false, why: 'busy', detail: `${live} run(s) on the container from before the drain` }
         await this.#d.container.destroy()
         if (this.#d.container.running) return { ok: false, why: 'start', detail: 'the container from before the drain is still running' }
@@ -379,15 +439,14 @@ export class RunnerCore<B> {
     }
   }
 
-  /** The runner's live runs, from `/health`. */
-  async #live(protocol: number | null): Promise<number> {
-    if (protocol === null) throw new RunnerStepError('no shared protocol version with the runner')
+  /** The runner's live runs, from `/health`: that field alone, so a runner of another version can be asked too. */
+  async #live(): Promise<number> {
     const res = await this.#port().fetch('http://runner/health', { signal: this.#timeout(CALL_TIMEOUT_MS) })
     if (res.status !== 200) {
       await res.body?.cancel()
       throw new RunnerStepError(`health answered ${res.status}`)
     }
-    return Health.parse(await res.json()).live
+    return z.object({ live: Health.shape.live }).parse(await res.json()).live
   }
 
   async #action(turnId: string, action: 'interrupt' | 'stop'): Promise<void> {
@@ -406,17 +465,18 @@ export class RunnerCore<B> {
   }
 
   /**
-   * A new chat's spare session (`SESSION_PRESTART`): only on a container already running whose version is known and at
-   * `SPEED_VERSION` or later. Never starts a container and never negotiates: a cold or unknown one is skipped. A root
-   * answer that doesn't read throws (the caller logs it).
+   * A new chat's spare session (`SESSION_PRESTART`), with its prestart token and what its tool servers list under it
+   * (`stamp`, prompt-copy.ts `toolStamp`; none when the copy can't say) and whose it is (`person`, for the root alone):
+   * only on a container already running whose version is known and at `SPEED_VERSION` or later. Never starts a container
+   * and never negotiates: a cold or unknown one is skipped. A root answer that doesn't read throws (the caller logs it).
    */
-  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+  async prestart(spare: SpareStart, token: string, stamp?: string, person?: string): Promise<PrestartAnswer> {
     if (!this.#d.container.running) return { skipped: 'not_running' }
-    const protocol = this.#d.state.protocol(this.#d.state.gen())
+    const protocol = this.#known(this.#d.state.gen())
     if (protocol === undefined || protocol === null || protocol < SPEED_VERSION) return { skipped: 'protocol' }
     const res = await this.#port().fetch('http://runner/spares', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(protocol) },
+      headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(protocol), [PRESTART_TOKEN_HEADER]: token, ...(stamp === undefined ? {} : { [PRESTART_STAMP_HEADER]: stamp }), ...(person === undefined ? {} : { [PERSON_HEADER]: person }) },
       body: JSON.stringify(startForPeer(spare, protocol).start),
       signal: this.#timeout(CALL_TIMEOUT_MS),
     })
@@ -428,6 +488,15 @@ export class RunnerCore<B> {
     const answer = SpareAnswer.safeParse(await res.json())
     if (!answer.success || (res.status === 202) !== 'started' in answer.data) throw new RunnerStepError(`prestart: the runner answered ${res.status}`)
     return answer.data
+  }
+
+  /**
+   * The version negotiated with generation `gen`, as this Worker can use it. One it doesn't speak was kept by a newer
+   * Worker, since rolled back: as good as never asked, so the container is asked again (it may accept an older one too).
+   */
+  #known(gen: number): number | null | undefined {
+    const version = this.#d.state.protocol(gen)
+    return typeof version === 'number' && !this.#accepted.includes(version) ? undefined : version
   }
 
   #port() {
@@ -450,13 +519,14 @@ export class RunnerCore<B> {
         await c.setInactivityTimeout(INACTIVITY_MS)
         this.#watch(gen)
       }
-      const known = s.protocol(gen)
+      const known = this.#known(gen)
       return { gen, protocol: known === undefined ? await this.#negotiate(gen) : known }
     }
     // The last container exited while this object wasn't watching it (evicted, or restarted): report that first.
     if (s.gen() > 0) await this.#reportExit(s.gen(), 'exited while the object was away')
     const gen = s.gen() + 1
     s.setGen(gen)
+    this.#peerAccepted = undefined
     const props: EgressProps = { runner: this.#d.name, containerGen: gen }
     await c.interceptOutboundHttp(EGRESS_HOST, this.#d.bindings.egress(props))
     await c.interceptOutboundHttps('*', this.#d.bindings.web(props))
@@ -512,7 +582,9 @@ export class RunnerCore<B> {
       try {
         const res = await this.#port().fetch('http://runner/protocol', { signal: AbortSignal.any([deadline, this.#timeout(CALL_TIMEOUT_MS)]) })
         if (res.status === 200) {
-          const version = negotiateVersion(ProtocolInfo.parse(await res.json()), this.#accepted)
+          const info = ProtocolInfo.parse(await res.json())
+          const version = negotiateVersion(info, this.#accepted)
+          this.#peerAccepted = info.accepted
           this.#d.state.setProtocol(gen, version)
           if (version === null) this.#log({ event: 'protocol_mismatch', gen })
           return version

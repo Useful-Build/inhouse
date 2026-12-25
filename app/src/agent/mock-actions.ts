@@ -1,95 +1,38 @@
-// The demo's agent actions and permissions: what the real agent's cards and
-// its Always allowed list look like, on the invented data in sample-data/actions.json. A 450-change batch in a chat of
-// the signed-in admin's, a 12-item restock past their Add stock permission (a table with its total), a teammate's refund
-// that only an admin may approve (an admins card), two ask cards (Allow once, Always allow, No; one nudged to Always
-// allow), a card that needs a check, a teammate's card the admin can only watch (Waiting on your team), and one that
-// went out yesterday under a permission. They show in the Normal scenario (the demo has no stages, as the product); in the
-// other scenarios the lists are empty and every answer is refused (not found), as before. Answers follow the outbox's
-// rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card showed them,
-// Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold, no
-// Undo), and no approval while paused. It also covers the agent's questions (Approvals' "Questions for you", an
-// answer closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked
-// is settled (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a
-// stock reduction that went out, the Inhouse ceiling's seven rows (an admin edits them, as the product serves it),
-// the alerts channel's standing permission (an admin's mark gives it), and the "View as" switch: a Member sees only their
-// own cards, and an admins card of theirs waits for an admin until they withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot`
-// and `restore`) and cleared by Reset demo.
-import actionsRaw from '@sample/actions.json'
+// The demo's agent actions and permissions: what the real agent's cards and its Always allowed list look like, on the invented
+// data in sample-data/actions.json. A 450-change batch in a chat of the signed-in admin's, a 12-item restock past their Add
+// stock permission (a table with its total), a teammate's refund that only an admin may approve (an admins card), two ask cards
+// (Allow once, Always allow, No; one nudged to Always allow), a card that needs a check, a teammate's card the admin can only
+// watch (Waiting on your team), an image to generate with its quoted price (Approve or No only), and one that went out yesterday under a permission. They show in the Normal scenario (the demo
+// has no stages, as the product); in the other scenarios the lists are empty and every answer is refused (not found). Answers
+// follow the outbox's rules as the screens see them: the rev an answer was read at, a batch's `upTo` and totals as the card
+// showed them, Always allow granting the operation's permission (its default limits), the send at once on an approval (no hold,
+// no Undo), and no approval while paused. It also covers the agent's questions (Approvals' "Needs your answer", an answer
+// closes one and the agent's next line joins its chat), the follow-up the agent adds to a chat once a card it asked is settled
+// (the late answer), a batch that partly went out (its failed items in the full list), a draft order and a stock reduction that
+// went out, a stock reduction that failed, a card asking again after its permission was removed, the Inhouse ceiling's seven
+// rows (an admin edits them, as the product serves it), the alerts channel's standing permission (an admin's mark gives it),
+// and the "View as" switch: a Member sees only their own cards, and an admins card of theirs waits for an admin until they
+// withdraw it. Kept across a reload (`inhouse.demo.actions.v1`, `snapshot` and `restore`) and cleared by Reset demo.
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
-import { AgentError } from './types'
+import { routineRunOf } from './mock-routine-run'
+import type { MessagePart } from '../../shared/contract/chat'
+import { AgentError, type ActionCard, type ActionChoice, type ActionFilter, type ActionItem, type ActionItemsPage, type ActionResolution, type AnswerCovers, type CeilingList, type CeilingRow, type CeilingValues, type Permission, type Question, type StoredMessage, type UpdateCeilingInput } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
-import { inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
+import { cleanOwnWords, inOwnWords, replyBody, storedAnswers, type QuestionReply } from '../../shared/question-answers'
 import { plainToolCall } from '../../shared/plain-tool-call'
-import { callSays } from '../../shared/call-words'
+import { isAlone } from '../../shared/alone'
 import { demoAt } from './demo-clock'
-import { chatQuestion, chatQuestionReply, isChatAsked } from './mock-chat-question'
+import { chatQuestionReply, isChatAsked, pendingQuestion } from './mock-chat-question'
 import { isSnapshot } from './mock-actions-snapshot'
+import { raw } from './mock-actions-raw'
+import { itemsOf, orderDetail, type Item } from './mock-actions-items'
+import type { RawBatch, ToolKey, RawOperation, RawSingle, RawCeiling } from './mock-actions-raw'
+import { spendRow } from './mock-spend'
+import { orderMade, orderRow, type ProposedOrder } from './mock-order'
+import { answeredGroup, groupCard, runGroup, type Group } from './mock-group'
 import { instantOf as instant } from '../lib/format'
-
-type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
-  | { kind: 'tags'; count: number; firstOrder: number; tag: string; customers: [string, string][] }
-  | { kind: 'restock'; firstItem: number; location: number; reason: string; quantities: number[] }
-) & {
-  /** A batch that has already gone out, in part: the positions of the items that didn't ("447 of 450 went out"). */
-  settled?: { failed: number[]; approvedAt: string }
-}
-type ToolKey = 'shopify' | 'slack'
-/** An operation as the demo knows it: its permission's words and default limits (server/outbox/operations). */
-interface RawOperation {
-  title: string; tool: ToolKey; scope: string; unitsLabel: string
-  /** The default grant's limits; null for an operation no grant covers (it is always an exact approval). */
-  perDay: number | null; unitsMax: number | null
-  ceilingPerDay: number; ceilingUnitsMax: number; reversible?: boolean
-}
-/** A one-change card: an ask, one that needs a check, a teammate's, or one that went out under a permission. */
-type RawSingle = {
-  id: string; operation: string; chatId: string | null; title: string; lines: string[]; askedAt: string; askedBy?: string
-  nudge?: boolean; result?: string; permission?: string
-  /** What Always allow covers, in the server's words with its real daily limit (card.ts `alwaysCoversText`). */
-  always?: string
-  /** Where the permission Always allow makes applies, for a tag card: the store and its exact tags (grants.ts `whereOf`). */
-  where?: string
-  /** An operation that always needs an exact approval (a stock reduction: destructive), with Approve and No instead of Allow once. */
-  exact?: boolean
-  /** A tag card's order, as the store described it: its customer and total. */
-  order?: { number: number; customer: string; amount: string }
-  /** A draft order's lines, as the store described them: product, SKU and quantity. */
-  details?: NonNullable<ActionCard['detail']>['rows']
-  state: 'waiting' | typeof NEEDS_CHECK | 'sent'
-}
-/** A seeded permission; `routine` names the routine (routines.json) a routine grant was made for. */
-type RawPermission = { id: string; operation: string; holder: string; grantedBy: string; grantedAt: string; scope?: string; routine?: string }
-/** A question the agent asked this person (actions.json `questions`): `next` is the agent's next line in its chat, per option (`nextInOwnWords` for own words). */
-type RawQuestion = { id: string; askedAt: string; chatId: string | null; question: string; options: string[]; next?: Record<string, string>; nextInOwnWords?: string }
-/** One operation's row of the Inhouse ceiling, as the page reads it (server/api/ceiling-store.ts `rowOf`). */
-type RawCeiling = Omit<CeilingRow, 'rev' | 'updatedAt' | 'updatedBy'>
-/** A message of a chat the agent keeps (its history is read, not seeded): the same shape as the job chats' (jobs.json). */
-type RawMessage = { id: string; role: 'user' | 'agent'; text?: string; part?: MessagePart; trace?: string; model?: string; at: string; turnId: string; runId: string }
-const raw = actionsRaw as {
-  tool: string; shop: string; batches: RawBatch[]; batchResult: string
-  refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
-  /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
-  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; arguments: Record<string, unknown>; title: string; lines: string[]; askedAt: string }
-  ceilingSetAt: string
-  ceiling: RawCeiling[]
-  questions: RawQuestion[]
-  chats: Record<string, { messages: RawMessage[] }>
-  /** What the agent says in a chat once a card it asked is settled: its turn and run, and the line for a card that went out or was refused. */
-  resumes: Record<string, { turn: string; run: string; sent: string; denied: string }>
-  late: { event: string; trace: string; questionTurns: Record<string, { turn: string; run: string }> }
-  tools: Record<ToolKey, { accountId: string; label: string }>
-  operations: Record<string, RawOperation>
-  singles: RawSingle[]
-  /** The card a Run now of "Monday reorder list" asks: what it says to post, and what its Always allow covers. */
-  routineAsk: { routine: string; line: string; always: string }
-  resolved: Record<ActionResolution, string>
-  lapsed: { paused: string; permission_removed: string; channel_not_listed: string; approver_not_allowed: string }
-  withdrawn: { account_changed: string }
-  permissions: RawPermission[]
-}
 
 /**
  * Items per page of the full list, and the lines a batch card carries (shared/contract/actions.ts's ACTION_ITEMS_PAGE
@@ -114,6 +57,8 @@ const WAITING_FOR_ADMIN = 'an admin'
 /** The brand's own grant, held by no one member: what an admin's alerts mark gives. */
 const BRAND = 'brand'
 const POST = 'slack.channel.post'
+/** The sample routine that is the demo's store check. */
+const CHECK_ROUTINE = 'Morning check'
 
 export interface MockActionsHost {
   /** Now on the demo clock, epoch ms. */
@@ -148,16 +93,22 @@ export interface MockActionsHost {
   handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
 
-/** A demo item, with the records and units the totals count (as the server's item rows hold them). */
-type Item = ActionItem & { records: number; units: number }
 /**
  * A card, its items, when its hold ends, and what it offers while it waits (so a Pause gives its buttons back). `operation`:
  * a single card's, so Always allow knows what to grant.
  */
 interface Row {
+  /** A card of a fix's task: every change there asks, and its next version comes from the fix (mock-fixes.ts). */
+  fix?: true
+  /** A whole fix's steps, when this card asks for all of them. */
+  group?: Group<Item>
+  /** The card this one is a new version of, after a change was asked for. */
+  again?: string
   card: ActionCard; sendAtMs: number | null; items: Item[]; waitingCan: ActionCard['can']; operation?: string
   /** Where its Always allow's permission applies, when not its operation's whole scope (one exact tag set). */
   where?: string
+  /** What makes it like another waiting card, as the server says it (server/outbox/like.ts): said only while this person can answer it. */
+  like?: NonNullable<ActionCard['like']>
   /** When the card became final (it went out, or was said no to): the agent picks the chat up again just after (the late answer). */
   finalAtMs?: number
   /** The routine whose run asked this card: its Always allow is a grant for that routine only. */
@@ -170,44 +121,6 @@ interface Row {
    */
   markMoved?: true
 }
-
-/** A batch's items in the server's words for its operation (operations/shopify-order-tags.ts, shopify-inventory.ts). */
-function itemsOf(b: RawBatch): { items: Item[]; heads?: { ref: string; change: string; amount: string } } {
-  if (b.kind === 'tags') {
-    // A tag batch is a plain list (no heads); a stock batch is a table.
-    return {
-      items: Array.from({ length: b.count }, (_, i) => {
-        const order = b.firstOrder + i
-        const [customer, total] = b.customers[i % b.customers.length]!
-        return {
-          n: i + 1, line: `Order ${order} (${raw.shop}): add “${b.tag}”`, row: { ref: `Order ${order}`, change: `add “${b.tag}”` },
-          // What the store said about the order, as the real card's details (server/outbox/detail.ts): its name, customer and total.
-          detail: orderDetail(order, customer, total),
-          state: 'pending' as const, records: 1, units: 1,
-        }
-      }),
-    }
-  }
-  return {
-    heads: { ref: 'Item', change: 'Where and why', amount: 'Stock' },
-    items: b.quantities.map((q, i) => {
-      const item = b.firstItem + i
-      return {
-        n: i + 1, line: `Item ${item} at location ${b.location} (${raw.shop}): +${q} (${b.reason})`,
-        row: { ref: `Item ${item}`, change: `Location ${b.location} · ${b.reason}`, amount: `+${q}` }, state: 'pending' as const, records: 1, units: q,
-      }
-    }),
-  }
-}
-
-/** "$1,208.00": a demo amount as the server words it (detail.ts `amountWords`), its digits grouped by hand. */
-function usd(amount: string): string {
-  const [whole, cents = '00'] = amount.split('.')
-  return `$${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents.padEnd(2, '0')}`
-}
-/** One order's detail row, as the real card carries it: its name, customer and total. */
-const orderDetail = (order: number, customer: string, amount: string): NonNullable<ActionCard['detail']> =>
-  ({ rows: [{ ref: `Order ${order}`, order: `#${order}`, customer, amount: usd(amount), currency: 'USD' }] })
 
 const sum = (items: Item[], k: 'records' | 'units') => items.reduce((n, i) => n + i[k], 0)
 const visible = ({ records: _r, units: _u, ...item }: Item): ActionItem => item
@@ -248,7 +161,7 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
       id: mine ? MEMBER_REFUND : r.id, rev: 1, kind: 'exact', state: 'waiting', title: r.title, lines: r.lines, tool: TOOL, records: 1, reachesCustomer: true,
       reversible: false, guardrail: 'money', chatId: null, askedBy: mine ? h.meId : h.memberId(r.askedBy), askedAt: demoAt(r.askedAt), serverNow: demoAt(r.askedAt),
       can, nudgeAlways: false, approverKind: 'admins', ...(mine ? { waitingFor: WAITING_FOR_ADMIN } : {}),
-      detail: orderDetail(r.order, r.customer, r.amount),
+      detail: { rows: [...orderDetail(r.order, r.customer, r.amount).rows, ...r.items] },
     },
   }
 }
@@ -263,14 +176,12 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
   const c = raw.closeTicket, mine = view === 'member'
   const can = { ...NONE, approve: true, deny: true }
-  const says = callSays(c.tool, c.connection.label, c.arguments)
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
       can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins', plain: plainToolCall(c.tool, { slug: c.connection.accountId.slice(4), label: c.connection.label }),
-      ...(says !== null ? { says } : {}),
     },
   }
 }
@@ -283,19 +194,19 @@ function operationOf(key: string): RawOperation {
 
 function singleRow(h: MockActionsHost, s: RawSingle): Row {
   const op = operationOf(s.operation)
-  const mine = s.askedBy === undefined
-  // Only the asker answers their own ask: an admin sees a teammate's with no buttons, under Waiting on your team. An
-  // operation that is always exact (a stock reduction: it can't be undone) offers Approve and No, never Always allow.
+  const mine = s.askedBy === undefined, hides = s.exact === true && op.reversible !== false
+  // Only the asker answers their own ask: an admin sees a teammate's with no buttons, under Waiting on your team. An always
+  // exact operation (it can't be undone, or every shopper sees it: `hides`) offers Approve and No, never Always allow.
   const waitingCan = mine ? (s.exact ? { ...NONE, approve: true, deny: true } : ASK_CAN) : NONE
   const can = s.state === 'waiting' ? waitingCan : s.state === NEEDS_CHECK && mine ? { ...NONE, resolve: true } : NONE
-  if (s.state !== 'waiting' && s.result === undefined) throw new Error(`Sample data: the card "${s.title}" has settled but says no result.`)
+  if (s.state !== 'waiting' && (s.result === undefined || s.lapsed)) throw new Error(`Sample data: the card "${s.title}" has settled but ${s.lapsed ? 'asks again' : 'says no result'}.`)
   return {
-    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}),
+    sendAtMs: null, items: [], waitingCan, operation: s.operation, ...(s.where ? { where: s.where } : {}), ...(s.like ? { like: { ...s.like, key: JSON.stringify([s.operation, s.like.what]) } } : {}),
     card: {
-      id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: false,
-      ...(s.exact ? { guardrail: 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
+      id: s.id, rev: 1, kind: s.exact ? 'exact' : 'ask', state: s.state, title: s.title, lines: s.lines, tool: raw.tools[op.tool], records: 1, reachesCustomer: hides && !op.customerNotTold,
+      ...(s.exact ? { guardrail: hides ? 'customer' as const : 'destructive' as const } : {}), reversible: op.reversible ?? true, chatId: s.chatId, askedBy: mine ? h.meId : h.memberId(s.askedBy!), askedAt: demoAt(s.askedAt),
       serverNow: demoAt(s.askedAt), can, nudgeAlways: !!s.nudge, approverKind: 'person', ...(s.always && !s.exact ? { alwaysCovers: s.always } : {}),
-      ...(s.result !== undefined ? { result: s.result } : {}), ...(s.permission ? { permissionId: s.permission } : {}),
+      ...(s.result !== undefined ? { result: s.result } : {}), ...(s.lapsed ? { lapsed: raw.lapsed[s.lapsed] } : {}), ...(s.permission ? { permissionId: s.permission } : {}), ...(s.routineRun ? { routineRun: routineRunOf(s.routineRun) } : {}),
       ...(s.order ? { detail: orderDetail(s.order.number, s.order.customer, s.order.amount) } : s.details ? { detail: { rows: s.details } } : {}),
     },
   }
@@ -320,10 +231,12 @@ function grantOf(operation: string): { perDay: number; unitsMax: number } {
 const effectivePerDay = (operation: string, ceiling: { perDay: number }): number => Math.min(grantOf(operation).perDay, ceiling.perDay)
 function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; unitsMax: number }): Permission {
   const op = operationOf(g.operation)
+  // The brand's routine grant is the morning summary's: one post a day.
+  const perDay = g.holder === BRAND && g.routine ? 1 : grantOf(g.operation).perDay
   return {
     id: g.id, rev: g.rev, holder: g.holder === BRAND ? { kind: 'brand' } : { kind: 'member', memberId: g.holder }, operation: g.operation, title: op.title, tool: raw.tools[op.tool],
-    scope: scopeOf(g), perDay: grantOf(g.operation).perDay,
-    limits: { perDay: grantOf(g.operation).perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, ceiling.unitsMax), unitsLabel: op.unitsLabel, effectivePerDay: effectivePerDay(g.operation, ceiling) },
+    scope: scopeOf(g), perDay,
+    limits: { perDay, unitsMax: Math.min(grantOf(g.operation).unitsMax, ceiling.unitsMax), unitsLabel: op.unitsLabel, effectivePerDay: Math.min(perDay, ceiling.perDay) },
     grantedBy: g.grantedBy, grantedAt: instant(g.grantedAt), ...(g.routine ? { routine: g.routine } : {}),
     // An admin may remove anyone's, a member only their own, and the brand's is an admin's to remove.
     can: { remove: admin || g.holder !== BRAND },
@@ -333,8 +246,14 @@ function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; units
 /** What a reload keeps of the demo's actions (`snapshot`). */
 /** One operation's limits as an Admin saved them (Settings > Actions and limits): the values, the new revision, who and when. */
 export type CeilingEdit = CeilingValues & { rev: number; by: string; atMs: number }
-export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true }[]; grants: Grant[]; granted: number; questions: Question[]; ceiling?: Record<string, CeilingEdit> }
+export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true; again?: string }[]; grants: Grant[]; granted: number; questions: Question[]; ceiling?: Record<string, CeilingEdit> }
 /** A question as the agent holds it: what it asked, the answer once there is one, and its next lines (RawQuestion). */ interface QRow { q: Question; next?: Record<string, string>; nextInOwnWords?: string }
+
+/** What a fix proposes: a card's sample words, without what it gets as it is made. */
+export type ProposedSingle = Pick<RawSingle, 'operation' | 'title' | 'lines' | 'details' | 'order' | 'exact'>
+export type ProposedBatch = Omit<Extract<RawBatch, { kind: 'tags' }>, 'id' | 'chatId' | 'askedAt' | 'settled'>
+/** An id the demo makes for a card (the contract's `ac_` and 22 characters). */
+const madeId = (kind: string, n: number) => `ac_${kind}${String(n).padStart(22 - kind.length, '0')}`
 
 export class MockActions {
   private rows: Row[]
@@ -344,11 +263,13 @@ export class MockActions {
   private ceilingEdits = new Map<string, CeilingEdit>()
   /** How many permissions Always allow has made, for their ids. */
   private granted = 0
+  /** How many cards were made here, for their ids. */
+  private made = 0
   private h: MockActionsHost
   constructor(h: MockActionsHost) { this.h = h; this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions() }
 
   private fresh(): Row[] {
-    return [...raw.batches.map(b => batchRow(this.h, b)), refundRow(this.h, 'admin'), refundRow(this.h, 'member'), closeTicketRow(this.h, 'admin'), closeTicketRow(this.h, 'member'), ...raw.singles.map(s => singleRow(this.h, s))]
+    return [...raw.batches.map(b => batchRow(this.h, b)), refundRow(this.h, 'admin'), refundRow(this.h, 'member'), closeTicketRow(this.h, 'admin'), closeTicketRow(this.h, 'member'), spendRow(this.h.meId), ...raw.singles.map(s => singleRow(this.h, s))]
   }
   /** The questions asked of this person, open: each lives 7 days (the server's expiry). */
   private freshQuestions(): QRow[] {
@@ -384,10 +305,36 @@ export class MockActions {
         id, rev: old ? old.card.rev + 1 : 1, kind: 'ask', state: 'waiting', title: 'Post to #ops-alerts in Slack', lines: [raw.routineAsk.line], tool: raw.tools[op.tool], records: 1,
         reachesCustomer: false, reversible: op.reversible ?? true, chatId: null, askedBy: this.h.meId, askedAt: instant(this.h.now()), serverNow: instant(this.h.now()),
         can: ASK_CAN, nudgeAlways: false, approverKind: 'person', alwaysForRoutine: true, alwaysCovers: raw.routineAsk.always,
+        routineRun: { routineId: routine.id, routineName: routine.name, runAt: instant(this.h.now()) },
       },
     }
     this.rows = [...this.rows.filter(r => r.card.id !== id), row]
     this.h.changed({ actionId: id, rev: row.card.rev })
+  }
+  /** What a fix proposes, asked in its task now: one change as its own card, several as the steps of one. Every change in a fix asks, so none offers Always allow. `stopAt`: the step that ends it. */
+  propose(chatId: string, changes: readonly (ProposedSingle | ProposedBatch | ProposedOrder)[], stopAt?: number): string {
+    const each = changes.map((c): Row => {
+      // The row builders read a sample time; the card's own is now.
+      const own = { id: madeId(`fix${this.h.session}`, ++this.made), chatId, askedAt: raw.ceilingSetAt }
+      const row = 'supplier' in c ? orderRow(c, { id: own.id, chatId, askedBy: this.h.meId, atMs: this.h.now() }) : 'operation' in c ? singleRow(this.h, { ...c, ...own, state: 'waiting' }) : batchRow(this.h, { ...c, ...own })
+      const can = { ...row.waitingCan, alwaysAllow: false }
+      return { ...row, fix: true, waitingCan: can, card: { ...row.card, can, askedAt: instant(this.h.now()) } }
+    })
+    const can = { ...NONE, approve: true, deny: true }, group: Group<Item> = { steps: each.map(r => ({ card: r.card, items: r.items })), ...(stopAt ? { stopAt } : {}) }
+    const row: Row = each.length === 1 ? each[0]! : { fix: true, group, sendAtMs: null, items: [], waitingCan: can, card: groupCard(group, can) }
+    this.rows = [...this.rows, row]
+    this.h.followedUp()
+    return row.card.id
+  }
+  /** The new version of a card sent back for a change: the same card, asked again now, saying the change it was drafted with. */
+  private redraft(row: Row, note: string, id: string): Row {
+    const { changeNote: _n, ...card } = row.card
+    const first = this.fresh().find(r => r.card.id === row.card.id) ?? row
+    return {
+      // Drafted with a change of its own, so it's like no other card.
+      ...first, like: undefined, again: row.card.id, sendAtMs: null, items: first.items.map(i => ({ ...i, state: 'pending' as const })),
+      card: { ...card, id, rev: 1, state: 'waiting', can: row.waitingCan, askedAt: instant(this.h.now()), says: raw.late.changed.card.replace('{note}', () => note), ...(first.card.batch ? { batch: first.card.batch } : {}) },
+    }
   }
   /** The outbox's words for why an approval went back to waiting (a Pause, a removed permission, a channel that left the list). */
   lapseText(why: 'paused' | 'channel'): string { return why === 'paused' ? raw.lapsed.paused : raw.lapsed.channel_not_listed }
@@ -401,7 +348,7 @@ export class MockActions {
     return {
       v: 1,
       rows: this.rows.map(r => this.settled(r)).filter(r => r.card.rev !== first.get(r.card.id))
-        .map(r => ({ card: r.card, sendAtMs: r.sendAtMs, ...(r.finalAtMs !== undefined ? { finalAtMs: r.finalAtMs } : {}), ...(r.markMoved ? { markMoved: true as const } : {}) })),
+        .filter(r => !r.fix).map(r => ({ card: r.card, sendAtMs: r.sendAtMs, ...(r.again !== undefined ? { again: r.again } : {}), ...(r.finalAtMs !== undefined ? { finalAtMs: r.finalAtMs } : {}), ...(r.markMoved ? { markMoved: true as const } : {}) })),
       grants: this.grants.filter(g => g.holder !== BRAND), granted: this.granted,
       questions: this.asked.filter(r => r.q.state !== 'open' || isChatAsked(r.q)).map(r => r.q), // a chat's own, open too: its card is in a saved chat
       ...(this.ceilingEdits.size > 0 ? { ceiling: Object.fromEntries(this.ceilingEdits) } : {}),
@@ -411,7 +358,10 @@ export class MockActions {
   restore(snap: unknown) {
     if (!isSnapshot(snap, raw)) return
     for (const saved of snap.rows) {
-      const row = this.rows.find(r => r.card.id === saved.card.id)
+      let row = this.rows.find(r => r.card.id === saved.card.id)
+      // A new version made after a change was asked for: its card comes after the one it stands for, which is back by now.
+      const of = row === undefined && saved.again !== undefined ? this.rows.find(r => r.card.id === saved.again) : undefined
+      if (of) this.rows.push(row = this.redraft(of, '', saved.card.id))
       if (!row) continue
       row.card = saved.card
       row.sendAtMs = saved.sendAtMs
@@ -429,32 +379,45 @@ export class MockActions {
   /** Reset demo: every card waits again, and only the seeded permissions stand. */
   reset() { this.rows = this.fresh(); this.grants = this.freshGrants(); this.asked = this.freshQuestions(); this.granted = 0; this.ceilingEdits.clear() }
 
-  /** The row, sent once its hold has passed on the demo clock (the send itself takes no time here). */
+  /** The row, sent once its hold has passed on the demo clock (the send takes no time here), told as `action.updated` tells it. */
   private settled(row: Row): Row {
     if (row.card.id === raw.closeTicket.memberId && this.memberApproves(row)) return row
+    if (row.group) return this.ran(row, row.group)
     if (row.card.state === 'approved' && row.sendAtMs !== null && this.h.now() >= row.sendAtMs) {
       // The claim checks the post's scope again (server/outbox/claim.ts): a channel that isn't listed lapses it, it doesn't go out.
       if (row.operation && !this.listed(row.operation)) { this.sendBack(row, raw.lapsed.channel_not_listed); return row }
       const n = row.card.batch?.itemCount ?? 0
       row.items = row.items.map(i => (i.n <= n ? { ...i, state: 'sent' as const, result: 'Sent.' } : i))
-      const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
+      const result = row.card.batch ? raw.batchResult.replaceAll('{n}', String(n)) : row.card.purchaseOrder ? orderMade(row.card.purchaseOrder, row.sendAtMs) : row.card.id === raw.refund.id ? raw.refund.result : raw.resolved.sent
       row.card = { ...row.card, state: 'sent', rev: row.card.rev + 1, can: NONE, result }
       row.finalAtMs = row.sendAtMs
-      row.sendAtMs = null; this.h.followedUp()
+      row.sendAtMs = null; this.h.changed({ actionId: row.card.id, rev: row.card.rev }); this.h.followedUp()
     }
+    return row
+  }
+  /** A whole fix that was approved, as far as it has run by now. */
+  private ran(row: Row, group: Group<Item>): Row {
+    if (row.card.state !== 'approved' && row.card.state !== 'sending') return row
+    const { card, steps, ended } = runGroup(row.card, group, this.h.now(), { sent: raw.resolved.sent, failed: raw.resolved.failed, stepStopped: raw.withdrawn.step_stopped })
+    if (card.rev === row.card.rev) return row
+    row.card = card
+    row.group = { ...group, steps }
+    this.h.changed({ actionId: card.id, rev: card.rev })
+    if (ended) { row.finalAtMs = this.h.now(); this.h.followedUp() }
     return row
   }
   /** The card as a read answers it. `settle` false: as the answer's own response, before the send it starts has run. */
   private view(row: Row, settle = true): ActionCard {
     const { card } = settle ? this.settled(row) : row
-    return { ...card, serverNow: instant(this.h.now()), ...(row.sendAtMs !== null ? { sendAt: instant(row.sendAtMs) } : {}) }
+    const like = row.like && !isAlone(card) && (card.can.allowOnce || card.can.approve) ? { like: row.like } : {}
+    return { ...card, ...like, serverNow: instant(this.h.now()), ...(row.sendAtMs !== null ? { sendAt: instant(row.sendAtMs) } : {}) }
   }
-  /** The rows the brand has: none where the scenario hides them, none on a tool it lacks. */
+  /** The rows the brand has: only a fix started here where the scenario hides the samples, none on a tool it lacks. */
   private present(): Row[] {
-    if (!this.h.shown()) return []
+    const samples = this.h.shown()
     // A member sees only their own cards (route 120): not a teammate's, and the refund only as theirs, waiting for an admin.
     const view = this.h.role()
-    return this.rows.filter(r => (!r.operation || this.h.hasTool(operationOf(r.operation).tool)) && (r.only ?? view) === view && (view === 'admin' || r.card.askedBy === this.h.meId))
+    return this.rows.filter(r => (samples || r.fix) && (!r.operation || this.h.hasTool(operationOf(r.operation).tool)) && (r.only ?? view) === view && (view === 'admin' || r.card.askedBy === this.h.meId))
   }
   private find(id: string): Row {
     const row = this.present().find(r => r.card.id === id)
@@ -476,14 +439,22 @@ export class MockActions {
     return row ? row.card.state === 'waiting' || row.card.state === NEEDS_CHECK : null
   }
 
-  answer(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): ActionCard {
+  answer(id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): ActionCard {
     const row = this.settled(this.find(id))
     const c = row.card
     if (c.rev !== ifRev || c.state !== 'waiting') this.conflict(row)
     const allowed = choice === 'once' ? c.can.allowOnce : choice === 'always' ? c.can.alwaysAllow : choice === 'approve' ? c.can.approve : c.can.deny
     if (!allowed) throw new AgentError('forbidden', "You can't answer this one.")
+    if (changeNote !== undefined && (choice !== 'deny' || !cleanOwnWords(changeNote))) throw new AgentError(INVALID, 'That change can’t be sent.')
     // The outbox's gate: no approval while the agent is paused (server/outbox/store.ts), with no card in the refusal.
     if (choice !== 'deny' && this.h.paused()) throw new AgentError('conflict', 'The agent is paused.', { reason: REASON.paused })
+    if (row.group) {
+      if (!covers || !('steps' in covers) || covers.steps !== row.group.steps.length) throw new AgentError(INVALID, 'That answer names steps this card doesn’t have.')
+      row.card = { ...answeredGroup(c, choice === 'deny' ? 'denied' : 'approved', NONE), ...(changeNote !== undefined ? { changeNote } : {}) }
+      if (choice === 'deny') { row.finalAtMs = this.h.now(); this.h.followedUp() } else row.group = { ...row.group, approved: { atMs: this.h.now(), rev: row.card.rev } }
+      return this.view(row, false)
+    }
+    if (covers && 'steps' in covers) throw new AgentError(INVALID, 'Only a whole fix names its steps.')
     // A batch's answer names what it saw: the stored items 1 to `upTo` must add up to the totals it sends.
     const shown = covers ? row.items.filter(i => i.n <= covers.upTo) : []
     if (c.batch) {
@@ -494,9 +465,11 @@ export class MockActions {
     // A lapse said why the card waited again; an answer moves past it.
     const { lapsed: _lapsed, ...rest } = c
     if (choice === 'deny') {
-      row.card = { ...rest, state: 'denied', rev: c.rev + 1, can: NONE, ...(batch ? { batch } : {}) }
+      row.card = { ...rest, state: 'denied', rev: c.rev + 1, can: NONE, ...(batch ? { batch } : {}), ...(changeNote !== undefined ? { changeNote } : {}) }
       row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
-      row.finalAtMs = this.h.now(); this.h.followedUp()
+      row.finalAtMs = this.h.now()
+      if (changeNote !== undefined && !row.fix) this.rows = [...this.rows, this.redraft(row, changeNote, madeId(`again${this.h.session}`, ++this.made))]
+      this.h.followedUp()
     } else {
       // Always allow grants the operation's permission to the asker, with its default limits, and the card goes
       // out under it.
@@ -543,7 +516,8 @@ export class MockActions {
   }
 
   items(id: string, after: number): ActionItemsPage {
-    const row = this.settled(this.find(id))
+    const step = this.present().map(r => this.settled(r)).flatMap(r => r.group?.steps ?? []).find(s => s.card.id === id)
+    const row = step ?? this.settled(this.find(id))
     if (!row.card.batch) throw new AgentError(NOT_FOUND, "That isn't there any more.")
     const page = row.items.filter(i => i.n > after).slice(0, ITEMS_PAGE)
     const last = page.at(-1)?.n
@@ -668,13 +642,21 @@ export class MockActions {
   markAlerts(channel: string | null) {
     // A member can't mark (the server's matrix refuses it), so a member's call never takes an admin's permission away.
     if (this.h.role() === 'member') return
-    const old = this.grants.find(g => g.operation === POST && g.holder === BRAND)
+    const old = this.grants.find(g => g.operation === POST && g.holder === BRAND && !g.routine)
     if (old) this.endGrant(old)
     if (channel !== null && this.h.role() === 'admin') this.grant(POST, BRAND, `#${channel}`)
   }
+  /** The morning summary's channel moved (null: off): its own permission, one post a day after the store check, moves with it. */
+  markSummary(channel: string | null) {
+    if (this.h.role() === 'member') return
+    const old = this.grants.find(g => g.holder === BRAND && g.routine)
+    if (old) this.endGrant(old)
+    if (channel !== null) this.grant(POST, BRAND, `#${channel}`, routineOf(CHECK_ROUTINE))
+  }
+  summaryAllowed(channel: string): boolean { return this.grants.some(g => g.holder === BRAND && g.routine !== undefined && scopeOf(g) === `#${channel}`) }
   /** The alerts channel's standing permission as the channel list names it (`NotifyChannel.permission`), or none. */
   alertsPermission(channel: string): { id: string; scope: string; perDay: number } | undefined {
-    const g = this.grants.find(x => x.operation === POST && x.holder === BRAND && scopeOf(x) === `#${channel}`)
+    const g = this.grants.find(x => x.operation === POST && x.holder === BRAND && !x.routine && scopeOf(x) === `#${channel}`)
     return g && this.h.shown() ? { id: g.id, scope: scopeOf(g), perDay: effectivePerDay(POST, this.ceilingOf(POST)) } : undefined
   }
 
@@ -687,8 +669,8 @@ export class MockActions {
   }
   /** The questions the agent asked in a chat (not the seeded ones), whatever their state, oldest first: each has its own bell notice. */
   chatAsked(): Question[] { return this.questions(false).filter(isChatAsked) }
-  askInChat(chatId: string, card = false): Extract<MessagePart, { type: 'question' }> { // a script's `question` part: a new open question, or a card of several (mock-chat-question.ts)
-    const q = chatQuestion(this.asked.length, chatId, this.h.now(), card); this.asked.push({ q })
+  askInChat(chatId: string, pending: string, library: Parameters<typeof pendingQuestion>[4]): Extract<MessagePart, { type: 'question' }> { // a script's pending `question` part: a new open question, a card of several or a Library delete card (mock-chat-question.ts)
+    const q = pendingQuestion(this.asked.length, chatId, this.h.now(), pending, library); this.asked.push({ q })
     return { type: 'question', questionId: q.id }
   }
   /** The person's choice (one of the options, exactly) or their own words, taken as the server takes them (flow.ts): it closes the question, and the agent's next line joins its chat. */
@@ -697,7 +679,7 @@ export class MockActions {
     if (!row || !this.h.shown()) throw new AgentError(NOT_FOUND, "That isn't there any more.")
     if (row.q.state !== 'open') /* answered already, here or by someone else: the question as it is now, so the card says so */ throw new AgentError('conflict', 'This changed before your answer arrived.', { current: row.q as unknown as Record<string, unknown> })
     const steps = row.q.steps ?? [{ question: row.q.question, options: row.q.options }]
-    const answers = storedAnswers(steps, row.q.connect !== undefined, replyBody(answer))
+    const answers = storedAnswers(steps, row.q.connect !== undefined || row.q.libraryDelete !== undefined, replyBody(answer))
     if (answers === null) throw new AgentError('invalid', 'Choose one of the options.')
     row.q = { ...row.q, state: 'answered', answer: answers[0]!, ...(row.q.steps === undefined ? {} : { answers }), answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }; this.h.followedUp()
     // A question asked in a chat (not a seeded one, whose late line is `followUps`) resumes it, as the server does.
@@ -726,12 +708,13 @@ export class MockActions {
   followUps(chatId: string): StoredMessage[] {
     if (!Object.hasOwn(raw.chats, chatId)) return []
     const late: { at: number; list: StoredMessage[] }[] = []
-    const reply = (sampleTurn: string, sampleRun: string, atMs: number, text: string, note: boolean) => {
+    const reply = (sampleTurn: string, sampleRun: string, atMs: number, text: string, note: boolean, card?: string) => {
       const at = instant(atMs)
       const turn = scoped(this.h.session, sampleTurn), run = scoped(this.h.session, sampleRun)
       const list: StoredMessage[] = [
         ...(note ? [{ id: `${turn}.u`, role: 'event' as const, text: raw.late.event, turnId: turn, runId: run, pos: 0, at }] : []),
         { id: `${turn}.0`, role: 'agent' as const, part: { type: 'text' as const, text }, trace: raw.late.trace, model: 'sonnet', turnId: turn, runId: run, pos: 0, at },
+        ...(card !== undefined ? [{ id: `${turn}.1`, role: 'agent' as const, part: { type: 'ask' as const, actionId: card }, trace: raw.late.trace, model: 'sonnet', turnId: turn, runId: run, pos: 0, at }] : []),
       ]
       late.push({ at: atMs, list })
     }
@@ -739,7 +722,8 @@ export class MockActions {
       const r = Object.hasOwn(raw.resumes, row.card.id) ? raw.resumes[row.card.id] : undefined
       if (!r || row.card.chatId !== chatId) continue
       const c = this.settled(row).card
-      if ((c.state === 'sent' || c.state === 'denied') && row.finalAtMs !== undefined) reply(r.turn, r.run, row.finalAtMs + RESUME_AFTER_MS, c.state === 'sent' ? r.sent : r.denied, true)
+      if (row.finalAtMs !== undefined && c.changeNote !== undefined) reply(r.turn, r.run, row.finalAtMs + RESUME_AFTER_MS, raw.late.changed.chat, true, this.rows.find(x => x.again === c.id)?.card.id)
+      else if ((c.state === 'sent' || c.state === 'denied') && row.finalAtMs !== undefined) reply(r.turn, r.run, row.finalAtMs + RESUME_AFTER_MS, c.state === 'sent' ? r.sent : r.denied, true)
     }
     for (const row of this.asked) {
       const t = Object.hasOwn(raw.late.questionTurns, row.q.id) ? raw.late.questionTurns[row.q.id] : undefined

@@ -16,13 +16,20 @@ export function fakeClock() {
       clearTimeout: (h: unknown) => void timers.delete(h as number),
       now: () => now,
     },
+    /** Timers still set. */
+    set: () => timers.size,
     advance(ms: number) {
-      now += ms
-      for (const [k, t] of [...timers].sort(([, a], [, b]) => a.at - b.at)) {
-        if (t.at > now) continue
+      const end = now + ms
+      // One at a time, each at its own moment, so a timer set, cleared or set again by an earlier one counts.
+      for (;;) {
+        const next = [...timers].filter(([, t]) => t.at <= end).sort(([, a], [, b]) => a.at - b.at)[0]
+        if (next === undefined) break
+        const [k, t] = next
         timers.delete(k)
+        now = t.at
         t.fn()
       }
+      now = end
     },
   }
 }

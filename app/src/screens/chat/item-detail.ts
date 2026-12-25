@@ -2,6 +2,7 @@
 // $642.10". Pure, so the card, its full list and the tests read the same words. The facts are the store's text, already
 // cleaned by the server (server/outbox/detail.ts): shown as plain text in their own slots, never as Inhouse's words.
 import type { ActionCard, ActionDetail, ActionDetailRow, ActionItemRow } from '../../../shared/contract/actions'
+import { spendTitle } from '../../../shared/spend'
 
 /**
  * A row as drawn. `ref`: the record (the order's name when the store gave it, else the server's own ref); `main`: who
@@ -14,7 +15,9 @@ export interface RowView { ref: string; main: string; sub?: string; amount?: str
 export const NOT_IN_STORE = 'Not in the store now'
 
 const isOrder = (r: ActionDetailRow) => r.ref.startsWith('Order ')
-const productText = (r: ActionDetailRow) => `${r.quantity ?? 1} × ${r.notFound ? `${r.ref} (${NOT_IN_STORE.toLowerCase()})` : r.product ?? r.ref}`
+const isPayment = (r: ActionDetailRow) => r.ref.startsWith('Payment ')
+/** A draft line counts its product ("2 × Linen shirt, M"); a product setting names it alone. */
+const productText = (r: ActionDetailRow) => `${r.quantity === undefined ? '' : `${r.quantity} × `}${r.notFound ? `${r.ref} (${NOT_IN_STORE.toLowerCase()})` : r.product ?? r.ref}`
 
 /** An item's row with its detail (when it has one). */
 export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowView {
@@ -37,13 +40,26 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
 }
 
 /**
- * A single card's detail as rows: one per order ("#1042 · Alex Moore · $642.10") or per draft line ("2 × Linen shirt, M"
- * with its SKU), or none when only the note is there (`detailNote`).
+ * A single card's detail as rows: one per order ("#1042 · Alex Moore · $642.10"), per draft line or per refunded line
+ * ("2 × Linen shirt, M" with its SKU) and per payment a refund goes back to ("To Gift card · $10.00"), or none when only
+ * the note is there (`detailNote`).
  */
 export function detailRows(detail: ActionDetail): RowView[] {
   return detail.rows.map(r => (isOrder(r)
     ? { ref: r.order ?? r.ref, main: r.notFound ? NOT_IN_STORE : r.customer ?? '', ...(r.amount ? { amount: r.amount } : {}) }
+    : isPayment(r) ? { ref: '', main: `To ${r.product ?? r.ref}`, ...(r.amount ? { amount: r.amount } : {}) }
     : { ref: '', main: productText(r), ...(r.sku ? { sub: r.sku } : {}) }))
+}
+
+/**
+ * A single card's own lines, without a refund's "2 × line 90011" once a row of the store's names that line; a line that
+ * says more of it ("Not shipped, so cancelled: 2 × line 90011.") shows the name in place of the number.
+ */
+export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[] {
+  const named = new Map(card.detail?.rows.map(r => [r.ref, r] as const))
+  return card.lines
+    .filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
+    .map(l => l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }))
 }
 
 /** The words a search over a row reads beyond the item's own: the order names, customers and products. */
@@ -55,13 +71,22 @@ export const detailWords = (detail?: ActionDetail | null): string[] =>
  * 7366245810432"): those are the words the agent reads back, so they carry no store text. A person knows the order by
  * the shop's name for it ("#1311"), which the card's one detail row holds when the store was read, so the title says
  * that instead. The id stays when it is all there is (the store wasn't read, or no longer has the order), and when the
- * name is that same number ("#4512" for order 4512), which the title already says.
+ * name is that same number ("#4512" for order 4512), which the title already says. A variant or a product reads by its
+ * name the same way ("Stop overselling Linen shirt, M").
  */
-export function cardTitle(card: Pick<ActionCard, 'title' | 'detail'>): string {
-  const rows = card.detail?.rows ?? []
+export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend'>): string {
+  // A spend with a price that still stands says it first. The server's own title never holds one: it would go out of date.
+  if (card.spend?.price !== undefined) return spendTitle(card.spend, { credits: card.spend.price.credits }) ?? card.title
+  const all = card.detail?.rows ?? []
+  // A refund's order comes with its lines' rows.
+  const rows = all.some(isOrder) ? all.filter(isOrder) : all
   const row = rows.length === 1 ? rows[0] : undefined
+  const [, kind, id] = /^(Order|Variant|Product) (\d+)$/.exec(row?.ref ?? '') ?? []
+  if (row?.product !== undefined && (kind === 'Variant' || kind === 'Product')) {
+    const product = row.product
+    return card.title.replace(new RegExp(`\\b${kind.toLowerCase()} ${id}\\b`), () => product)
+  }
   const name = row?.order
-  const id = row === undefined ? undefined : /^Order (\d+)$/.exec(row.ref)?.[1]
   if (name === undefined || id === undefined || name === `#${id}`) return card.title
   // A function, so a "$" in the shop's name is said as it is, never read as a replacement pattern.
   return card.title.replace(new RegExp(`\\border ${id}\\b`), () => `order ${name}`)

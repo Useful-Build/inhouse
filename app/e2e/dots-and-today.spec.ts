@@ -10,6 +10,7 @@ async function start(page: Page, hash: string, scenario = 'Normal') {
   await fxFor(page, undefined).seed({ scenario, demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
 }
+const todayField = (page: Page) => page.getByRole('textbox', { name: 'Ask Inhouse' })
 
 /** Screenshots go to POLISH_SHOTS when set (a verify folder), else to the test's output folder. */
 async function shot(page: Page, name: string) {
@@ -48,7 +49,7 @@ test('All tasks has the plain background; full-shell Skyspace sits behind sideba
 
   await page.goto('/?demo#/today')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('things need you today')
-  await skyspaceBehind(page, 'hero', ['#sidebar', '.today-card', '[data-composer]'])
+  await skyspaceBehind(page, 'hero', ['#sidebar', 'main article[data-front]', '[data-composer]'])
 
   // A chat with messages keeps a softly quieted Skyspace background behind messages.
   await page.goto('/?demo#/chats')
@@ -73,7 +74,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // Under the title: the line to Approvals and when the store was last checked, on one row. No other line.
     const status = page.locator('[data-today-status]')
     await expect(status.locator('[data-approvals-line]')).toBeVisible()
-    await expect(status.locator('[data-check-line]')).toHaveText(/^Last checked \d{1,2}:\d\d\s[AP]M · next /)
+    await expect(status.locator('[data-check-line]')).toHaveText(/^Checked \d{1,2}:\d\d\s[AP]M\. Next /)
     const [line, fresh] = await Promise.all([status.locator('[data-approvals-line]').boundingBox(), status.locator('[data-check-line]').boundingBox()])
     expect(Math.abs(line!.y + line!.height / 2 - (fresh!.y + fresh!.height / 2)), 'one row').toBeLessThanOrEqual(2)
     await expect(page.getByText(/Nothing goes out until you approve it/)).toHaveCount(0)
@@ -84,7 +85,7 @@ test('Today with findings: the title, the lines under it and the cards, with the
     // The cards sit under the lines; the composer docks at the foot of the window, in the bottom dock.
     const place = await page.evaluate(() => {
       const c = document.querySelector('[data-composer]')!.getBoundingClientRect()
-      const card = document.querySelector('.today-card')!.getBoundingClientRect()
+      const card = document.querySelector('main article[data-front]')!.getBoundingClientRect()
       return { footGap: window.innerHeight - c.bottom, docked: !!document.querySelector('[data-bottom-dock] [data-composer]'), cardAboveComposer: card.top < c.top }
     })
     expect(place.docked, 'the composer is in the bottom dock').toBe(true)
@@ -101,54 +102,59 @@ test('Today with findings: the title, the lines under it and the cards, with the
 
 test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', async ({ page }) => {
   await start(page, '#/today')
+  // Today's composer shows its tools once it opens.
+  await todayField(page).click()
   const chip = page.getByRole('button', { name: /Tools read in this task/ })
   const logos = chip.locator('img')
   const more = chip.getByTestId('tools-more')
 
-  // The sample has 8 tools, all read (6 built-in, and Larkdesk and Tidewell, connected by address): the logos and +5 say so,
+  // The sample has 9 tools, all read (6 built-in, and Larkdesk, Tidewell and Higgsfield, connected by address): the logos and +6 say so,
   // and the count is in the button's name, not written out.
-  await expect(chip).toHaveAccessibleName(/8 tools connected$/)
+  await expect(chip).toHaveAccessibleName(/9 tools connected$/)
   await expect(chip).not.toContainText('tools connected')
   await expect(logos).toHaveCount(3)
-  await expect(more).toHaveText('+5')
+  await expect(more).toHaveText('+6')
   await shot(page, 'today-logo-row-1440')
 
   // Turning tools off in the menu: the count drops and so does +N, until 3 or fewer show them all with no chip.
   await chip.click()
   const menu = page.getByRole('menu')
   await menu.getByRole('menuitemcheckbox', { name: /Shopify/ }).click()
-  await expect(chip).toContainText('7 of 8 tools on in this task')
-  await expect(more).toHaveText('+4')
+  await expect(chip).toContainText('8 of 9 tools on in this task')
+  await expect(more).toHaveText('+5')
   await menu.getByRole('menuitemcheckbox', { name: /Amazon/ }).click()
   await menu.getByRole('menuitemcheckbox', { name: /ShipBob/ }).click()
-  await expect(chip).toContainText('5 of 8 tools on in this task')
+  await expect(chip).toContainText('6 of 9 tools on in this task')
   await expect(logos).toHaveCount(3)
-  await expect(more).toHaveText('+2')
+  await expect(more).toHaveText('+3')
   // Larkdesk has no logo file: its mark is its first letter (the stack's next tile would cover a second), never an image.
   await menu.getByRole('menuitemcheckbox', { name: /Xero/ }).click()
-  await expect(chip).toContainText('4 of 8 tools on in this task')
+  await expect(chip).toContainText('5 of 9 tools on in this task')
   await expect(logos).toHaveCount(2)
   await expect(chip.getByText('L', { exact: true })).toBeVisible()
-  await expect(more).toHaveText('+1')
+  await expect(more).toHaveText('+2')
   await menu.getByRole('menuitemcheckbox', { name: /Tidewell/ }).click()
-  await expect(chip).toContainText('3 of 8 tools on in this task')
+  await expect(more).toHaveText('+1')
+  await menu.getByRole('menuitemcheckbox', { name: /Higgsfield/ }).click()
+  await expect(chip).toContainText('3 of 9 tools on in this task')
   await expect(more).toHaveCount(0)
   await menu.getByRole('menuitemcheckbox', { name: /Larkdesk/ }).click()
-  await expect(chip).toContainText('2 of 8 tools on in this task')
+  await expect(chip).toContainText('2 of 9 tools on in this task')
   await expect(logos).toHaveCount(2)
   await expect(chip.getByText('L', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // A task uses the same row with its own switches: Today's are for the next task, so the one open here still reads all 8.
+  // A task uses the same row with its own switches: Today's are for the next task, so the one open here still reads all 9.
   await page.goto('/?demo#/chats')
   const chatChip = page.getByRole('button', { name: /Tools read in this task/ })
-  await expect(chatChip).toHaveAccessibleName(/8 tools connected$/)
+  await expect(chatChip).toHaveAccessibleName(/9 tools connected$/)
   await expect(chatChip.locator('img')).toHaveCount(3)
-  await expect(chatChip.getByTestId('tools-more')).toHaveText('+5')
+  await expect(chatChip.getByTestId('tools-more')).toHaveText('+6')
 })
 
 test('Composer tools menu: the list scrolls under a fixed label and Manage tools', async ({ page }) => {
   await start(page, '#/today')
+  await todayField(page).click()
   await page.getByRole('button', { name: /Tools read in this task/ }).click()
   const menu = page.getByRole('menu')
   const label = menu.getByText('Tools read in this task', { exact: true })
@@ -157,7 +163,7 @@ test('Composer tools menu: the list scrolls under a fixed label and Manage tools
   // Measured once the menu's open animation has settled, so its scale doesn't read as movement.
   await expect(menu).toBeVisible()
   await atRest(page)
-  // The sample's 8 tools are more than the list's height holds (index.css `--app-menu-tools-list`), so the list scrolls.
+  // The sample's 9 tools are more than the list's height holds (index.css `--app-menu-tools-list`), so the list scrolls.
   const size = () => list.evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight, top: el.scrollTop }))
   const before = await size()
   expect(before.client).toBeLessThanOrEqual(234)
@@ -196,14 +202,17 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
   })
   await start(page, '#/today')
   expect(applied, 'fixture applied to the bundle').toBe(true)
-  // Klaviyo is still being connected (its tool details say so), so the agent reads eight of the nine (Larkdesk and Tidewell,
-  // connected by address, are two of them): the row, the count and the menu all say eight.
+  // The rest of the scripts load untouched, so none is still being read here when the test ends.
+  await page.unrouteAll({ behavior: 'wait' })
+  await todayField(page).click()
+  // Klaviyo is still being connected (its tool details say so), so the agent reads nine of the ten (Larkdesk, Tidewell and
+  // Higgsfield, connected by address, are three of them): the row, the count and the menu all say nine.
   const chip = page.getByRole('button', { name: /Tools read in this task/ })
-  await expect(chip).toContainText('8 of 9 tools connected')
+  await expect(chip).toContainText('9 of 10 tools connected')
   await expect(chip.locator('img')).toHaveCount(3)
-  await expect(chip.getByTestId('tools-more')).toHaveText('+5')
+  await expect(chip.getByTestId('tools-more')).toHaveText('+6')
   await chip.click()
-  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(8)
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(9)
   await shot(page, 'today-logo-row-7-tools-1440')
 })
 

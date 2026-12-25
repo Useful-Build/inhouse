@@ -22,6 +22,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
+import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -107,7 +108,7 @@ const RS: RunStart = {
   sessionId: '0b9a3f5e-1c2d-4e5f-8a9b-0c1d2e3f4a5b',
   resume: false,
   prompt: 'hello',
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5',
   systemPrompt: '',
   attachments: [],
@@ -136,6 +137,8 @@ interface Made {
   /** The object's one alarm (`at`: when it is set for, null for none) and whether the pool has a drain on. */
   alarm: { at: number | null; sets: number }
   drain: { on: boolean }
+  /** Every up report to the pool. */
+  upReports: [string, number, number][]
 }
 const NOW = 1_700_000_000_000
 function make(container: FakeContainer, state: RunnerState, accepted?: readonly number[], name = 'runner-0'): Made {
@@ -145,6 +148,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
   const logs: Record<string, unknown>[] = []
   const alarm = { at: null as number | null, sets: 0 }
   const drain = { on: false }
+  const upReports: [string, number, number][] = []
   const core = new RunnerCore<Binding>({
     name,
     container,
@@ -158,6 +162,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
       deny: props => ({ kind: 'deny', props }),
     },
     exited: async (runner, gen, cameUp) => { exits.push([runner, gen, container.starts.length]); ups.push([gen, cameUp]) },
+    up: async (runner, gen, protocol) => { upReports.push([runner, gen, protocol]) },
     accepted,
     timeout: () => {
       const c = new AbortController()
@@ -167,7 +172,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
     wait: async () => {},
     log: e => void logs.push(e),
   })
-  return { core, exits, ups, aborts, logs, alarm, drain }
+  return { core, exits, ups, aborts, logs, alarm, drain, upReports }
 }
 
 const headerOf = (init: RequestInit | undefined) => new Headers(init?.headers).get('x-inhouse-protocol')
@@ -183,6 +188,23 @@ describe('protocol versions (literal wire fixtures)', () => {
     const post = c.requests.find(r => r.path === '/runs')!
     expect(headerOf(post.init)).toBe('10')
     expect(post.init?.method).toBe('POST')
+  }))
+
+  it('an admission names the person in a header alone, never in the start', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const { core } = make(c, state, [10, 9])
+    expect(await core.admit(RS, 'm_person')).toEqual({ accepted: true, gen: 1, protocol: 10 })
+    const post = c.requests.find(r => r.path === '/runs')!
+    expect(new Headers(post.init!.headers).get(PERSON_HEADER)).toBe('m_person')
+    expect(String(post.init!.body)).not.toContain('m_person')
+  }))
+
+  it('an admission asks why the run started cold in a header, whatever the version', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    await make(c, state, [10, 9]).core.admit(RS)
+    expect(new Headers(c.requests.find(r => r.path === '/runs')!.init!.headers).get(COLD_WHY_HEADER)).toBe('1')
   }))
 
   it('a v10 Worker against the previous runner image ([9, 8]) runs on 9', t(async state => {
@@ -288,6 +310,21 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
+  it('a Worker rolled back below the version kept for a running container asks it again, and runs on the one they share', t(async state => {
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...spare } = RS
+    const c = new FakeContainer()
+    c.route = fakeRunner([12, 11])
+    expect(await make(c, state, [12, 11]).core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 12 })
+    c.requests.length = 0
+    const back = make(c, state, [11, 10])
+    // A spare never negotiates, so it's skipped until something has.
+    expect(await back.core.prestart(spare, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
+    expect(c.requests).toEqual([])
+    expect(await back.core.admit({ ...RS, runId: 't_turnBBBBBBBBBBBBBBBBBBBB' })).toEqual({ accepted: true, gen: 1, protocol: 11 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol', '/runs'])
+    expect(headerOf(c.requests[1]!.init)).toBe('11')
+  }))
+
   it('an injected [8, 7] Worker against a [7, 6] runner runs on 7', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([7, 6])
@@ -313,7 +350,7 @@ describe('protocol versions (literal wire fixtures)', () => {
   // skills reach a v3 runner; the helper keys (agents, subagentModel, actions) reach only a v4 runner, all three or none.
   const skills = [{ name: 'weekly-report', description: 'Writes the weekly report.', body: 'Read the orders.' }]
   const agents = { researcher: { description: 'Finds facts.', prompt: 'Research.' }, analyst: { description: 'Works numbers.', prompt: 'Analyse.' } }
-  const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-5', actions: true }
+  const full: RunStart = { ...RS, brandSkills: skills, agents, subagentModel: 'claude-sonnet-5-6', actions: true }
   const sentBody = (c: FakeContainer) => JSON.parse(String(c.requests.find(r => r.path === '/runs')!.init?.body)) as Record<string, unknown>
 
   it('a [6, 5] runner gets the helper keys and brand skills as sent', t(async state => {
@@ -322,7 +359,7 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(await make(c, state, [7, 6]).core.admit(full)).toEqual({ accepted: true, gen: 1, protocol: 6 })
     const sent = sentBody(c)
     expect(sent.agents).toEqual(agents)
-    expect(sent.subagentModel).toBe('claude-sonnet-5-5')
+    expect(sent.subagentModel).toBe('claude-sonnet-5-6')
     expect(sent.actions).toBe(true)
     expect(sent.brandSkills).toEqual(skills)
   }))
@@ -615,6 +652,7 @@ describe('a slow cold start (failure 8)', () => {
       alarm: { get: async () => null, set: async () => {} }, draining: async () => false,
       bindings: { egress: props => ({ kind: 'egress', props }), web: props => ({ kind: 'web', props }), deny: props => ({ kind: 'deny', props }) },
       exited: async () => {},
+      up: async () => {},
       timeout: ms => { const a = new AbortController(); timers.push({ at: clock + ms, c: a }); return a.signal },
       wait: async ms => {
         clock += ms
@@ -840,6 +878,17 @@ describe('admission answers', () => {
     expect(await core.admit(RS)).toEqual(want)
   }))
 
+  it('a typed 400 rejection logs its status, error text and protocol versions, capped at 300 characters', t(async state => {
+    const c = new FakeContainer()
+    const text = `✖ Invalid input: expected string, received number\n  → at runToken\n${'x'.repeat(400)}`
+    c.route = fakeRunner([11, 10], () => json(400, { error: text }))
+    const m = make(c, state)
+    expect(await m.core.admit(RS)).toEqual({ rejected: 400, gen: 1 })
+    expect(m.logs.filter(l => l.event === 'admit_rejected')).toEqual([
+      { event: 'admit_rejected', turnId: RS.runId, status: 400, error: text.slice(0, 300), protocol: 11, accepted: [11, 10] },
+    ])
+  }))
+
   it.each([
     [500, 'oops'],
     [502, '<html>bad gateway</html>'],
@@ -960,10 +1009,20 @@ describe('warm', () => {
 //     container, instead of re-arming the limit of the one that runs;
 //  b. a drain on still starts or re-arms the container, or ends the alarm's loop;
 //  c. a failed start throws out of the alarm (the platform retries it) or leaves no next alarm;
-//  d. `off`, `on-open` or a runner but the first keeps an alarm, or `off` starts a container.
+//  d. `off`, `on-open` or a runner but the first keeps an alarm, or `off` starts a container;
+//  e. the pool isn't told the container is up (so it still reads as asleep and nothing starts ahead on it), is told only
+//     once so a lost report is never made good, or is told of one still starting, sharing no version, or under a drain;
+//  f. a container that answers nothing, or shares no version, is kept alive for good (the alarm itself is activity, so its
+//     limit never comes), or its end goes unreported;
+//  g. a start that is only slow, one another caller began, or a container with turns still on it is ended for it.
 describe('kept warm', () => {
   const FIVE_MIN = 5 * 60_000
   const askedPaths = (c: FakeContainer) => c.requests.map(r => r.path)
+  /** A server that never answers: the ask goes to its deadline. */
+  const silent = (m: Made) => () => {
+    for (const a of m.aborts) a.abort()
+    throw new Error('no answer')
+  }
 
   it('app open on always starts the first runner and arms the 5-minute alarm; the next one only re-arms the limit', t(async state => {
     const c = new FakeContainer()
@@ -996,6 +1055,188 @@ describe('kept warm', () => {
     await m.core.alarm('always')
     expect(c.starts).toHaveLength(2)
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+  }))
+
+  it('tells the pool the container is up: after a start, and again each time it is found running, also under its new generation', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 1, 10], ['runner-0', 1, 10]])
+    c.exit(1)
+    await settle()
+    await m.core.alarm('always')
+    expect(m.upReports.at(-1)).toEqual(['runner-0', 2, 10])
+    m.drain.on = true
+    await m.core.alarm('always')
+    expect(m.upReports).toHaveLength(3)
+  }))
+
+  it('says nothing of a container that shares no version, and never asks it again', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([3, 2])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    await m.core.keepWarm('always')
+    expect(c.starts).toHaveLength(1)
+    expect(askedPaths(c).filter(p => p === '/protocol')).toHaveLength(1)
+    expect(m.upReports).toEqual([])
+  }))
+
+  it('a container left running with its version never learned is asked by the next alarm, and the pool is told; a failed ask is logged and tried again', t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    c.route = silent(m)
+    // A slow start: past its own deadline, still running, nothing stored.
+    await m.core.alarm('always')
+    expect(m.logs.map(l => l.event)).toEqual(['container_started', 'keep_warm_failed'])
+    expect(m.upReports).toEqual([])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 1, 10]])
+    expect([c.starts.length, c.destroys]).toEqual([1, 0])
+  }))
+
+  it('a container that never answers is not re-armed: the alarm after its start ends it and says so, and the next one starts a new one, as long as it takes', t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    c.route = silent(m)
+    for (let i = 1; i <= 6; i++) {
+      m.alarm.at = null
+      await m.core.alarm('always')
+      await settle()
+      // Started by the odd ones, ended by the even ones; the loop goes on through both.
+      expect([c.starts.length, c.destroys, c.running]).toEqual([Math.ceil(i / 2), Math.floor(i / 2), i % 2 === 1])
+      expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    }
+    // Each start's own arming, and nothing since.
+    expect(c.timeouts).toEqual([600_000, 600_000, 600_000])
+    // Never up, so each is a failed start to the pool, told once.
+    expect(m.ups).toEqual([[1, false], [2, false], [3, false]])
+    expect(m.logs).toContainEqual({ event: 'container_ended', gen: 1, why: 'never answered /protocol' })
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(m.upReports).toEqual([['runner-0', 4, 10]])
+  }))
+
+  it('a container that shares no version is ended by the next alarm once no turn is left on it, never before, and is not re-armed', t(async state => {
+    const c = new FakeContainer()
+    let live = 2
+    const other = fakeRunner([3, 2])
+    // Another version's `/health` may say fields this Worker doesn't know.
+    c.route = (path, init) => (path === '/health' ? json(200, { ok: true, protocol: 3, live, later: 'field' }) : other(path, init))
+    await make(c, state).core.keepWarm('always')
+    // A new object finds it, its mismatch already stored and nothing watched (a pending `monitor()` ends with its object).
+    c.monitors.length = 0
+    const m = make(c, state)
+    await m.core.alarm('always')
+    await m.core.alarm('always')
+    expect([c.destroys, c.running]).toEqual([0, true])
+    live = 0
+    await m.core.alarm('always')
+    expect([c.destroys, c.running]).toEqual([1, false])
+    expect(m.exits).toEqual([['runner-0', 1, 1]])
+    expect(c.timeouts).toEqual([600_000])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect(c.starts).toHaveLength(2)
+    expect(m.upReports).toEqual([['runner-0', 2, 10]])
+  }))
+
+  it("a mismatched container whose turns can't be read is left alone, and the failure is logged", t(async state => {
+    const c = new FakeContainer()
+    const other = fakeRunner([3, 2])
+    c.route = (path, init) => (path === '/health' ? json(503, { error: 'not ready' }) : other(path, init))
+    const m = make(c, state)
+    await m.core.alarm('always')
+    await m.core.alarm('always')
+    expect(c.destroys).toBe(0)
+    expect(m.logs.at(-1)).toMatchObject({ event: 'keep_warm_failed' })
+  }))
+
+  it("an alarm that comes during a send's start does not end the container when that start's deadline passes: it asks once more", t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    let fail!: () => void
+    const waiting = new Promise<void>(r => (fail = r))
+    const up = fakeRunner([10, 9])
+    let first = true
+    c.route = async (path, init) => {
+      if (!first) return up(path, init)
+      await waiting
+      first = false
+      return silent(m)()
+    }
+    const sent = m.core.admit(RS)
+    await settle()
+    const alarm = m.core.alarm('always')
+    await settle()
+    fail()
+    expect(await sent).toMatchObject({ booting: true })
+    await alarm
+    expect([c.starts.length, c.destroys]).toEqual([1, 0])
+    expect(m.upReports).toEqual([['runner-0', 1, 10]])
+  }))
+
+  it('two callers that find the same dead container end it once, and never the one started after it', t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    c.route = silent(m)
+    await m.core.alarm('always')
+    await Promise.allSettled([m.core.keepWarm('always'), m.core.alarm('always')])
+    await settle()
+    expect(m.exits).toEqual([['runner-0', 1, 1]])
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    expect([c.starts.length, c.destroys, c.running]).toEqual([2, 1, true])
+  }))
+
+  it("a late /health answer from a mismatched container never ends the one started after it", t(async state => {
+    const c = new FakeContainer()
+    const idle = () => json(200, { ok: true, protocol: 3, live: 0 })
+    const other = fakeRunner([3, 2])
+    let answerLate!: (r: Response) => void
+    const late = new Promise<Response>(r => (answerLate = r))
+    let asks = 0
+    c.route = (path, init) => (path !== '/health' ? other(path, init) : ++asks === 1 ? late : idle())
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    const slow = m.core.keepWarm('always')
+    await settle()
+    await m.core.alarm('always')
+    expect(c.destroys).toBe(1)
+    c.route = fakeRunner([10, 9])
+    await m.core.alarm('always')
+    answerLate(idle())
+    await slow
+    expect([c.starts.length, c.destroys, c.running]).toEqual([2, 1, true])
+  }))
+
+  it('a healthy container is re-armed by every alarm and never ended', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    for (let i = 0; i < 5; i++) await m.core.alarm('always')
+    expect(c.timeouts).toEqual(Array(5).fill(600_000))
+    expect([c.starts.length, c.destroys]).toEqual([1, 0])
+  }))
+
+  it('an alarm during a start shares it: the version is asked once, and both tell the pool', t(async state => {
+    const c = new FakeContainer()
+    let answer!: () => void
+    const ready = new Promise<void>(r => (answer = r))
+    const up = fakeRunner([10, 9])
+    c.route = async (path, init) => { await ready; return up(path, init) }
+    const m = make(c, state)
+    const both = [m.core.keepWarm('always'), settle().then(() => m.core.alarm('always'))]
+    await settle()
+    await settle()
+    answer()
+    await Promise.all(both)
+    expect(c.starts).toHaveLength(1)
+    expect(c.requests.filter(r => r.path === '/protocol')).toHaveLength(1)
+    expect(m.upReports).toEqual([['runner-0', 1, 10], ['runner-0', 1, 10]])
   }))
 
   it('a drain on: the alarm starts nothing and re-arms nothing in the container, but the loop goes on', t(async state => {
@@ -1049,6 +1290,8 @@ describe('kept warm', () => {
 
 // A new chat's spare (`SESSION_PRESTART`): never a container start, never a version negotiation, only a running
 // container at `SPEED_VERSION` or later.
+const PRESTART_TOKEN = 'prestart-token-for-tests-0123456789'
+
 describe('prestart', () => {
   const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...SPARE } = RS
   const spareRoute = (answer: Response) => fakeRunner([10, 9], path => (path === '/spares' ? answer : json(202, { accepted: true })))
@@ -1056,7 +1299,7 @@ describe('prestart', () => {
   it('with no running container starts none, and asks nothing', t(async state => {
     const c = new FakeContainer()
     c.route = spareRoute(json(202, { started: true }))
-    expect(await make(c, state).core.prestart(SPARE)).toEqual({ skipped: 'not_running' })
+    expect(await make(c, state).core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'not_running' })
     expect(c.log).toEqual([])
     expect(c.requests).toEqual([])
   }))
@@ -1067,7 +1310,7 @@ describe('prestart', () => {
     const m = make(old, state, [10, 9])
     await m.core.admit(RS)
     const asked = old.requests.length
-    expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'protocol' })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
     expect(old.requests).toHaveLength(asked)
   }))
 
@@ -1075,7 +1318,7 @@ describe('prestart', () => {
     const unknown = new FakeContainer()
     unknown.running = true
     unknown.route = spareRoute(json(202, { started: true }))
-    expect(await make(unknown, state).core.prestart(SPARE)).toEqual({ skipped: 'protocol' })
+    expect(await make(unknown, state).core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
     expect(unknown.requests).toEqual([])
   }))
 
@@ -1085,12 +1328,28 @@ describe('prestart', () => {
     const m = make(c, state)
     await m.core.admit(RS)
     const starts = c.starts.length
-    expect(await m.core.prestart(SPARE)).toEqual({ started: true })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ started: true })
     const sent = c.requests.find(r => r.path === '/spares')!
     expect(headerOf(sent.init)).toBe('10')
+    // The spare's prestart token rides its own header, never the launch.
+    expect(new Headers(sent.init!.headers).get(PRESTART_TOKEN_HEADER)).toBe(PRESTART_TOKEN)
     expect(JSON.parse(String(sent.init!.body))).toEqual(SPARE)
+    // Its tool stamp too, when the Worker has one: with none, no header.
+    expect(new Headers(sent.init!.headers).has(PRESTART_STAMP_HEADER)).toBe(false)
+    c.route = spareRoute(json(202, { started: true }))
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN, 'a'.repeat(64))).toEqual({ started: true })
+    const stamped = c.requests.filter(r => r.path === '/spares').at(-1)!
+    expect(new Headers(stamped.init!.headers).get(PRESTART_STAMP_HEADER)).toBe('a'.repeat(64))
+    expect(JSON.parse(String(stamped.init!.body))).toEqual(SPARE)
+    // Whose it is: a header too, for the root alone, and none when it isn't said.
+    expect(new Headers(stamped.init!.headers).has(PERSON_HEADER)).toBe(false)
+    c.route = spareRoute(json(202, { started: true }))
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN, undefined, 'm_person')).toEqual({ started: true })
+    const named = c.requests.filter(r => r.path === '/spares').at(-1)!
+    expect(new Headers(named.init!.headers).get(PERSON_HEADER)).toBe('m_person')
+    expect(JSON.parse(String(named.init!.body))).toEqual(SPARE)
     c.route = spareRoute(json(409, { refused: 'full' }))
-    expect(await m.core.prestart(SPARE)).toEqual({ refused: 'full' })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ refused: 'full' })
     expect(c.starts).toHaveLength(starts)
   }))
 
@@ -1099,7 +1358,7 @@ describe('prestart', () => {
     c.route = spareRoute(json(500, { error: 'boom' }))
     const m = make(c, state)
     await m.core.admit(RS)
-    await expect(m.core.prestart(SPARE)).rejects.toThrow('prestart: the runner answered 500')
+    await expect(m.core.prestart(SPARE, PRESTART_TOKEN)).rejects.toThrow('prestart: the runner answered 500')
   }))
 
   it("a container at SPEED_VERSION from before the route (its 404) is skipped, not thrown", t(async state => {
@@ -1107,6 +1366,6 @@ describe('prestart', () => {
     c.route = spareRoute(json(404, { error: 'not found' }))
     const m = make(c, state)
     await m.core.admit(RS)
-    expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'no_route' })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'no_route' })
   }))
 })

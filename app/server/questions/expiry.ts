@@ -22,7 +22,7 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
   if (!row) return { done: true }
   let expiredNow = false
   if (row.state === 'answered' && row.delivered_at_ms === null) {
-    // Held back (a pause, a drain, a full queue): look again later, without counting toward quarantine.
+    // Held back (a pause, a drain): look again later, without counting toward quarantine.
     if ((await deliver(store, inObjectAgent(ctx), row, ctx.nowMs)) === 'later') ctx.scheduler.schedule({ id: task.id, kind: EXPIRY_KIND, dueAtMs: ctx.nowMs + LATER_MS })
     return { done: true }
   }

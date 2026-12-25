@@ -104,7 +104,7 @@ describe('scope on the real run tokens (failure 1, acceptance 6)', () => {
     await runInDurableObject(env.BRAND_AGENT.getByName('w3-scope'), async (_i, state) => {
       const now = 1_800_000_000_000
       const tokens = createRunTokens(state.storage.sql, () => now)
-      const base = { runId: 'r_s', memberId: 'm_a', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5' }
+      const base = { runId: 'r_s', memberId: 'm_a', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' }
       const chatA = `scope-a-${Date.now()}`
       const chatB = `scope-b-${Date.now()}`
       const tokenA = await tokens.mint({ ...base, turnId: 't_a', chatId: chatA, sessionId: sessionA }, now)
@@ -156,7 +156,7 @@ describe('a refused run token on the session and files routes (acceptance 6)', (
     await runInDurableObject(env.BRAND_AGENT.getByName('w3-refused'), async (_i, state) => {
       const now = 1_800_000_000_000
       const tokens = createRunTokens(state.storage.sql, () => now)
-      const base = { runId: 'r_r', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5' }
+      const base = { runId: 'r_r', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5' }
       const chatA = `refused-a-${Date.now()}`
       const chatB = `refused-b-${Date.now()}`
       const tokenA = await tokens.mint({ ...base, turnId: 't_ra', chatId: chatA, sessionId: sessionA, memberId: 'm_a' }, now)
@@ -212,7 +212,7 @@ describe('an append whose token is revoked while its body is read', () => {
       const tokens = createRunTokens(state.storage.sql, () => now)
       const chatId = `recheck-${Date.now()}`
       const sessionId = '00000000-0000-4000-8000-0000000000c1'
-      const token = await tokens.mint({ runId: 'r_c', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', turnId: 't_rc', chatId, sessionId, memberId: 'm_c' }, now)
+      const token = await tokens.mint({ runId: 'r_c', model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', turnId: 't_rc', chatId, sessionId, memberId: 'm_c' }, now)
       const rpc = new FakeEgressRpc(tokens, () => now)
       const h = await harness({ bucket, rpc })
       const body = new TextEncoder().encode(JSON.stringify({ key: { projectKey: 'p', sessionId }, entries: [{ type: 'user', uuid: 'late' }], part: '000000000000001-000001' }))
@@ -322,6 +322,22 @@ describe('events and audit (failures 4, 5)', () => {
     own.rpc.checkRunToken = async () => ({ ...GRANT, personAsking: true })
     await handleEgress(egressRequest('/mcp/', { body: { jsonrpc: '2.0', personAsking: true }, headers: { 'x-person-asking': '1' } }), own.deps, NO_CAPTURE)
     expect(own.mcpCalls[0]!.scope).toEqual({ memberId: 'm_alice', chatId: 'chat-a', runId: 'r_run1', turnId: 't_turn1', personAsking: true })
+  })
+  it('mcp: a task others read in a Slack channel is said to be one, from our own table and never the request', async () => {
+    const h = await harness()
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, created_at_ms) VALUES ('m_alice', 'person', 'member', 'active', 'Alice', 1)"),
+      env.DB.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('chat-a', 'm_alice', 'x', 1, 1)"),
+      env.DB.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES ('chat-a', 'C0EGRESS01', '1.1', '1.1', 1, 1)"),
+    ])
+    const ask = async () => {
+      await handleEgress(egressRequest('/mcp/', { body: { jsonrpc: '2.0', othersRead: false } }), { ...h.deps, db: env.DB }, NO_CAPTURE)
+      return h.mcpCalls.at(-1)!.scope
+    }
+    expect(await ask()).toHaveProperty('othersRead', true)
+    await env.DB.prepare("UPDATE slack_threads SET shared = 0 WHERE chat_id = 'chat-a'").run()
+    expect(await ask()).not.toHaveProperty('othersRead')
+    await env.DB.prepare("DELETE FROM slack_threads WHERE chat_id = 'chat-a'").run()
   })
   it('only egress.internal and the six routes', async () => {
     const h = await harness()

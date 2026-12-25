@@ -1,0 +1,59 @@
+{
+ "taskId": "E2E-C5",
+ "rep": 1,
+ "evidence": {
+  "answer": "I found no helpdesk tickets about gift cards. I searched for \"gift card\", \"gift\" and \"voucher\" without limiting by status or date, and all three came back empty. A test search for \"order\" did return a ticket, so the search itself is working.\n\nThis covers only what the helpdesk's ticket search matches. A question worded another way, or sent outside the helpdesk, wouldn't show up in it.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__e7d8753d1dddesk_tickets_search",
+    "input": {
+     "query": "gift card",
+     "limit": 20
+    }
+   },
+   {
+    "name": "mcp__apps__e7d8753d1dddesk_tickets_search",
+    "input": {
+     "query": "gift",
+     "limit": 20
+    }
+   },
+   {
+    "name": "mcp__apps__e7d8753d1dddesk_tickets_search",
+    "input": {
+     "query": "voucher",
+     "limit": 20
+    }
+   },
+   {
+    "name": "mcp__apps__e7d8753d1dddesk_tickets_search",
+    "input": {
+     "query": "order",
+     "limit": 5
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_L6ywOJ8MK1s2TVmu_7cH9A",
+   "shop": "example-write",
+   "roles": {
+    "m_L6ywOJ8MK1s2TVmu_7cH9A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

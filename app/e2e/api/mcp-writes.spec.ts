@@ -104,7 +104,8 @@ test('a write on a connected tool asks an admin, goes out once and shows as sent
     const ok = await answer(request, admin, actionId, c.rev)
     expect(ok.status, ok.text).toBe(200)
     await until(request, actionId, 'sent')
-    expect((await card(request, actionId)).result).toContain(`${slug}_notes_write ran`)
+    // The card never shows the hub's own name for the tool; that the write ran, once, is the fixture's log's to prove.
+    expect((await card(request, actionId)).result).toBe('Sent.')
     expect(await writesOf(request, text)).toEqual([{ endpoint: '/open/mcp', tool: 'notes_write', args: { folder: 'ops', text } }])
   } finally {
     await remove(request, id)

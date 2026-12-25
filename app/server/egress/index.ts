@@ -6,35 +6,46 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { EGRESS_ROUTES, hashRunToken } from '../do/brand-agent/tokens.ts'
-import type { EgressRoute } from '../do/brand-agent/tokens.ts'
+import type { EgressRoute, RunGrant } from '../do/brand-agent/tokens.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
+import { quoteKeeper } from './spend-quote.ts'
+import { saveToolMedia, type MediaDeps } from './media.ts'
+import { ownHosts, recordFetch } from './webfetch.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import { auditRoute } from './audit.ts'
 import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
-import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubListCapture, hubRouteDeps, type HubListCapture, type ReadGatewayLike } from './hub.ts'
-import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
+import { handleHub, HUB_MAX_BODY_BYTES, HUB_PATH, hubCaptureSource, hubListCapture, hubRouteDeps, hubUnlisted, isolateTurnCache, type HubListCapture, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, actionsUnknownTool, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
+import { memberStore } from '../db/members.ts'
+import { settingStore } from '../db/settings.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
 import { actingMemberFor } from '../routines/acting.ts'
+import { memoryStore } from '../mcp/tools/memory/store.ts'
+import { othersRead } from '../slack/shared.ts'
+import { storeCheckBudget } from './read-budget.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
 import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { homeObject } from '../../shared/home-region.ts'
-import { mcpHandler } from '../mcp/server/index.ts'
+import { mcpCaptureParts, mcpCaptureSource, mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
+import { checkOffDoor } from '../mcp/tools/routines/check-off.ts'
 import { modelRoute } from './model.ts'
 import { modelRouteOneCall } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
+import { toolLinkStore } from './tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
 import { setAttrs, withSpan } from '../trace/span.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -102,7 +113,7 @@ async function rpcAsk(copy: Request, cap: number): Promise<RpcAsk> {
 /** The methods a capture's span may name: the request's method is the container's own text, so anything else is `other`. */
 const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/list', 'tools/call'])
 
-function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture): Promise<Response> {
+function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks, parts: ReturnType<typeof mcpCaptureParts> = []): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
   return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
     if (list !== undefined) {
@@ -118,12 +129,15 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
       for (const l of got.leftOut) d.log({ event: 'egress_list_capture_refused', route: 'hub', reason: 'too_many_tokens', accountId: l.accountId, tools: l.tools, runner: d.runner })
       recordLeftOut(d, got)
       if (got.leftOut.length === 0) return res
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: list.id, result: { tools: got.kept } }), { status: 200, headers: res.headers })
+      // A list missing a connection is short: marked, so the runner keeps no stamp shortcut on it (shared/list-cut.ts).
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: list.id, result: { tools: got.kept, _meta: { [PARTIAL_LIST_META]: true } } }), { status: 200, headers: res.headers })
     }
     const text = await res.text()
     const since = d.now()
     try {
       const n = await opts.captureTaint(text, source)
+      // On top of the whole answer, captured as nobody's: each connection's own answer in it, as that connection's.
+      for (const p of parts) await opts.captureTaint(p.text, { route: 'mcp', accountId: p.accountId })
       setAttrs(span, { 'inhouse.capture.tokens': typeof n === 'number' ? n : undefined, 'inhouse.capture.memo_hit': false, 'inhouse.t.d1_ms': Math.max(0, d.now() - since) })
     } catch (err) {
       if (err instanceof TaintOverflowError) {
@@ -133,8 +147,27 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
       d.log({ event: 'egress_taint_capture_failed', route: source.route, error: safeError(err), runner: d.runner })
       return jsonAnswer({ error: 'internal' }, 500)
     }
+    // Only an answer the capture let through to the agent: one refused above never gave the chat its links.
+    if (links !== undefined) await recordToolLinks(d, links)
     return new Response(text, { status: res.status, headers: res.headers })
   })
+}
+
+/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. */
+type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[] }
+
+/**
+ * Records an answer's tool links for the run's chat (tool-links.ts), before the answer goes back: the agent may write
+ * one in its very next text. Never the call's failure: unrecorded, the links just aren't shown as links. Counted, never
+ * the addresses; a failure by its error's name only.
+ */
+async function recordToolLinks(d: EgressDeps, seen: AnswerToolLinks): Promise<void> {
+  try {
+    const got = await d.toolLinks.record(seen.chatId, seen.accountId, seen.links)
+    d.log({ event: 'egress_tool_link', path: 'read', accountId: seen.accountId, recorded: got.recorded, refused: got.refused, runner: d.runner })
+  } catch (err) {
+    d.log({ event: 'egress_tool_link_failed', path: 'read', accountId: seen.accountId, error: safeError(err), runner: d.runner })
+  }
 }
 
 /**
@@ -173,6 +206,32 @@ function rpcId(text: string): string | number | null {
   }
 }
 
+/** What a prestart token may send (tokens.ts `listOnly`): a tool server's connect and its list, nothing else. */
+export const LIST_ONLY_METHODS: readonly string[] = ['initialize', 'notifications/initialized', 'tools/list']
+
+/** What a resumed spare's prestart token may do on the store route: read its chat's session, never write it. */
+export const LIST_ONLY_STORE_OPS: readonly string[] = ['/store/load', '/store/list-subkeys']
+
+/**
+ * The answer refusing a call on a prestart token, or null when it is one of `LIST_ONLY_METHODS` (one message, no batch).
+ * Never a 401: the CLI reads a 401 on a connect as a server asking for a sign-in and walks the OAuth discovery. A GET is
+ * the 405 every tool route gives it; anything else is the JSON-RPC "Method not found" the servers give a method they lack.
+ */
+async function listOnlyRefusal(copy: Request): Promise<Response | null> {
+  if (copy.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
+  const bytes = await readCapped(copy, HUB_MAX_BODY_BYTES)
+  let message: { method?: unknown; id?: unknown } | null = null
+  try {
+    const parsed: unknown = bytes === null ? null : JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) message = parsed
+  } catch {
+    message = null
+  }
+  if (typeof message?.method === 'string' && LIST_ONLY_METHODS.includes(message.method)) return null
+  const id = typeof message?.id === 'string' || typeof message?.id === 'number' ? message.id : null
+  return jsonAnswer({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Not before the turn.' } })
+}
+
 /**
  * The egress's one entry. Its last catch answers a fixed 500 and logs the error's name only (P8a P-auth): an uncaught
  * throw would put its message in the runtime's own exception log. A failure inside a streamed body, after the answer
@@ -185,6 +244,32 @@ export async function handleEgress(request: Request, d: EgressDeps, opts: Egress
     d.log({ event: 'egress_failed', error: safeError(e), runner: d.runner })
     return jsonAnswer({ error: 'internal' }, 500)
   }
+}
+
+/** A `/hub/` answer after the leak check's capture. `copy`: the request it answers, its body unread. */
+async function capturedHub(res: Response, copy: Request, grant: RunGrant, d: EgressDeps, opts: EgressOptions): Promise<Response> {
+  if (res.status !== 200) return res
+  const ask = await rpcAsk(copy, HUB_MAX_BODY_BYTES)
+  // The hub's `initialize` answer is all ours (hub.ts, `HUB_SERVER_INFO` and a version from our own list): no server
+  // text, nothing to capture.
+  if (ask.method === 'initialize') return res
+  // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
+  // connection's part at a time.
+  const source = hubCaptureSource(res)
+  const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
+  return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res), links)
+}
+
+/**
+ * A call to a tool that is no write now, run as the read it became: its permission was set to Always allow after the turn
+ * listed its tools, and the CLI can't call it under its new name before the next turn. It is the `/hub/` call the agent
+ * would make then, whole: the hub lists it as a read now or it doesn't run, and every check of that route holds. Null
+ * when it is no read either, or the hub's route won't take the message (its body cap is smaller), so the actions route's
+ * own answer stands.
+ */
+async function movedRead(request: Request, grant: RunGrant, hub: HubRouteDeps): Promise<Response | null> {
+  const res = await handleHub(withoutToken(new Request(new URL(HUB_PATH, request.url), request)), grant, hub)
+  return res.status !== 200 || hubUnlisted(res) ? null : res
 }
 
 async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions): Promise<Response> {
@@ -216,22 +301,27 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     return refusal(route, route === 'events' && checked.refused === 'closed' ? 410 : 401)
   }
   const grant = checked
+  // A prestart token: the connect and the list, nothing else (a resumed spare's on the store: its reads only).
+  if (grant.listOnly === true) {
+    const refused = route === 'store'
+      ? LIST_ONLY_STORE_OPS.includes(url.pathname) ? null : jsonAnswer({ error: 'refused' }, 403)
+      : await listOnlyRefusal(request.clone() as unknown as Request)
+    if (refused !== null) {
+      d.log({ event: 'egress_refused', route, ...(hub !== undefined ? { path: 'hub' } : actions !== undefined ? { path: 'actions' } : {}), why: 'list_only', runner: d.runner })
+      return refused
+    }
+  }
   if (hub !== undefined) {
     const copy = request.clone() as unknown as Request
-    const res = await handleHub(withoutToken(request), grant, hub)
-    if (res.status !== 200) return res
-    const ask = await rpcAsk(copy, HUB_MAX_BODY_BYTES)
-    // The hub's `initialize` answer is all ours (hub.ts, `HUB_SERVER_INFO` and a version from our own list): no server
-    // text, nothing to capture.
-    if (ask.method === 'initialize') return res
-    // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
-    // connection's part at a time.
-    const source = hubCaptureSource(res)
-    return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res))
+    return capturedHub(await handleHub(withoutToken(request), grant, hub), copy, grant, d, opts)
   }
   if (actions !== undefined) {
     const copy = request.clone() as unknown as Request
     const res = await handleActions(withoutToken(request), grant, actions)
+    if (actionsUnknownTool(res) && d.hub !== undefined) {
+      const read = await movedRead(copy.clone() as unknown as Request, grant, d.hub)
+      if (read !== null) return capturedHub(read, copy, grant, d, opts)
+    }
     // A switch write's own answer is captured as that connection's own, so writing back to it isn't a leak.
     const accountId = actionsCaptureSource(res)
     const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
@@ -255,10 +345,13 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
         ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
         ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}),
         ...(grant.personAsking === true ? { personAsking: true as const } : {}),
+        ...(await othersRead(d.db, grant.chatId) ? { othersRead: true as const } : {}),
       })
       // The `inhouse` server takes at most 256 KiB (mcp/server/index.ts), under the actions route's cap read here.
       const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
-      return captureResponse(res, d, { route: 'mcp' }, opts, ask.method)
+      // A connected tool's own answer read back late (`approval_get`) is captured as that connection's, as the actions route's is.
+      const accountId = mcpCaptureSource(res)
+      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method, undefined, undefined, mcpCaptureParts(res))
     }
     case 'files':
       return filesRoute(request, path, grant, d, opts.captureTaint)
@@ -297,6 +390,17 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     argGuard: taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()),
     now: () => Date.now(), sleep: ms => new Promise(r => setTimeout(r, ms)), requestId: () => `actions-${crypto.randomUUID()}`,
     log: entry => console.log(entry),
+    ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
+  }
+  // A connected tool's media, fetched from the hosts its reviewed manifest lists and kept as the chat's own files.
+  const mediaDeps: MediaDeps = {
+    files: fileStore({ db: env.DB, bucket: env.FILES }),
+    fetch: (input, init) => fetch(input, init),
+    ownHosts: () => ownHosts(env.INHOUSE_ACCESS),
+    record: r => recordFetch(env.DB, props, r, Date.now()),
+    emit: (turnId, path, sha256) => rpc.emitTurnFile(turnId, path, sha256),
+    tried: isolateTurnCache, timeout: ms => AbortSignal.timeout(ms),
+    newFileId, now: () => Date.now(), log: entry => console.log(entry),
   }
   return {
     rpc,
@@ -311,6 +415,8 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // The answer-side link check reads the same taint store the captures write.
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
+    toolLinks: toolLinkStore(env.DB, env.AUDIT_HASH_KEY),
+    approvedFacts: addresses => memoryStore({ db: env.DB }).approvedTexts(addresses),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,
     // W6's `inhouse` MCP server (server/mcp/server/index.ts), acting as the grant's member only.
@@ -319,12 +425,13 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // A tool's declared lists to the open tabs after it succeeded (BrandAgent `listsChanged`, as the run's person).
-    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
+    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), ruleCard: (scope, rule) => rpc.ruleNoted(scope.turnId, rule), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), answerStands: (scope, questionId) => rpc.answerStands(scope.turnId, questionId), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
+    // A connection read's media is saved to the run's chat as the turn's own output files (media.ts).
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).
     // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
-    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc } },
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB), media: (grant, connection, media) => saveToolMedia(grant, connection, media, mediaDeps), quote: quoteKeeper((turnId, quote) => rpc.keepQuote(turnId, quote)) },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     traceSink: spanSink(env, p => ctx.waitUntil(p)),

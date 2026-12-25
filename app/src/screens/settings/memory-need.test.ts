@@ -12,7 +12,7 @@ type Env = Parameters<typeof settingsPage>[1]
 function rows() {
   const data = agent.read()
   const noop = () => {}
-  const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop }
+  const notify: Env['notify'] = { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop }
   const env: Env = {
     agent: agent.getSnapshot(), data, spent: data.usage.total, phone: false,
     openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
@@ -22,9 +22,9 @@ function rows() {
   return SETTINGS_PAGES.flatMap(p => settingsPage(p.id, env).sections.flatMap(s => s.rows))
 }
 
-it('the five memory rows need no stage', () => {
+it('the memory rows need no stage', () => {
   const all = rows()
-  const named = ['m:learn', 'm:ask'].map(k => all.find(r => r.key === k))
+  const named = ['m:learn'].map(k => all.find(r => r.key === k))
   const titled = ['Add a team rule', 'Team memory'].map(t => all.find(r => r.title === t))
   for (const r of [...named, ...titled]) { expect(r).toBeDefined(); expect(r!.need, r!.title).toBe(0) }
   const forget = all.filter(r => r.kind === 'button' && r.value === 'Forget')

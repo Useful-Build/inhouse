@@ -15,8 +15,8 @@ const PEAK = 'https://peaksupply.example.test/insulated'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 
 async function ask(page: Page): Promise<void> {
-  await page.goto('/?demo#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(ASK)
+  await page.goto('/?demo#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(ASK)
   await page.keyboard.press('Enter')
 }
 

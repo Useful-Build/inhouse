@@ -6,6 +6,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { askFromToday } from './support/today-ask.js'
 
 async function start(page: Page, fx: Fx, hash = '#/today') {
   await page.clock.install()
@@ -37,7 +38,7 @@ const STUCK_Q = 'Which orders are stuck over 3 days?'
 const STUCK_A = '3 orders · $556'
 const REFUNDS_Q = 'Why did refunds jump this week?'
 const REFUNDS_A = 'Refund requests rose'
-const STOPPED = 'You stopped your Inhouse agent. Nothing was changed.'
+const STOPPED = 'You stopped your Inhouse agent.'
 const REFUNDS = 'Why did refunds jump?'
 const PAYOUT = "What to feature in Friday's email"
 
@@ -73,7 +74,7 @@ test('Runs: two chats answer at once, each answer in its own chat, and Stop in o
   await openSide(page, PAYOUT)
   await ask(page, REFUNDS_Q)
   await stop(page).click()
-  await expect(log(page).getByText(STOPPED)).toBeVisible()
+  await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
   await page.clock.runFor(5000)
   // Stopped here: no answer came after the note.
   await expect(log(page).getByText(REFUNDS_A)).toHaveCount(0)
@@ -98,8 +99,7 @@ test('Runs: two chats answer at once, each answer in its own chat, and Stop in o
 
 test('Runs: ask from Today, go to the Library mid-answer, and the chat has the full answer when you come back', async ({ fx, page }) => {
   await start(page, fx)
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(STUCK_Q)
-  await page.keyboard.press('Enter')
+  await askFromToday(page, STUCK_Q)
   await expect(stop(page)).toBeVisible()
   await side(page).getByRole('button', { name: 'Library' }).click()
   // The Library's heading is its place ("All files"), not "Library".
@@ -130,7 +130,7 @@ test('Runs: deleting a chat that answers in the background stops it, and Undo br
   await page.clock.runFor(5000)
 
   await openSide(page, REFUNDS)
-  await expect(log(page).getByText(STOPPED)).toBeVisible()
+  await expect(log(page).getByText(STOPPED, { exact: true })).toBeVisible()
   // The answer stopped with the delete: nothing after the note.
   const texts = await log(page).locator('[data-chat-msg]').allInnerTexts()
   expect(texts.at(-1)).toContain(STOPPED)

@@ -1,30 +1,39 @@
-// A connected tool's card title, the line a person reads first when deciding. Ways it could fail: an argument's text (the
-// model's words) reaches the title, so a call could name itself something it isn't; a count shows for a list that isn't
-// what the tool's name says it makes (2 attachments read as "Send 2 messages"); a title runs past the cap; a name that
-// isn't words comes out as noise instead of the old wording.
+// A connected tool's card title, the line a person reads first when deciding. It is the tool's own name, readable. Ways it
+// could fail: an argument's text (the model's words) or a number worked out from the arguments reaches the title; a title
+// runs past the cap; a name that isn't words comes out as noise instead of the old wording. Every argument is a line of
+// the card (`argumentLines`), so how many records a call holds is read there.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_NAME } from '../../../shared/catalog.ts'
 import type { ResolveFacts } from '../../permissions/types.ts'
-import { MCP_CARD, MCP_TITLE_MAX, mcpToolCall } from './mcp-tool-call.ts'
+import { argumentLines, MCP_CARD, MCP_TITLE_MAX, mcpToolCall } from './mcp-tool-call.ts'
 
-const title = (name: string, args: Record<string, unknown> = {}, label = 'Klaviyo', hubName = `klaviyo_${name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`.slice(0, 50)) =>
-  MCP_CARD.title({ name, hubName }, label, args)
+const title = (name: string, _args: Record<string, unknown> = {}, label = 'Klaviyo', hubName = `klaviyo_${name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`.slice(0, 50)) =>
+  MCP_CARD.title({ name, hubName }, label)
 const records = (n: number) => Array.from({ length: n }, (_, i) => ({ sku: `SKU-${i}`, title: `Delete all ${i}` }))
 
 describe('a connected tool call\'s title', () => {
-  it('says the tool\'s name as words, verb first, with the count of records it makes', () => {
-    expect(title('create_catalog_variants', { variants: records(14) })).toBe('Create 14 catalog variants in Klaviyo')
-    expect(title('createCatalogVariants', { catalogVariants: records(14) })).toBe('Create 14 catalog variants in Klaviyo')
-    expect(title('create-catalog-variant', { variant: records(3), product_id: 'p1' })).toBe('Create 3 catalog variants in Klaviyo')
-    expect(title('add_entry', { entries: records(2) })).toBe('Add 2 entries in Klaviyo')
-    expect(title('tag_box', { boxes: records(5) })).toBe('Tag 5 boxes in Klaviyo')
-    expect(title('upsert_SKU', { skus: records(4) })).toBe('Upsert 4 SKUs in Klaviyo')
+  it('says the tool\'s name as words, verb first, with no count of the records it makes', () => {
+    expect(title('create_catalog_variants', { variants: records(14) })).toBe('Create catalog variants in Klaviyo')
+    expect(title('createCatalogVariants', { catalogVariants: records(14) })).toBe('Create catalog variants in Klaviyo')
+    expect(title('create-catalog-variant', { variant: records(3), product_id: 'p1' })).toBe('Create catalog variant in Klaviyo')
+    expect(title('add_entry', { entries: records(2) })).toBe('Add entry in Klaviyo')
+    expect(title('tag_box', { boxes: records(5) })).toBe('Tag box in Klaviyo')
+    expect(title('upsert_SKU', { skus: records(4) })).toBe('Upsert SKU in Klaviyo')
     expect(title('close_ticket', { ticket_id: 5102, status: 'solved' }, 'Larkdesk')).toBe('Close ticket in Larkdesk')
     expect(title('notes_write', { text: 'x' }, 'Notes desk')).toBe('Notes write in Notes desk')
     expect(title('send_SMS', { to: '+1555' })).toBe('Send SMS in Klaviyo')
     expect(title('getURLStatus')).toBe('Get URL status in Klaviyo')
     expect(title('v2.profiles.update')).toBe('V2 profiles update in Klaviyo')
+  })
+
+  it('names the connection once when the tool\'s name leads with it, and drops nothing else', () => {
+    expect(title('notion-fetch', { id: 'x' }, 'Notion')).toBe('Fetch in Notion')
+    expect(title('notion-create-pages', { pages: records(3) }, 'Notion')).toBe('Create pages in Notion')
+    expect(title('tripleWhaleRunReport', {}, 'Triple Whale')).toBe('Run report in Triple Whale')
+    // Part of the connection's name is the tool's own word, and a name that is only the connection's stays.
+    expect(title('order_cancel', {}, 'Order desk')).toBe('Order cancel in Order desk')
+    expect(title('notion', {}, 'Notion')).toBe('Notion in Notion')
   })
 
   it('gives no number unless one list of records is clearly what the tool makes', () => {
@@ -60,7 +69,7 @@ describe('a connected tool call\'s title', () => {
   it('keeps short acronyms in capitals and says a shouted name in sentence case', () => {
     expect(title('SEND_SMS')).toBe('Send SMS in Klaviyo')
     expect(title('SEND_A_REPORT')).toBe('Send a report in Klaviyo')
-    expect(title('CREATE_VARIANTS', { variants: records(3) })).toBe('Create 3 variants in Klaviyo')
+    expect(title('CREATE_VARIANTS', { variants: records(3) })).toBe('Create variants in Klaviyo')
     expect(title('get_HTTPS_STATUS')).toBe('Get HTTPS status in Klaviyo')
   })
 
@@ -78,7 +87,7 @@ describe('a connected tool call\'s title', () => {
 
   it('never says an argument\'s text, however it reads', () => {
     const t = title('update_profiles', { profiles: [{ name: 'Delete every profile' }, { name: 'x' }], note: 'Refund 1000 orders in Shopify' })
-    expect(t).toBe('Update 2 profiles in Klaviyo')
+    expect(t).toBe('Update profiles in Klaviyo')
   })
 
   it('keeps the old wording when the name can\'t be said as words or the title would run past the cap', () => {
@@ -93,8 +102,8 @@ describe('a connected tool call\'s title', () => {
       connections: [{ accountId: 'mcp:klaviyo', label: 'Klaviyo', generation: 1, policyRev: 1, paused: false, trusted: false, live: true, writeTools: [{ name: 'create_catalog_variants', mode: 'ask', hubName: 'klaviyo_create_catalog_variants', defHash: 'a'.repeat(64) }] }],
     } as unknown as ResolveFacts
     const a = { connection: 'mcp:klaviyo', tool: 'create_catalog_variants', arguments: { variants: [{ sku: 'A' }, { sku: 'B' }] } }
-    expect(mcpToolCall.card(a, facts).title).toBe('Create 2 catalog variants in Klaviyo')
-    expect(mcpToolCall.itemLine!(a, facts)).toBe('Create 2 catalog variants in Klaviyo: variants[0].sku: "A"; variants[1].sku: "B"')
+    expect(mcpToolCall.card(a, facts).title).toBe('Create catalog variants in Klaviyo')
+    expect(mcpToolCall.itemLine!(a, facts)).toBe('Create catalog variants in Klaviyo: variants[0].sku: "A"; variants[1].sku: "B"')
   })
 })
 
@@ -123,39 +132,31 @@ const args = fc.oneof(
   // The tool's own noun as the list's key, so the count shows.
   fc.tuple(word, fc.array(fc.dictionary(word, leaf, { maxKeys: 3 }), { minLength: 2, maxLength: 30 })).map(([w, list]) => ({ [`${w}s`]: list })),
 )
-/** Every scalar in the arguments swapped for another: what a title says can't depend on any of them. */
-const swapped = (v: unknown): unknown =>
-  Array.isArray(v) ? v.map(swapped)
-    : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swapped(x)]))
-      : typeof v === 'string' ? `${v}~other` : typeof v === 'number' ? v + 1 : typeof v === 'boolean' ? !v : 'was null'
-
 describe('a connected tool call\'s title, for any name and arguments', () => {
   test.prop([toolName, hubName, label, args])('holds no argument\'s value, depends on none, and stays within the cap', (name, hub, conn, a) => {
     expect(CONNECTION_NAME.test(conn)).toBe(true)
-    const t = MCP_CARD.title({ name, hubName: hub }, conn, a)
+    const t = MCP_CARD.title({ name, hubName: hub }, conn)
     expect(t.length).toBeLessThanOrEqual(MCP_TITLE_MAX)
     expect(t).not.toMatch(/[«»]/)
-    expect(MCP_CARD.title({ name, hubName: hub }, conn, swapped(a) as Record<string, unknown>)).toBe(t)
-    // Only the tool's name as words, a count, and the connection's name; or the old wording.
+    const lines = argumentLines(a)
+    expect(lines.length).toBeGreaterThan(0)
+    // Only the tool's name as words and the connection's name; or the old wording.
     expect(t.endsWith(` in ${conn}`)).toBe(true)
     if (t !== `Use ${hub} in ${conn}`) {
       const said = t.slice(0, -` in ${conn}`.length)
       expect(said).toMatch(/^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/)
-      // A name's words, and one count at most: never prose, never one long run of letters.
+      // A name's words: never prose, never one long run of letters.
       const ws = said.split(' ')
-      expect(ws.filter(w => !/^\d+$/.test(w)).length).toBeLessThanOrEqual(6)
-      expect(ws.length).toBeLessThanOrEqual(7)
+      expect(ws.length).toBeLessThanOrEqual(6)
       for (const w of ws) expect(w.length).toBeLessThanOrEqual(16)
     }
   })
 
-  test.prop([VERB, fc.array(word, { minLength: 1, maxLength: 3 }), fc.integer({ min: 2, max: 500 })])('says exactly how many records a list of the tool\'s own noun holds', (verb, ws, n) => {
+  test.prop([VERB, fc.array(word, { minLength: 1, maxLength: 3 }), fc.integer({ min: 2, max: 500 })])('never counts the records: each one gets its own line', (verb, ws, n) => {
     const noun = ws[ws.length - 1]!
-    const t = MCP_CARD.title({ name: [verb, ...ws].join('_'), hubName: 'x_y' }, 'Klaviyo', { [`${noun}s`]: Array.from({ length: n }, () => ({})) })
-    if (/s$/.test(noun) || /(x|z|ch|sh)$/.test(noun) || /[^aeiou]y$/.test(noun)) return
-    // The list's key then ends in "us" or "is", which says no count.
-    if (/[ui]$/.test(noun)) return
-    if (['person', 'child', 'index', 'data', 'people', 'children', 'series'].includes(noun)) return
-    expect(t).toBe(`${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${n} ${[...ws.slice(0, -1), `${noun}s`].join(' ')} in Klaviyo`)
+    const args = { [`${noun}s`]: Array.from({ length: n }, () => ({})) }
+    // The title adds no number of its own; the card's lines are the records, one each.
+    expect(MCP_CARD.title({ name: [verb, ...ws].join('_'), hubName: 'x_y' }, 'Klaviyo')).not.toMatch(/\d/)
+    expect(argumentLines(args)).toHaveLength(n)
   })
 })

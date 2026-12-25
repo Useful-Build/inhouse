@@ -15,15 +15,16 @@ import { prettyJson } from './json'
 import { Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
 import { panelDownload } from './download'
+import type { PanelSource } from './download'
 import { LINES_NOTE, bytesNote, firstLines, readCapped } from './text-cut'
 import { MARKDOWN_BYTES_READ, TEXT_BYTES_READ } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
-const readText = async (fileId: string) => readCapped((await panelDownload(fileId)).blob, TEXT_BYTES_READ)
-const readMarkdown = async (fileId: string) => readCapped((await panelDownload(fileId)).blob, MARKDOWN_BYTES_READ)
+const readText = async (fileId: string, _signal: AbortSignal, source: PanelSource) => readCapped((await panelDownload(fileId, source)).blob, TEXT_BYTES_READ)
+const readMarkdown = async (fileId: string, _signal: AbortSignal, source: PanelSource) => readCapped((await panelDownload(fileId, source)).blob, MARKDOWN_BYTES_READ)
 
-export function MarkdownView({ fileId, name }: { fileId: string; name: string }) {
-  const file = useRead(fileId, readMarkdown)
+export function MarkdownView({ fileId, name, source }: { fileId: string; name: string; source: PanelSource }) {
+  const file = useRead(fileId, readMarkdown, source)
   // The chat's link rules: a link goes only to a host the brand lists for web fetches.
   const webFetchHosts = useCtx().agent.settings['t:webfetch']
   if (file.state === 'loading') return <PreviewLoading />
@@ -38,8 +39,8 @@ export function MarkdownView({ fileId, name }: { fileId: string; name: string })
   )
 }
 
-export function CodeView({ fileId, name, json }: { fileId: string; name: string; json: boolean }) {
-  const file = useRead(fileId, readText)
+export function CodeView({ fileId, name, json, source }: { fileId: string; name: string; json: boolean; source: PanelSource }) {
+  const file = useRead(fileId, readText, source)
   if (file.state === 'loading') return <PreviewLoading />
   if (file.state === 'failed') return <Failed what="file" onRetry={file.retry} />
   const { text, cut } = file.value

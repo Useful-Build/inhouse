@@ -1,4 +1,5 @@
-// Chat bubbles, option B (U-02). The demo's "run out before Black Friday" answer says three notes, each before the step it
+// Chat bubbles, option B, with one narrow exception: a note just before a code mode call (the last test).
+// The demo's "run out before Black Friday" answer says three notes, each before the step it
 // leads to (mock-chat.ts: a note and a step every 800 ms, the answer at 3.2 s, the turn's end 0.6 s later). While live every note is its
 // own bubble in the answer card's look with the status line under the newest; at turn end the notes fold into the steps row
 // ("Worked for 9s") and the last text part becomes the answer card.
@@ -163,8 +164,8 @@ test('with reduced motion the fold happens at once: nothing slides, the card sti
 test('a first question in a new chat leaves no room above it, folded or opened', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
-  await page.goto('/?demo#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(QUESTION)
+  await page.goto('/?demo#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(QUESTION)
   await page.locator('[data-composer] [data-composer-send]').click()
   await expect(log(page).locator('[data-steps-label]')).toHaveText('Worked for 9s', { timeout: 20_000 })
   const padTop = () => log(page).evaluate(el => (el as HTMLElement).style.paddingTop)
@@ -172,4 +173,32 @@ test('a first question in a new chat leaves no room above it, folded or opened',
   await log(page).locator('[data-steps] > button').click()
   await expect(log(page).locator('[data-fold-note]')).toHaveCount(3)
   expect(await padTop()).toBe('')
+})
+
+// A note just before a code mode call (the demo's chart turn: an orders read, then "Plain JS, no type annotations." and
+// a script) is about the agent's code, not for the person: it draws in the live steps row from the start, as it ends up
+// once folded, and never as a bubble. It would fail if: the note drew as a bubble for any frame; the steps row wasn't
+// there while the turn was live; or the row didn't list the note.
+test('a note just before a code mode call is in the steps row from the start, never a bubble', async ({ page }) => {
+  const NOTE = 'Plain JS, no type annotations.'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/chats/new')
+  await page.evaluate(note => {
+    const w = window as unknown as { __seen: { bubble: boolean; rowLive: boolean } }
+    w.__seen = { bubble: false, rowLive: false }
+    new MutationObserver(() => {
+      if ([...document.querySelectorAll('[data-note]')].some(el => el.textContent?.includes(note))) w.__seen.bubble = true
+      if (document.querySelector('[data-steps][data-folded]') && document.querySelector('[data-thinking]')) w.__seen.rowLive = true
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  }, NOTE)
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me a chart of revenue by channel')
+  await page.locator('[data-composer] [data-composer-send]').click()
+  await expect(log(page).locator('[data-answer-card]').last()).toContainText("Here's revenue by channel", { timeout: 20_000 })
+  const seen = await page.evaluate(() => (window as unknown as { __seen: { bubble: boolean; rowLive: boolean } }).__seen)
+  expect(seen.bubble, 'the note never drew as a bubble').toBe(false)
+  expect(seen.rowLive, 'the steps row held it while the turn was live').toBe(true)
+  const row = log(page).locator('[data-steps][data-folded]').last()
+  await row.locator('> button').click()
+  await expect(row.locator('[data-fold-note]').filter({ hasText: NOTE })).toHaveCount(1)
 })

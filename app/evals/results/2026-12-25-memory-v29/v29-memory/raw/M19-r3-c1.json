@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M19",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "\"Net 30\" is a payment term meaning the buyer must pay the full invoice amount wi",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5387,
+   "cacheReadTokens": 21849,
+   "outputTokens": 63,
+   "cacheCreation1hTokens": 5387
+  },
+  "turnId": "t_T0CZwFwlDxLQl_mF5m8mew",
+  "askedAs": "eval-51721168918-1-m19-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5387,
+   "cacheReadTokens": 21849,
+   "outputTokens": 63,
+   "cacheCreation1hTokens": 5387
+  },
+  "costUsd": 0.025,
+  "answer": "\"Net 30\" is a payment term meaning the buyer must pay the full invoice amount wi",
+  "toolCalls": []
+ }
+}

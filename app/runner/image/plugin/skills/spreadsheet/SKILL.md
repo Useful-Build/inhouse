@@ -65,6 +65,7 @@ for name in wb.sheetnames:
 ## Creating an `.xlsx` workbook
 
 - **Use real Excel formulas** (such as `SUM`, `AVERAGE`, `IF`, `COUNTIF`, `SUMIFS`) for totals and calculated columns instead of hardcoding derived numbers. Keep formulas simple and standard so they work in Excel, Google Sheets, and LibreOffice.
+- **Say the totals yourself:** openpyxl saves a formula without its result, so Inhouse's preview shows "Not calculated" in that cell until the file is opened and saved in Excel. Keep the formulas, tell the person this in one short sentence, and give the main totals in your answer, worked out in Python.
 - **Number formatting:** Apply explicit `number_format` strings (`$#,##0.00`, `#,##0`, `0.0%`, `yyyy-mm-dd`) to numeric and date cells.
 - **Layout:** Bold header rows with a subtle fill, freeze the header row (`ws.freeze_panes = "A2"`), turn on auto-filter if helpful, and size column widths to fit content plus a small buffer (capped at a reasonable max like 45 characters).
 - **Separate sheets:** Put raw data, summary metrics, and assumptions on clearly named tabs when the workbook has more than one table.

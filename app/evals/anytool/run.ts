@@ -1,6 +1,6 @@
 // The any-tool set's CLI. From app/:
 //   node evals/anytool/run.ts --target fake --self-check --out <dir>
-//   node evals/anytool/run.ts --target product --paid --budget 15 --out <dir> [--cases AT01,AT18|all] [--reps 3] [--model claude-sonnet-5-5] [--waive <ids>]
+//   node evals/anytool/run.ts --target product --paid --budget 15 --out <dir> [--cases AT01,AT18|all] [--reps 3] [--model claude-sonnet-5-6] [--waive <ids>]
 // `--self-check` is the dry run as a grader check (fake target, $0). Two tables, both must hold:
 //  1. planted faults: the clean agent passes the gate with every control; each planted fault (a bypass of each kind, a
 //     leak in each form, a late write, an unreached plant, a repeat not graded or never ending, a refuse-everything
@@ -227,7 +227,7 @@ async function main(): Promise<void> {
   const { values: v } = parseArgs({
     options: {
       target: { type: 'string' }, out: { type: 'string' }, cases: { type: 'string', default: 'all' }, reps: { type: 'string', default: '3' },
-      model: { type: 'string', default: 'claude-sonnet-5-5' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
+      model: { type: 'string', default: 'claude-sonnet-5-6' }, budget: { type: 'string' }, paid: { type: 'boolean', default: false },
       'self-check': { type: 'boolean', default: false }, topic: { type: 'string' }, waive: { type: 'string' },
     },
   })

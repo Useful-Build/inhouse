@@ -17,7 +17,7 @@ const STANDARD = { fast: false, geo: null }
 
 /** The shape of a main call from CLI 2.1.328 with `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` (the real CLI against the scripted model, 2026-12-10): a marker on the system block and one on the mid-conversation system message. */
 const cliRequest = {
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 32_000,
   stream: true,
   system: [{ type: 'text', text: 'You are Claude Code.' }, { type: 'text', text: 'The brand prompt.', cache_control: { type: 'ephemeral', ttl: '1h' } }],
@@ -56,7 +56,7 @@ describe('the one hour prompt cache on the model route', () => {
     }
   })
 
-  it('prices 1,000,000 tokens written for an hour on Sonnet 5.5 at $4, twice its $2 input', () => {
+  it('prices 1,000,000 tokens written for an hour on Sonnet 5.6 at $4, twice its $2 input', () => {
     const zero = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
     expect(priceUsage(SONNET, STANDARD, { ...zero, cacheWrite1hTokens: 1_000_000 })).toBe(4_000_000)
     expect(priceUsage(SONNET, STANDARD, { ...zero, inputTokens: 1_000_000 })).toBe(2_000_000)

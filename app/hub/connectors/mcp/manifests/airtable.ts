@@ -7,6 +7,8 @@ import { classes, type McpManifest } from './types'
 export const AIRTABLE_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.airtable.com/mcp',
   settings: {},
+  // Link hosts (https://support.airtable.com/docs/finding-airtable-ids, read 2026-12-17): a base's address is `https://airtable.com/app.../tbl.../viw...`.
+  linkHosts: ['airtable.com'],
   // Its resource metadata names https://mcp.airtable.com (read 2026-12-08): a same-origin prefix of the endpoint, which
   // detect and the sign-in take as it is, so no `resource` is pinned here.
   tools: classes({

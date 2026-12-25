@@ -174,15 +174,15 @@ describe('runSession', () => {
     expect(options.env).toEqual({
       PATH: '/bin',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-5',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-sonnet-5-5',
-      ANTHROPIC_DEFAULT_FABLE_MODEL: 'claude-sonnet-5-5',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-5',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-sonnet-5-6',
+      ANTHROPIC_DEFAULT_FABLE_MODEL: 'claude-sonnet-5-6',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-6',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: '600000',
     })
     expect(options.env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
     expect(options.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_1M_CONTEXT')
-    expect(options.systemPrompt).toBe(c.systemPrompt)
+    expect(options.systemPrompt).toEqual({ type: 'custom', prompt: c.systemPrompt, snapshot: false })
     // No proxy in this env: no inhouse server (production's sessionEnv always sets it; the next test).
     expect(options.mcpServers).toBeUndefined()
     expect(options.sessionStore).toBeDefined()
@@ -197,7 +197,7 @@ describe('runSession', () => {
     await h.done
     const { options } = q.calls[0]!
     expect(options.mcpServers).toEqual({ inhouse: { type: 'http', url: 'http://127.0.0.1:8081/mcp/' }, apps: { type: 'http', url: 'http://127.0.0.1:8081/hub/' } })
-    expect(options.systemPrompt).toBe('You answer for the brand.')
+    expect(options.systemPrompt).toEqual({ type: 'custom', prompt: 'You answer for the brand.', snapshot: false })
   })
 
   // The `actions` server is there only when the run config's `actions` is true; absent or false, the
@@ -1539,7 +1539,7 @@ describe('the production wiring', () => {
   it('production cannot run a tool call unrecorded (blocked on the transport\'s nack), takes no injected host deps, and refuses a missing guard', async () => {
     const config = RunConfig.parse({
       runId: 'r1', chatId: 'chat1', sessionId: '00000000-0000-4000-8000-000000000000', resume: false, prompt: 'hi',
-      model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', systemPrompt: '', attachments: [], expect: null,
+      model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', systemPrompt: '', attachments: [], expect: null,
       effort: 'low', maxTurns: 1, maxBudgetUsd: 1, webFetchDomains: [],
       fileCaps: { maxFileBytes: 1, maxFilesPerTurn: 1, maxRestoreBytes: 0, allowedTypes: [] },
     })
@@ -1771,7 +1771,7 @@ describe("runSession: a new chat's title", () => {
     }
     return { egress, asked }
   }
-  const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }] })
+  const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn' })
 
   it("a start with titleFrom asks the side model once and sends its answer as a title event before the run's end", async () => {
     const t = titled(named('Best sellers by channel'))
@@ -1808,10 +1808,9 @@ describe("runSession: a new chat's title", () => {
       return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true }))
     }
     const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
-    const began = Date.now()
+    // Held for the call's own limit (15 s) instead of the grace, the run would end past this test's timeout.
     h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
     await h.done
-    expect(Date.now() - began).toBeLessThan(TITLE_GRACE_MS + 1_500)
     expect(asked).toBe(1)
     expect(h.events().some((e) => e.type === 'title')).toBe(false)
     expect(h.events().at(-1)).toMatchObject({ type: 'finished' })
@@ -1882,7 +1881,7 @@ describe('runSession: a streaming run (the root asked `live`)', () => {
     egress.fetch = async (url, init) => {
       if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
       await answered
-      return Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Best sellers' }] })
+      return Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Best sellers' }], stop_reason: 'end_turn' })
     }
     const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
     h.deliver({ type: 'run', live: true, config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })

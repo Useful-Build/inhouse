@@ -10,8 +10,12 @@
 // The same `(chat_id, tool_use_id)` returns its item wherever it now sits; a call whose payload equals a pending item of
 // the open batch returns that item. At `batch_max` the key clears and the next call is refused `batch_full`. A batch past
 // its expiry is not open: the next append clears its key and opens a fresh one (#504), without waiting for the sweep.
+// Once an approver has asked for a change in the chat (a No with a note), a call never joins a card that holds a change of
+// one of its records: it may be that change's new version, and one approval would send both. That card stops collecting
+// and the call opens the next one. It's read at each append, not done once at the No: a call already on its way then
+// lands after it as its old version, and the new version must not join that one either.
 import { writeStamp } from '../../db/ids.ts'
-import { first, runBatch, stmt } from '../../db/sql.ts'
+import { all, first, runBatch, stmt } from '../../db/sql.ts'
 import type { SqlValue, Stmt } from '../../db/sql.ts'
 import { payloadHashOf } from '../../permissions/resolve.ts'
 import type { Resolved, ResolveFacts } from '../../permissions/types.ts'
@@ -20,20 +24,33 @@ import { BATCH_FIRST_LINES } from '../../../shared/contract/actions.ts'
 import type { ActionDetail } from '../../../shared/contract/actions.ts'
 import type { StoredCard } from '../card.ts'
 import { detailJson } from '../detail.ts'
+import { cardOfRow } from '../group/read.ts'
 import type { OperationEntry } from '../operations/types.ts'
-import { actionLine, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse } from '../sql.ts'
+import { chatClosed } from '../exists.ts'
+import { actionLine, CHAT_TAKES_ACTIONS, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse, waitingWith } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow, OutboxRequestCtx, OutboxRequestResult } from '../types.ts'
 import { batchStoredTitle } from '../words.ts'
-import { batchPayloadHash, coalesceKeyOf, collectScope, insertItemsStmt, itemByCall, newItemId } from './rows.ts'
+import { batchPayloadHash, coalesceKeyOf, collectScope, insertItemsStmt, itemByCall, newItemId, recordsOf } from './rows.ts'
 import type { NewItem } from './rows.ts'
 
 /** How many times an append reads the tip again after losing its compare. */
 export const APPEND_TRIES = 3
 
-/** A chat's waiting single cards of one operation past which a call collects (or is refused `too_many_waiting`). */
+/** A chat's waiting cards holding a single action of one operation past which a call collects (or is refused `too_many_waiting`). */
 export const WAITING_SINGLES_MAX = 5
+
+/**
+ * Room in the chat for one more waiting card that holds single actions of these operations. It bounds the cards a person has
+ * to answer, so a whole fix counts as one of each kind it holds, however many of its steps are of that kind. One condition
+ * for all of them: one each would take a card of ten operations past the 100 values D1 binds in a statement.
+ */
+export const roomForCard = (chatId: string, operations: readonly string[], nowMs: number): Exists => ({
+  sql: `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE (SELECT COUNT(DISTINCT COALESCE(group_id, id)) FROM outbox_actions
+    WHERE chat_id = ? AND operation = w.value AND kind = 'single' AND state = 'waiting' AND expires_at_ms > ?) >= ?)`,
+  params: [JSON.stringify([...new Set(operations)]), chatId, nowMs, WAITING_SINGLES_MAX],
+})
 
 export interface BatchRequestDeps {
   db: D1Database
@@ -80,7 +97,7 @@ function insertBatchRow(c: Call, b: {
     b.nowMs + t.expiresMs, b.nowMs, b.nowMs, b.stamp,
     'batch', b.itemsN, b.coalesceKey, ...routineColumns(c.ctx),
   ]
-  const conds = ['NOT EXISTS (SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL)', ...also.map(e => `EXISTS (${e.sql})`)]
+  const conds = [CHAT_TAKES_ACTIONS, ...also.map(e => `EXISTS (${e.sql})`)]
   return stmt(
     `INSERT INTO outbox_actions (${BATCH_COLUMNS.join(', ')}, approved_epoch)
      SELECT ${BATCH_COLUMNS.map(() => '?').join(', ')}, ${approved ? '(SELECT epoch FROM outbox_gate WHERE id = 1)' : 'NULL'}
@@ -90,7 +107,7 @@ function insertBatchRow(c: Call, b: {
 }
 
 /** The call's items, one per record (way 1), each the operation's own arguments, hashed and lined in the Worker. */
-async function splitItems(c: Call): Promise<NewItem[]> {
+export async function splitItems(c: Pick<Call, 'r' | 'entry' | 'rf' | 'detail'>): Promise<NewItem[]> {
   const split = c.entry.items
   if (!split) throw new Error(`outbox: ${c.entry.key} has no items, so a call of it can't be split`)
   const parts = split(c.r.args)
@@ -115,13 +132,13 @@ async function splitItems(c: Call): Promise<NewItem[]> {
 const BATCH_MAX = 'SELECT batch_max FROM permission_ceiling WHERE operation = ?'
 
 /** Way 1's batch fits `batch_max`. */
-const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
+export const fitsBatchMax = (operation: string, n: number): Exists => ({ sql: `SELECT 1 WHERE ? <= (${BATCH_MAX})`, params: [n, operation] })
 
-/** No waiting card in this chat holds the same payload (as M2's insert: a retry finds the card already there). */
-const noWaitingDup = (chatId: string, payloadHash: string, nowMs: number): Exists => ({
-  sql: "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)",
-  params: [chatId, payloadHash, nowMs],
-})
+/** No waiting card in this chat (a routine's: in any of its runs') holds the same payload (as M2's insert: a retry finds the card already there). */
+export const noWaitingDup = (from: { chatId: string; origin: string }, payloadHash: string, nowMs: number): Exists => {
+  const held = waitingWith(from, [payloadHash], nowMs)
+  return { sql: `SELECT 1 WHERE NOT EXISTS (${held.sql})`, params: held.params }
+}
 
 export type OneCallBatch = { kind: 'run'; grantId: string; tz: string } | { kind: 'exact' }
 
@@ -142,7 +159,7 @@ export async function oneCallBatch(d: BatchRequestDeps, c: Call, how: OneCallBat
   const row = (state: 'waiting' | 'approved', verdict: 'run' | 'exact', guardrail: string | null, grantId: string | null, also: Exists[]) => insertBatchRow(c, {
     id, state, verdict, guardrail, toolUseId: c.ctx.invocation?.toolUseId ?? null, args: c.r.args, payloadHash: c.r.payloadHash,
     records: c.r.records, units: c.r.units, card, grantId, itemsN: items.length, coalesceKey: null, nowMs: d.nowMs, stamp,
-  }, [noWaitingDup(c.ctx.chatId, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
+  }, [noWaitingDup(c.ctx, c.r.payloadHash, d.nowMs), fitsBatchMax(c.r.operation, items.length), ...also], 'ignore')
   const line = (verdict: 'run' | 'exact', guardrail: 'bulk' | null, permissionId: string | null) => d.hook(actionLine({
     atMs: d.nowMs, actorId: asker.memberId, requestId: d.requestId,
     args: {
@@ -176,11 +193,32 @@ export async function overBatchMax(db: D1Database, operation: string, n: number)
   return r === null || n > r.batch_max
 }
 
+/** Whether an approver has asked for a change in this chat: from then on, a call may be another call's new version. */
+const changeAskedIn = (chatId: string): Stmt => stmt("SELECT 1 AS one FROM outbox_actions WHERE chat_id = ? AND state = 'denied' AND change_note IS NOT NULL LIMIT 1", chatId)
+
+/** Whether this open card holds a change of one of the call's records. */
+async function holdsRecordOf(db: D1Database, open: OutboxActionRow, c: Call): Promise<boolean> {
+  const mine = new Set(recordsOf(c.entry, c.r.args))
+  const items = await all<{ args_json: string }>(db, stmt('SELECT args_json FROM outbox_items WHERE action_id = ?', open.id))
+  return items.some(i => recordsOf(c.entry, c.entry.args.parse(JSON.parse(i.args_json))).some(id => mine.has(id)))
+}
+
 /** A collected call's result: the batch that holds its item now, and the item. */
 async function collected(db: D1Database, item: OutboxItemRow, existing: boolean): Promise<OutboxRequestResult> {
   const action = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', item.action_id))
   if (!action) throw new Error(`outbox: item ${item.item_id} sits in no batch`)
   return { outcome: 'collected', action, item, existing }
+}
+
+/** What already waits in the chat (a routine's: in any of its runs') for this payload: its own card, the whole fix it is a step of, or its item on a shared card. */
+export async function alreadyWaiting(db: D1Database, from: { chatId: string; origin: string }, payloadHash: string, nowMs: number): Promise<OutboxRequestResult | null> {
+  const held = waitingWith(from, [payloadHash], nowMs)
+  const row = await first<OutboxActionRow>(db, stmt(`SELECT * FROM outbox_actions WHERE id IN (${held.sql}) ORDER BY created_at_ms LIMIT 1`, ...held.params))
+  if (!row) return null
+  if (row.group_id !== null || row.payload_hash === payloadHash) return { outcome: 'waiting', action: await cardOfRow(db, row), existing: true }
+  const item = await first<OutboxItemRow>(db, stmt("SELECT * FROM outbox_items WHERE action_id = ? AND payload_hash = ? AND state = 'pending' ORDER BY n LIMIT 1", row.id, payloadHash))
+  // Answered between the two reads: it waits no more.
+  return item && collected(db, item, true)
 }
 
 /** A collected call's replay: its item wherever it sits now, or null. */
@@ -191,12 +229,16 @@ export async function replayItem(db: D1Database, ctx: OutboxRequestCtx, payloadH
   return item.payload_hash === payloadHash ? collected(db, item, true) : 'conflict'
 }
 
+/** The waiting cards of this call's kind in the chat that collected calls, whether or not they still do. */
+const COLLECTED = `chat_id = ? AND kind = 'batch' AND state = 'waiting' AND expires_at_ms > ? AND tool_use_id IS NULL
+  AND operation = ? AND account_id = ? AND account_gen = ? AND scope_key = ?`
+const collectedParams = (c: Call, nowMs: number): SqlValue[] =>
+  [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, collectScope(c.r.operation, c.r.scope).scopeKey]
+
 /** A full waiting batch for this key in this chat: the next call is refused `batch_full` until it's answered. */
 const fullBatch = (c: Call, nowMs: number): Exists => ({
-  sql: `SELECT 1 FROM outbox_actions WHERE chat_id = ? AND kind = 'batch' AND state = 'waiting' AND expires_at_ms > ? AND coalesce_key IS NULL
-          AND tool_use_id IS NULL AND operation = ? AND account_id = ? AND account_gen = ? AND scope_key = ?
-          AND items_n >= (${BATCH_MAX})`,
-  params: [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, collectScope(c.r.operation, c.r.scope).scopeKey, c.r.operation],
+  sql: `SELECT 1 FROM outbox_actions WHERE ${COLLECTED} AND coalesce_key IS NULL AND items_n >= (${BATCH_MAX})`,
+  params: [...collectedParams(c, nowMs), c.r.operation],
 })
 
 /**
@@ -210,7 +252,7 @@ export async function collectingItems(db: D1Database, ctx: Pick<OutboxRequestCtx
   return open?.items_n ?? 0
 }
 
-export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcome: 'full' } | { outcome: 'conflict' } | { outcome: 'gone' }
+export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcome: 'full' } | { outcome: 'conflict' } | { outcome: 'gone'; reason: 'chat_deleted' | 'fix_set_aside' }
 
 /** Way 2: the call joins (or opens) the chat's collecting batch for its key, as one item holding the whole call. */
 export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' | 'bulk'): Promise<CollectResult> {
@@ -227,17 +269,23 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
     if (replay) return replay
     // Only a batch still within its expiry collects (#504): one past it but not yet swept keeps its key until the sweep's
     // state change clears it, takes no call (the raise below compares the expiry) and matches no payload.
-    const open = await first<OutboxActionRow>(db, stmt(
+    const collecting = await first<OutboxActionRow>(db, stmt(
       'SELECT * FROM outbox_actions WHERE chat_id = ? AND coalesce_key = ? AND expires_at_ms > ?', c.ctx.chatId, key, d.nowMs,
     ))
-    if (open) {
-      const dup = await first<OutboxItemRow>(db, stmt(
-        "SELECT * FROM outbox_items WHERE action_id = ? AND payload_hash = ? AND state = 'pending' ORDER BY n LIMIT 1", open.id, c.r.payloadHash,
-      ))
-      if (dup) return collected(db, dup, true)
-    } else if (await first(db, stmt(`SELECT 1 AS one WHERE EXISTS (${fullBatch(c, d.nowMs).sql})`, ...fullBatch(c, d.nowMs).params))) {
-      return { outcome: 'full' }
+    // On whichever card it waits: one that stopped collecting still holds it.
+    const dup = await first<OutboxItemRow>(db, stmt(
+      `SELECT * FROM outbox_items WHERE action_id IN (SELECT id FROM outbox_actions WHERE ${COLLECTED}) AND payload_hash = ? AND state = 'pending' ORDER BY n LIMIT 1`,
+      ...collectedParams(c, d.nowMs), c.r.payloadHash,
+    ))
+    if (dup) return collected(db, dup, true)
+    if (!collecting && await first(db, stmt(`SELECT 1 AS one WHERE EXISTS (${fullBatch(c, d.nowMs).sql})`, ...fullBatch(c, d.nowMs).params))) return { outcome: 'full' }
+    const versions = collecting !== null && (await first(db, changeAskedIn(c.ctx.chatId))) !== null && await holdsRecordOf(db, collecting, c)
+    if (versions) {
+      // Its new card is one more to answer, so there are at most as many as of waiting single cards.
+      const cards = await first<{ n: number }>(db, stmt(`SELECT COUNT(*) AS n FROM outbox_actions WHERE ${COLLECTED}`, ...collectedParams(c, d.nowMs)))
+      if (cards && cards.n >= WAITING_SINGLES_MAX) return { outcome: 'full' }
     }
+    const open = versions ? null : collecting
     const id = open?.id ?? newActionId()
     const tip = open?.items_n ?? 0
     const stamp = writeStamp(d.requestId)
@@ -253,8 +301,9 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
     if (!open) {
       // An expired batch still holding the key stops collecting, in the same D1 batch, so the unique index lets the new
       // one open (#504). It can never take a call or an answer again, so this holds whether or not the rest applies.
+      // So does the card that holds a version of this change.
       stmts.push(stmt(
-        'UPDATE outbox_actions SET coalesce_key = NULL WHERE chat_id = ? AND coalesce_key = ? AND expires_at_ms <= ?', c.ctx.chatId, key, d.nowMs,
+        'UPDATE outbox_actions SET coalesce_key = NULL WHERE chat_id = ? AND coalesce_key = ? AND (expires_at_ms <= ? OR id = ?)', c.ctx.chatId, key, d.nowMs, collecting?.id ?? null,
       ))
       // Opened under a stamp of its own: only the raise below marks this append as the winner.
       const card: StoredCard = { title: batchStoredTitle(c.label), lines: [], label: c.label, nudge: false }
@@ -272,9 +321,9 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
            coalesce_key = CASE WHEN items_n + 1 >= (${BATCH_MAX}) THEN NULL ELSE coalesce_key END
          WHERE id = ? AND items_n = ? AND state = 'waiting' AND kind = 'batch' AND coalesce_key = ? AND asked_by = ? AND expires_at_ms > ?
            AND items_n < (${BATCH_MAX})
-           AND NOT EXISTS (SELECT 1 FROM chats WHERE id = outbox_actions.chat_id AND deleted_at_ms IS NOT NULL)
+           AND ${CHAT_TAKES_ACTIONS}
            AND EXISTS (${unseen.sql})`,
-        c.r.records, c.r.units, d.nowMs, stamp, c.r.operation, id, tip, key, asker.memberId, d.nowMs, c.r.operation, ...unseen.params,
+        c.r.records, c.r.units, d.nowMs, stamp, c.r.operation, id, tip, key, asker.memberId, d.nowMs, c.r.operation, c.ctx.chatId, ...unseen.params,
       ),
       insertItemsStmt(id, c.ctx.chatId, [{
         itemId, n: tip + 1, toolUseId, args: c.r.args, payloadHash: c.r.payloadHash, line: c.entry.itemLine(c.r.args, c.rf),
@@ -288,7 +337,8 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
     await runBatch(db, stmts)
     const item = await first<OutboxItemRow>(db, stmt('SELECT * FROM outbox_items WHERE item_id = ?', itemId))
     if (item) return collected(db, item, false)
-    if (await first(db, stmt('SELECT 1 AS one FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL', c.ctx.chatId))) return { outcome: 'gone' }
+    const closed = await chatClosed(db, c.ctx.chatId)
+    if (closed) return { outcome: 'gone', reason: closed }
     // A batch at or past `batch_max` (it may have been lowered meanwhile) stops collecting; the next try reads it full.
     if (open) {
       await runBatch(db, [stmt(

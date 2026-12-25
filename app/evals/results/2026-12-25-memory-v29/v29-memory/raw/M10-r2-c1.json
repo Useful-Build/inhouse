@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M10",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Yes",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 5359,
+   "cacheReadTokens": 21849,
+   "outputTokens": 31,
+   "cacheCreation1hTokens": 5359
+  },
+  "turnId": "t_-fdaADHVic-UCJ99uEBO1Q",
+  "askedAs": "eval-51721168918-1-m10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 149,
+   "cacheCreationTokens": 5359,
+   "cacheReadTokens": 21849,
+   "outputTokens": 31,
+   "cacheCreation1hTokens": 5359
+  },
+  "costUsd": 0.025,
+  "answer": "Yes",
+  "toolCalls": []
+ }
+}

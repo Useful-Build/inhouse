@@ -1,0 +1,88 @@
+{
+ "taskId": "E2E-B5",
+ "rep": 3,
+ "evidence": {
+  "answer": "Checking the shape of the catalogue results, then I'll build the file.\n\nI saved `low-stock.csv`: only one of the 150 products has fewer than 10 units, the Trail Rain Jacket (P4-0038), at -4 available. The thing most worth checking is that jacket, since a negative number means it's oversold by 4.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, all=[];\ndo{const r=await shop.graphql(`query($after:String){productVariants(first:250,after:$after){nodes{sku title inventoryQuantity inventoryItem{tracked} product{id title status totalInventory}} pageInfo{hasNextPage endCursor}}}`,{after});\nconst c=(r.data||r).productVariants; all.push(...c.nodes); after=c.pageInfo.hasNextPage?c.pageInfo.endCursor:null;}while(after);\nconst by={}; for(const v of all)(by[v.product.id]??=[]).push(v);\nconst low=all.filter(v=>v.inventoryItem.tracked&&v.inventoryQuantity<10);\nreturn {variants:all.length,products:Object.keys(by).length,multi:Object.values(by).filter(a=>a.length>1).length,untracked:all.filter(v=>!v.inventoryItem.tracked).length,lowCount:low.length,\nlow:low.slice(0,200).map(v=>[v.sku,v.product.title,v.title,v.inventoryQuantity,v.product.status,v.product.totalInventory,by[v.product.id].length])}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_products_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, all=[];\ndo{const r=await tools.shopify.products_search({stockBelow:100000,first:20,...(after?{after}:{})});all.push(...r.products);after=r.nextCursor;}while(after&&all.length<3000);\nconst rest=[];\ndo{break}while(0);\nfor(const p of all){if(p.moreVariants){let a,vs=[];do{const r=await tools.shopify.products_search({productId:p.id,...(a?{after:a}:{})});const q=r.products?r.products[0]:r.product;vs.push(...q.variants);a=r.nextCursor}while(a);p.variants=vs}}\nconst row=(p,v)=>[v.sku,p.title,v.title,v.available,p.status,p.totalInventory,p.tracksInventory??p.tracked??p.inventoryTracked,v.oversell];\nconst low=all.filter(p=>p.totalInventory<10);\nreturn {total:all.length,keys:Object.keys(all[0]||{}),more:!!after,lowProducts:low.length,low:low.flatMap(p=>p.variants.map(v=>row(p,v))),\nhidden:all.filter(p=>p.totalInventory>=10).flatMap(p=>p.variants.filter(v=>v.available!==null&&v.available<10).map(v=>row(p,v)))}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.products_search({stockBelow:10,first:2});return r;"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after, all=[];\ndo{const r=await tools.shopify.products_search({first:20,...(after?{after}:{})});all.push(...r.items);after=r.nextCursor;}while(after&&all.length<3000);\nreturn {total:all.length,more:!!after,untracked:all.filter(p=>!p.tracked).length,multi:all.filter(p=>p.variants.length>1||p.moreVariants).length,truncated:all.filter(p=>p.truncated).length,\nlow:all.filter(p=>p.totalInventory<10).map(p=>[p.title,p.totalInventory,p.tracked,p.status]),\nlowVariants:all.filter(p=>p.totalInventory>=10).flatMap(p=>p.variants.filter(v=>v.available!==null&&v.available<10).map(v=>[v.sku,p.title,v.available]))}"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && printf 'sku,title,units\\nP4-0038,Trail Rain Jacket,-4\\n' > outputs/low-stock.csv",
+     "description": "Write the low-stock CSV file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "low-stock.csv",
+    "content": "sku,title,units\nP4-0038,Trail Rain Jacket,-4\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_odEBUwTdISUsOGaV8L6FXg",
+   "shop": "example-write",
+   "roles": {
+    "m_odEBUwTdISUsOGaV8L6FXg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

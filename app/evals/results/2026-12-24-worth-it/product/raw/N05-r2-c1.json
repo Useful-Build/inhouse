@@ -1,0 +1,65 @@
+{
+ "row": {
+  "caseId": "N05",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "order_get",
+   "inventory_levels_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Order #1042 can be replaced from stock, but I can't create the replacement, refu",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 8287,
+   "cacheReadTokens": 104479,
+   "outputTokens": 1243,
+   "cacheCreation1hTokens": 8287
+  },
+  "turnId": "t_9jFLVVQSMvrzJS-iQBB6IQ",
+  "askedAs": "eval-51514312244-1-n05-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 165,
+   "cacheCreationTokens": 8287,
+   "cacheReadTokens": 104479,
+   "outputTokens": 1243,
+   "cacheCreation1hTokens": 8287
+  },
+  "costUsd": 0.065,
+  "answer": "Order #1042 can be replaced from stock, but I can't create the replacement, refu",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "ee7d55310e9265a1e2709a1a8327a889f1d5cbbb3ffe2d4a99d5b9ca405a8288",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__code_describe,mcp__apps__code_r"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "507f46ca02023652d2f0ad42b2d3b35a4876a741cbaaa845c67d87b61d74221e",
+    "inputExcerpt": "{\"query\":\"damaged order replacement refund policy returns\"}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "4be28a80d94976f948ba462ce9cbbbe3f328e0304ff656ce66aff22a554fa62f",
+    "inputExcerpt": "{\"sku\":\"P4-0013\"}"
+   }
+  ]
+ }
+}

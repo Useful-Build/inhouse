@@ -7,6 +7,12 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "WriteOperationKeySchema": [
@@ -17,6 +23,12 @@
     "shopify.inventory.restock",
     "shopify.inventory.reduce",
     "shopify.refund.create",
+    "shopify.product.stop_overselling",
+    "shopify.product.allow_overselling",
+    "shopify.product.pause_selling",
+    "shopify.product.resume_selling",
+    "shopify.order.hold",
+    "shopify.order.release_hold",
     "mcp.tool.call"
   ],
   "PINNED_OPERATIONS": [
@@ -94,6 +106,12 @@
           "shopify.inventory.restock",
           "shopify.inventory.reduce",
           "shopify.refund.create",
+          "shopify.product.stop_overselling",
+          "shopify.product.allow_overselling",
+          "shopify.product.pause_selling",
+          "shopify.product.resume_selling",
+          "shopify.order.hold",
+          "shopify.order.release_hold",
           "mcp.tool.call"
         ]
       },
@@ -179,8 +197,81 @@
         "type": "array",
         "items": {
           "type": "string",
-          "pattern": "^gid:\\/\\/shopify\\/ProductVariant\\/[1-9][0-9]{0,19}$"
+          "pattern": "^gid:\\/\\/shopify\\/Product(?:Variant)?\\/[1-9][0-9]{0,19}$"
         }
+      },
+      "refund": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+          },
+          "lines": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lineItemId": {
+                  "type": "string",
+                  "pattern": "^gid:\\/\\/shopify\\/LineItem\\/[1-9][0-9]{0,19}$"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "restockAs": {
+                  "type": "string",
+                  "enum": [
+                    "cancel",
+                    "return"
+                  ]
+                }
+              },
+              "required": [
+                "lineItemId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "shippingMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "amount": {
+            "type": "object",
+            "properties": {
+              "minor": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            "required": [
+              "minor",
+              "currency"
+            ],
+            "additionalProperties": false
+          },
+          "restock": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orderId",
+          "lines",
+          "amount",
+          "restock"
+        ],
+        "additionalProperties": false
       }
     },
     "required": [
@@ -198,7 +289,13 @@
     "shopify_draft_order_create",
     "shopify_inventory_restock",
     "shopify_inventory_reduce",
-    "shopify_refund_create"
+    "shopify_refund_create",
+    "shopify_product_stop_overselling",
+    "shopify_product_allow_overselling",
+    "shopify_product_pause_selling",
+    "shopify_product_resume_selling",
+    "shopify_order_hold",
+    "shopify_order_release_hold"
   ],
   "runWriteAction": {
     "shopify.order.tag_add": {
@@ -241,6 +338,42 @@
       "ok": true,
       "value": {
         "ref": "shopify operation=shopify.refund.create account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.stop_overselling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.stop_overselling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.allow_overselling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.allow_overselling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.pause_selling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.pause_selling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.resume_selling": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.resume_selling account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.order.hold": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.order.hold account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.order.release_hold": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.order.release_hold account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {

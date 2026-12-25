@@ -25,7 +25,7 @@ const TURN_ID = /^[A-Za-z0-9_.:|-]{1,128}$/
 const SHOPS = new Set(META.map(c => hostOf(c.id)))
 
 export interface MorningDoor extends Reader {
-  /** Sets the test shop override to one of the set's shops and reads it back. */
+  /** Sets the test shop override to one of the set's shops, reads it back and drops the last shop's stored stock. */
   setShop(host: string): Promise<void>
   /**
    * Stops the door setting any shop: every later setShop throws DoorRefusal before any SQL (the stop handlers call it
@@ -71,6 +71,10 @@ export function createMorningDoor(run: RunSql, nowMs: () => number = Date.now, s
       )
       const now = await held()
       if (now.length !== 1 || now[0] !== value) throw new DoorRefusal(`the test shop override reads back ${JSON.stringify(now)}, not ${value}`)
+      // The check reads a day's sales once and keeps them, and the product drops them with the store they came from
+      // (server/today/check.ts storeGone). Here only the shop changes, so without this each case is judged on the first one's sales.
+      await run('DELETE FROM stock_sales_days')
+      await run('DELETE FROM stock_levels')
     },
     async clearShop() {
       const before = await held()
@@ -89,14 +93,20 @@ export function createMorningDoor(run: RunSql, nowMs: () => number = Date.now, s
     },
     async slot(slotKey) {
       if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
-      const rows = await run(`SELECT slot_key, state, failure, result_text, turn_id, claimed_at_ms FROM routine_slots WHERE slot_key = ${sqlString(slotKey)}`)
+      const rows = await run(`SELECT slot_key, state, failure, result_text, skipped_tools_json, turn_id, claimed_at_ms FROM routine_slots WHERE slot_key = ${sqlString(slotKey)}`)
       if (rows.length === 0) return null
       const r = rows[0]!
       const row: SlotRow = {
         slot_key: str(r.slot_key, 'slot key'), state: str(r.state, 'slot state'), failure: strOrNull(r.failure, 'failure'),
+        skipped_tools_json: strOrNull(r.skipped_tools_json, 'skipped tools'),
         result_text: strOrNull(r.result_text, 'result text'), turn_id: strOrNull(r.turn_id, 'turn id'), claimed_at_ms: Number(r.claimed_at_ms),
       }
       return row
+    },
+    async report(slotKey) {
+      if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
+      const rows = await run(`SELECT report_text FROM routine_slots WHERE slot_key = ${sqlString(slotKey)}`)
+      return rows.length === 0 ? null : strOrNull(rows[0]!.report_text, 'report')
     },
     async model(slotKey) {
       if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
@@ -113,6 +123,11 @@ export function createMorningDoor(run: RunSql, nowMs: () => number = Date.now, s
     async items(slotKey) {
       if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
       return (await run(`SELECT item_json FROM today_items WHERE slot_key = ${sqlString(slotKey)} ORDER BY rowid`)).map(r => str(r.item_json, 'item'))
+    },
+    async leads(slotKey) {
+      if (!SLOT_KEY.test(slotKey)) throw new DoorRefusal(`not a morning-check Run now slot key: ${slotKey}`)
+      const rows = await run(`SELECT leads_json FROM today_picks WHERE slot_key = ${sqlString(slotKey)}`)
+      return rows.length === 0 ? null : str(rows[0]!.leads_json, 'leads')
     },
     async tools(turnId) {
       if (!TURN_ID.test(turnId)) throw new DoorRefusal('not a turn id')

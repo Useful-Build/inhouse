@@ -34,12 +34,12 @@ describe('the SDK wrapper on workerd', () => {
   })
 
   it('the open-stream plant answers inside the deadline', async () => {
-    const { fx, deps } = setup()
-    const started = Date.now()
+    const { fx, deps: base } = setup()
+    // Past this test's own timeout, so waiting one out fails it.
+    const deps: SdkDeps = { ...base, timeoutMs: 60_000 }
     const t = { endpoint: `${MODERN}/stream-open/mcp`, generation: 1, credential: null }
     expect(await sdkListTools(deps, t)).toMatchObject({ kind: 'ok' })
     expect(await sdkCallTool(deps, t, { tool: { name: 'notes_read', inputSchema: { type: 'object' } }, args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' })
-    expect(Date.now() - started).toBeLessThan(deps.timeoutMs!)
     expect(fx.modern.streamsCancelled).toBe(4)
   })
 

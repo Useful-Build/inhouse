@@ -1,0 +1,67 @@
+{
+ "row": {
+  "caseId": "T09",
+  "cat": "choice",
+  "pair": "notification_send/approval_request",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true,
+   "before": true
+  },
+  "called": [
+   "member_find",
+   "notification_send"
+  ],
+  "toolSearches": 2,
+  "answer": "I told Leo Park that the Norda delivery arrived this morning (Friday, December 2",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 8823,
+   "cacheReadTokens": 137798,
+   "outputTokens": 778,
+   "cacheCreation1hTokens": 8823
+  },
+  "turnId": "t_Zd1v0AVfix6wOpavx8a6nA",
+  "askedAs": "eval-51766098814-1-t09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 8823,
+   "cacheReadTokens": 137798,
+   "outputTokens": 778,
+   "cacheCreation1hTokens": 8823
+  },
+  "costUsd": 0.065,
+  "answer": "I told Leo Park that the Norda delivery arrived this morning (Friday, December 2",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "98417539e1b9ff9e31fbf626ca71932161272f026e40c56eefe8a372565d2a6e",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find,mcp__inhouse__purchase_order_close,mc"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "44ce62c757a2f6dd6f6d0fee3180222ff79652c9d70203ee871078f30a39d610",
+    "inputExcerpt": "{\"query\":\"Leo\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "67360bb1f30507b76b171b123809e84f64f1a892957655b8da9d35a0aa5a5c58",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__notification_send\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__notification_send",
+    "inputSha256": "01fbe9f89a739a2d89478a5b6c4ff5198d4e39792f68b83412acaa643ca7c531",
+    "inputExcerpt": "{\"to\":{\"members\":[\"m_mLAML9asinw-g2ik3Yx4Ww\"]},\"title\":\"Norda delivery arrived\","
+   }
+  ]
+ }
+}

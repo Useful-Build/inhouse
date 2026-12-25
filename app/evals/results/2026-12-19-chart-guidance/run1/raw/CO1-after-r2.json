@@ -1,0 +1,34 @@
+{
+  "id": "CO1",
+  "arm": "after",
+  "rep": 2,
+  "text": "Orders climbed through the fortnight, from 112 on Dec 1 to 168 on Dec 14, with a dip on Dec 7 and 8. I recalculated the 7-day average from your daily counts, and the last two values you gave don't match them. The chart uses my figures.\n\n```chart\ntype: line\ntitle: Daily orders rose 50% in two weeks, and the 7-day average is up from 119 to 140\nunit: orders\nsource: Shopify orders, Dec 1 to Dec 14, 7-day average recalculated from the daily counts\nday,Daily orders,7-day average\n2026-12-01,112,\n2026-12-02,118,\n2026-12-03,109,\n2026-12-04,125,\n2026-12-05,131,\n2026-12-06,140,\n2026-12-07,96,119\n2026-12-08,101,117\n2026-12-09,127,118\n2026-12-10,133,122\n2026-12-11,138,124\n2026-12-12,151,127\n2026-12-13,160,129\n2026-12-14,168,140\n```\n\n**Correction to the 7-day average:**\n- Dec 7 to Dec 12 match what you gave (119, 117, 118, 122, 124, 127).\n- Dec 13 is 129, not 135. The seven days from Dec 7 to Dec 13 add up to 906 orders.\n- Dec 14 is 140, not 147. The seven days from Dec 8 to Dec 14 add up to 978 orders.\n\nIf the 135 and 147 came straight from Shopify, they may use a different window or definition, so check that. Otherwise the daily counts are the more reliable numbers.\n\nThe dip on Dec 7 and 8 (96 and 101) is the only break in the climb. Orders were back to 127 by Dec 9 and kept rising to 168 on Dec 14.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1112,
+    "cache_read_input_tokens": 5217,
+    "output_tokens": 1086,
+    "output_tokens_details": {
+      "thinking_tokens": 490
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 1112,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0159837,
+  "ms": 8655,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

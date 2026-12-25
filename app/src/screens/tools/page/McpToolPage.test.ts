@@ -64,7 +64,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const ADMIN: Can = { editTechnical: true, editBrandSettings: true }
 const MEMBER: Can = { editTechnical: false, editBrandSettings: false }
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
-const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
+const SIGNIN = { mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null }
 const NOW = Date.now()
 const list = { fetchedAt: { iso: new Date(NOW).toISOString(), ms: NOW }, ttlMs: 60_000, complete: true }
 const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
@@ -203,7 +203,7 @@ describe('an Admin', () => {
     fake.startSignIn.mockRejectedValue(new AgentError('unavailable', 'x'))
     await press('Sign in to Kestrel Desk')
     expect(fake.go).not.toHaveBeenCalled()
-    expect(fake.toast).toHaveBeenCalledWith("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 })
+    expect(fake.toast).toHaveBeenCalledWith("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
     expect(takeNeedsApp('kestreldesk')).toBe(false)
   })
   test('reads the connection, and has Pause access and Disconnect on a connected tool', async () => {
@@ -426,7 +426,7 @@ describe('the Permissions tab', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     await setLevel('Permission for every read-only tool', 'Blocked')
-    expect(fake.toast).toHaveBeenCalledWith("These didn't change: Get a customer and Read tickets. The page shows how they're set now.", { icon: 'info', ms: 8000 })
+    expect(fake.toast).toHaveBeenCalledWith("These didn't change: Get a customer and Read tickets. The page shows how they're set now.", { icon: 'info', tier: 'error' })
     expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
   })
 
@@ -436,7 +436,7 @@ describe('the Permissions tab', () => {
     await openTab('Permissions')
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'list_tickets' ? { ...t, mode: 'off' as const } : t))))
     await setLevel('Permission for every read-only tool', 'Blocked')
-    expect(fake.toast).toHaveBeenCalledWith("Get a customer didn't change. The page shows how it's set now.", { icon: 'info', ms: 8000 })
+    expect(fake.toast).toHaveBeenCalledWith("Get a customer didn't change. The page shows how it's set now.", { icon: 'info', tier: 'error' })
   })
 
   test('saved, then the read-back fails: the toast says it saved, never that it didn\'t change, and Retry shows above the rows', async () => {
@@ -448,7 +448,7 @@ describe('the Permissions tab', () => {
     await setLevel('Permission for every read-only tool', 'Blocked')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.toast).toHaveBeenCalledWith(
-      "2 tools are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again.", { icon: 'info', ms: 8000 })
+      "2 tools are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again.", { icon: 'info', tier: 'error' })
     expect(warn).toHaveBeenCalledWith("Inhouse: the tools' levels could not be read again.", expect.any(AgentError))
     expect(host.querySelector('[data-levels-unread]')?.textContent).toContain("The levels couldn't be read again")
     warn.mockRestore()
@@ -463,7 +463,7 @@ describe('the Permissions tab', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await setLevel('Permission for every read-only tool', 'Blocked')
     expect(fake.toast).toHaveBeenCalledWith(
-      "The change may not have been saved, and the page couldn't read the levels again.", { icon: 'info', ms: 8000 })
+      "The change may not have been saved, and the page couldn't read the levels again.", { icon: 'info', tier: 'error' })
     expect([trigger('Permission for every read-only tool')!.getAttribute('data-level'), button('Retry') !== undefined]).toEqual(['allow', true])
     expect(warn).toHaveBeenCalledTimes(2)
     warn.mockRestore()
@@ -769,7 +769,7 @@ describe('trust with other tools\' data (route 164)', () => {
     fake.setTrusted.mockRejectedValue(new AgentError('conflict', 'stale'))
     await show({ state: 'live' })
     await flip()
-    expect(fake.toast).toHaveBeenCalledWith('Someone changed this tool meanwhile. The page shows how it is now.', { icon: 'info', ms: 8000 })
+    expect(fake.toast).toHaveBeenCalledWith('Someone changed this tool meanwhile. The page shows how it is now.', { icon: 'info', tier: 'error' })
     expect(box()!.getAttribute('data-tool-trust')).toBe('trusted')
   })
   test('a Member reads where it stands, with no switch', async () => {

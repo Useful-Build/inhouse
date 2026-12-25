@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "You like it on Mondays at 7:30, as bullet points. That comes from a note saved t",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5017,
+   "cacheReadTokens": 42373,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 5017
+  },
+  "turnId": "t_tkp-MK4n4dVLua1McQGrZw",
+  "askedAs": "eval-50623517142-1-r03-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5017,
+   "cacheReadTokens": 42373,
+   "outputTokens": 224,
+   "cacheCreation1hTokens": 5017
+  },
+  "costUsd": 0.035,
+  "answer": "You like it on Mondays at 7:30, as bullet points. That comes from a note saved t",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c4517b118fe3cc698a310f2c55798acfefb6a37f3ecf80df18891ce638d444a6",
+    "inputExcerpt": "{\"query\":\"sales summary\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "c4517b118fe3cc698a310f2c55798acfefb6a37f3ecf80df18891ce638d444a6",
+    "inputExcerpt": "{\"query\":\"sales summary\"}"
+   }
+  ]
+ }
+}

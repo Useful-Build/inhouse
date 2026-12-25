@@ -1,10 +1,11 @@
 // Usage: spend against the cap, daily bars, totals and breakdown.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { agent, demo } from '../agent'
+import { agent, AgentError, demo } from '../agent'
+import type { AgentErrorCode } from '../agent'
 import { usageView } from '../lib/product-flow'
 import { activeChannel, capStatus, usageSummary } from '../state/derive'
-import { calendarOf, fmtCapFill, fmtCount, fmtShare, fmtSpentOfCap, fmtUsageMoney, majorOf } from '../lib/format'
+import { calendarOf, fmtCapFill, fmtCount, fmtMonthKey, fmtShare, fmtSpentOfCap, fmtUsageMoney, majorOf } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import type { UsageTab } from '../state/store'
@@ -29,22 +30,34 @@ function RowMark({ who }: { who: string }) {
 export function Usage() {
   const ctx = useCtx()
   const { usageMonths } = ctx.data
-  const monthIdx = useUi(s => s.usageMonth)
-  // The real client fills `usageMonths` once route 42 answers; until then the snapshot's `usage` stands in.
-  const month = usageMonths[monthIdx] ?? usageMonths[0] ?? ctx.data.usage
-  // No months read yet (the real client before route 42 answers): the stand-in is this month.
-  const thisMonth = usageMonths.length === 0 || month === usageMonths[0]
+  // The months to pick from: the ones the server lists, an earlier one read when it's picked; the demo's come whole.
+  const listed = ctx.data.usage.months
+  const picked = useUi(s => s.usageMonth)
+  const monthIdx = picked < (listed ?? usageMonths).length ? picked : 0
+  const monthKey = monthIdx > 0 ? listed?.[monthIdx] : undefined
+  const held = monthKey === undefined ? usageMonths[monthIdx] : usageMonths.find(m => m.monthKey === monthKey)
+  // Not read yet: this month's numbers stand in for the arithmetic below, and the page shows none of them.
+  const month = held ?? ctx.data.usage
+  const missing = held === undefined ? monthKey : undefined
+  const [failed, setFailed] = useState<Record<string, AgentErrorCode | undefined>>({})
+  const readMonth = (key: string) => {
+    setFailed(f => ({ ...f, [key]: undefined }))
+    agent.loadUsageMonth(key).catch((e: unknown) => setFailed(f => ({ ...f, [key]: e instanceof AgentError ? e.code : 'unknown' })))
+  }
+  useEffect(() => { if (missing !== undefined) readMonth(missing) }, [missing])
+  const thisMonth = monthIdx === 0
   // The cap and alert level saved in Settings (Monthly spending limit) apply to this month only. Finished months keep the ones
   // recorded for them. A cap never changes what was spent: only "reached" compares the two.
   const status = capStatus(ctx)
   const usage = thisMonth ? { ...month, cap: status.cap, alertAt: status.alertAt } : month
-  // A month the server sent carries its own year (`monthKey`); the demo's months are in the year the client's clock is in.
+  // A month the server lists carries its own year; the demo's months are in the year the client's clock is in.
   const year = calendarOf(nowOf(), display()).year
-  const monthLabels = usageMonths.map(m => `${m.month} ${m.monthKey?.slice(0, 4) ?? year}`)
+  const monthLabels = listed?.map(fmtMonthKey) ?? usageMonths.map(m => `${m.month} ${year}`)
   const mon = usage.month.slice(0, 3)
   // At the cap: the server's live mark when it judged the cap this page shows (route 42); otherwise (the demo, or a
-  // cap just changed in Settings and not read back yet) the page's own comparison of spend and cap.
-  const cap = thisMonth && (month.capReached !== undefined && month.cap.minor === status.cap.minor ? month.capReached : status.reached)
+  // cap just changed in Settings and not read back yet) the page's own comparison of spend and cap. A finished month has
+  // only the server's mark.
+  const cap = thisMonth ? (month.capReached !== undefined && month.cap.minor === status.cap.minor ? month.capReached : status.reached) : month.capReached === true
   const tab = useUi(s => s.usageTab)
   const patch = useUi(s => s.patch)
   const phone = useUi(s => s.phone)
@@ -68,6 +81,22 @@ export function Usage() {
       <Page width="wide">
         <PageHeader title="Usage" description={headerDesc} />
         <EmptyState className="mt-7" variant="inline">Loading usage.</EmptyState>
+      </Page>
+    )
+  }
+
+  // A picker with one month offers no choice: it shows from two months on.
+  const picker = monthLabels.length > 1 && (
+    <Select label="Month" value={monthLabels[monthIdx]} options={monthLabels} minWidth={0} className={cn('text-sm data-[size=default]:h-9', phone && TAP)}
+      onChange={v => patch({ usageMonth: monthLabels.indexOf(v) })} />
+  )
+  if (missing !== undefined) {
+    return (
+      <Page width="wide">
+        <PageHeader title="Usage" description={headerDesc} actions={picker} />
+        {failed[missing]
+          ? <LoadError what={`usage for ${monthLabels[monthIdx]}`} error={failed[missing]} onRetry={() => readMonth(missing)} />
+          : <EmptyState className="mt-7" variant="inline">Loading usage.</EmptyState>}
       </Page>
     )
   }
@@ -114,12 +143,7 @@ export function Usage() {
 
   return (
     <Page width="wide">
-      <PageHeader title="Usage" description="What your Inhouse agent cost to run. AI and hosting are billed at cost, to your own accounts."
-        // A picker with one month offers no choice: it shows from two months on.
-        actions={monthLabels.length > 1 && (
-          <Select label="Month" value={monthLabels[monthIdx] ?? monthLabels[0]} options={monthLabels} minWidth={0} className={cn('text-sm data-[size=default]:h-9', phone && TAP)}
-            onChange={v => patch({ usageMonth: monthLabels.indexOf(v) })} />
-        )} />
+      <PageHeader title="Usage" description={headerDesc} actions={picker} />
 
       <CardGrid size="lg" className="mt-7">
         <div className={`${card} px-6 py-5.5`}>

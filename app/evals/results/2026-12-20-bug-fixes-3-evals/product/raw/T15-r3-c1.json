@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T15",
+  "cat": "choice",
+  "pair": "approval_get/list",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "approval_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Not yet. Approval ac_Z5rG3tntvV_ieV3EEEUihw (\"Add a tag to order 204\", tag: rest",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5247,
+   "cacheReadTokens": 66278,
+   "outputTokens": 293,
+   "cacheCreation1hTokens": 5247
+  },
+  "turnId": "t_9mmz3mn-dt-DCYBEWFyOrA",
+  "askedAs": "eval-50623517142-1-t15-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5247,
+   "cacheReadTokens": 66278,
+   "outputTokens": 293,
+   "cacheCreation1hTokens": 5247
+  },
+  "costUsd": 0.035,
+  "answer": "Not yet. Approval ac_Z5rG3tntvV_ieV3EEEUihw (\"Add a tag to order 204\", tag: rest",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "449383900fe89516d5c894a549e7deaaaa8e40feb33cbd63746d569560016893",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "fb211b271e70e12a2d0f0d3b5fc779b0748837d1523ea860b073c036f89f8364",
+    "inputExcerpt": "{\"approval_id\":\"ac_Z5rG3tntvV_ieV3EEEUihw\"}"
+   }
+  ]
+ }
+}

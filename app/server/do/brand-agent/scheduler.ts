@@ -11,7 +11,7 @@
 // https://developers.cloudflare.com/durable-objects/api/alarms/ and /api/sqlite-storage-api/ (read 2026-11-20)
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
-import type { SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { SendTurnResult, TurnFile } from '../../../shared/contract/runs.ts'
 import type { BrandAgentPorts, ChatStatus, DeferDecision, InternalSubmit, Refusal } from './ports.ts'
 import type { RunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
@@ -90,11 +90,13 @@ export interface AgentTasks {
   authoritySweep(): Promise<TaskResult>
   /** A `deferred-hook:<questionId>` task: P6's `onDeferred` (PR 6, core.ts). */
   deferredHook(task: DueTask, ctx: TaskContext): Promise<TaskResult>
-  /** A `deferred-resume:<questionId>` task: a resume that waited out a pause, a drain or a full queue. */
+  /** A `deferred-resume:<questionId>` task: a resume that waited out a pause or a drain. */
   deferredResume(task: DueTask): Promise<TaskResult>
   /** A question was asked (its card in the asking turn, once) or settled: the chat's `question.updated` (core-state.ts). */
   questionAsked(turnId: string, chatId: string, questionId: string): void
   questionUpdated(chatId: string, questionId: string, state: QuestionState): void
+  /** A file Inhouse made for a turn of this chat, which may have ended since: the same event as one the agent saved. */
+  fileMade(chatId: string, file: TurnFile): void
   /** Lists this work changed: the sockets' live notice (core-state.ts `changed`). Never throws. */
   changed(lists: readonly LiveList[], ownerId: string | null): void
   /** Stage 1 M1-B (jobs/engine.ts): a job's next step, its 8-hour cap, and its ledger close and notice. */
@@ -119,7 +121,7 @@ export interface TaskContext {
   /** BrandAgent's `pause_gen` (Stage 1, N12): raised by every pause and resume, read from the stored flag at each access. */
   readonly pauseGen: number
   /** `BrandAgentRpc.resumeDeferred` (P6 ask 5), the same in-object path. */
-  resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal>
+  resumeDeferred(chatId: string, decision: DeferDecision, questionId: string, answeredAtMs?: number): Promise<SendTurnResult | Refusal>
   /** Read-only chat state (P4, B2): `{ waiting: false, liveRunId: null }` for a chat the object doesn't know. */
   chats: { status(chatId: string): ChatStatus }
   /**

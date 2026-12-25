@@ -33,7 +33,7 @@ export interface StreamedFile {
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 
 /** The length a request declares (`Content-Length`, decimal digits only), or null when it declares none usable. */
-export function declaredLength(request: Request): number | null {
+export function declaredLength(request: Pick<Request, 'headers'>): number | null {
   const declared = request.headers.get('content-length')
   return declared === null || !/^\d{1,12}$/.test(declared) ? null : Number(declared)
 }
@@ -43,9 +43,11 @@ export function declaredLength(request: Request): number | null {
  * the file as kept, a refusal (nothing committed in R2), or `failed` with the error `put` threw. `max` bounds any file,
  * `textMax` a text one (by its sniffed type). The length must be declared (browsers and the runner's fetch both send it).
  * `exact`: an HTML or SVG body must already be safe (the runner makes it so before it hashes it, and confirms the save
- * by that hash), else it's refused rather than changed.
+ * by that hash), else it's refused rather than changed. `types`: the types this caller keeps, in place of the list a
+ * person's or the agent's file is held to (the server's own save of a tool's media, egress/media.ts). The body may be a
+ * fetched response's as well as a request's: only its declared length and its bytes are read.
  */
-export async function streamFile(request: Request, name: string, o: { max: number; textMax: number; sha256?: string; exact?: boolean; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
+export async function streamFile(request: Pick<Request, 'headers' | 'body'>, name: string, o: { max: number; textMax: number; sha256?: string; exact?: boolean; types?: readonly string[]; put: FilePut }): Promise<StreamedFile | { refused: FileRefusal } | { failed: unknown }> {
   const length = declaredLength(request)
   if (length === null) return { refused: 'length_required' }
   if (length > o.max) return { refused: 'too_large' }
@@ -81,7 +83,7 @@ export async function streamFile(request: Request, name: string, o: { max: numbe
   // ran out of bytes before that entry, the walk goes on as the body streams, and the body is refused at its end
   // (before its last chunk) if the entry never comes.
   const { contentType, zip, gif } = sniffPrefix(prefix, name, length)
-  if (!typeAllowed(contentType)) return refuse('type_not_allowed')
+  if (!(o.types ? o.types.includes(contentType) : typeAllowed(contentType))) return refuse('type_not_allowed')
   // HTML and SVG go whole through their own path (never streamed as sent): `MARKUP_MAX_BYTES` is at most `textMax`.
   if (MARKUP_TYPES.includes(contentType)) {
     if (length > Math.min(MARKUP_MAX_BYTES, o.textMax)) return refuse('too_large')

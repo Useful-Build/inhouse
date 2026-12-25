@@ -1,8 +1,9 @@
 // MockAgent, part 1 of 3: state plumbing, approvals, pause and the member refusals. mock.ts is the entry: the class is split in layers, each extending the one before.
+import { adminNames, doOrAsk } from '../lib/admins'
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
-import { AgentError } from './types'
+import { AgentError, isNoData } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
@@ -12,10 +13,12 @@ import { CAN_KEYS, RESOURCE_KEYS } from '../../shared/contract/keys'
 import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
 import type { DemoNotify } from './mock-notify'
+import type { DemoSlack } from './mock-slack'
 import type { MockJobs } from './mock-jobs'
-import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
+import type { MockFixes } from './mock-fixes'
+import { CHECK_OFF_SETTING, checkToolsOff, MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
-import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
+import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, dataFor, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, CONNECTIONS_KEY, DATA_OVERRIDE_KEY, problemOf, memberIdOf, ID_BY_NAME, scenesReady, libraryReady, sampleFiles, backgroundLoad, todayWithout, connectedVendors } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
 import { MOCK_MARKER, loadRunInfo, sanitize, defaultServer, ADMIN_ONLY, readSavedConnections } from './mock-saved'
 import type { Made } from './mock-connections'
@@ -33,19 +36,6 @@ const ROUTINE_TRACE_BY: ReadonlyMap<string, string | undefined> = (() => {
   }
   return m
 })()
-
-/**
- * The engine loads a constructor starts and nothing awaits, kept where a test run can await them before a test file
- * ends (src/agent/testing/settle-engine.ts): a load still reaching for its modules after Vitest tore the file's
- * environment down fails the run though every test passed. The demo app never reads it.
- */
-const BACKGROUND_LOADS = Symbol.for('inhouse.mock.backgroundLoads')
-function backgroundLoad(load: Promise<unknown>): void {
-  const g = globalThis as { [BACKGROUND_LOADS]?: Set<Promise<unknown>> }
-  const loads = (g[BACKGROUND_LOADS] ??= new Set())
-  const tracked = load.finally(() => loads.delete(tracked))
-  loads.add(tracked)
-}
 
 export class MockAgentCore {
   readonly marker = MOCK_MARKER
@@ -112,6 +102,7 @@ export class MockAgentCore {
   protected sendDelayMs = 0
   readonly k = { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, meName: () => this.meName(), changeSkill: (name: string) => this.changeSkill(name) }
   protected linkState: LinkState = 'live'
+  protected offlineNow = false
   protected linkListeners = new Set<(l: LinkState) => void>()
   /** Run id to what it replayed and made, saved (bounded) so a saved chat's run ids keep their steps after a reload. */
   protected runInfo = loadRunInfo()
@@ -132,6 +123,9 @@ export class MockAgentCore {
     // Any older shape is saved converted at the next real write, not on load: a tab still open on the build before
     // the upgrade reads what this one saves (the storage event), and its own reader would drop what it can't read.
     if (!started) this.commit({})
+    // The scenes and the Library's files land after the first load: tell the listeners, so a scenario of its own and the Library read their data.
+    // A failed load is reported once, by its background-load entry (mock-data.ts); here it only means no one is told.
+    for (const ready of [scenesReady, libraryReady]) ready.then(() => this.listeners.forEach(l => l()), () => undefined)
     this.sendApproved()
     // The chat engine loads now, in the background: not part of the first load, and ready before the first send.
     backgroundLoad(this.loadEngine())
@@ -235,8 +229,8 @@ export class MockAgentCore {
   /** The last few views by what they were built from, so a write taken back reads the very object it read before. */
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
-    const base = DATA_FOR[this.demo.scenario]
-    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools]
+    const base = dataFor(this.demo.scenario)
+    const key = [this.server, this.state.settings, this.state.toolPaused, this.failed, this.skillBodies, this.slackListed, this.state.sent, this.demo.viewAs, this.addedTools, this.removedTools, sampleFiles(), this.fixing, this.fixesOver]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -277,20 +271,37 @@ export class MockAgentCore {
   }
   private overlay(base: AgentData): AgentData {
     const failed = this.failed
-    const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : base.resources[k])
+    const status = (k: ResourceKey): ResourceStatus => (failed[k] ? { status: 'error', error: failed[k] } : k === 'library' && !sampleFiles() ? { status: 'loading' } : base.resources[k])
     const revs = this.server.revs
     const sampleSkills = this.skillBodies
     const { skillsDeleted, skillsChanged, skillsSharing, chatsOpened } = this.server
     // The brand's name is its `b:name` setting as in the product (trimmed; unset or blank keeps the sample's name).
     const brandName = this.state.settings['b:name']?.trim() || base.meta.brand.name
+    const checkOff = checkToolsOff(this.state.settings[CHECK_OFF_SETTING])
+    const details = Object.fromEntries(Object.entries({ ...base.tools.details, ...this.addedTools })
+      .filter(([k]) => !this.removedTools.includes(k))
+      .map(([k, d]) => {
+        if (this.state.toolPaused[k] !== true) return [k, d]
+        const pause = this.server.toolPauses[k]
+        return [k, { ...d, paused: true, ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: pause.at }) }]
+      }))
+    const members = failed.members ? [] : this.members()
+    const off = checkOff.length === 0 ? null : todayWithout(base, checkOff, connectedVendors({ ...base.tools, details }), tool => details[tool]?.name)
     return {
       ...base,
-      problems: this.slackPosts(base.problems),
-      ...(Object.keys(this.addedTools).length === 0 && this.removedTools.length === 0 ? {} : { tools: { ...base.tools, details: Object.fromEntries(
-        Object.entries({ ...base.tools.details, ...this.addedTools }).filter(([k]) => !this.removedTools.includes(k))) } }),
+      problems: this.slackPosts(off?.problems ?? base.problems).map(p => {
+        if (!p.id.startsWith('p_check_') || !p.next.startsWith('Ask an admin to ')) return p
+        const next = doOrAsk(this.demo.viewAs === 'member' ? adminNames(members) : null, p.next.slice('Ask an admin to '.length))
+        return { ...p, next, draft: { ...p.draft, title: next } }
+      }),
+      tools: { ...base.tools, details },
+      // The demo has no next check to wait for: a tool an Admin switches off for the check shows as off on Today at once,
+      // and every check that needs it leaves the receipt, as it would have had the check run without it.
+      ...(off ? { todayScene: off.todayScene } : {}),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
-      // When the person last opened each sample chat, as the demo's server keeps it.
-      ...(Object.keys(chatsOpened).length === 0 ? {} : { chat: { ...base.chat, chats: base.chat.chats.map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),
+      todayFixes: this.fixesNow(base.todayFixes),
+      // When the person last opened each sample chat, as the demo's server keeps it; the tasks its fixes made come first.
+      ...(Object.keys(chatsOpened).length === 0 && this.fixTasks.length === 0 ? {} : { chat: { ...base.chat, chats: [...this.fixTasks, ...base.chat.chats].map(c => (Object.hasOwn(chatsOpened, c.id) ? { ...c, openedAt: chatsOpened[c.id] } : c)) } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
       // whole team (`visibility`), as every skill made before sharing came in.
@@ -306,7 +317,7 @@ export class MockAgentCore {
       }),
       people: {
         ...base.people,
-        members: failed.members ? [] : this.members(),
+        members,
         approvalRules: APPROVAL_RULES.map((r, i) => ({ ...r, approver: this.approverOf(i, r.approver), rev: revs[`setting:a:${i}`] ?? 0 })),
       },
       routines: base.routines.map(r => ({ ...r, rev: revs[`routine:${r.id}`] ?? r.rev })),
@@ -319,12 +330,51 @@ export class MockAgentCore {
       resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, status(k)])) as Record<ResourceKey, ResourceStatus>,
     }
   }
-  /** The team's groups with the lines approved in this demo after the first group's own (a group of their own when there is none). */
+  // The fixes started from Today's cards (mock-fixes.ts, loaded with the first press), over the scenario's own.
+  /** What they came to, for the scenario they were started in. */
+  private fixing: { scenario: string; open: AgentData['todayFixes']['open']; closed: AgentData['todayFixes']['closed'] } | null = null
+  /** The cards set aside since: whatever fix each had is over, and an Undo brings the card back without it. */
+  protected fixesOver: readonly string[] = []
+  /** The tasks they made, newest first. */
+  private fixTasks: AgentData['chat']['chats'] = []
+  protected fixesInstance: MockFixes | null = null
+  private fixesNow(base: AgentData['todayFixes']): AgentData['todayFixes'] {
+    const mine = this.fixing?.scenario === this.demo.scenario ? this.fixing : null
+    const member = this.demo.viewAs === 'member'
+    if (mine === null && this.fixesOver.length === 0 && !member) return base
+    // A setup step is an Admin's: a Member is told who to ask.
+    const can = !member ? base.can : Object.fromEntries(Object.entries(base.can).map(([id, c]) => [id, !('step' in c) ? c
+      : { ...c, step: { ...c.step, by: 'admin' as const, text: `${doOrAsk(adminNames(this.members()), c.step.text.charAt(0).toLowerCase() + c.step.text.slice(1).replace(/\.$/, ''))}.` } }]))
+    // A fix that finished took over the scenario's own of its card, as one set aside ended it: neither shows again.
+    const over = new Set([...this.fixesOver, ...(mine?.closed ?? []).map(f => f.cardId)])
+    return { can, closed: [...mine?.closed ?? [], ...base.closed], open: { ...Object.fromEntries(Object.entries(base.open).filter(([id]) => !over.has(id))), ...mine?.open } }
+  }
+  protected async demoFixes(): Promise<MockFixes> {
+    if (!this.fixesInstance) {
+      const [{ MockFixes: Fixes }, engine] = await Promise.all([import('./mock-fixes'), this.loadEngine()])
+      const now = () => instantOf(demoNow(this.startedAt).getTime())
+      this.fixesInstance ??= new Fixes({
+        meId: ME_ID, session: SESSION, now, actions: () => this.demoActions(),
+        makeTask: (id, title) => {
+          this.created.add(id)
+          this.createdInfo.set(id, { title, at: now() })
+          this.fixTasks = [{ id, title, at: now(), openedAt: now(), turns: [] }, ...this.fixTasks]
+        },
+        turn: (chatId, source, text, script, model) => engine.serverTurn(chatId, text, source, { wrote: { source, script } }, model),
+        running: chatId => [...this.mockRuns.values()].some(r => r.live && r.chatId === chatId),
+        show: fixes => { this.fixing = { scenario: this.demo.scenario, ...fixes }; this.listeners.forEach(l => l()) },
+      })
+    }
+    return this.fixesInstance
+  }
+  /** The team's groups as approved in this demo: a changed line in its own place, a new one after the first group's own (a group of their own when there is none). */
   private withApproved(team: AgentData['memory']['team']): AgentData['memory']['team'] {
-    const extra = this.server.memoryApproved
-    if (extra.length === 0) return team
+    const approved = new Map(this.server.memoryApproved.map(l => [l.key, l]))
+    if (approved.size === 0) return team
+    const own = new Set(team.flatMap(g => g.lines.map(l => l.key)))
+    const extra = this.server.memoryApproved.filter(l => !own.has(l.key))
     if (team.length === 0) return [{ group: 'Shared with the team', lines: extra }]
-    return team.map((g, i) => (i === 0 ? { ...g, lines: [...g.lines, ...extra] } : g))
+    return team.map((g, i) => ({ ...g, lines: [...g.lines.map(l => approved.get(l.key) ?? l), ...(i === 0 ? extra : [])] }))
   }
   private approverOf(i: number, sample: ApprovalRule['approver']): ApprovalRule['approver'] {
     const saved = this.state.settings[`a:${i}`]
@@ -342,7 +392,7 @@ export class MockAgentCore {
   private meSnap: { key: unknown[]; me: Me } | null = null
   /** The signed-in person: the sample Admin. `can` follows the role (the demo's Admin may do everything, call 10). */
   me = (): Me | null => {
-    if (DATA_FOR[this.demo.scenario].status === 'loading') return null
+    if (dataFor(this.demo.scenario).status === 'loading') return null
     const key = [this.server, this.state.settings['g:name'], this.demo.viewAs]
     if (this.meSnap && key.every((k, i) => k === this.meSnap!.key[i])) return this.meSnap.me
     const m = this.members().find(x => x.id === ME_ID)!
@@ -364,15 +414,17 @@ export class MockAgentCore {
     }
     this.demo = ctx
     // What `read`, `listFiles` and `listNotifications` return follows the scenario.
-    if (changed) this.listeners.forEach(l => l())
+    if (changed) { this.listeners.forEach(l => l()); this.toolsListeners.forEach(l => l()) }
   }
 
   reset() {
+    this.offlineNow = false
     Object.values(this.sendTimers).forEach(clearTimeout)
     this.sendTimers = {}
     this.mockRuns.forEach(r => r.turns.forEach(t => t.hard.abort()))
     this.mockRuns.clear(); this.history.clear(); this.engine?.clear(); this.scripted = null; this.sendDelayMs = 0
     this.created.clear(); this.createdInfo.clear()
+    this.fixesInstance?.reset(); this.fixing = null; this.fixesOver = []; this.fixTasks = []
     this.runInfo.clear()
     // A demo whose actions or jobs loaded starts them again; one that never read them has nothing to reset.
     this.jobsResetEpoch++
@@ -397,6 +449,9 @@ export class MockAgentCore {
     this.failed = {}
     this.endedJobs = {}
     this.commit(initialState(), false, defaultServer())
+    // After the state is fresh: it starts linked under the person's own name.
+    this.slackInstance?.reset()
+    this.toolsListeners.forEach(l => l())
     if (this.jobsInstance) {
       this.jobsInstance.reset()
       this.jobRev++
@@ -488,7 +543,7 @@ export class MockAgentCore {
 
   // ----- what a member may not do: the matrix's admin rows, refused as the server refuses them -----
 
-  private isMember = () => this.me()?.role === 'member'
+  protected isMember = () => this.me()?.role === 'member'
   /**
    * The demo's "View as" Member: the server's access matrix lets only an admin make these writes (rows 4 to 6,
    * 10, 12, 36, 37, 45 and 75), so the mock refuses a member the same way
@@ -505,6 +560,8 @@ export class MockAgentCore {
   protected actionListeners = new Set<(u: { actionId: string; rev: number }) => void>()
   /** What reads again on the approvals notice (`onChanged`), the demo's one live list: an open chat gets the agent's follow-up. */
   protected approvalsListeners = new Set<() => void>()
+  /** What reads again when the tools change (`onChanged`): another scenario or Reset demo shows other tools behind an open page. */
+  protected toolsListeners = new Set<() => void>()
   /** The Slack channels listed (mock-notify.ts), by name: a fresh demo lists #ops-alerts. */
   protected slackListed: readonly string[] = ['ops-alerts']
   /** Counts Reset demo, so a Pause queued before one never lapses the fresh demo's cards. */
@@ -533,7 +590,7 @@ export class MockAgentCore {
       handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, actionId: u.actionId, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
       followedUp: () => { this.approvalsListeners.forEach(l => l()) },
-      resumed: (chatId, reply) => { void this.loadEngine().then(e => e.resume(chatId, reply)) },
+      resumed: (chatId, reply) => { void this.loadEngine().then(e => e.serverTurn(chatId, '', 'question', { reply })) },
     })
     // What an earlier visit left (an answered card, a permission made or removed, an answered question) is taken back.
     try { a.restore(JSON.parse(localStorage.getItem(ACTIONS_KEY) ?? 'null')) } catch (e) { console.warn('Inhouse demo: could not read the saved cards.', e) }
@@ -598,6 +655,7 @@ export class MockAgentCore {
   protected sentBack: readonly SentBack[] = []
   protected handedOver: readonly HandedOver[] = []
   protected notifyInstance: DemoNotify | null = null
+  protected slackInstance: DemoSlack | null = null
 
   /** A chat changed one of the brand's own skills (mock-script's "Change the ... skill"): dated now. */
   private changeSkill(name: string): void {
@@ -627,8 +685,9 @@ export class MockAgentCore {
 
   protected loadEngine = async (): Promise<ChatEngine> => {
     if (!this.engine) {
-      // The recorded traces come with the engine: a run's end reads its last trace at once (`traceOf` is synchronous).
-      const [{ ChatEngine: Engine }] = await Promise.all([import('./mock-chat'), this.loadTraces()])
+      // The recorded traces and the Library's files come with the engine: a run's end reads its last trace at once
+      // (`traceOf` is synchronous), and a delete card reads the file it names.
+      const [{ ChatEngine: Engine }] = await Promise.all([import('./mock-chat'), this.loadTraces(), libraryReady])
       this.engine ??= new Engine(this as unknown as Host)
     }
     return this.engine

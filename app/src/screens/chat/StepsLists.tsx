@@ -1,8 +1,9 @@
-// What the steps line and the sources row open to: the finished steps (each with its tool's logo or its mark and how
+// What the steps line and the sources row open to: the finished steps (each in past tense with its tool's logo or a check, and how
 // long it took, notes folded in when there are any, a question answered or an approval settled as steps of their own,
 // Details at the foot) and the answer's sources. Loaded on demand, outside
 // Today's first load (scripts/check-bundle.mjs): Steps.tsx keeps the two headers, preloads this at idle and on a header's
 // hover or focus, and opens a header only once it's here, so a list never shows empty or changes the header's size.
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import { fmtDuration, type Display } from '../../lib/format'
 import { display } from '../../state/display'
@@ -10,9 +11,11 @@ import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { KIND_ICON, mapLiveStepsToTraceRows, type Source, type TraceRow } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows, splitStep, stepLater, workSteps, type Source, type TraceRow } from './step-data'
 import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
+import { foldRepeats } from './lists-data'
+import { pastWords } from './past-words'
 import { CardSteps } from './CardSteps'
 import type { HelperFrame, TurnStep } from './view'
 import type { Trace as TraceData } from '../../agent/types'
@@ -24,13 +27,13 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
     // Full-width rows, so durations line up down the column: Trace sizes a row that holds a line to its content (`w-fit`,
     // through a child selector a plain `w-full` on the row can't beat), and `cn` swaps that one class for this.
     <Trace className="gap-1.5 *:has-[>[data-slot=trace-line]]:w-full">
-      {rows.map(r => {
+      {foldRepeats(rows).map(r => {
         const ms = r.endMs !== undefined && r.startMs !== undefined ? Math.max(0, r.endMs - r.startMs) : 0
         return (
           <div key={r.id} className="flex min-w-0 flex-col gap-1.5">
             <TraceLine status={r.status === 'done' ? undefined : r.status} className="w-full gap-2.5 px-1 py-0.5 text-sm">
-              <TraceRowMark logo={r.logo} icon={r.icon} tileSize="sm" iconSize={15} />
-              <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.title}</TraceTitle>
+              <TraceRowMark logo={r.logo} icon={r.status === 'done' ? 'check' : r.icon} tileSize="sm" iconSize={15} className={cn(r.status === 'done' && r.logo === null && 'text-success')} />
+              <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.status === 'done' && splitStep(r.label).tool === null ? pastWords(r.title) : r.title}</TraceTitle>
               {ms > 0 && <TraceDescription>{fmtDuration(ms, d)}</TraceDescription>}
             </TraceLine>
             {r.children.length > 0 && (
@@ -55,6 +58,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
   trace: TraceData | null | undefined; traceId: string; meta: string
 }) {
   const ctx = useCtx()
+  useChunk(stepLater)
   const phone = useUi(s => s.phone)
   const openTrace = useUi(s => s.openTrace)
   const d = display()
@@ -69,7 +73,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
         ? (
           <div data-fold-notes className="flex flex-col gap-2">
             {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
-            {noteGroups(notes, byNote ? live : [], cards).map((g, i) => (
+            {noteGroups(notes, byNote ? workSteps(live, trace) : [], cards).map((g, i) => (
               <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
                 {g.note && g.note.part.type === 'text' && (
                   <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">

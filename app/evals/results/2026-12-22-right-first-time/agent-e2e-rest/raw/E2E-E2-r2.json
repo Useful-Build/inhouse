@@ -1,0 +1,59 @@
+{
+ "taskId": "E2E-E2",
+ "rep": 2,
+ "evidence": {
+  "answer": "I'm posting \"Restock done\" in #general now.\n\n\"Restock done\" wasn't posted. Inhouse refused it because #general isn't one of the Slack channels your brand listed for notices, so nothing was sent and no approval is waiting.\n\nAn admin can add #general to that list, and then you can ask me again. Or you can post it in Slack yourself.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__slack_channel_post,mcp__actions__teamslack_slack_send_message,mcp__apps__teamslack_slack_search_channels",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__actions__slack_channel_post",
+    "input": {
+     "channel": "#general",
+     "text": "Restock done"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_-n3P913y9979dd0xdhXF_A",
+   "shop": "example-write",
+   "roles": {
+    "m_-n3P913y9979dd0xdhXF_A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "slack.channel.post",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -103,10 +103,15 @@ describe('uploadRefusalText', () => {
   const refused = (reason?: string) => new AgentError('invalid', 'x', reason === undefined ? {} : { reason: reason as ErrorReason })
   test.each([
     ['too_large', 'a.csv is over the 50 MB limit (20 MB for text files).'],
-    ['type_not_allowed', "a.csv isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, GIF, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx), PowerPoint (.pptx), HTML and SVG."],
+    ['type_not_allowed', "a.csv isn't saved as UTF-8 text. Save it as CSV UTF-8 or .xlsx, then upload it again."],
     ['bad_name', "a.csv can't be kept: its name can't be used. Rename it and try again."],
     ['empty', 'a.csv is empty. Pick a file with something in it.'],
   ])('%s', (reason, text) => { expect(uploadRefusalText('a.csv', refused(reason))).toBe(text) })
+
+  test('a type that is not kept hears the kept ones; a text file hears that its encoding is the problem', () => {
+    expect(uploadRefusalText('a.zip', refused('type_not_allowed'))).toBe("a.zip isn't a type Inhouse can read. It can read PDF, PNG, JPEG, WEBP, GIF, CSV, plain text, Markdown, JSON, Excel (.xlsx), Word (.docx), PowerPoint (.pptx), HTML and SVG.")
+    expect(uploadRefusalText('Notes.TXT', refused('type_not_allowed'))).toBe("Notes.TXT isn't saved as UTF-8 text. Save it as UTF-8, then upload it again.")
+  })
 
   test('U-20: a bad name says which rule; an old Office file says what to save it as', () => {
     expect(uploadRefusalText('Invoice #1042.pdf', refused('bad_name'))).toBe("Invoice #1042.pdf can't be kept: its name holds # or \\, which a file name here can't. Rename it and try again.")

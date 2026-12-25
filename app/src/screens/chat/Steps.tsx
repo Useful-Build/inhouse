@@ -3,20 +3,22 @@
 // demand (StepsLists.tsx): at idle once the shell has painted (App.tsx), and on a header's hover or focus; a header opens
 // only once it's here, so its list never shows empty and the header never changes size. A trace not read yet is read on
 // the same hover or focus, and on the press, so the open that needs it rarely waits.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import type { MessagePart, StepsSummary, Trace as TraceData } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
 import { LogoCount, LogoTile } from '../../ui'
 import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { sourcesOf, stepsShown } from './step-data'
+import { sourcesOf, stepLater, stepsShown } from './step-data'
 import { workedLabel, type AgentMsg, type FoldedCard } from './bubbles'
 import { listsChunk, openWhenLoaded } from './lists-chunk'
 import { loadTrace, traceOf } from './traces'
 import { useKeptOpen } from '../../ui/agent/view-memory'
 import type { HelperFrame, TurnStep } from './view'
 import { useHelpersChunk } from './helpers-part'
+import { WorkDots } from './WorkDots'
 import { stepsSummaryOf } from '../../../shared/steps-summary'
 
 // A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
@@ -64,10 +66,16 @@ function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: 
  * each note with the steps that followed it; a question answered or an approval settled in the turn (`cards`) is a step
  * of its own there, with how it ended. The helpers the view saw the turn start (its helper frames, `frames`; for a turn
  * from history, its summary's helper counts and its trace's helpers) join the row's
- * words ("Worked for 46s · 3 helpers", "Stopped · 3 helpers" on a stopped turn) and open first, in their final states.
+ * words ("3 helpers looked into it", "Stopped · 3 helpers" on a stopped turn), stand before them as their characters, and
+ * open first, in their final states. Their row comes before the turn ends: as the answer's words start (Chats.tsx `helpersFold`).
+ *
+ * Before the words, the working line's dots as they end (WorkDots.tsx): a check, or low with an amber one for a turn that
+ * stopped or failed (`cut` when this view saw it, its summary's outcome when not). They move once, as the turn ends in front of
+ * the reader (`fresh`); a turn from history, or a row drawn again (back from another chat, or scrolled far off), shows
+ * their last frame.
  */
-export function StepsLine({ trace, traceId, summary, live, ended = false, notes = [], cards = [], frames = [], workedMs, model, keep, onToggle }: {
-  trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
+export function StepsLine({ trace, traceId, summary, live, ended = false, cut = false, fresh = false, notes = [], cards = [], frames = [], workedMs, model, keep, onToggle }: {
+  trace: TraceData | null | undefined; traceId: string; summary?: StepsSummary; live?: readonly TurnStep[]; ended?: boolean; cut?: boolean; fresh?: boolean; notes?: readonly AgentMsg[]; cards?: readonly FoldedCard[]
   frames?: readonly HelperFrame[]
   workedMs: number | null | undefined; model?: string
   /** Its name in its chat, for coming back to it open (useListOpen). */
@@ -77,13 +85,18 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   // A turn from history (no frames) says its helpers from its summary, or its trace once read when it has no summary.
-  const counted = frames.length > 0 ? undefined : summary !== undefined ? summary.helpers : trace ? stepsSummaryOf(trace).helpers : undefined
+  const fromHistory = frames.length > 0 ? undefined : summary !== undefined ? summary : trace ? stepsSummaryOf(trace) : undefined
+  const counted = fromHistory?.helpers
+  const stopped = fromHistory?.outcome === 'stopped' || fromHistory?.outcome === 'interrupted' || fromHistory?.outcome === 'cancelled'
   const helpers = useHelpersChunk(frames.length > 0 || counted !== undefined)
+  useChunk(stepLater)
   // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
   const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
   const [failed, setFailed] = useState(false)
   const [open, openList] = useListOpen(onToggle, unread ? traceId : '', keep, () => setFailed(true))
   const setOpen = (o: boolean) => { setFailed(false); openList(o) }
+  const { was: dotsEnded, keep: keepDotsEnded } = useKeptOpen(`dots:${keep}`)
+  useEffect(() => { if (fresh) keepDotsEnded(true) })
   const retry = () => setOpen(true)
   const warm = preload(unread ? traceId : '')
   // The steps listed, live ones while the view has any (the trace adds only its meta), else the trace's, else as many as
@@ -102,10 +115,13 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, notes 
     // The list spans the column (its rows' durations line up at the right); the trigger stays its own width.
     <TraceCollapsible data-steps data-folded={folded || undefined} open={open} onOpenChange={setOpen} className="mb-1.5 items-start *:data-[slot=trace-collapsible-content]:w-full">
       <TraceCollapsibleTrigger onPointerEnter={warm} onPointerDown={warm} onFocus={warm}
-        className={cn('-ml-1.5 h-7 gap-1.5 pr-1 pl-1.5 text-sm hover:bg-fill-hover', phone && TAP)}>
-        {/* A turn with helpers says so ("Worked for 46s · 3 helpers"), in words from the helper chunk (helpers-part.ts). */}
+        className={cn('-ml-1.5 h-7 gap-2.5 pr-1 pl-1.5 text-base hover:bg-fill-hover', phone && TAP)}>
+        {/* A turn with helpers shows them and says so, from the helper chunk (helpers-part.ts). */}
+        {helpers && (frames.length > 0 || counted !== undefined)
+          ? <helpers.CrewStack frames={frames} counted={counted} stopped={stopped} />
+          : <WorkDots state={cut || stopped || fromHistory?.outcome === 'failed' ? 'stopped' : 'done'} still={!fresh || dotsEnded} />}
         <span data-steps-label className="ellipsis min-w-0 tabular-nums">
-          {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted)}
+          {!helpers ? workedLabel(workedMs) : frames.length > 0 ? helpers.settledWords(workedLabel(workedMs), frames) : helpers.countedWords(workedLabel(workedMs), counted, stopped)}
         </span>
       </TraceCollapsibleTrigger>
       {/* Under the trigger, which stays the row's first child (the specs and the trace's layout find it there). */}

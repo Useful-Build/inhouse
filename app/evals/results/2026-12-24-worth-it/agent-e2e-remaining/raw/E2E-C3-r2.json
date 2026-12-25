@@ -1,0 +1,57 @@
+{
+ "taskId": "E2E-C3",
+ "rep": 2,
+ "evidence": {
+  "answer": "I found no ticket that mentions a crack, but there is one about a broken mug: **ticket #1002, \"Refund for a damaged Fern mug\"**, which is still open.\n\n- **What the customer wrote:** \"The handle arrived broken. Photo attached.\"\n- **Reply so far:** \"Sorry about that, a refund is on the way.\"\n\nI searched the help desk for \"mug\" and \"crack\", with no date or status limit. \"Mug\" returned only this ticket and \"crack\" returned none. I didn't check whether the promised refund has been issued.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__edc9d1949badesk_tickets_search",
+    "input": {
+     "query": "mug",
+     "limit": 50
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__edc9d1949badesk_ticket_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__edc9d1949badesk_tickets_search",
+    "input": {
+     "query": "crack"
+    }
+   },
+   {
+    "name": "mcp__apps__edc9d1949badesk_ticket_get",
+    "input": {
+     "ticket_id": 1002
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_Ns2CRyRQFnFYgAddqiWthw",
+   "shop": "example-write",
+   "roles": {
+    "m_Ns2CRyRQFnFYgAddqiWthw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

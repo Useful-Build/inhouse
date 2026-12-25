@@ -15,7 +15,7 @@ import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-lin
 import { RunTiming } from './timing.ts'
 import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
-export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
+export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, OWN_LIMITS, type OwnLimit, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 
@@ -774,9 +774,9 @@ export type RunStatus = z.infer<typeof RunStatus>
 /**
  * `GET /files/` -> the chat's files (attachments under `inputs/`, saved outputs under `outputs/`), restore order first.
  * `GET /files/<path>` gives one file's bytes; `PUT /files/<path>` saves one (`content-type` as detected from its magic
- * bytes). `<path>` is the file's path with every segment `encodeURIComponent`-encoded.
+ * bytes). `<path>` is the file's path with every segment `encodeURIComponent`-encoded. `sha256`: ../files/probe.ts.
  */
-export const FileListing = z.strictObject({ files: z.array(z.strictObject({ path: FilePath, bytes: z.int().nonnegative() })).max(10_000) })
+export const FileListing = z.strictObject({ files: z.array(z.strictObject({ path: FilePath, bytes: z.int().nonnegative(), sha256: Sha256.optional() })).max(10_000) })
 export type FileListing = z.infer<typeof FileListing>
 
 /** `GET /health`. Memory comes from `/proc/meminfo` and `process.memoryUsage()`, not the cgroup files. */

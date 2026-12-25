@@ -1,6 +1,7 @@
 // The turn engine's test harness: an `AgentCore` over a fresh BrandAgent's real SQLite, with the port fakes, the real
 // run tokens and scheduler, a fake clock and an alarm that only the test fires (`tick`). Everything runs inside one
 // `runInDurableObject` callback: the object's storage can't be used from outside it.
+import { quiet } from '../in-flight.ts'
 import { skillFiles } from '../../brand-skills/store.ts'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -40,8 +41,8 @@ export function deferred<T = void>(): Deferred<T> {
   return { promise, resolve, reject }
 }
 
-/** Lets every queued microtask and macrotask run (no time passes on the fake clock). */
-export const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0)) }
+/** Lets every queued microtask run and every storage call end (no time passes on the fake clock). */
+export const settle = quiet
 
 export interface Harness {
   core: AgentCore
@@ -89,7 +90,7 @@ export interface Harness {
 
 /** Route 29's settings for every picker id in these tests: what `submit` sends. */
 const TEST_SETTINGS: PrestartSettings = {
-  model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
+  model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
   webFetchOn: true, webFetchTyped: false, webSearch: false,
 }
 
@@ -102,11 +103,12 @@ export const OTHER = 'm_other'
  * `handlers`: kinds a test adds to the real registry (the scheduler runs them; `runs.submit` and the seeds see them).
  * `systemPrompt`: the engine's prompt (default a fixed test line; the turn-prompt test passes a per-turn builder).
  * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
- * `traceSink`: the Langfuse export (absent: no key, as in every other test).
+ * `savedNotes`: the saved facts a turn's notes come from; absent, a turn's prompt has no notes.
+ * `traceSink`: the Langfuse export (absent: no key, as in every other test). `onSettled`: a settled turn's hook.
  * `modelUsable`, `brandSkills`: the start's model check and skills read (default: `modelsOff` and `modelCheck`, and D1's).
  * `webSearchOn`: the brand's web search switch read again at start (absent: a turn keeps what it was sent with).
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn']; knownSecrets?: CoreDeps['knownSecrets'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; asksToRead?: CoreDeps['asksToRead']; turnFacts?: CoreDeps['turnFacts']; savedNotes?: CoreDeps['savedNotes']; traceSink?: CoreDeps['traceSink']; onSettled?: CoreDeps['onSettled']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn']; knownSecrets?: CoreDeps['knownSecrets'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = homeObject(env.BRAND_AGENT, `core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -166,9 +168,12 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         ...(o.knownSecrets ? { knownSecrets: o.knownSecrets } : {}),
         // Whether a start carries the write tools' server (absent: off, as with no operation enabled).
         ...(o.actionsOn ? { actionsOn: o.actionsOn } : {}),
+        ...(o.asksToRead ? { asksToRead: o.asksToRead } : {}),
         // The time line's facts (absent: no time line, so the prompts tests pin stay as they are).
         ...(o.turnFacts ? { turnFacts: o.turnFacts } : {}),
+        ...(o.savedNotes ? { savedNotes: o.savedNotes } : {}),
         ...(o.traceSink ? { traceSink: o.traceSink } : {}),
+        ...(o.onSettled ? { onSettled: o.onSettled } : {}),
         taskSeeds: registrySeeds(registry),
         // D1's `chats` as the real object reads it (index.ts): gone or in the trash.
         chatGone: async chatId => {
@@ -210,7 +215,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         submit(chatId, key, o = {}) {
           const { member = MEMBER, requestId, ...input } = o
           const t: SubmitTurn = {
-            chatId, by: { kind: 'person', memberId: member }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
+            chatId, by: { kind: 'person', memberId: member }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium',
             sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
             input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'sonnet', attachments: [], ...input },
             ...(requestId === undefined ? {} : { requestId }),

@@ -77,13 +77,15 @@ class BrandAgentFace extends RpcTarget {
   admitAction(...a: Parameters<ScriptRpc['admitAction']>) { return this.#fake.admitAction(...a) }
   scriptRun(...a: Parameters<ScriptRpc['scriptRun']>) { return this.#fake.scriptRun(...a) }
   keepScriptRun(...a: Parameters<ScriptRpc['keepScriptRun']>) { return this.#fake.keepScriptRun(...a) }
+  markScriptPlain(...a: Parameters<ScriptRpc['markScriptPlain']>) { return this.#fake.markScriptPlain(...a) }
   beginAskWait(...a: Parameters<ScriptRpc['beginAskWait']>) { return this.#fake.beginAskWait(...a) }
   endAskWait(...a: Parameters<ScriptRpc['endAskWait']>) { return this.#fake.endAskWait(...a) }
   askTurnLive(...a: Parameters<ScriptRpc['askTurnLive']>) { return this.#fake.askTurnLive(...a) }
   poke(...a: Parameters<ScriptRpc['poke']>) { return this.#fake.poke(...a) }
   hubAccounts() { return this.#fake.hubAccounts() }
   cardFacts(...a: Parameters<ScriptRpc['cardFacts']>) { return this.#fake.cardFacts(...a) }
-  writeTools(acting: string | null) { return this.#fake.writeTools(acting) }
+  takeQuote(...a: Parameters<ScriptRpc['takeQuote']>) { return this.#fake.takeQuote(...a) }
+  writeTools(...a: Parameters<ScriptRpc['writeTools']>) { return this.#fake.writeTools(...a) }
   async askNoted(turnId: string, actionId: string) {
     this.#seen.push(`askNoted ${actionId}`)
     await this.#agent.askNoted(turnId, actionId)
@@ -129,7 +131,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {} }
   const { hub, calls, lists } = fakeHub(answers)
   const grant: RunGrant = {
-    turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
+    turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-6',
     sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000, ...(o.connectionsOff ? { connectionsOff: o.connectionsOff } : {}),
   }
   const run = async (args: Record<string, unknown> = CODE) => {
@@ -347,7 +349,20 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     const s = setup([{ data: 1, proposals: [tagOne(1)] }])
     await s.run()
     expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(s.rpc.calls.filter(c => c.method === 'markScriptPlain')).toEqual([{ method: 'markScriptPlain', args: [s.turnId, await auditInputSha256(CODE)] }])
     expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(await rows()).toEqual([])
+  })
+
+  it('a plain read whose mark throws still runs, without `propose`, and the failure is logged', async () => {
+    await ceiling(db, 'shopify.order.tag_add', { enabled: false, perDayMax: 50, loweredRev: 2 })
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }])
+    s.rpc.markScriptPlain = async () => { throw new TypeError('the object was reset') }
+    const out = await s.run()
+    expect(out.isError).toBe(false)
+    expect(s.calls).toEqual([{ name: 'code_run', options: undefined }])
+    expect(s.rpc.calls.filter(c => c.method === 'admitAction')).toEqual([])
+    expect(logged).toContainEqual({ event: 'script_plain_unmarked', turnId: s.turnId, error: expect.stringContaining('Error') })
     expect(await rows()).toEqual([])
   })
 
@@ -364,6 +379,7 @@ describe('not admitted, or nothing to propose, proposes nothing (failure 5)', ()
     const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
     await trusted.run()
     expect(trusted.rpc.calls.filter(c => c.method === 'admitAction')).toHaveLength(1)
+    expect(trusted.rpc.calls.filter(c => c.method === 'markScriptPlain')).toEqual([])
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
 
@@ -409,15 +425,35 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
   })
 
+  it('a proposal that only asks a tool for its input schema is refused in plain words: a script proposes writes', async () => {
+    const s = setup([{ data: 1, proposals: [{ tool: 'notes_notes_write', args: { input_schema: true } }] }], { connections: [NOTES(true)] })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.status, p.message])).toEqual([['refused', SCRIPT_WORDS.schemaAsk]])
+    expect(await rows()).toEqual([])
+  })
+
   it('a proposal to a connection switched off for the message is refused, whatever the hub handed over; another connection\'s goes in', async () => {
     const notes = { tool: 'notes_notes_write', args: { folder: 'ops', text: 'restock' } }
     const desk = { tool: 'desk_ticket_reply', args: { ticket_id: 1001, body: 'Thanks', channel: 'email' } }
     const s = setup([{ data: 1, proposals: [notes, desk] }], { connections: [NOTES(true), DESK], connectionsOff: ['mcp:notes'] })
     const out = await s.run()
     expect(out.proposals!.proposals.map(p => [p.tool, p.status, p.message])).toEqual([
-      ['notes_notes_write', 'refused', SCRIPT_WORDS.unknownTool], ['desk_ticket_reply', 'waiting', expect.any(String)],
+      ['notes_notes_write', 'refused', ACTION_WORDS.connectionOff], ['desk_ticket_reply', 'waiting', expect.any(String)],
     ])
     expect((await rows()).map(r => r.tool_use_id)).toEqual([`${s.toolUseId}#2`])
+  })
+
+  it('proposals to two connections in one script each go in, while a third connection hangs', async () => {
+    const notes = (text: string) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text } })
+    const desk = { tool: 'desk_ticket_reply', args: { ticket_id: 1001, body: 'Thanks', channel: 'email' } }
+    const s = setup([{ data: 1, proposals: [notes('one'), desk, notes('two')] }], { connections: [NOTES(true), DESK] })
+    const answer = s.rpc.writeTools.bind(s.rpc)
+    s.rpc.writeTools = (acting, only) => (only === undefined ? new Promise<never>(() => {}) : answer(acting, only))
+    s.rpc.hubAccounts = () => new Promise<never>(() => {})
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => [p.tool, p.status])).toEqual([['notes_notes_write', 'waiting'], ['desk_ticket_reply', 'waiting'], ['notes_notes_write', 'waiting']])
+    // Each connection is read once for the set.
+    expect(s.rpc.calls.filter(c => c.method === 'writeTools').map(c => c.args[1])).toEqual(['mcp:notes', 'mcp:desk'])
   })
 
   it('a Slack post proposed while the brand\'s Slack connection is switched off for the message is refused; a Shopify one still asks', async () => {

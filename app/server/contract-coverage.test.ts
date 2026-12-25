@@ -11,11 +11,12 @@
 //     miss a flag;
 //  5. a connector has no label on a screen, or an account connector has no account id.
 import { describe, expect, it } from 'vitest'
-import type { HubErrorCode, WriteOperationKey } from '../hub/index/contract.ts'
-import { WRITE_OPERATIONS } from '../hub/index/contract.ts'
+import type { HubErrorCode } from '../hub/index/contract.ts'
+import { WRITE_OPERATIONS as HUB_WRITES } from '../hub/index/contract.ts'
 import { HubErrorCodeSchema, WriteOperationKeySchema } from '../hub/index/schemas.ts'
 import { auditText } from '../shared/audit-text.ts'
-import { CEILING_OPERATIONS, CONNECTED_TOOL_OPERATION, CORE_OPERATIONS, PACKS, isCeilingOperation, operationData } from '../shared/packs/installed.ts'
+import { CEILING_OPERATIONS, CONNECTED_TOOL_OPERATION, CORE_OPERATIONS, OWN_OPERATION, PACKS, WRITE_OPERATIONS, isCeilingOperation, operationData } from '../shared/packs/installed.ts'
+import type { WriteOperationKey } from '../shared/packs/installed.ts'
 import { ActionFailCodeSchema, ConnectOutcomeSchema, WriteOperationArgSchema } from '../shared/contract/audit.ts'
 import type { Guardrail } from '../shared/contract/permissions.ts'
 import { GuardrailSchema } from '../shared/contract/permissions.ts'
@@ -37,9 +38,11 @@ const GUARDRAILS: { [K in Guardrail]: true } = { money: true, customer: true, de
 const OPERATION_SET: { [K in WriteOperationKey]: true } = {
   'shopify.order.tag_add': true, 'slack.channel.post': true, 'shopify.order.tag_remove': true, 'shopify.draft_order.create': true,
   'shopify.inventory.restock': true, 'shopify.inventory.reduce': true, 'shopify.refund.create': true, 'mcp.tool.call': true,
+  'shopify.product.stop_overselling': true, 'shopify.product.allow_overselling': true, 'shopify.product.pause_selling': true, 'shopify.product.resume_selling': true,
+  'shopify.order.hold': true, 'shopify.order.release_hold': true, 'purchase_order.create': true,
 }
 const EFFECT_FLAGS: { [K in keyof Effects]: true } = { money: true, customer: true, destructive: true, access: true, unreviewed: true }
-const CONNECTORS: { [K in OperationConnector]: true } = { shopify: true, slack: true, mcp: true }
+const CONNECTORS: { [K in OperationConnector]: true } = { shopify: true, slack: true, mcp: true, inhouse: true }
 const ACCOUNT_CONNECTORS: { [K in AccountConnector]: true } = { shopify: true, slack: true }
 
 const members = (set: Record<string, true>) => Object.keys(set).sort()
@@ -74,23 +77,27 @@ describe('WriteOperationKey (failure 3)', () => {
   it('every written-out list and table names each operation', () => {
     const all = members(OPERATION_SET)
     expect(sorted(WRITE_OPERATIONS)).toEqual(all)
-    expect(sorted(WriteOperationKeySchema.options)).toEqual(all)
+    // The hub never hears of the one that stays in Inhouse.
+    for (const hubs of [HUB_WRITES, WriteOperationKeySchema.options]) expect(sorted([...hubs, OWN_OPERATION])).toEqual(all)
+    expect(HUB_WRITES).not.toContain(OWN_OPERATION)
     expect(sorted(WriteOperationArgSchema.options)).toEqual(all)
     expect(sorted(Object.keys(OPERATIONS))).toEqual(all)
     expect(sorted(OPERATION_KEYS)).toEqual(all)
     // Each key's words are its data (shared/packs) and its entry's server-only fields.
     // Compared with the declared data (core and every installed pack), not with the key list it was built from.
-    // The connected-tool write is declared apart (one-door slice 4): no data, no ceiling row, no page line.
+    // The connected-tool write and Inhouse's own are declared apart: no data, no ceiling row, no page line.
     const declared = [...CORE_OPERATIONS, ...PACKS.flatMap(p => p.operations)]
-    expect(sorted([...declared.map(o => o.key), CONNECTED_TOOL_OPERATION])).toEqual(all)
+    expect(sorted([...declared.map(o => o.key), CONNECTED_TOOL_OPERATION, OWN_OPERATION])).toEqual(all)
     expect(sorted(CEILING_OPERATIONS)).toEqual(sorted(declared.map(o => o.key)))
     expect(sorted(CEILING_OPERATIONS.map(k => operationData(k).key))).toEqual(sorted(declared.map(o => o.key)))
     for (const k of all as WriteOperationKey[]) expect(OPERATIONS[k].promptWords.trim().length, k).toBeGreaterThan(0)
     for (const k of CEILING_OPERATIONS) {
       for (const words of [operationData(k).title, operationData(k).toolLabel, ceilingEntry(k).pageLine]) expect(words.trim().length, k).toBeGreaterThan(0)
     }
-    expect(isCeilingOperation(CONNECTED_TOOL_OPERATION)).toBe(false)
-    expect(OPERATIONS[CONNECTED_TOOL_OPERATION].pageLine).toBeUndefined()
+    for (const k of [CONNECTED_TOOL_OPERATION, OWN_OPERATION] as const) {
+      expect(isCeilingOperation(k), k).toBe(false)
+      expect(OPERATIONS[k].pageLine, k).toBeUndefined()
+    }
   })
 })
 

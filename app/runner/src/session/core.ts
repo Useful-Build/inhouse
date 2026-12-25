@@ -35,7 +35,7 @@ import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
 import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
 import { checkTools, cliTools, connectSpare } from './tool-lists.ts'
-import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
+import { spareRunRefusal, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
 export { TurnToolUses }
 
@@ -114,7 +114,7 @@ export function baseOptions(config: Launch & Pick<RunConfig, 'resume'>, cwd: str
     cwd,
     env: { ...env, ...modelEnv(config) },
     abortController,
-    systemPrompt: config.systemPrompt,
+    systemPrompt: { type: 'custom', prompt: config.systemPrompt, snapshot: false }, // Recorded, a resume would send the first turn's prompt, not this turn's.
     // Structured output: the SDK adds its StructuredOutput tool (the guards let it through only with this set).
     ...(config.outputFormat ? { outputFormat: { type: config.outputFormat.type, schema: config.outputFormat.schema } } : {}),
     ...(proxy ? { mcpServers: mcpServers(proxy, config.actions === true) } : {}),
@@ -327,8 +327,8 @@ export async function runSession(deps: {
   let resolveRun!: (config: RunConfig) => void
   let runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
   let gotRun = false
-  /** The launch a spare got before its first run (its query is started on it, and waits for that run). */
-  let spared: Launch | null = null
+  /** The launch a spare got before its first run (its query is started on it, and waits for that run), and a resumed one's checkpoint. */
+  let spared: { launch: Launch; expect: RunConfig['expect'] } | null = null
   let resolveSpare!: (launch: Launch) => void
   const spareLaunch = new Promise<Launch>((r) => (resolveSpare = r))
   /** Ends the query's input, so the SDK ends the query once its turn is over. */
@@ -407,7 +407,7 @@ export async function runSession(deps: {
         abort.abort()
         return
       }
-      spared = m.launch
+      spared = { launch: m.launch, expect: m.expect ?? null }
       keep = m.keep === true
       idle = true
       resolveSpare(m.launch)
@@ -445,7 +445,7 @@ export async function runSession(deps: {
   const aborted = new Promise<null>((r) => abort.signal.addEventListener('abort', () => r(null), { once: true }))
   const opening = await Promise.race([runConfig.then((config) => ({ config })), spareLaunch.then((launch) => ({ launch })), aborted])
   if (opening === null || ended) return
-  const setupFrom = 'config' in opening ? opening.config : spareSetup(opening.launch)
+  const setupFrom = 'config' in opening ? opening.config : spareSetup(opening.launch, spared!.expect)
 
   // 1. The guarded options, before anything touches the work folder: a guard that refuses this run ends it here, typed,
   // with the folder as the host left it.
@@ -465,10 +465,10 @@ export async function runSession(deps: {
       log({ type: 'resume_refused', why })
       abort.abort()
     },
-    // `query_started` goes on the SDK's first store call, not when query() is called: until the SDK touches the store,
-    // the transcript is as the last checkpoint left it, and a run that ends before that (a stop, an interrupt, an SDK
-    // error before the resume's load) leaves the chat's session as it was (`released.queryRan: false`).
-    onFirstCall: () => void channel.send({ type: 'query_started' }),
+    // `query_started` goes on the SDK's first store call: until then the transcript is as the last checkpoint left it, and
+    // a run that ends first (a stop, an interrupt, an SDK error before the resume's load) leaves it so (`queryRan: false`).
+    // A resumed spare's first call is its idle start-up's load: its run says it once its query starts (below).
+    onFirstCall: () => void ((spared?.expect ?? null) === null ? channel.send({ type: 'query_started' }) : undefined),
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   let turn = new TurnToolUses()
@@ -495,7 +495,8 @@ export async function runSession(deps: {
     warm.catch((e: unknown) => (idle ? (log({ type: 'spare_startup_failed', when: 'idle', error: safeError(e) }), endIdle('its start-up failed')) : undefined))
     const run = await Promise.race([runConfig, aborted])
     if (run === null || ended) return
-    if (!sameLaunch(opening.launch, run)) return emit({ type: 'failed', reason: 'protocol', message: "a first run on another launch than the spare's" })
+    const refused = spareRunRefusal(opening.launch, spared!.expect, run)
+    if (refused !== null) return emit({ type: 'failed', reason: 'protocol', message: refused })
     first = run
   } else first = opening.config
   // A stop that came with the run (or while it was being read): end it without calling query().
@@ -573,8 +574,8 @@ export async function runSession(deps: {
       const later = q !== null
       if (!later) {
         q = warm === null ? deps.query({ prompt, options }) : await warmQuery(warm, prompt, () => deps.query({ prompt, options }), log)
-        // A spare's CLI is up already: its init is when the run took it.
-        if (warm !== null) timing?.mark('sdk_init')
+        // A spare's CLI is up already: its init is when the run took it (a resumed one's query starts on its loaded transcript).
+        if (warm !== null) void (timing?.mark('sdk_init'), setupFrom.resume && channel.send({ type: 'query_started' }))
         it = q[Symbol.asyncIterator]()
       }
       const query = q!
@@ -582,9 +583,11 @@ export async function runSession(deps: {
       if (stopping || interruptPending) void halt()
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
-        // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
+        // A stop or interrupt ends the input and the check. A spare's servers that connected at its start-up (its prestart
+        // token) are checked as a kept turn's, against the lists the root sent; a spare's with none all connect again.
         const reconnected = (n: number) => timing?.reconnected(n)
-        const check = later ? checkTools(query, checked, toolLists, log, reconnected) : warm !== null ? connectSpare(query, options.mcpServers, log, reconnected) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        const check = later || (warm !== null && toolLists !== null) ? checkTools(query, checked, toolLists, log, reconnected, !later)
+          : warm === null ? serversDown(query, checked, log, () => timing?.mark('sdk_init')) : connectSpare(query, options.mcpServers, log, reconnected)
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {

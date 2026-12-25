@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_withdraw"
+  ],
+  "toolSearches": 1,
+  "answer": "I withdrew the reorder draft, so nothing from it will go out. It was the pending",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6324,
+   "cacheReadTokens": 71727,
+   "outputTokens": 292,
+   "cacheCreation1hTokens": 6324
+  },
+  "turnId": "t_QB0_WihY1mtmLPr2xy2h4w",
+  "askedAs": "eval-51037880937-1-t16-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 163,
+   "cacheCreationTokens": 6324,
+   "cacheReadTokens": 71727,
+   "outputTokens": 292,
+   "cacheCreation1hTokens": 6324
+  },
+  "costUsd": 0.045,
+  "answer": "I withdrew the reorder draft, so nothing from it will go out. It was the pending",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "c5c8ab62b5155b941f63997f0394822cd375f2df0d7855833862423908012614",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp_"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "78dd2d2ed60c15783c7ea10b7e3e1468b25ffd311de7f3167345289be2da8cc7",
+    "inputExcerpt": "{\"approval_id\":\"ac_gkBUpuMXwnkjPM6XlQBreg\"}"
+   }
+  ]
+ }
+}

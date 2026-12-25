@@ -39,7 +39,7 @@ const q = query({
   options: {
     cwd: env.WORK_DIR!,
     env: cliEnv,
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     settingSources: [],
     sessionStore: adapter.store,
     sessionStoreFlush: 'eager',

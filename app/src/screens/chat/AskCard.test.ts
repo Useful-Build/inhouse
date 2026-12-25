@@ -33,12 +33,7 @@ import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
 const orderRef = (n: number) => `#${n}`
 
 const fake = vi.hoisted(() => ({
-  action: vi.fn(),
-  answerAction: vi.fn(),
-    resolveAction: vi.fn(),
-  withdrawAction: vi.fn(),
-  actionItems: vi.fn(),
-  actions: vi.fn(),
+  action: vi.fn(), answerAction: vi.fn(), resolveAction: vi.fn(), withdrawAction: vi.fn(), actionItems: vi.fn(), actions: vi.fn(),
   listeners: new Set<(u: { actionId: string; rev: number }) => void>(),
   approvals: new Set<() => void>(),
   toasts: [] as string[],
@@ -58,8 +53,8 @@ vi.mock('../../agent', () => ({
 const badge = vi.hoisted(() => ({ reads: 0 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { badge.reads++ } }))
 // The fold store and the kept cards key by the demo's scenario, which this test's store doesn't have (the fold's word: below).
-vi.mock('./card-fold', () => ({ noteAction: fake.noted, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined }))
-vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
+vi.mock('./card-fold', () => ({ noteAction: fake.noted, noteShownAction: fake.noted, notePress: () => undefined, actionRead: () => undefined, lastCard: () => undefined, useCardFolds: () => 0 }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
 const { AskCard, AskPart } = await import('./AskCard')
 const { settleDelayMs } = await import('./ask-card')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -98,6 +93,8 @@ const show = async (props: Parameters<typeof AskCard>[0]) => {
 /** Each button's visible words (an icon's ligature text left out). */
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = () => [...host.querySelectorAll('button')].map(label)
+const enabled = () => [...host.querySelectorAll('button')].filter(b => !b.disabled).map(label)
+const meta = () => [host.querySelector('[data-card-tool]')?.textContent, host.querySelector('[data-card-kicker]')?.textContent]
 const tick = async (ms: number) => { for (let i = 0; i < ms / 1000; i++) await act(async () => { vi.advanceTimersByTime(1000) }) }
 const press = async (name: string) => {
   const b = [...host.querySelectorAll('button')].find(x => label(x) === name)
@@ -110,48 +107,49 @@ const text = () => host.textContent ?? ''
 describe('what the card offers', () => {
   test('an ask card offers Allow once, Always allow and No; nudged, Always allow comes first', async () => {
     await show({ actionId: AC, initial: card() })
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     expect(text()).toContain('Your Inhouse agent asks first')
     expect(text()).toContain('Tag: vip')
   })
-  // Stage 2 A4 (design 4B): the button stays "Always allow"; the server's words for what it covers sit one line above
-  // the buttons, the button described by them. No line where Always allow isn't offered, or the server said nothing.
-  test('says what Always allow covers in one line above the buttons, only while it is offered', async () => {
+  // The server's words for what Always allow covers are the caption under the answers by default, the button described by
+  // them. Without them the caption says what the main answer does; with no answers there's no caption.
+  test('says what Always allow covers in one line under the answers, only while it is offered', async () => {
     const covers = 'tagging orders VIP, up to 50 a day. Other tags still ask.'
     await show({ actionId: AC, initial: card({ alwaysCovers: covers }) })
-    const line = host.querySelector('[data-card-always]')!
+    const line = host.querySelector('[data-card-caption]')!
     expect(line.textContent).toBe(`Always allow covers ${covers}`)
-    expect(line.querySelector('b')?.textContent).toBe('Always allow')
-    expect(line.compareDocumentPosition(host.querySelector('[data-card-actions]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(line.querySelector('b')?.textContent).toBe('Always allow covers ')
+    expect(host.querySelector('[data-card-actions]')!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow')!
     expect(always.getAttribute('aria-describedby')).toBe(line.id)
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    // Someone who may not answer, an approved card, or no words from the server: no line.
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
+    // Someone who may not answer, or an approved card: no answers, no caption.
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: card({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', alwaysCovers: covers, can: NONE }) })
-    expect(host.querySelector('[data-card-always]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')).toBeNull()
     await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: card({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', alwaysCovers: covers, state: 'approved', sendAt: instant(NOW), can: NONE }) })
-    expect(host.querySelector('[data-card-always]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')).toBeNull()
     await show({ actionId: 'ac_DDDDDDDDDDDDDDDDDDDDDD', initial: card({ id: 'ac_DDDDDDDDDDDDDDDDDDDDDD' }) })
-    expect(host.querySelector('[data-card-always]')).toBeNull()
+    expect(host.querySelector('[data-card-caption]')?.textContent).toBe('Just this one. It asks again next time.')
+    expect([...host.querySelectorAll('button')].find(b => label(b) === 'Always allow')!.hasAttribute('aria-describedby')).toBe(false)
   })
   // Stage 2 S-41: a routine's card offers "Always allow for this routine", and the line above names it the same way.
   test("a routine's card offers Always allow for this routine, and the line says what it covers", async () => {
     const covers = 'tagging orders “vip”, up to 50 a day, 1 order at a time, in this routine only. Other tags still ask. It ends if the routine’s instruction changes.'
     await show({ actionId: AC, initial: card({ alwaysCovers: covers, alwaysForRoutine: true }) })
-    expect(buttons()).toEqual(['Allow once', 'Always allow for this routine', 'No'])
-    const line = host.querySelector('[data-card-always]')!
+    expect(buttons()).toEqual(['Allow once', 'Always allow for this routine', 'Change something', 'No'])
+    const line = host.querySelector('[data-card-caption]')!
     expect(line.textContent).toBe(`Always allow for this routine covers ${covers}`)
-    expect(line.querySelector('b')?.textContent).toBe('Always allow for this routine')
+    expect(line.querySelector('b')?.textContent).toBe('Always allow for this routine covers ')
     const always = [...host.querySelectorAll('button')].find(b => label(b) === 'Always allow for this routine')!
     expect(always.getAttribute('aria-describedby')).toBe(line.id)
   })
   test('nudged, Always allow is first', async () => {
     await show({ actionId: AC, initial: card({ nudgeAlways: true }) })
-    expect(buttons()).toEqual(['Always allow', 'Allow once', 'No'])
+    expect(buttons()).toEqual(['Always allow', 'Allow once', 'Change something', 'No'])
   })
   test('an exact card offers Approve and No, and says why', async () => {
     await show({ actionId: AC, initial: card({ kind: 'exact', guardrail: 'customer', reachesCustomer: true, can: { ...NONE, approve: true, deny: true } }) })
-    expect(buttons()).toEqual(['Approve', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
     expect(text()).toContain('Needs your approval')
     expect(text()).toContain('Reaches customers')
   })
@@ -180,7 +178,8 @@ describe('answering', () => {
     expect(badge.reads).toBeGreaterThan(0)
     expect(text()).toContain("It's going out now.")
     expect(host.querySelector('[role="timer"]')).toBeNull()
-    expect(buttons()).toEqual([])
+    expect(enabled()).toEqual([])
+    expect(host.querySelector('[data-pressed]')?.textContent).toBe('Allow once')
   })
   test('an approved card offers no Undo, even when its can says so (a server from before the release)', async () => {
     await show({ actionId: AC, initial: card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }) })
@@ -215,7 +214,7 @@ describe('answering', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("You can't answer this one.")
     // Read again, so the buttons are the server's.
     expect(fake.action).toHaveBeenCalledWith('ac_BBBBBBBBBBBBBBBBBBBBBB')
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
   })
   test('a conflict with no card in it reads the card again and shows it as it is now', async () => {
     fake.answerAction.mockRejectedValueOnce(new AgentError('conflict', 'x'))
@@ -255,7 +254,7 @@ describe('answering', () => {
     await press('Always allow')
     expect(fake.toasts).toEqual(["Allowed. Your Inhouse agent won't ask next time."])
     expect(text()).toContain("It's going out now.")
-    expect(buttons()).toEqual([])
+    expect(enabled()).toEqual([])
   })
   test('Approve on an exact card says it is going out, with no seconds named', async () => {
     fake.answerAction.mockResolvedValueOnce(card({ kind: 'exact', rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
@@ -271,7 +270,8 @@ describe('answering', () => {
     await flush()
     expect(text()).toContain("No longer there")
     expect(host.querySelector('[data-action-card]')?.getAttribute('data-action-card')).toBe('gone')
-    expect(text()).toContain("This isn't there any more.")
+    const said = host.querySelector('[data-card-outcome]')
+    expect([host.querySelector('[data-action-card]')?.getAttribute('data-phase'), said?.getAttribute('aria-live'), said?.textContent, text().split("This isn't there any more.").length]).toEqual(['gone', 'polite', "This isn't there any more.", 2])
     expect(text()).not.toContain('going out')
     expect(text()).not.toContain('Going out')
     expect(buttons()).toEqual([])
@@ -289,7 +289,7 @@ describe('answering', () => {
     fake.action.mockResolvedValueOnce(card())
     await act(async () => root.render(createElement(AskPart, { actionId: AC })))
     await flush()
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     expect(fake.action).toHaveBeenCalledTimes(1)
     // It tells the thread what it read, so a settled card can fold into its turn's steps.
     expect(fake.noted.mock.calls.map(([c]) => (c as ActionCard).state)).toContain('waiting')
@@ -335,7 +335,7 @@ describe('reading the card again', () => {
     fake.action.mockResolvedValueOnce(card({ rev: 2 }))
     await show({ actionId: AC })
     expect(fake.action).toHaveBeenCalledTimes(1)
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
     fake.action.mockResolvedValueOnce(card({ rev: 3, state: 'sent', result: 'Sent.', can: NONE }))
     await act(async () => { for (const l of fake.listeners) { l({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', rev: 9 }); l({ actionId: AC, rev: 2 }) } })
     await flush()
@@ -364,7 +364,7 @@ describe('reading the card again', () => {
     fake.action.mockResolvedValueOnce(card())
     await press('Try again')
     expect(fake.action).toHaveBeenCalledTimes(2)
-    expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
+    expect(buttons()).toEqual(['Allow once', 'Always allow', 'Change something', 'No'])
   })
   test('a settling card reads itself on through a failed read', async () => {
     fake.action.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
@@ -440,10 +440,10 @@ describe('batches (Stage 1 M3-U)', () => {
   test('a quiet summary: the title, one line under it, 2 rows, "and N more" with See all, and Approve all', async () => {
     await show({ actionId: AC, initial: batch(450) })
     expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers all 450')
+    expect(meta()).toEqual(['Shopify', 'One approval covers all 450'])
     expect(rowTexts()).toEqual([3901, 3902].map(n => `${orderRef(n)}add VIP`))
     expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 448 moreSee all 450')
-    expect(buttons()).toEqual(['See all 450', 'Approve all 450', 'No'])
+    expect(buttons()).toEqual(['See all 450', 'Approve all 450', 'Change something', 'No'])
     // No badges, no kicker, no "In all".
     expect(text()).not.toContain('Changes many records')
     expect(text()).not.toContain('Needs your approval')
@@ -452,20 +452,20 @@ describe('batches (Stage 1 M3-U)', () => {
   test('a batch whose calls hold several orders each names what every count counts, so 150 calls are never read as 150 of the 450 orders', async () => {
     await show({ actionId: AC, initial: batch(450, { batch: { itemCount: 150, firstLines: LINES, firstRows: ROWS, totals: { records: 450, units: 450, unitsLabel: 'orders' } } }) })
     expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 450 orders in 150 changes')
+    expect(meta()).toEqual(['Shopify', 'One approval covers 450 orders in 150 changes'])
     expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 148 more changesSee all 150 changes')
-    expect(buttons()).toEqual(['See all 150 changes', 'Approve all 150 changes', 'No'])
+    expect(buttons()).toEqual(['See all 150 changes', 'Approve all 150 changes', 'Change something', 'No'])
   })
   test('a stock batch (the server sends column heads) is a table, its total once in the header, 2 rows under the heads', async () => {
     const rows = Array.from({ length: 10 }, (_, i) => ({ ref: `Item ${8001 + i}`, change: 'Location 601 · restock', amount: `+${10 * (i + 1)}` }))
     await show({ actionId: AC, initial: batch(12, { title: 'Restock 12 items', batch: { itemCount: 12, firstLines: LINES, firstRows: rows, heads: { ref: 'Item', change: 'Where and why', amount: 'Stock' }, totals: { records: 12, units: 900, unitsLabel: 'stock units' } } }) })
-    expect(host.querySelector('[data-card-total]')?.textContent).toBe('12 changes · 900 stock units')
+    // The total once, in the meta line beside the tool.
+    expect(meta()).toEqual(['Shopify', '12 changes, 900 stock units'])
     expect([...host.querySelectorAll('th')].map(t => t.textContent)).toEqual(['Item', 'Where and why', 'Stock'])
     expect(host.querySelectorAll('tbody tr')).toHaveLength(2)
     expect(host.querySelector('tbody tr')?.textContent).toBe('Item 8001Location 601 · restock+10')
-    // The total once, in the header: the line under the title is the tool alone.
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify')
-    expect(buttons()).toEqual(['See all 12', 'Approve all 12', 'No'])
+    expect(text().match(/900 stock units/g)).toHaveLength(1)
+    expect(buttons()).toEqual(['See all 12', 'Approve all 12', 'Change something', 'No'])
   })
   test('a tag batch whose rows carry amounts (richer rows) stays a list: the table is chosen by the operation', async () => {
     const rows = ROWS.map(r => ({ ...r, amount: '$642.10' }))
@@ -475,8 +475,8 @@ describe('batches (Stage 1 M3-U)', () => {
   })
   test('one item: a plain Approve, and the subtitle names what it covers', async () => {
     await show({ actionId: AC, initial: batch(1, { lines: LINES.slice(0, 1), batch: { itemCount: 1, firstLines: LINES.slice(0, 1), firstRows: ROWS.slice(0, 1), totals: { records: 1, units: 1, unitsLabel: 'orders' } } }) })
-    expect(buttons()).toEqual(['Approve', 'No'])
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 1 order')
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
+    expect(meta()).toEqual(['Shopify', 'One approval covers 1 order'])
   })
   test('Approve sends the count and totals on the card; No does too', async () => {
     fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
@@ -581,13 +581,13 @@ describe('admins cards (Stage 1 M3-U, N25)', () => {
     expect(fake.withdrawAction).toHaveBeenCalledWith(AC, 1)
     expect(fake.toasts).toEqual(['Withdrawn. Nothing goes out.'])
     expect(text()).toContain('It was withdrawn. Nothing went out.')
-    expect(buttons()).toEqual([])
+    expect(enabled()).toEqual([])
   })
   test('an admin who may answer it is told who asked; a No reads as not approved, never "you said no"', async () => {
     fake.answerAction.mockResolvedValueOnce(refund({ rev: 2, state: 'denied', chatId: null, can: NONE }))
     await show({ actionId: AC, initial: refund({ chatId: null, can: { ...NONE, approve: true, deny: true } }), whose: 'Dana Kim' })
     expect(text()).toContain('Dana Kim asks an admin')
-    expect(buttons()).toEqual(['Approve', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
     await press('No')
     expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', undefined)
     expect(text()).toContain("It wasn't approved. Nothing went out.")
@@ -634,33 +634,33 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     kind: 'exact', guardrail: 'unreviewed', reversible: false, title: 'Use kestreldesk_close_ticket in Kestrel Desk', lines: ARGS,
     tool: { accountId: 'mcp:kestreldesk', label: 'Kestrel Desk' }, approverKind: 'admins', can: { ...NONE, approve: true, deny: true }, ...o,
   })
+  /** Inputs past the ones a test is about, so some wait behind Show more. */
+  const extras = (n: number) => Array.from({ length: n }, (_, k) => `extra_${k + 1}: ${k + 1}`)
   const args = () => [...host.querySelectorAll('[data-arg]')].map(r => [r.querySelector('[data-arg-label]')?.textContent, r.querySelector('[data-arg-value]')?.textContent])
   test('it names the tool, says it is unreviewed and lists every argument by name and value, in full', async () => {
     await show({ actionId: AC, initial: write() })
     expect(host.querySelector('h3')?.textContent).toBe('Use kestreldesk_close_ticket in Kestrel Desk')
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe("Kestrel Desk · Needs an admin's approval")
+    expect(meta()).toEqual(['Kestrel Desk', "Needs an admin's approval"])
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so an admin approves each use.")
-    // Two rows on the card, the other two behind "Show 2 more" (the side panel).
-    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved']])
-    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 2 moreShow 2 more')
+    // The message its customer gets is in view with the rest, and nothing waits behind a button.
+    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes']])
+    expect(host.querySelector('[data-card-more]')).toBeNull()
     // The generic risk line gives way to the sentence, and the buttons are an admin's.
     expect(host.querySelector('[data-card-risk]')).toBeNull()
-    expect(buttons()).toEqual(['Show 2 more', 'Approve', 'No'])
+    expect(buttons()).toEqual(['Approve', 'Change something', 'No'])
   })
   test('the asker, a member, reads the same arguments and who it waits for, and may only withdraw', async () => {
     await show({ actionId: AC, initial: write({ waitingFor: 'an admin', can: { ...NONE, withdraw: true } }) })
     expect(text()).toContain('Waiting for an admin')
-    expect(args()).toHaveLength(2)
-    expect(buttons()).toEqual(['Show 2 more', 'Withdraw'])
+    expect([args().length, buttons()]).toEqual([4, ['Withdraw']])
   })
   // Stage 2 S-40: a member's write to the tool an admin marked "members can approve" (and an admin's own write) is a card its
   // asker answers: still exact, every argument, and its sentence says each use needs its own OK, never that an admin approves.
   test('a card its asker answers says each use needs its own OK, with Approve and No', async () => {
     await show({ actionId: AC, initial: write({ approverKind: 'person' }) })
-    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Kestrel Desk · Needs your approval')
+    expect(meta()).toEqual(['Kestrel Desk', 'Needs your approval'])
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.")
-    expect(args()).toHaveLength(2)
-    expect(buttons()).toEqual(['Show 2 more', 'Approve', 'No'])
+    expect([args().length, buttons()]).toEqual([4, ['Approve', 'Change something', 'No']])
   })
   test('Approve sends the rev read, and nothing else from the card', async () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
@@ -680,7 +680,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', guardrail: 'customer', reachesCustomer: true }) })
     expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
     expect(host.querySelector('[data-card-args]')).toBeNull()
-    expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back · Reaches customers")
+    expect(host.querySelector('[data-card-risk]')?.textContent).toBe("Can't be taken back, reaches customers.")
   })
   // S-39. Ways it could break: a long value is cut (its text on the card isn't the whole value), a short one gets a pointless
   // "Show all", "Show all" doesn't open the value in place, or a value with a joiner shows no note (or one without a joiner does).
@@ -698,24 +698,24 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   // A card with the call in plain words leads with them; every input waits behind Show more, and the panel says it too.
   test('a card that says its call in plain words leads with them and keeps every input behind Show more', async () => {
     const says = 'Close ticket 4821 in Kestrel Desk. It notifies the customer.'
-    await show({ actionId: AC, initial: write({ title: 'Close ticket in Kestrel Desk', says }) })
+    await show({ actionId: AC, initial: write({ title: 'Close ticket in Kestrel Desk', says, guardrail: 'customer' }) })
     expect([host.querySelector('[data-card-says]')?.textContent, args(), host.querySelector('[data-card-more]')?.textContent]).toEqual([says, [], '4 inputsShow more'])
-    expect(buttons()).toEqual(['Show more', 'Approve', 'No'])
+    expect(buttons()).toEqual(['Show more', 'Approve', 'Change something', 'No'])
     await openPanel('Show more')
     expect(document.querySelector('[data-card-sheet]')?.textContent).toContain(says)
-    expect(document.querySelectorAll('[data-card-sheet] [data-arg]')).toHaveLength(4)
+    expect(document.querySelectorAll('[data-card-sheet] [data-card-rows] li')).toHaveLength(4)
   })
   test('Show N more opens the side panel with every argument, and Approve and No are there too', async () => {
-    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
-    expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status'])
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`, ...extras(6)] }) })
+    expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status', 'Customer note', 'Notify customer', 'Body', 'Extra 1', 'Extra 2', 'Extra 3'])
     await openPanel('Show 3 more')
-    expect(panelArgs()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG]])
+    expect(panelArgs()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG], ...extras(6).map((_, k) => [`Extra ${k + 1}`, String(k + 1)])])
     const footer = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].map(b => b.textContent)
-    expect(footer).toEqual(['Approve', 'No'])
+    expect(footer).toEqual(['Approve', 'Change something', 'No'])
   })
   test('Approve in the panel answers once from the card as it was read, closes the panel and puts focus on the card\'s heading', async () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW), can: NONE }))
-    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`, ...extras(6)] }) })
     await openPanel('Show 3 more')
     const approve = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].find(b => b.textContent === 'Approve') as HTMLButtonElement
     await act(async () => { approve.click(); approve.click() })
@@ -727,7 +727,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(document.activeElement).toBe(host.querySelector('h3'))
   })
   test('a long value in the panel is folded behind Show all, its whole text there; the same button folds it back', async () => {
-    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`, ...extras(6)] }) })
     await openPanel('Show 3 more')
     const folded = [...document.querySelectorAll('[data-card-sheet] [data-arg-folded]')]
     expect(folded.map(v => v.textContent)).toEqual([LONG])
@@ -740,17 +740,17 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   })
   test('the card names its fields plainly: a nested path reads as its last name and the item it sits in', async () => {
     const lines = [0, 1, 2].map(k => `body.data.attributes.variants[${k}].sku: "SKU-${k}"`)
-    await show({ actionId: AC, initial: write({ lines }) })
+    await show({ actionId: AC, initial: write({ lines, spend: { makes: 'other', quote: 'lost' } }) })
     expect(args()).toEqual([['Sku 1', 'SKU-0'], ['Sku 2', 'SKU-1']])
     expect(text()).not.toContain('body.data')
   })
   // Up to 5,000 values. Ways it could break: a row past the first is dropped (never reachable), the count is wrong,
   // or the button moves focus away.
-  test('4,000 values: the card shows 2 rows and Show 3,998 more; the panel lists the first 40, then Show all 4,000 details shows every row in order', async () => {
+  test('4,000 values: the card shows 8 rows and Show 3,992 more; the panel lists the first 40, then Show all 4,000 details shows every row in order', async () => {
     const lines = Array.from({ length: 4000 }, (_, k) => `rows[${k}]: ${k}`)
     await show({ actionId: AC, initial: write({ lines }) })
-    expect(args()).toHaveLength(2)
-    await openPanel('Show 3,998 more')
+    expect(args()).toHaveLength(8)
+    await openPanel('Show 3,992 more')
     expect(panelArgs()).toHaveLength(40)
     expect(panelArgs()[39]).toEqual(['rows[39]', '39'])
     const button = document.querySelector('[data-card-sheet] [data-args-show-all]') as HTMLButtonElement
@@ -776,7 +776,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
     expect(host.querySelector('[data-card-joiners]')).toBeNull()
     // A joiner in a row the card doesn't show is noted in the panel, not on the card.
-    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', lines: ['a: 1', 'b: 2', `note: ${JSON.stringify(persian)}`] }) })
+    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', lines: [...extras(8), `note: ${JSON.stringify(persian)}`] }) })
     expect(host.querySelector('[data-card-joiners]')).toBeNull()
   })
 })

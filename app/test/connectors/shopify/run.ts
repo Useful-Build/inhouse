@@ -104,3 +104,107 @@ export function firstDifference(a: unknown, b: unknown, path = '$'): string | nu
   }
   return Object.is(a, b) ? null : `${path}: values differ`
 }
+
+type Shape = {
+  null: boolean
+  scalars: Set<string>
+  array?: { items: Shape | null }
+  object?: { keys: Record<string, Shape> }
+}
+
+const GID_TYPE = /^gid:\/\/shopify\/([A-Za-z]+)\/\d+$/
+
+const emptyShape = (): Shape => ({ null: false, scalars: new Set() })
+
+function addValue(shape: Shape, value: unknown): void {
+  if (value === null) {
+    shape.null = true
+    return
+  }
+  if (Array.isArray(value)) {
+    const array = (shape.array ??= { items: null })
+    if (value.length) {
+      const items = (array.items ??= emptyShape())
+      for (const item of value) addValue(items, item)
+    }
+    return
+  }
+  if (typeof value === 'object') {
+    const object = (shape.object ??= { keys: {} })
+    for (const [k, x] of Object.entries(value as Record<string, unknown>)) addValue((object.keys[k] ??= emptyShape()), x)
+    return
+  }
+  if (typeof value === 'string') {
+    const gid = GID_TYPE.exec(value)
+    shape.scalars.add(gid ? `gid:${gid[1]}` : 'string')
+    return
+  }
+  shape.scalars.add(typeof value)
+}
+
+/** The shape of all result pages together: field names, types (including a gid's resource type), arrays and nulls. */
+function shapeOfPages(pages: readonly unknown[]): Shape {
+  const shape = emptyShape()
+  for (const page of pages) addValue(shape, page)
+  return shape
+}
+
+function typeName(shape: Shape): string {
+  const kinds = [...shape.scalars].sort()
+  if (shape.array !== undefined) kinds.push('array')
+  if (shape.object !== undefined) kinds.push('object')
+  if (!kinds.length) return 'null'
+  if (shape.null) kinds.push('null')
+  return kinds.join('|')
+}
+
+/**
+ * Compares two results' shapes, ignoring values, array lengths and element order. A null may stand where the recording
+ * has a scalar or object (data-driven nullability); a null result array or a different type, gid resource or field set
+ * differs. Says where and what kind, never store data.
+ */
+function shapesDiffer(live: Shape, recorded: Shape, path: string): string | null {
+  const liveData = live.scalars.size > 0 || live.array !== undefined || live.object !== undefined
+  const recordedData = recorded.scalars.size > 0 || recorded.array !== undefined || recorded.object !== undefined
+  if (!liveData) {
+    if (!recordedData) return null
+    if (recorded.array !== undefined) return `${path}: null, recording has ${typeName(recorded)}`
+    return null
+  }
+  if (!recordedData) return null
+  for (const type of live.scalars) {
+    if (!recorded.scalars.has(type)) return `${path}: type ${type}, recording has ${typeName(recorded)}`
+  }
+  if (live.array !== undefined) {
+    if (recorded.array === undefined) return `${path}: type array, recording has ${typeName(recorded)}`
+    if (live.array.items && recorded.array.items) {
+      const d = shapesDiffer(live.array.items, recorded.array.items, `${path}[]`)
+      if (d) return d
+    }
+  }
+  if (live.object !== undefined) {
+    if (recorded.object === undefined) return `${path}: type object, recording has ${typeName(recorded)}`
+    const keys = live.object.keys
+    const recordedKeys = recorded.object.keys
+    const missing = Object.keys(recordedKeys)
+      .filter(k => !Object.hasOwn(keys, k))
+      .sort()
+    const extra = Object.keys(keys)
+      .filter(k => !Object.hasOwn(recordedKeys, k))
+      .sort()
+    if (missing.length || extra.length) {
+      const parts = [...(missing.length ? [`missing ${missing.join(',')}`] : []), ...(extra.length ? [`unexpected ${extra.join(',')}`] : [])]
+      return `${path}: fields differ (${parts.join('; ')})`
+    }
+    for (const k of Object.keys(recordedKeys).sort()) {
+      const d = shapesDiffer(keys[k]!, recordedKeys[k]!, `${path}.${k}`)
+      if (d) return d
+    }
+  }
+  return null
+}
+
+/** The first shape difference between a live run's pages and the recorded run's pages, or null. */
+export function firstShapeDifference(live: readonly unknown[], recorded: readonly unknown[]): string | null {
+  return shapesDiffer(shapeOfPages(live), shapeOfPages(recorded), '$')
+}

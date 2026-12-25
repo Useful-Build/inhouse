@@ -16,7 +16,7 @@ import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { QUESTION_ANSWER_MAX_CHARS, ownWords } from '../../../shared/question-answers'
 import type { QuestionReply, StepReply } from '../../../shared/question-answers'
 import { useUi } from '../../state/store'
-import { own } from '../../state/store-types'
+import { composerKey, dropDraft, own } from '../../state/store-types'
 import type { SavedStep } from '../../state/store-types'
 import { readAsks } from '../../shell/asks-count'
 import { Button, Icon } from '../../ui'
@@ -24,6 +24,7 @@ import { InputGroupAddon } from '@/components/ui/input-group'
 import { questionOutcome } from '../approvals/question-words'
 import { composerQuestion, settledHere, skip, useWaitingQuestions } from './waiting-questions'
 import { carryOn, dropCarry, noteAsking } from './carry-on'
+import { IN_CHANNEL } from './in-channel'
 
 /** What the composer's field hands the question: its keys, and its words on Send. */
 export interface QuestionControl {
@@ -56,6 +57,17 @@ export function ComposerQuestion({ chatId, draft, control, onAsking, toField }: 
   return q === null ? null : <Asking key={q.id} q={q} chatId={chatId} draft={draft} control={control} onAsking={onAsking} toField={toField} />
 }
 
+const FILES_WAIT = "Files can't go with an answer. Remove them, or press Skip and send them as a message."
+
+/** Own words were sent as an answer: they leave the field they came from, open now or put away as its chat's draft. */
+function clearSent(chatId: string, sent: string) {
+  const s = useUi.getState()
+  if (composerKey(s) === chatId) { s.patch({ chatDraft: '' }); return }
+  const kept = own(s.drafts, chatId)
+  if (kept === undefined || ownWords(kept.text) !== sent) return
+  s.patch({ drafts: kept.atts.length > 0 ? { ...s.drafts, [chatId]: { ...kept, text: '' } } : dropDraft(s.drafts, chatId) })
+}
+
 type Step = { question: string; options: string[] }
 
 /** The saved answers as the card's (an option back from its index), or null when they don't fit its questions. */
@@ -86,7 +98,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   const step = given.length
   const { question, options } = steps[step]!
   const ofN = steps.length > 1 ? `Question ${step + 1} of ${steps.length}` : null
-  const said = `Your Inhouse agent asks${ofN === null ? '' : `, ${ofN.toLowerCase()}`}: ${question}. ${options.length} ${options.length === 1 ? 'option' : 'options'}.`
+  const said = `Your Inhouse agent asks${ofN === null ? '' : `, ${ofN.toLowerCase()}`}: ${question}. ${options.length} ${options.length === 1 ? 'option' : 'options'}.${q.inChannel ? ` ${IN_CHANNEL}` : ''}`
   useEffect(() => { onAsking(said) }, [said, onAsking])
   // The highlighted row (hovered or focused), -1 for none. ArrowUp from the field lands on it, else on the last row.
   const [hi, setHi] = useState(-1)
@@ -100,6 +112,9 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   // Set when a step is answered from its rows, so the next step's first row takes the keyboard.
   const refocus = useRef(false)
   const [error, setError] = useState<{ text: string; retry: QuestionReply | null } | null>(null)
+  // An answer holds only words, so one given while a file is attached doesn't go: it would leave the file behind unsaid.
+  const files = useUi(s => s.atts.length > 0)
+  const [heldForFiles, setHeldForFiles] = useState(false)
   const { showToast, followActiveRuns, patch, keepQuestionSteps } = useUi.getState()
   const titleId = useId()
   const empty = draft === ''
@@ -117,6 +132,8 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
   // A step's answer: the next question, or with the last one every answer goes.
   const answerStep = (a: StepReply) => {
     if (busy) return
+    setHeldForFiles(files)
+    if (files) { setError(null); return }
     if (step < steps.length - 1) {
       // Own words for a step before the last are its answer now: the field empties for the next one.
       if (typeof a !== 'string') patch({ chatDraft: '' })
@@ -154,11 +171,11 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
       done()
       settledHere(q.id)
       keepQuestionSteps(q.id, [])
-      if (typeof lastStep !== 'string') patch({ chatDraft: '' })
+      if (typeof lastStep !== 'string') clearSent(chatId, lastStep.text)
       void readAsks()
       // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
       followActiveRuns()
-      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
+      showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
       dropCarry(chatId)
       setChosen(null)
@@ -171,7 +188,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
         void readAsks()
         const now = e.code === 'conflict' && e.current ? e.current as unknown as Question : null
         const said = now ? questionOutcome(now, now.answeredBy !== null && now.answeredBy === agent.me()?.memberId) : null
-        showToast(said ?? "This question isn't waiting for an answer any more.", { icon: 'info', ms: 6000 })
+        showToast(said ?? "This question isn't waiting for an answer any more.", { icon: 'info', tier: 'error' })
       } else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: a })
       else setError({ text: e instanceof AgentError ? e.message : 'Something went wrong. Try again.', retry: null })
     }).finally(() => { pressing.current = false; setBusy(false) })
@@ -224,11 +241,13 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => { done(); skip(q.id) }} className="-my-1 -mr-1 flex-none text-sm font-normal text-muted-foreground">Skip</Button>
       </div>
       <p id={titleId} className="m-0 mt-1.5 text-md font-strong tracking-card whitespace-pre-line wrap-anywhere text-foreground">{question}</p>
+      {q.inChannel && <p className="m-0 mt-1 text-sm text-muted-foreground">{IN_CHANNEL}</p>}
       <div className="mt-2 -ml-2.5 flex flex-col gap-0.5" onKeyDown={onRowKey} onFocus={() => setInRows(true)}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setInRows(false) }} onMouseLeave={() => { if (!inRows) setHi(-1) }}>
+        {/* The second click of a double click would land on the next question's option, not read yet. A keyboard press has detail 0. */}
         {options.map((o, i) => (
           <button key={o} ref={el => { rows.current[i] = el }} type="button" disabled={busy} aria-keyshortcuts={String(i + 1)}
-            data-highlighted={i === hi || undefined} data-chosen={o === chosen || undefined} onMouseMove={() => { if (i !== hi) { if (inRows) focusRow(i); else setHi(i) } }} onFocus={() => setHi(i)} onClick={() => pick(i)}
+            data-highlighted={i === hi || undefined} data-chosen={o === chosen || undefined} onMouseMove={() => { if (i !== hi) { if (inRows) focusRow(i); else setHi(i) } }} onFocus={() => setHi(i)} onClick={e => { if (e.detail < 2) pick(i) }}
             className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-md text-foreground hover:bg-accent disabled:text-muted-foreground data-highlighted:bg-accent data-chosen:bg-accent data-chosen:text-foreground">
             <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-md border border-border font-mono text-xs text-muted-foreground">{i + 1}</span>
             <span className="min-w-0 flex-1 wrap-anywhere">{o}</span>
@@ -237,6 +256,7 @@ function Asking({ q, chatId, draft, control, onAsking, toField }: {
           </button>
         ))}
       </div>
+      {heldForFiles && files && <p role="alert" className="m-0 mt-2 text-sm text-destructive-text">{FILES_WAIT}</p>}
       {error && (
         <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive-text">
           <span className="min-w-0 flex-1">{error.text}</span>

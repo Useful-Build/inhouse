@@ -24,7 +24,7 @@ const env = (product: boolean): Env => ({
   openPop: noop, openSettings: noop, newChat: noop, goSkills: noop, togglePause: noop,
   theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
   me: agent.me(), invite: noop, removeMember: noop, product, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
+  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
 })
 const rows = (tab: string, product: boolean) => settingsPage(tab, env(product)).sections.flatMap(s => s.rows)
 const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
@@ -128,5 +128,17 @@ describe('the spend fields (failures 3 to 5)', () => {
     for (const bad of ['$100.01', '$0.24', '$0', '1e2', '-5', '', '$1,000']) expect('error' in checkField('jobBudget', bad), bad).toBe(true)
     // The monthly cap keeps its own bounds.
     expect(checkField('money', '$1,000')).toEqual({ value: '$1000' })
+  })
+})
+
+describe('the spending alert row', () => {
+  it('promises a post to the alerts channel only when one is set, and never an email', () => {
+    const desc = (alertsChannel?: boolean) => {
+      const e = env(true)
+      return settingsPage('team-spend', { ...e, data: { ...e.data, usage: { ...e.data.usage, alertsChannel } } }).sections.flatMap(x => x.rows).find(x => x.title === 'Spending alert')!.desc
+    }
+    expect(desc(true)).toContain('posts to your alerts channel')
+    for (const d of [desc(false), desc()]) expect(d).not.toContain('channel')
+    for (const d of [desc(true), desc(false)]) expect(d).toMatch(/^Notifies admins(?!.*[Ee]mail)/)
   })
 })

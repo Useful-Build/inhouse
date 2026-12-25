@@ -16,6 +16,7 @@ import { MEMBER, OTHER, SEC, T0, d1Chat, ev, fullAnswer, inAgent, settle } from 
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import type { TraceStep } from '../../../shared/contract/trace.ts'
 import { ACTION_WORDS } from '../../egress/actions.ts'
+import { SERVER_TURN_SOURCES, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -75,7 +76,7 @@ describe("route 24: the steps summaries beside the chat's runs", () => {
     expect(Object.keys(all).sort()).toEqual([...turns].sort())
     for (const id of turns) {
       const trace = h.core.readTrace(id, scope)!
-      expect(all[id], id).toEqual({ count: trace.steps.filter(x => x.kind !== 'root').length, durationMs: trace.durationMs })
+      expect(all[id], id).toEqual({ count: trace.steps.filter(x => x.kind !== 'root').length, durationMs: trace.durationMs, outcome: 'done' })
     }
     expect(turns.map(id => all[id].count)).toEqual([1, 2, 3].map(n => all[turns[0]].count - 1 + n))
     const from = (id: string) => h.sql.exec<{ pos_from: number }>('SELECT pos_from FROM turns WHERE turn_id = ?', id).one().pos_from
@@ -131,7 +132,7 @@ describe('route 33: the trace', () => {
     h.push(a.turnId, { type: 'audit', entry: { hook: 'PreToolUse', toolName: 'Read', decision: 'allow', input: {} } })
     h.push(a.turnId, { type: 'audit', entry: { hook: 'PreToolUse', toolName: 'Bash', decision: 'deny', input: {} } })
     h.clock.now = T0 + 2 * SEC
-    void h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 100_000 })
+    void h.core.admitModelCall(a.turnId, 'c1', { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 100_000 })
     await settle()
     h.core.renewModelCall(a.turnId, 'c1', usage(0, 0, 0))
     h.clock.now = T0 + 5 * SEC
@@ -143,11 +144,12 @@ describe('route 33: the trace', () => {
     const want = {
       title: 'question key-trc01', durationMs: 8000, cost: { minor: 1, currency: 'USD' }, tokens: '1.5k',
       usage: { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0 },
+      outcome: 'done',
       steps: [
         { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 8000, depth: 0, detail: '1 question' },
         { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read' },
         { label: 'Bash', kind: 'fail', startMs: 1000, endMs: 1000, depth: 1, detail: 'PreToolUse · deny' },
-        { label: 'claude-sonnet-5-5', kind: 'model', startMs: 2000, endMs: 5000, depth: 1, detail: '1200 in · 300 out' },
+        { label: 'claude-sonnet-5-6', kind: 'model', startMs: 2000, endMs: 5000, depth: 1, detail: '1200 in · 300 out' },
       ],
     }
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })).toEqual({ id: a.turnId, ...want })
@@ -164,7 +166,7 @@ describe('route 33: the trace', () => {
     await settle()
     h.clock.now = T0 + 1 * SEC
     h.push(a.turnId, ev.started())
-    const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+    const worst = { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
     for (const id of ['c1', 'c2', 'c3', 'c4']) {
       void h.core.admitModelCall(a.turnId, id, worst)
       await settle()
@@ -177,11 +179,31 @@ describe('route 33: the trace', () => {
     await settle()
     h.clock.now = T0 + 6 * SEC
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'model')).toEqual([
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: '1200 in · 300 out' },
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: 'claude-sonnet-5-5 · refused by the model service' },
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-5 · in progress', costUpTo: true },
-      { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-5 · in progress · 400 in · 50 out so far', costUpTo: true },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: '1200 in · 300 out' },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: 'claude-sonnet-5-6 · refused by the model service' },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-6 · in progress', costUpTo: true },
+      { label: 'claude-sonnet-5-6', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-6 · in progress · 400 in · 50 out so far', costUpTo: true },
     ])
+  }))
+
+  it('failedTools: a tool whose every call failed; not one that worked once, nor one whose outcome never came', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-failed-tools'))
+    await settle()
+    const use = (id: string, name: string) => ({ type: 'tool_use', id, name, input: {} })
+    const back = (id: string, isError: boolean) => ({ type: 'tool_result', tool_use_id: id, is_error: isError, content: 'x' })
+    h.push(a.turnId,
+      ev.started(),
+      { type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [
+        use('tu_1', 'mcp__apps__returns_search'), use('tu_2', 'mcp__apps__returns_search'), use('tu_3', 'mcp__apps__orders_search'),
+        use('tu_4', 'mcp__apps__orders_search'), use('tu_5', 'mcp__apps__products_search'), use('tu_6', 'mcp__apps__refunds_search'),
+      ] } } },
+      { type: 'sdk', truncated: false, message: { type: 'user', message: { content: [
+        back('tu_1', true), back('tu_2', true), back('tu_3', true), back('tu_4', false), back('tu_5', false),
+      ] } } },
+    )
+    await settle()
+    expect(h.core.failedTools(a.turnId)).toEqual(['mcp__apps__returns_search'])
+    expect(h.core.failedTools('t_other')).toEqual([])
   }))
 
   it('pairs tool_result outcomes (out of order, late batch, subagent, 2 KiB cap) and ignores unrecorded or truncated results', () => inAgent(async h => {
@@ -231,8 +253,8 @@ describe('route 33: the trace', () => {
     const toolSteps = h2.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool')
     expect(toolSteps).toEqual([
       { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read', outcome: 'ok' },
-      { label: 'Running a command', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Bash', outcome: 'error', errorText: 'X'.repeat(2048) },
-      { label: 'Asking a helper', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Agent', outcome: 'ok' },
+      { label: 'Working it out', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Bash', outcome: 'error', errorText: 'X'.repeat(2048) },
+      { label: 'Bringing in helpers', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Agent', outcome: 'ok' },
       { label: 'Reading a web page', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'WebFetch', outcome: 'error', errorText: '404 Not Found' },
     ])
     // Neither StructuredOutput nor unknown tool_use_ids leaked into turn_trace.
@@ -360,6 +382,31 @@ describe('route 33: the trace', () => {
     expect(outcomes(steps)).toEqual([['WebFetch', null, null], ['Bash', 'error', 'Exit code 1']])
     expect(steps.filter(s => s.kind === 'fail')).toHaveLength(1)
     expect(problems(steps)).toBe(2)
+    // Its own step says it was refused, so no page words it as done.
+    expect(steps.filter(s => s.kind === 'tool').map(s => s.refused)).toEqual([true, undefined])
+  }))
+
+  it.each(SERVER_TURN_SOURCES)('a turn the server wrote (%s) is titled in words for a person, never its instructions', source => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-src'))
+    await settle()
+    h.sql.exec("UPDATE turns SET source = ?, text = 'Automatic note from Inhouse: do this next.' WHERE turn_id = ?", source, a.turnId)
+    for (const id of [a.turnId, a.runId]) {
+      const { title } = h.core.readTrace(id, { owner: MEMBER })!
+      expect(title).toBe(serverTurnTitle(source))
+      expect(title).toMatch(/^Your Inhouse agent /)
+    }
+  }))
+
+  it('a trace says it is still running until its turn and its run end', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-run'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.tool('Read'))
+    await settle()
+    const running = () => [a.turnId, a.runId].map(id => h.core.readTrace(id, { owner: MEMBER })!.running)
+    expect(running()).toEqual([true, true])
+    h.push(a.turnId, ...fullAnswer('done', 2).slice(1))
+    await settle()
+    expect(running()).toEqual([undefined, undefined])
   }))
 
   it('a deferred call\'s result, which comes in the resume turn, pairs onto the parked turn\'s step', () => inAgent(async h => {
@@ -374,6 +421,41 @@ describe('route 33: the trace', () => {
     h.push(r.turnId, ev.started(), results({ tool_use_id: 'tu_9', is_error: true, content: 'The person said no' }), ...fullAnswer('ok', 4).slice(1))
     await settle()
     expect(outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)).toEqual([['mcp__inhouse__question_ask', 'error', 'The person said no']])
+  }))
+
+  it('a tool call timed by the runner keeps its length on its trace step, within the trace', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-ms01'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    const msg = (ids: string[]): RunEventBody => ({ type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: ids.map(id => ({ type: 'tool_use', id, name: 'Read', input: {} })) } } })
+    h.push(a.turnId, ev.started(), msg(['tu_1', 'tu_2']))
+    h.clock.now = T0 + 2 * SEC
+    h.push(a.turnId, { ...ev.success(), timing: { marks: { user: 0, end: 1000 }, sdk: {}, tools: [{ id: 'tu_1', at: 0, ms: 400 }, { id: 'tu_2', at: 0, ms: 4_500 }] } } as RunEventBody)
+    await settle()
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool')).toEqual([
+      { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1400, depth: 1, detail: 'Read' },
+      { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 2000, depth: 1, detail: 'Read' },
+    ])
+  }))
+
+  it('a stopped or failed turn keeps its outcome on its trace and in the chat steps summary', () => inAgent(async h => {
+    await d1Chat('c-out', MEMBER)
+    const stopped = ok(await h.submit('c-out', 'key-out01'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    h.push(stopped.turnId, ev.started(), ev.tool('Read'), ev.checkpoint(1, 'u1', 0))
+    h.core.stop(stopped.turnId, { kind: 'person', memberId: MEMBER })
+    h.push(stopped.turnId, ev.released(null, false))
+    await settle()
+    const failed = ok(await h.submit('c-out', 'key-out02'))
+    await settle()
+    h.push(failed.turnId, ev.started(), ev.failed('sdk_error'), ev.released(null, false))
+    await settle()
+    expect(h.core.readTrace(stopped.turnId, { owner: MEMBER })!.outcome).toBe('stopped')
+    expect(h.core.readTrace(failed.turnId, { owner: MEMBER })!.outcome).toBe('failed')
+    const summaries = h.core.chatSteps('c-out', { owner: MEMBER }, null, 100)
+    expect(summaries[stopped.turnId]?.outcome).toBe('stopped')
+    expect(summaries[failed.turnId]?.outcome).toBe('failed')
   }))
 
   it('migrates a pre-outcome turn_trace table additively and reads old rows without synthetic fields', () => inAgent(async h => {
@@ -401,7 +483,7 @@ describe('route 33: usage (N92)', () => {
     await settle()
     h.clock.now = T0 + 1 * SEC
     h.push(a.turnId, ev.started())
-    const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+    const worst = { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
     const admit = async (id: string) => { void h.core.admitModelCall(a.turnId, id, worst); await settle(); h.core.renewModelCall(a.turnId, id, usage(0, 0, 0)) }
     await admit('c1')
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.usage).toBeUndefined()
@@ -416,7 +498,7 @@ describe('route 33: usage (N92)', () => {
 })
 
 describe('route 33: usage across turns and refused calls (N92)', () => {
-  const worst = { model: 'claude-sonnet-5-5', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
+  const worst = { model: 'claude-sonnet-5-6', inputTokens: 2000, maxTokens: 1000, modifiers: {}, micro: 10_000 }
   const close = async (h: Parameters<Parameters<typeof inAgent>[0]>[0], turnId: string, id: string, u: ReturnType<typeof usage> & { refused?: true }) => {
     void h.core.admitModelCall(turnId, id, worst)
     await settle()
@@ -479,7 +561,7 @@ describe('the runs signal', () => {
     const cap = ok(await h.submit('c4', 'key-sig04'))
     await settle()
     h.usage.extendRefusal = 'cap_reached'
-    void h.core.admitModelCall(cap.turnId, 'c1', { model: 'claude-sonnet-5-5', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
+    void h.core.admitModelCall(cap.turnId, 'c1', { model: 'claude-sonnet-5-6', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
     await settle()
     h.push(cap.turnId, ev.released(null, false))
     ids.push(cap.turnId)
@@ -528,7 +610,7 @@ describe('the runs signal', () => {
       const t = ok(await h.submit(`f${n + 1}`, key()))
       await settle()
       h.usage.extendRefusal = 'held'
-      void h.core.admitModelCall(t.turnId, 'x1', { model: 'claude-sonnet-5-5', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
+      void h.core.admitModelCall(t.turnId, 'x1', { model: 'claude-sonnet-5-6', inputTokens: 1, maxTokens: 1, modifiers: {}, micro: 900_000 })
       await settle()
       h.usage.extendRefusal = null
       h.push(t.turnId, ev.released(null, false))

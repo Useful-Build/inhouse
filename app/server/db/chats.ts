@@ -11,8 +11,10 @@ import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import { savedOfTurnsStmt, turnFileOf } from '../files-io/store.ts'
 import type { TurnFileRow } from '../files-io/store.ts'
+import { placeFrom, placeStmt } from '../slack/place.ts'
+import type { PlaceRow } from '../slack/place.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
-import { JOB_CARRIED_ON_TEXT, isServerTurnSource, serverTurnText } from '../../shared/server-turn-text.ts'
+import { HIDDEN_TURN_SOURCES, JOB_CARRIED_ON_TEXT, isServerTurnSource, serverTurnText } from '../../shared/server-turn-text.ts'
 
 /** A chat's owner and whether it's deleted, or null when there's no such chat. */
 export interface ChatOwner { ownerId: string; deleted: boolean }
@@ -48,6 +50,8 @@ export interface ChatStore {
   get(chatId: string): Promise<ChatRecord | null>
   /** Up to `limit` of one owner's chats, `(last_at_ms DESC, id DESC)` after `after`. */
   list(q: { ownerId: string; deleted: boolean; limit: number; after: ChatKey | null }): Promise<ChatRecord[]>
+  /** Every pinned chat of one owner that isn't deleted, in the list's order. */
+  pinned(ownerId: string): Promise<ChatRecord[]>
   /** Saves the chat unless its id exists (idempotent), then answers the chat with that id, whoever owns it. */
   create(chat: { id: string; title: string }, at: At): Promise<ChatRecord>
   /** The custom title (null: back to the first question's), while the rev is `ifRev`; null when the chat isn't the owner's. */
@@ -77,8 +81,8 @@ export interface ChatStore {
   /**
    * A history page of the owner's chat in one D1 batch (one round): the chat, `size` messages `pos DESC` below `beforePos`
    * when given, the files the page's turns saved and the question cards owed to them (both by a subquery on the same
-   * page, so neither waits for it). Every statement is the owner's only: another person's chat reads as null, with
-   * nothing of it read. `messages` holds each question its turns asked and don't hold yet: a turn that ended before its
+   * page, so neither waits for it). Every statement on the chat is the owner's only: another person's chat reads as null,
+   * with nothing of it read (where a task from Slack is asked is dropped with it). `messages` holds each question its turns asked and don't hold yet: a turn that ended before its
    * question was asked (the part only joins a turn that is still open) shows the card after its last message, as one
    * that held it. `next`: the position of the page's oldest stored row when there are older ones (a card leaves the
    * page's size and cursor the stored rows').
@@ -86,7 +90,7 @@ export interface ChatStore {
   page(chatId: string, ownerId: string, beforePos: number | null, size: number): Promise<ChatPageRead | null>
 }
 
-export interface ChatPageRead { chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; next: number | null }
+export interface ChatPageRead { chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; next: number | null; /** Where a task from Slack is asked (slack/place.ts). */ slack: string | null | undefined }
 
 interface ChatRow {
   id: string; owner_id: string; title: string; custom_title: string | null; pinned: number; deleted_at_ms: number | null
@@ -117,19 +121,22 @@ const record = (r: ChatRow): ChatRecord => ({
 export { JOB_CARRIED_ON_TEXT }
 
 /**
- * A question's resume row shows nothing (its answer is on the question's card): left out in SQL, so a page still holds
- * `limit` rows and the cursor stays right. A row written before the source existed has none and shows as it did.
+ * A question's resume row shows nothing (its answer is on the question's card), nor does a check-back's: left out in
+ * SQL, so a page still holds `limit` rows and the cursor stays right. A row written before the source existed has none
+ * and shows as it did (hence the COALESCE: a NULL source must compare false, never NULL). The names are the shared
+ * list's own constants, never input.
  */
-const SHOWN = "NOT (role = 'user' AND extra_json IS NOT NULL AND json_extract(extra_json, '$.source') IS 'question')"
+const SHOWN = `NOT (role = 'user' AND extra_json IS NOT NULL AND COALESCE(json_extract(extra_json, '$.source'), '') IN (${HIDDEN_TURN_SOURCES.map(s => `'${s}'`).join(', ')}))`
 
 /**
  * A stored row as the contract's message (`extra_json`: a user message's quote and attachments, an agent part's
- * trace). An attachment shows by its name, with the generic file icon (as the demo engine projects it).
+ * trace). An attachment shows by its name, with the generic file icon (as the demo engine projects it), and keeps its
+ * file id, so the question can be asked again with it.
  */
 function message(r: MessageRow): StoredMessage {
   const where = { turnId: r.turn_id, runId: r.run_id, pos: r.pos, at: instant(r.at_ms) }
   const extra = (r.extra_json === null ? {} : JSON.parse(r.extra_json)) as {
-    quote?: string; attachments?: { name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
+    quote?: string; attachments?: { fileId: string; name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
     outcome?: 'stopped' | 'interrupted'; source?: string; refused?: { name: string; reason: FileRefusalReason }; leftOut?: string[]
   }
   // A turn the server wrote (a job continuation, an action resume): the server's own note, never the
@@ -142,7 +149,7 @@ function message(r: MessageRow): StoredMessage {
   if (r.role === 'user') {
     return {
       id: r.id, role: 'user', text: r.text, ...(extra.quote === undefined ? {} : { quote: extra.quote }),
-      ...(extra.attachments?.length ? { atts: extra.attachments.map(a => ({ name: a.name, meta: '', icon: 'description' })) } : {}), ...where,
+      ...(extra.attachments?.length ? { atts: extra.attachments.map(a => ({ name: a.name, meta: '', icon: 'description', fileId: a.fileId })) } : {}), ...where,
     }
   }
   if (r.role === 'agent') {
@@ -195,6 +202,11 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
       if (q.after) { where.push('(last_at_ms < ? OR (last_at_ms = ? AND id < ?))'); params.push(q.after.atMs, q.after.atMs, q.after.id) }
       const rows = await all<ChatRow>(db, stmt(
         `SELECT ${CHAT_COLUMNS} FROM chats WHERE ${where.join(' AND ')} ORDER BY last_at_ms DESC, id DESC LIMIT ?`, ...params, q.limit))
+      return rows.map(record)
+    },
+    async pinned(ownerId) {
+      const rows = await all<ChatRow>(db, stmt(
+        `SELECT ${CHAT_COLUMNS} FROM chats WHERE owner_id = ? AND deleted_at_ms IS NULL AND pinned = 1 ORDER BY last_at_ms DESC, id DESC`, ownerId))
       return rows.map(record)
     },
     async create(chat, at) {
@@ -259,7 +271,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
         chatId, chatId, ownerId, ...(beforePos === null ? [] : [beforePos]), n)
       const pageRows = rows(size)
       const turns = stmt(`SELECT turn_id FROM (${pageRows.sql})`, ...pageRows.params)
-      const [chatRes, msgRes, owedRes, fileRes] = await runBatch(db, [
+      const [chatRes, msgRes, owedRes, fileRes, placeRes] = await runBatch(db, [
         stmt(`SELECT ${CHAT_COLUMNS} FROM chats WHERE id = ? AND owner_id = ?`, chatId, ownerId),
         rows(size + 1),
         stmt(
@@ -268,6 +280,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
               AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND json_extract(m.part_json, '$.type') = 'question')
             ORDER BY q.created_at_ms, q.id`, chatId, ...turns.params),
         savedOfTurnsStmt(chatId, turns),
+        placeStmt(chatId),
       ])
       const chat = (chatRes.results as unknown as ChatRow[])[0]
       if (!chat) return null
@@ -286,7 +299,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
           pos: anchor.pos, at: anchor.at, ...(anchor.role === 'agent' && anchor.model !== undefined ? { model: anchor.model } : {}),
         })
       }
-      return { chat: record(chat), messages: out, files: (fileRes.results as TurnFileRow[]).map(turnFileOf), next: stored.length > size ? page.at(-1)!.pos : null }
+      return { chat: record(chat), messages: out, files: (fileRes.results as TurnFileRow[]).map(turnFileOf), next: stored.length > size ? page.at(-1)!.pos : null, slack: placeFrom((placeRes.results as unknown as PlaceRow[])[0]) }
     },
   }
 }

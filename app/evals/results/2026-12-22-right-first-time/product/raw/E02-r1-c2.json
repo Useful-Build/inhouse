@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No, you're out of office every Friday afternoon, including this one, December 25",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6049,
+   "cacheReadTokens": 45499,
+   "outputTokens": 313,
+   "cacheCreation1hTokens": 6049
+  },
+  "turnId": "t_zhk9Y2uUy7N9N7GAl2Bm0A",
+  "askedAs": "eval-50983913889-1-e02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6049,
+   "cacheReadTokens": 45499,
+   "outputTokens": 313,
+   "cacheCreation1hTokens": 6049
+  },
+  "costUsd": 0.035,
+  "answer": "No, you're out of office every Friday afternoon, including this one, December 25",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "550ade44b1e039344139822e205f624df2b3fd906415fa7455f4bac66f60ec3a",
+    "inputExcerpt": "{\"query\":\"Friday holiday Christmas time off availability schedule December\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "e119f5c31a886d402158a8d29b2d5a444fa33fc7409b1b0bb83bb81f9a02cfac",
+    "inputExcerpt": "{\"query\":\"Friday holiday Christmas off leave \\\"25th\\\" away\"}"
+   }
+  ]
+ }
+}

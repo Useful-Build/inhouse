@@ -17,10 +17,10 @@ export function staleAfter(names: readonly string[]): LiveRead[] {
 
 /** The pages listening for stale lists. */
 export class ChangeListeners {
-  private byList = new Map<LiveRead, Set<() => void>>()
+  private byList = new Map<LiveRead, Set<(chats?: readonly string[]) => void>>()
 
   /** Calls `listener` when any of `lists` is stale. Returns the stop. */
-  on(lists: readonly LiveRead[], listener: () => void): () => void {
+  on(lists: readonly LiveRead[], listener: (chats?: readonly string[]) => void): () => void {
     for (const l of lists) {
       const set = this.byList.get(l) ?? new Set()
       set.add(listener)
@@ -29,11 +29,11 @@ export class ChangeListeners {
     return () => { for (const l of lists) this.byList.get(l)?.delete(listener) }
   }
 
-  /** Tells each listener of a stale list once, however many of its lists are stale. */
-  tell(stale: readonly LiveRead[]): void {
-    const told = new Set<() => void>()
+  /** Tells each listener of a stale list once, however many of its lists are stale, with the chats the notice named (none: absent). */
+  tell(stale: readonly LiveRead[], chats?: readonly string[]): void {
+    const told = new Set<(chats?: readonly string[]) => void>()
     for (const l of stale) for (const listener of this.byList.get(l) ?? []) told.add(listener)
-    for (const listener of told) listener()
+    for (const listener of told) listener(chats)
   }
 }
 

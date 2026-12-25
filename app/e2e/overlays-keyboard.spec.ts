@@ -7,6 +7,7 @@
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
+import { openDraft } from './support/approvals.js'
 
 const seeded = new WeakSet<Page>()
 async function open(page: Page, fx: Fx, hash: string, ready: string) {
@@ -85,6 +86,8 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Team settings' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: 'Activity' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Usage' })).toBeFocused()
   // The separator is skipped.
   await page.keyboard.press('ArrowDown')
@@ -121,11 +124,13 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
 })
 
 test('Dark, by keyboard: the problem panel, the trace window, a file viewer and a confirm question open and give focus back', async ({ fx, page }) => {
-  // The review window, from a Today card's title (a finding's, since #726): opened with focus on itself.
-  await open(page, fx, '#/today', 'Good morning, Sam.')
-  const review = page.getByRole('article').filter({ hasText: 'Ridge 30L Pack runs out in 9 days' }).getByRole('button', { name: 'Ridge 30L Pack runs out in 9 days', exact: true })
+  // The review window, from a drafted fix's About row on Approvals (Today's cards turn over in place instead):
+  // opened with focus on itself.
+  const payout = 'Amazon paid out $1,240 less than expected'
+  await open(page, fx, '#/approvals', payout)
+  const review = (await openDraft(page, payout)).locator('[data-about]')
   await press(review)
-  const panel = page.getByRole('dialog', { name: 'Ridge 30L Pack runs out in 9 days' })
+  const panel = page.getByRole('dialog').filter({ has: page.getByRole('heading', { level: 2, name: payout }) })
   await opensQuiet(page, panel)
   await attach(page, 'problem-panel')
   await escapeTo(page, panel, review)
@@ -224,25 +229,37 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
     await press(page.getByRole('menuitem', { name: 'Help and guides' }))
     await expect(help).toBeFocused()
   }
-  // Let the lazy Help window load with its timers running before exercising F6 on a paused clock.
+  // Let the lazy Help window and Routines load with their timers running before exercising F6 on a paused clock.
   await openHelp()
   await escapeTo(page, help, account(page))
+  const go = async (hash: string, ready: Locator) => {
+    await page.evaluate(h => { location.hash = h }, hash)
+    await expect(ready).toBeVisible()
+  }
+  const routines = page.getByRole('heading', { level: 1, name: 'Routines' })
+  const today = page.getByRole('heading', { level: 1, name: /^Good morning, Sam\./ })
+  await go('#/routines', routines)
+  await go('#/today', today)
 
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
   try {
     const toasts = page.locator('[data-toast-stack] [data-toast]')
     const newestUndo = () => toasts.last().getByRole('button', { name: 'Undo', exact: true })
-    /** A toast with Undo, from a Today card's Snooze. */
-    async function snooze(title: string) {
-      await page.getByRole('article').filter({ hasText: title }).getByRole('button', { name: 'More' }).click()
-      await page.getByRole('menuitem', { name: 'Snooze until tomorrow' }).click()
-      await expect(page.getByRole('menu')).toHaveCount(0)
+    /** A toast with Undo, from deleting a routine; then back to Today, whose composer is the focused control below.
+     * Today's ring sets cards aside with an inline Undo, not a toast. */
+    async function undoToast(name: string) {
+      await go('#/routines', routines)
+      await page.getByRole('button', { name: `Actions for ${name}` }).click()
+      await page.getByRole('menu', { name: 'Routine actions' }).getByRole('menuitem', { name: 'Delete' }).click()
+      await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Delete', exact: true }).click()
+      await expect(toasts.filter({ hasText: `Deleted ${name}` })).toHaveCount(1)
+      await go('#/today', today)
     }
 
     // F6 from a focused control on the page, then Escape: focus is back on it, and Escape closed nothing.
-    await snooze('PO-1187 from Kestrel is 6 days late')
-    // 4 of its 7 seconds go by first, so a toast that F6 remounted (its countdown started again) would outlast the check below.
-    await page.clock.runFor(4000)
+    await undoToast('Monday reorder list')
+    // 3 of its 6 seconds go by first, so a toast that F6 remounted (its countdown started again) would outlast the check below.
+    await page.clock.runFor(3000)
     const composer = page.getByRole('textbox', { name: 'Ask Inhouse' })
     await composer.focus()
     await page.keyboard.press('F6')
@@ -256,7 +273,7 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
     await expect(toasts).toHaveCount(0)
 
     // F6 again goes back too. No trap: after F6 a click elsewhere just works, and the toast times out after it.
-    await snooze('Trail Shell Jacket (M, Olive) is oversold by 5')
+    await undoToast('Amazon payout check')
     await composer.focus()
     await page.keyboard.press('F6')
     await expect(newestUndo()).toBeFocused()
@@ -269,11 +286,11 @@ test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothin
     await expect(composer).toBeFocused()
     await page.keyboard.type('still typing')
     await expect(composer).toHaveValue('still typing')
-    await page.clock.runFor(7500)
+    await page.clock.runFor(6500)
     await expect(toasts).toHaveCount(0)
 
     // Over a modal (a window, a sheet) F6 does nothing: focus stays in it, and the toast is still there with its Undo.
-    await snooze('Ridge 30L Pack runs out in 9 days')
+    await undoToast('Weekly numbers report')
     await expect(newestUndo()).toBeVisible()
     await openHelp()
     await page.keyboard.press('F6')

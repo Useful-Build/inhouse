@@ -2,12 +2,14 @@
 // The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server. On the real client
 // an attachment's download answers 404 until the composer's upload is wired to route 39 (the upload PR).
 // A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, a deck's PDF preview,
-// Markdown, JSON or text); a picture it saves shows under the answer and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
+// Markdown, JSON or text); a picture or a video it saves shows under the answer and opens in the media viewer. The demo's
+// answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
 import { readFileSync } from 'node:fs'
 import { test as plainTest } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { HTML_PREVIEW_LINKS } from '../shared/files/safe-markup.js'
 import { expect, fxFor, test } from './support/fx.js'
+import { sendFromToday } from './support/today-ask.js'
 
 test('Download: a sent attachment has a Download button that saves a file named like the chip', async ({ page }) => {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -80,33 +82,135 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   const figureBox = (await figure.boundingBox())!
   const rowBox = (await figure.locator('..').boundingBox())!
   expect(Math.abs(figureBox.width - rowBox.width)).toBeLessThanOrEqual(1)
-  // It opens large in a window, fitted at first; Actual size shows its own pixels, the window scrolling it.
-  await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
+  // It opens large in the viewer: the whole picture, as large as the window allows.
+  const enlarge = log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' })
+  await enlarge.click()
   const large = page.getByRole('dialog', { name: 'Image: refunds-by-product.svg' })
   const picture = large.getByRole('img', { name: 'refunds-by-product.svg' })
   await expect(picture).toBeVisible()
-  const zoom = large.getByRole('radiogroup', { name: 'Zoom' })
-  await expect(zoom.getByRole('radio', { name: 'Fit' })).toHaveAttribute('aria-checked', 'true')
-  const room = large.locator('[data-image-zoom]')
-  await expect(room).toHaveAttribute('data-image-zoom', 'fit')
-  const roomBox = (await room.boundingBox())!
-  const fitted = (await picture.boundingBox())!
-  expect(fitted.height).toBeLessThanOrEqual(roomBox.height)
-  expect(fitted.width).toBeLessThanOrEqual(roomBox.width)
-  await zoom.getByRole('radio', { name: 'Actual size' }).click()
-  await expect(room).toHaveAttribute('data-image-zoom', 'actual')
-  // The demo's SVG has only a viewBox (640 x 400): that's its actual size, not the browser's stand-in for it.
-  await expect.poll(async () => Math.round((await picture.boundingBox())!.width)).toBe(640)
-  expect(Math.round((await picture.boundingBox())!.height)).toBe(400)
-  await expect(large.getByRole('button', { name: 'Download refunds-by-product.svg' })).toBeVisible()
-  // Escape closes it, and so does a click outside.
+  const view = page.viewportSize()!
+  const boxOf = async () => (await picture.boundingBox())!
+  // The demo's SVG has only a viewBox (640 x 400): the viewer draws that shape, not the browser's stand-in for it (2 to 1).
+  await expect.poll(async () => { const b = await boxOf(); return Math.round((b.width / b.height) * 100) / 100 }).toBe(1.6)
+  const fitted = await boxOf()
+  expect(fitted.width).toBeLessThanOrEqual(view.width)
+  expect(fitted.height).toBeLessThanOrEqual(view.height)
+  expect(Math.max(fitted.width / view.width, fitted.height / view.height), 'the picture fills the window on one side').toBeGreaterThan(0.85)
+  // Zoom out has nowhere to go at first. Zoom in makes the picture larger than it was fitted, and Zoom out brings it back.
+  const zoomIn = large.getByRole('button', { name: 'Zoom in' })
+  const zoomOut = large.getByRole('button', { name: 'Zoom out' })
+  await expect(zoomOut).toBeDisabled()
+  await zoomIn.click()
+  await expect.poll(async () => (await boxOf()).width).toBeGreaterThan(fitted.width * 1.5)
+  await zoomOut.click()
+  await expect.poll(async () => Math.abs((await boxOf()).width - fitted.width)).toBeLessThan(1)
+  await expect(zoomOut).toBeDisabled()
+  // Download saves the file from the viewer, which stays open.
+  const [saved] = await Promise.all([page.waitForEvent('download'), large.getByRole('button', { name: 'Download refunds-by-product.svg' }).click()])
+  expect(saved.suggestedFilename()).toBe('refunds-by-product.svg')
+  await expect(picture).toBeVisible()
+  // Escape closes it alone (the panel beside the chat stays), and focus goes back to the picture that opened it.
   await page.keyboard.press('Escape')
   await expect(large).toHaveCount(0)
   await expect(sheet).toBeVisible()
-  await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
-  await expect(large).toBeVisible()
+  await expect(enlarge).toBeFocused()
+  // A click outside the picture closes it too, and so does its Close button.
+  await enlarge.click()
+  await expect(picture).toBeVisible()
   await page.mouse.click(8, 8)
   await expect(large).toHaveCount(0)
+  await expect(enlarge).toBeFocused()
+  await enlarge.click()
+  await large.getByRole('button', { name: 'Close' }).click()
+  await expect(large).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+})
+
+test('Media: a picture and a video the agent saves show under the answer; the video plays in place, and one viewer pages through them', async ({ page }) => {
+  await ask(page, 'Make product shots of the Trail Shell Jacket')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log).toContainText('I had Brightframe make a product shot of the Trail Shell Jacket')
+  // The project's own link in that tool is a link: a new tab, no referrer, its host after the label.
+  const link = log.locator('[data-tool-link]')
+  await expect(link).toHaveCount(1)
+  await expect(link).toHaveAttribute('href', 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+  await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer')
+  await expect(link).toContainText('Trail Shell Jacket launch')
+  await expect(log.locator('[data-tool-link-host="app.brightframe.example"]')).toHaveCount(1)
+  // Each file keeps its card, with Download; a video never opens in the side panel.
+  const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
+  await expect(card('brightframe-81f17b6dcb.png')).toContainText('PNG image · 67 KB')
+  await expect(card('brightframe-455835fc45.mp4')).toContainText('MP4 video · 82 KB')
+  await expect(card('brightframe-c05b82409c.webm')).toContainText('WebM video · 57 KB')
+  await expect(log.getByRole('button', { name: /^Open brightframe-/ })).toHaveCount(0)
+  await expect(page.locator('[data-side-panel]')).toHaveCount(0)
+
+  // The WebM clip plays in place with the browser's own controls. It asks for its opening only, on a real first frame.
+  // Its player mounts only once its card is near the screen (FileChip's `useNear`), so the card comes into view first.
+  await log.locator('[data-output-figure]').filter({ hasText: 'brightframe-c05b82409c.webm' }).scrollIntoViewIfNeeded()
+  const clip = log.locator('[data-output-video][aria-label="brightframe-c05b82409c.webm"]')
+  await clip.scrollIntoViewIfNeeded()
+  await expect(clip).toHaveAttribute('preload', 'metadata')
+  await expect(clip).toHaveAttribute('src', /\/library\/trail-shell-jacket-colours\.webm#t=0\.001$/)
+  await expect(clip).toHaveJSProperty('controls', true)
+  await expect(clip).toHaveJSProperty('playsInline', true)
+  await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight, Math.round(v.duration)])).toEqual([720, 900, 6])
+  await clip.evaluate(async (v: HTMLVideoElement) => { v.muted = true; await v.play() })
+  await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
+  expect(await clip.evaluate((v: HTMLVideoElement) => v.error?.message ?? null)).toBeNull()
+
+  // The MP4 has a card of its own where this browser plays H.264; in a build without it the card is left out, and its
+  // file card above stays.
+  const h264 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4d401f"') !== '')
+  const mp4 = log.locator('[data-output-figure]').filter({ has: page.locator('[aria-label="brightframe-455835fc45.mp4"]') })
+  await log.locator('[data-output-image]').scrollIntoViewIfNeeded()
+  await expect(mp4).toHaveCount(h264 ? 1 : 0)
+  await expect(log.locator('[data-output-figure]')).toHaveCount(h264 ? 3 : 2)
+  // Where it has a card, the browser has read the clip's size and length and found nothing wrong with it.
+  if (h264) await expect.poll(() => mp4.locator('video').evaluate((v: HTMLVideoElement) => v.error === null && v.readyState >= 1)).toBe(true)
+
+  // Enlarge stops the card and opens the viewer on the clip, asking for it from the second the card had reached. (The
+  // demo's files come from static assets, which answer no byte range, so the seek itself is the file routes' to prove.)
+  const enlarge = log.getByRole('button', { name: 'Enlarge brightframe-c05b82409c.webm' })
+  await enlarge.click()
+  expect(await clip.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  const reached = await clip.evaluate((v: HTMLVideoElement) => v.currentTime)
+  expect(reached).toBeGreaterThan(0.2)
+  const viewer = page.getByRole('dialog', { name: /^(Image|Video): brightframe-/ })
+  await expect(viewer).toHaveAttribute('aria-label', 'Video: brightframe-c05b82409c.webm')
+  // The viewer keeps the slides beside the one it shows, so the clip is told by its type.
+  const big = viewer.locator('video').filter({ has: page.locator('source[type="video/webm"]') })
+  await expect(big).toBeVisible()
+  await expect(big).toHaveJSProperty('controls', true)
+  await expect(big.locator('source')).toHaveAttribute('type', 'video/webm')
+  await expect(big.locator('source')).toHaveAttribute('src', `/library/trail-shell-jacket-colours.webm#t=${reached}`)
+  // A video has nothing to zoom.
+  await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeDisabled()
+
+  // Previous pages back to the picture (past the MP4, where there is one); the window says which file it shows.
+  if (h264) {
+    await viewer.getByRole('button', { name: 'Previous' }).click()
+    await expect(viewer).toHaveAttribute('aria-label', 'Video: brightframe-455835fc45.mp4')
+  }
+  await viewer.getByRole('button', { name: 'Previous' }).click()
+  await expect(viewer).toHaveAttribute('aria-label', 'Image: brightframe-81f17b6dcb.png')
+  await expect(viewer.getByRole('img', { name: 'brightframe-81f17b6dcb.png' })).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Download brightframe-81f17b6dcb.png' })).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Previous' })).toBeDisabled()
+  await expect(viewer.getByRole('button', { name: 'Zoom in' })).toBeEnabled()
+  // The Right arrow pages forward again.
+  await page.keyboard.press('ArrowRight')
+  await expect(viewer).not.toHaveAttribute('aria-label', 'Image: brightframe-81f17b6dcb.png')
+  await page.screenshot({ path: test.info().outputPath('media-viewer-video.png') })
+
+  // A click outside the video closes the viewer; focus goes back to the Enlarge that opened it. While a slide still
+  // moves in, the one leaving is inert and the edge takes no click, so the click waits for the slide to be there.
+  await expect.poll(() => page.evaluate(() => document.elementFromPoint(8, 8)?.matches('.yarl__slide, .yarl__slide_wrapper') ?? false)).toBe(true)
+  await page.mouse.click(8, 8)
+  await expect(viewer).toHaveCount(0)
+  await expect(enlarge).toBeFocused()
 })
 
 test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in their own view, from the app alone', async ({ page }) => {
@@ -142,10 +246,19 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
   await expect(pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' })).toContainText('Weekly numbers')
   await expect(pdf.locator('[data-pdf-page="1"] canvas')).toBeVisible()
-  await expect(pdf.locator('[data-panel-note]')).toHaveText('2 pages')
+  // The footer steps through the pages, and follows a scroll the reader makes.
+  const pages = pdf.getByRole('group', { name: 'Pages', exact: true })
+  await expect(pages).toContainText('Page 1 of 2')
+  await expect(pages.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  await pages.getByRole('button', { name: 'Next page' }).click()
+  await expect(pages).toContainText('Page 2 of 2')
+  await expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled()
   const second = pdf.getByRole('group', { name: 'Page 2 of weekly-summary.pdf' })
-  await second.scrollIntoViewIfNeeded()
+  await expect(second).toBeInViewport()
   await expect(second).toContainText('By product')
+  await pdf.locator('[data-pdf-view]').hover()
+  await page.mouse.wheel(0, -5000)
+  await expect(pages).toContainText('Page 1 of 2')
   await page.screenshot({ path: test.info().outputPath('side-panel-pdf.png') })
   // PDF.js's data files are the app's own, copied at build (the address would otherwise answer the app's page).
   const font = await page.request.get('/pdfjs/standard_fonts/LiberationSans-Regular.ttf')
@@ -193,7 +306,21 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
   await expect(panel.locator('[data-pdf-page]')).toHaveCount(6)
-  await expect(panel.locator('[data-panel-note]')).toHaveText('6 pages')
+  // Next reaches the last slide, though the last few share one screen, and Previous comes back one at a time.
+  const slides = panel.getByRole('group', { name: 'Pages', exact: true })
+  for (const n of [1, 2, 3, 4, 5]) {
+    await expect(slides).toContainText(`Page ${n} of 6`)
+    await slides.getByRole('button', { name: 'Next page' }).click()
+  }
+  await expect(slides).toContainText('Page 6 of 6')
+  await slides.getByRole('button', { name: 'Previous page' }).click()
+  await expect(slides).toContainText('Page 5 of 6')
+  // At another width the slides are redrawn; the one stepped to stays in view.
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect(panel.getByRole('group', { name: 'Page 5 of weekly-numbers.pptx' })).toBeInViewport({ ratio: 0.5 })
+  await expect(slides).toContainText('Page 5 of 6')
+  await panel.getByRole('button', { name: 'Exit full screen' }).click()
+  await expect(panel.getByRole('group', { name: 'Page 5 of weekly-numbers.pptx' })).toBeInViewport({ ratio: 0.5 })
   await page.screenshot({ path: test.info().outputPath('side-panel-slides.png') })
   const last = panel.getByRole('group', { name: 'Page 6 of weekly-numbers.pptx' })
   await last.scrollIntoViewIfNeeded()
@@ -270,18 +397,19 @@ test('Side panel: a split beside the chat, edge to edge; its edge drags (over th
   await expect(handle).toHaveAttribute('aria-controls', 'page-pane')
   await expect(handle).toHaveAttribute('aria-valuenow', /^\d+(\.\d+)?$/)
   const width = async () => Math.round((await panel.boundingBox())!.width)
-  // It opens at 640px the first time.
-  expect(await width()).toBe(640)
+  // The first time it opens at 65% of the room beside the 252px sidebar, so the file is wider than the chat.
+  expect(await width()).toBe(772)
+  expect(Math.round(at.width)).toBeGreaterThan(Math.round(col.width))
 
-  // Dragged 120px left it widens by 120px; then 200px right, across the page in the frame, it narrows by 200px.
+  // Dragged 30px left it widens; then 110px right, across the page in the frame, it narrows.
   const h = (await handle.boundingBox())!
   const x = h.x + h.width / 2, y = h.y + h.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
-  await page.mouse.move(x - 120, y, { steps: 5 })
+  await page.mouse.move(x - 30, y, { steps: 5 })
   await page.mouse.move(x + 80, y, { steps: 8 })
   await page.mouse.up()
-  await expect.poll(width).toBe(560)
+  await expect.poll(width).toBe(692)
   // The chat keeps its least width: a drag far left stops with 380px left for it.
   const h2 = (await handle.boundingBox())!
   await page.mouse.move(h2.x + h2.width / 2, y)
@@ -381,7 +509,7 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(field).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
-  // On the next visit, with room for the split, it opens at the width it was kept at (640 at first), not one from the narrow
+  // On the next visit, with room for the split, it opens at its share of the room (no width was ever chosen), not one from the narrow
   // window, as far as the room allows: the sidebar keeps the 292px it was kept at above (252 and one step of 40), so the
   // panel gives way first and takes the rest beside the chat's 380px, less the handle's hairline. (Within one visit the
   // split remembers the pane's own last size.)
@@ -391,7 +519,7 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await field.fill("Make a dashboard of this week's numbers")
   await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
-  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(Math.min(640, 1280 - 292 - 380 - 1))
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(1280 - 292 - 380 - 1)
   expect(Math.round((await page.locator('#sidebar-pane').boundingBox())!.width)).toBe(292)
 })
 
@@ -403,7 +531,7 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
   const width = async (sel: string) => Math.round((await page.locator(sel).boundingBox())!.width)
   // The sidebar at its own 252px (not squeezed to the 62px rail with its labels cut), the chat at its least 380px, and the
-  // panel taking the rest (1100 - 252 - 380, less the handle's hairline) instead of its 640px default.
+  // panel taking the rest (1100 - 252 - 380, less the handle's hairline) instead of its 65% share.
   const fits = async () => {
     await expect.poll(() => width('#sidebar-pane')).toBe(252)
     expect(await width('[data-page-column]')).toBeGreaterThanOrEqual(380)
@@ -414,7 +542,7 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
   const panelWidth = async () => Math.round((await panel.boundingBox())!.width)
   // Drags on the sidebar's handle (24px narrower and back, then 40px wider and back) keep the sidebar's width and leave the
-  // panel's kept 640px alone: the panel's fitted width here is not what the person chose, and widening the sidebar past the
+  // panel's own width alone: the panel's fitted width here is not what the person chose, and widening the sidebar past the
   // chat's least carries on into the panel, narrowing it, which isn't a width the person chose for the panel either.
   const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
   let x = edge.x + edge.width / 2
@@ -428,17 +556,16 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
     if (dx === 40) await expect.poll(panelWidth).toBeLessThan(468)
   }
   await expect.poll(() => width('#sidebar-pane')).toBe(252)
-  // Wider, the panel takes back its kept 640px (it gave room only for the smaller window), within the handle's hairline.
+  // Wider, the panel takes its 65% share again (it gave room only for the smaller window), within the handle's hairline.
   await page.setViewportSize({ width: 1440, height: 800 })
-  await expect.poll(panelWidth).toBeGreaterThanOrEqual(638)
-  expect(await panelWidth()).toBeLessThanOrEqual(642)
+  await expect.poll(panelWidth).toBeGreaterThanOrEqual(770)
+  expect(await panelWidth()).toBeLessThanOrEqual(774)
   expect(await width('#sidebar-pane')).toBe(252)
-  // Then widened by hand past what 1100px holds beside the sidebar (two steps of a twentieth of the window, 784px: more
-  // would pass the 808px the chat's least leaves, and the split takes that from the sidebar), and back to 1100px: the
-  // narrowing window takes its room from the panel again, not the sidebar.
+  // Then sized by hand (a step of a twentieth of the window, 700px: still more than 1100px holds beside the sidebar), and
+  // back to 1100px: the narrowing window takes its room from the panel again, not the sidebar.
   await page.getByRole('separator', { name: 'Resize panel' }).focus()
-  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft')
-  await expect.poll(panelWidth).toBeGreaterThan(640)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => Math.abs(await panelWidth() - 700)).toBeLessThanOrEqual(2)
   expect(await width('#sidebar-pane')).toBe(252)
   await page.setViewportSize({ width: 1100, height: 800 })
   await fits()
@@ -495,8 +622,11 @@ test('Chat title: while the short title is being made the bar and the row draw a
   await page.goto('/?demo#/today')
   const question = 'Create for me a nice dashboard about this week\'s numbers, by channel and by product'
   const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
-  await field.fill(question)
-  await page.locator('[data-composer] [data-composer-send]').click()
+  // The send opens the task it starts.
+  await sendFromToday(page, async () => {
+    await field.fill(question)
+    await page.locator('[data-composer] [data-composer-send]').click()
+  })
   const title = page.locator('[data-topbar-title]')
   const recent = page.getByRole('group', { name: 'Recent tasks' })
   // The answer is still coming: a bar where the title goes (its words only for a screen reader), in the bar and the row.

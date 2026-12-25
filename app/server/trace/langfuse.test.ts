@@ -36,9 +36,9 @@ const span = (over: Partial<TraceSpan> = {}): TraceSpan =>
 const generation: TraceSpan = {
   ...span(),
   key: 'gen-1',
-  name: 'chat claude-sonnet-5-5',
+  name: 'chat claude-sonnet-5-6',
   type: 'generation',
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   usage: { input: 1200, output: 340, cacheRead: 9000, cacheWrite: 450 },
   costUsd: 0.0123,
   input: [{ role: 'user', content: 'How many returns this week?' }],
@@ -86,7 +86,7 @@ describe('toOtlpJson', () => {
     const [s] = await build([generation])
     const a = attrs(s!)
     expect(a['langfuse.observation.type']).toBe('generation')
-    expect(a['gen_ai.request.model']).toBe('claude-sonnet-5-5')
+    expect(a['gen_ai.request.model']).toBe('claude-sonnet-5-6')
     // Inclusive of cache, as Langfuse expects: 1200 + 9000 + 450.
     expect(a['gen_ai.usage.input_tokens']).toBe('10650')
     expect(a['gen_ai.usage.output_tokens']).toBe('340')

@@ -7,23 +7,33 @@ import { AIRTABLE_MANIFEST } from './airtable'
 import { CANVA_MANIFEST } from './canva'
 import { CUSTOMERIO_MANIFEST } from './customerio'
 import { GORGIAS_MANIFEST } from './gorgias'
+import { HIGGSFIELD_MANIFEST } from './higgsfield'
 import { INTERCOM_MANIFEST } from './intercom'
 import { KLAVIYO_MANIFEST } from './klaviyo'
 import { LINEAR_MANIFEST } from './linear'
+import { LOOPRETURNS_MANIFEST } from './loopreturns'
 import { MAILCHIMP_MANIFEST } from './mailchimp'
 import { NOTION_MANIFEST } from './notion'
 import { PAYPAL_MANIFEST } from './paypal'
+import { SHIPBOB_MANIFEST } from './shipbob'
 import { SLACK_MANIFEST } from './slack'
 import { SQUARE_MANIFEST } from './square'
 import { STRIPE_MANIFEST } from './stripe'
+import { TRIPLEWHALE_MANIFEST } from './triplewhale'
+import { toolLinkKeys } from '../../../../shared/protocol/tool-links.ts'
+import type { ToolSpend } from '../../../../shared/spend.ts'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
-/** The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order. */
+/**
+ * The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order.
+ */
 export const MANIFESTS: readonly McpManifest[] = [
   SLACK_MANIFEST,
   KLAVIYO_MANIFEST, NOTION_MANIFEST, LINEAR_MANIFEST, AIRTABLE_MANIFEST, XERO_MANIFEST, CANVA_MANIFEST, MAILCHIMP_MANIFEST,
   GORGIAS_MANIFEST, STRIPE_MANIFEST, PAYPAL_MANIFEST, INTERCOM_MANIFEST, CUSTOMERIO_MANIFEST, SQUARE_MANIFEST,
+  SHIPBOB_MANIFEST, LOOPRETURNS_MANIFEST, TRIPLEWHALE_MANIFEST,
+  HIGGSFIELD_MANIFEST,
 ]
 
 /**
@@ -64,11 +74,28 @@ export function hiddenTools(m: McpManifest | null, policies: readonly string[]):
   return new Set(m.hidden.filter(n => !shown.has(n)))
 }
 
+/** The review's word on a tool that spends the account's balance, or null. */
+export const spendOf = (m: McpManifest | null, tool: string): ToolSpend | null =>
+  m !== null && m.spends !== undefined && Object.hasOwn(m.spends, tool) ? m.spends[tool]! : null
+
 /** The scopes a sign-in asks (the manifest's, plus each enabled policy's, sorted, once each), or null: the server's word. */
 export function scopesOf(m: McpManifest | null, policies: readonly string[]): string[] | null {
   if (m === null || m.scopes === undefined) return null
   const extra = policies.flatMap(p => (m.policies !== undefined && Object.hasOwn(m.policies, p) ? m.policies[p]!.scopes : []))
   return [...new Set([...m.scopes, ...extra])].sort()
+}
+
+/**
+ * The tool links among an answer's whole-value addresses (result-urls.ts): the first `TOOL_LINKS_MAX` that keep the
+ * link rule on one of the manifest's `linkHosts`. A server with no manifest, or one that names no host, has none. The
+ * endpoint's own host is never one, whatever an entry covers: a `*.` entry for tenants' subdomains would otherwise take
+ * in the server that hands out sign-in consent. A `mediaHosts` address is never one either: it is a signed storage link,
+ * which the product saves as a file and never shows.
+ */
+export function toolLinksOf(m: McpManifest | null, urls: readonly string[]): string[] {
+  if (m === null || m.linkHosts === undefined || urls.length === 0) return []
+  const never = [new URL(m.endpoint).hostname, ...(m.mediaHosts ?? [])]
+  return toolLinkKeys(urls.filter(u => !URL.canParse(u) || !never.includes(new URL(u).hostname)), m.linkHosts)
 }
 
 /** True when the reviewed manifest pins OAuth workspace or scopes, so an API key cannot bypass them. */
@@ -85,6 +112,30 @@ export function withFixed(m: McpManifest | null, tool: string, args: Record<stri
   if (fixed === null) return args
   const out: Record<string, unknown> = { ...args }
   for (const [k, v] of Object.entries(fixed)) out[k] = Array.isArray(v) ? [...v] : v
+  return out
+}
+
+/** One string as search words: split at spaces, a quoted phrase kept whole. */
+const wordsOf = (text: string): string[] => text.match(/"[^"]*"|\S+/g) ?? []
+
+/**
+ * A call's arguments with the tool's `words` argument in the shape its schema declares: `query` renamed to it, and one
+ * string made a list. Untouched unless that schema declares a list there and no `query`; a call sending both keeps both,
+ * so `argRefusal` still refuses it.
+ */
+export function withWords(m: McpManifest | null, tool: string, args: Record<string, unknown>, schema: Record<string, unknown>): Record<string, unknown> {
+  if (m === null || m.words === undefined || !Object.hasOwn(m.words, tool)) return args
+  const name = m.words[tool]!
+  const declared = isObject(schema.properties) ? schema.properties : {}
+  const arg = Object.hasOwn(declared, name) ? declared[name] : undefined
+  if (!isObject(arg) || arg.type !== 'array' || Object.hasOwn(declared, 'query')) return args
+  const out: Record<string, unknown> = { ...args }
+  if (Object.hasOwn(out, 'query') && !Object.hasOwn(out, name)) {
+    out[name] = out.query
+    delete out.query
+  }
+  const value = out[name]
+  if (typeof value === 'string') out[name] = wordsOf(value)
   return out
 }
 

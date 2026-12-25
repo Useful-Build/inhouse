@@ -1,15 +1,22 @@
 // The file viewer: a preview on the left, what it is and where it came from on the right.
+import { Suspense, lazy, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { LibraryFile, LibraryLink, LibraryPlace } from '../../agent'
+import { agent } from '../../agent'
 import { memberFor, userName } from '../../state/derive'
-import { fmtMediaLength, fmtWeekdayTime } from '../../lib/format'
+import { fmtWeekdayTime } from '../../lib/format'
 import { display } from '../../state/display'
+import { panelFileOf } from '../../state/side-panel'
 import { useAgentData, useAgentState, useUi } from '../../state/store'
 import { Avatar, Button, DetailList, Icon, IconButton, Window } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { cn } from '@/lib/utils'
-import { CodeBlock, DocPage, MediaFace, PageFrame, Sheet } from './Previews'
+import { CodeBlock, DocPage, MediaFace, PageFrame, PreviewLoading, Sheet } from './Previews'
 import { OPEN, openSource } from './source'
+import type { LargeMedia } from '../chat/ImageWindow'
+
+/** The chat side panel's views: their own chunks, loaded with the first real file the viewer opens. */
+const PanelView = lazy(() => import('../chat/panel/SidePanel').then(m => ({ default: m.PanelView })))
 
 const TYPE_LABEL: Record<string, string> = {
   PDF: 'PDF document', CSV: 'CSV spreadsheet', XLSX: 'Excel workbook', MD: 'Markdown note', JSON: 'JSON file', SQL: 'SQL query', PY: 'Python script',
@@ -17,25 +24,31 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 
-function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
+export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
+  // A video or a recording plays here with the browser's own controls, from the file's own address (the file routes
+  // answer byte ranges, so it starts and seeks without the whole file). One with no bytes to play shows its still face.
+  if (file.media) {
+    const face = <MediaFace file={file} big />
+    const card = 'overflow-hidden rounded-xl border border-border bg-card'
+    if (!file.src) return <div className={`${card} preview-dim`}>{face}</div>
+    if (file.media === 'video') return <video key={file.src} src={file.src} poster={file.poster} aria-label={file.name} controls playsInline preload="metadata" className="block max-h-viewer-image w-full rounded-lg bg-card" />
+    // A recording keeps its waveform face, with the player under it.
+    return <div className={card}><div className="preview-dim">{face}</div><audio key={file.src} src={file.src} aria-label={file.name} controls preload="metadata" className="block w-full" /></div>
+  }
   if (file.src) return <img src={file.src} alt={file.name} className="block max-h-viewer-image w-full rounded-lg object-contain preview-dim" />
   // Keyed by its address: the next file's page starts from its own placeholder.
   if (file.frame) return <PageFrame key={file.frame} src={file.frame} title={`Preview of ${file.name}`} phone={phone} />
   if (file.doc) return <div className={`mx-auto overflow-hidden rounded-sm shadow-float preview-dim ${phone ? 'w-62.5 max-w-full' : 'w-100 max-w-full'}`}><DocPage doc={file.doc} /></div>
-  if (file.media) {
+  if (file.table) return <Sheet table={file.table} />
+  // The demo keeps no bytes for its Library files, so only a real file opens in the chat side panel's views.
+  const panel = agent.fileDownloadUrl(file.id) === null ? null : panelFileOf(file)
+  if (panel) {
     return (
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="preview-dim"><MediaFace file={file} big /></div>
-        <div className="flex items-center gap-3 px-3.5 py-2.5">
-          <span aria-hidden="true" className="flex size-8 flex-none items-center justify-center rounded-full bg-primary text-primary-foreground"><Icon name="play_arrow" size={19} fill /></span>
-          <span className="text-xs text-foreground-3 tabular-nums">0:00 / {file.durationMs === undefined ? undefined : fmtMediaLength(file.durationMs, display())}</span>
-          <span aria-hidden="true" className="h-1 flex-1 rounded-2xs bg-fill-hover"><i className="block h-full w-0 rounded-2xs bg-primary" /></span>
-          <Icon name="volume_up" size={19} className="text-foreground-3" />
-        </div>
+      <div className="flex h-viewer-image min-h-0 w-full flex-col">
+        <Suspense fallback={<PreviewLoading />}><PanelView file={panel} source="library" /></Suspense>
       </div>
     )
   }
-  if (file.table) return <Sheet table={file.table} />
   if (file.entries) {
     return (
       <ul className="m-0 list-none rounded-xl border border-border bg-card px-3.5 py-1">
@@ -67,6 +80,22 @@ function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) {
 }
 
 
+/** The media viewer (pictures and videos, large): its own chunk with the lightbox library, loaded with the first enlarge. */
+const ImageWindow = lazy(() => import('../chat/ImageWindow'))
+
+/** Where a video's player in the file window had got to when it was enlarged: its own size in pixels and its second. */
+type Playing = { width: number; height: number; at: number }
+
+/** What the media viewer shows of a file: a picture, or a video with bytes to play. Null for anything else (a recording plays where it is). */
+function largeOf(file: LibraryFile, download: () => void, from: Playing | undefined): LargeMedia | null {
+  if (!file.src || file.media === 'audio') return null
+  const base = { name: file.name, src: file.src, download }
+  // Every video the Library keeps or the demo shows is an MP4 or a WebM, named as one.
+  if (file.media === 'video') return { ...base, kind: 'video', contentType: file.type === 'WEBM' ? 'video/webm' : 'video/mp4', ...from }
+  // The demo draws its sample photos as SVGs under a photo's name; the viewer sizes those as the SVGs they are.
+  return { ...base, kind: file.type === 'SVG' || file.src.endsWith('.svg') ? 'svg' : 'image' }
+}
+
 export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNext }: {
   file: LibraryFile; place: LibraryPlace; onClose: () => void; onDownload: () => void
   /** The viewer closes because the person went to where the file came from (the chat, Routines or the approval). */
@@ -79,6 +108,16 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
   const st = useAgentState()
   const me = userName({ agent: st, data })
   const open = () => { if (!file.link) return; if (openSource(file)) onLeave(file.link) }
+  // The file shown large, by its id: stepping to another file closes the large view.
+  const [shown, setShown] = useState<{ id: string; from?: Playing } | null>(null)
+  const large = largeOf(file, onDownload, shown?.id === file.id ? shown.from : undefined)
+  const preview = useRef<HTMLDivElement>(null)
+  const enlarge = () => {
+    // A video carries on in the viewer from where its player here had got to, and this one stops.
+    const v = preview.current?.querySelector('video')
+    v?.pause()
+    setShown({ id: file.id, ...(v ? { from: { width: v.videoWidth, height: v.videoHeight, at: v.currentTime } } : {}) })
+  }
   const rows: [string, string][] = [
     ['Type', TYPE_LABEL[file.type] ?? file.type], ['Size', file.size], // A details field gives the day too, today's included (a list shows today's as a time only).
     ['Date', fmtWeekdayTime(file.at, display())],
@@ -89,12 +128,13 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
       <div className="flex items-center gap-2.5 border-b border-divider pt-3.5 pr-3.5 pb-3 pl-5.5">
         {/* The whole name, on as many lines as it needs: a phone has no room for it on one. */}
         <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{file.name}</span>
+        {large && <IconButton icon="open_in_full" label={`Enlarge ${file.name}`} tip="Enlarge" onClick={enlarge} className={cn(phone && TAP)} />}
         <IconButton icon="chevron_left" label="Previous file" tip={false} disabled={!onPrev} onClick={onPrev} className={cn(phone && TAP)} />
         <IconButton icon="chevron_right" label="Next file" tip={false} disabled={!onNext} onClick={onNext} className={cn(phone && TAP)} />
         <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={cn(phone && TAP)} />
       </div>
       <div className={`flex min-h-0 flex-1 overflow-auto ${phone ? 'flex-col' : 'flex-row'}`}>
-        <div className={`min-w-0 grow basis-0 bg-muted ${phone ? 'p-4' : 'p-5.5'}`}><Preview file={file} phone={phone} /></div>
+        <div ref={preview} className={`min-w-0 grow basis-0 bg-muted ${phone ? 'p-4' : 'p-5.5'}`}><Preview file={file} phone={phone} /></div>
         <div className={`box-border flex flex-col gap-4.5 px-5.5 pt-5.5 pb-6 ${phone ? 'flex-none' : 'shrink-0 basis-73'}`}>
           <DetailList strong className="text-sm" items={[
             ...rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v]),
@@ -106,6 +146,11 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
           <Button size="lg" onClick={onDownload}><Icon name="download" size={18} />Download</Button>
         </div>
       </div>
+      {large && shown?.id === file.id && (
+        <Suspense fallback={null}>
+          <ImageWindow items={[large]} index={0} onClose={() => setShown(null)} />
+        </Suspense>
+      )}
     </Window>
   )
 }

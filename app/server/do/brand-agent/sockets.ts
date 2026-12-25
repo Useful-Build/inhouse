@@ -117,7 +117,11 @@ export type OpenAnswer =
 
 /** The live notices the object's own work sends (`SocketHub` is one): lists changed, a run started. */
 export interface LiveNotices {
-  changed(lists: readonly LiveList[], ownerId: string | null): void
+  /**
+   * `about`: the one chat the change concerns, with its owner when that is a person. The owner's sockets are told its id
+   * (so they read only that thread again); every other socket is told it concerns none of their chats.
+   */
+  changed(lists: readonly LiveList[], ownerId: string | null, about?: { chatId: string; ownerId: string | null }): void
   runStarted(runId: string, chatId: string, ownerId: string): void
   /** A run's live frames to its owner's sockets that follow it live; true when one does (`SocketHub.live`). */
   live(runId: string, ownerId: string, frames: readonly LiveFrame[]): boolean
@@ -378,11 +382,18 @@ export class SocketHub implements LiveNotices {
    * Lists changed: the shared ones to every socket, the person lists to `ownerId`'s (none when there is no owner, such
    * as the system). Each name once; a name outside `LIVE_LISTS` is dropped.
    */
-  changed(lists: readonly LiveList[], ownerId: string | null) {
+  changed(lists: readonly LiveList[], ownerId: string | null, about?: { chatId: string; ownerId: string | null }) {
     const names = LIVE_LISTS.filter(l => lists.includes(l))
     const shared = names.filter(l => !PERSON_LISTS.includes(l))
     const own: LiveList[] = names.filter(l => PERSON_LISTS.includes(l))
-    if (shared.length > 0) this.notice(this.d.sockets(), { type: 'changed', lists: shared })
+    if (shared.length > 0) {
+      if (about === undefined || about.ownerId === null) this.notice(this.d.sockets(), { type: 'changed', lists: shared })
+      else {
+        const mine = new Set(this.d.sockets(`m:${about.ownerId}`))
+        this.notice(this.d.sockets().filter(ws => !mine.has(ws)), { type: 'changed', lists: shared, chats: [] })
+        this.notice([...mine], { type: 'changed', lists: shared, chats: [about.chatId] })
+      }
+    }
     if (own.length > 0 && ownerId !== null) this.notice(this.d.sockets(`m:${ownerId}`), { type: 'changed', lists: own })
     // Kept for the first-open notice; a failed write must not throw into the caller, as a notice never does.
     try {

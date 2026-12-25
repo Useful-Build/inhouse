@@ -5,7 +5,9 @@
 // from a store missing a batch fails. So the adapter keeps every batch of the run until the store has confirmed it. At
 // the run's end `checkpoint()` waits for appends still in flight, re-sends each batch the store never confirmed under its
 // own part id (so it lands in its place, and a copy that did land is overwritten, not doubled), then loads every key the
-// run wrote and checks each uuid the run sent is there. Only then does the run emit `checkpoint`.
+// run wrote and checks each uuid the run sent is there. Only then does the run emit `checkpoint`. A failed check marks the
+// chat damaged, so a re-send or a load that meets what may pass (no answer, a cut one, a 5xx) is made again a few times;
+// a plain no or an entry that is missing is final.
 //
 // The delta check (`delta`: the start's `storeDelta`, from a Worker whose store answers `StoreLoad.delta`): the SDK's
 // load of a key also brings the id of its last stored part and a fingerprint of the parts up to it, and the adapter
@@ -32,7 +34,9 @@
 // The SDK's last flush (and its retries) ends before the query's iteration does (sdk.mjs awaits its mirror batcher's
 // flush before it ends the stream), and the session checkpoints only after that. An SDK retry that still comes after a
 // repair reuses the batch's part (by its uuids), so it overwrites the copy rather than doubling it.
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
+import { safeError } from '../safe-error.ts'
 import { StoreDeltaResult, StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreFingerprint, type StoreKey } from '../../../shared/protocol/index.ts'
 
 /** A file's bytes may go as a stream (with its `content-length` set and `duplex: 'half'`), so a big file is never held whole. */
@@ -120,6 +124,25 @@ const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).sli
 /** Thrown out of the SDK's load when a resume's check fails, so the query ends before any model call. */
 export class ResumeCheckError extends Error {}
 
+/** A store call that may work if made again: no answer came, it was cut short, or it was a 5xx. */
+class PassingStoreError extends Error {}
+
+/** The waits before a checkpoint's call is made again: enough to outlast a Durable Object's reset. */
+const AGAIN_AFTER_MS = [100, 400, 1200]
+
+/** Makes a checkpoint's call, and again while it fails with what may pass. Only for calls that are safe to repeat. */
+async function persist<T>(call: () => Promise<T>): Promise<T> {
+  for (const waitMs of AGAIN_AFTER_MS) {
+    try {
+      return await call()
+    } catch (e) {
+      if (!(e instanceof PassingStoreError)) throw e
+      await sleep(waitMs)
+    }
+  }
+  return call()
+}
+
 export function createStoreAdapter(deps: {
   fetch: Fetch
   proxyUrl: string
@@ -184,13 +207,16 @@ export function createStoreAdapter(deps: {
       res = await deps.fetch(`${base}/${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     } catch (e) {
       deps.onCall?.(kind, null, now() - sentAt)
-      throw e
+      throw new PassingStoreError(`store ${op}: no answer: ${safeError(e)}`)
     }
     if (!res.ok) {
       deps.onCall?.(kind, res.status, now() - sentAt)
-      throw new Error(`store ${op}: ${res.status}`)
+      const why = `store ${op}: ${res.status}`
+      throw res.status >= 500 ? new PassingStoreError(why) : new Error(why)
     }
-    const answer = await res.json()
+    const answer: unknown = await res.json().catch((e: unknown) => {
+      throw new PassingStoreError(`store ${op}: the answer was cut short: ${safeError(e)}`)
+    })
     deps.onCall?.(kind, res.status, now() - sentAt)
     return answer
   }
@@ -217,9 +243,9 @@ export function createStoreAdapter(deps: {
     }
     return r.last === undefined ? { entries } : { entries, last: r.last, fingerprint: r.fingerprint }
   }
-  /** The whole key: its uuids and state. */
+  /** The whole key: its uuids and state, for the checkpoint. */
   const whole = async (key: SessionKey, after: null | undefined): Promise<Held> => {
-    const r = await loadKey(key, after)
+    const r = await persist(() => loadKey(key, after))
     const entries = r.entries ?? []
     const have = uuidsOf(entries)
     const state = mainState(entries)
@@ -242,7 +268,7 @@ export function createStoreAdapter(deps: {
       deps.log?.({ type: 'store_clock_behind', key: kind, parts: own.length, behind })
       return whole(key, null)
     }
-    const r = await loadKey(key, seen.last)
+    const r = await persist(() => loadKey(key, seen.last))
     if (r.fingerprint === undefined || r.fingerprint.count !== seen.fingerprint.count || r.fingerprint.digest !== seen.fingerprint.digest) {
       deps.log?.({ type: 'store_changed_before_last', key: kind, was: seen.fingerprint.count, now: r.fingerprint?.count ?? null })
       return whole(key, null)
@@ -347,7 +373,8 @@ export function createStoreAdapter(deps: {
     let repaired = 0
     for (const [id, b] of [...unconfirmed]) {
       try {
-        await send(b, id, b.entries!)
+        const entries = b.entries!
+        await persist(() => send(b, id, entries))
         if (b.uuids.length === 0 && b.sdkRejected) awaitingRetry.set(id, b)
         repaired++
       } catch (e) {

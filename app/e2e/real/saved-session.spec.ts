@@ -7,6 +7,8 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs, storedSession } from '../support/clients/real.js'
+import { sendFromToday } from '../support/today-ask.js'
+import { SOCKET_PING } from '../../shared/contract/keys.ts'
 
 const RUN = 'r_Savedsessionaaaaaaaaaa'
 const TURN = 't_Savedsessionaaaaaaaaaa'
@@ -29,6 +31,8 @@ test('the saved session keeps no chat text, a reload creates nothing and keeps t
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
     })
@@ -37,10 +41,12 @@ test('the saved session keeps no chat text, a reload creates nothing and keeps t
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/today')
   const composer = page.locator('[data-composer]')
-  await composer.getByRole('textbox').fill(QUESTION)
-  // Send, not Enter: at phone width Enter is a new line.
-  await composer.locator('[data-composer-send]').click()
-  await page.waitForURL(/#\/chats\//)
+  // The send opens the task it starts. Send, not Enter: at phone width
+  // Enter is a new line.
+  await sendFromToday(page, async () => {
+    await composer.getByRole('textbox').fill(QUESTION)
+    await composer.locator('[data-composer-send]').click()
+  })
   const chatId = decodeURIComponent(new URL(page.url()).hash.replace('#/chats/', ''))
   await attached
   let seq = 0

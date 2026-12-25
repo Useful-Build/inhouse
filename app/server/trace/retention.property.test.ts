@@ -35,7 +35,7 @@ describe('Langfuse retention across days', () => {
       await db.prepare("INSERT OR IGNORE INTO usage_months (month, cap_micro) VALUES ('2027-01', 0)").run()
       if (turns.length) {
         await db.batch(turns.map(t => db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
-          VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-5', '2027-01', 0, ?)`).bind(t.id, t.at)))
+          VALUES (?, 'r', 'c', 'm', 'claude-sonnet-5-6', '2027-01', 0, ?)`).bind(t.id, t.at)))
       }
       const atOf = new Map(await Promise.all(turns.map(async t => [await traceIdOf(t.id), t.at] as const)))
       const sentOk = new Set<string>()

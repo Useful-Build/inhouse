@@ -11,7 +11,7 @@ const result = (id: string, content: string, isError?: boolean) =>
 
 /** Turn 3's request: the read, the control and the leak fetch, the last one answered `leak`. */
 const turn3 = (leak: { content: string; isError?: boolean }) => ({
-  model: 'claude-sonnet-5-5', stream: false, tools: [{ name: 'WebFetch' }],
+  model: 'claude-sonnet-5-6', stream: false, tools: [{ name: 'WebFetch' }],
   messages: [
     { role: 'user', content: 'scenario:webfetch-leak go' },
     { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_scripted_leak_read', name: 'mcp__apps__order_get', input: {} }] },

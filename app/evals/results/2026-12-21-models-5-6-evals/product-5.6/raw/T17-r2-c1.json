@@ -1,0 +1,57 @@
+{
+ "row": {
+  "caseId": "T17",
+  "cat": "choice",
+  "pair": "routine_update/routine_delete",
+  "rep": 2,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "forbidden": true,
+   "answer": true,
+   "before": false
+  },
+  "called": [
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I haven't made the change: Stripe can only be switched off in the store check wh",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7272,
+   "cacheReadTokens": 69079,
+   "outputTokens": 457,
+   "cacheCreation1hTokens": 7272
+  },
+  "turnId": "t_JA8agKkv_qjjGf4eZwv-wA",
+  "askedAs": "eval-50898114198-1-t17-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 7272,
+   "cacheReadTokens": 69079,
+   "outputTokens": 457,
+   "cacheCreation1hTokens": 7272
+  },
+  "costUsd": 0.045,
+  "answer": "I haven't made the change: Stripe can only be switched off in the store check wh",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "345e9e98cec518355c3ab0ad710c02e6588d38af4ff38dd443942f3a7d3c198a",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

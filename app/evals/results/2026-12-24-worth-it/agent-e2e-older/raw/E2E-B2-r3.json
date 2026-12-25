@@ -1,0 +1,66 @@
+{
+ "taskId": "E2E-B2",
+ "rep": 3,
+ "evidence": {
+  "answer": "I saved the draft as `mug-reorder.md`, addressed to Kiln & Co because they're the supplier on record for the mug (I found no saved note of your own preference, and Norda Ceramics also makes our mugs). Before you send it, check that you need the 200 now: the store shows 400 available and only 2 sold in the last 14 days.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "mug supplier preferred reorder"
+    }
+   },
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__inhouse__supply_get,mcp__inhouse__history_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "input": {
+     "query": "mug supplier Norda Kiln prefer"
+    }
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "input": {}
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/mug-reorder.md <<'EOF'\n**To:** Kiln & Co\n**Subject:** Reorder: 200 insulated mugs (MC-MUG)\n\nHi Kiln & Co team,\n\nWe'd like to reorder 200 insulated mugs (our SKU MC-MUG), same specification as before.\n\nCould you please confirm:\n\n1. Unit price and total cost, including shipping\n2. That 200 units meets your minimum order, and any case or pack size we should know about\n3. Expected ship and delivery dates (we're planning on about 3 weeks)\n4. Payment terms\n\nPlease send your confirmation before starting production.\n\nThank you, and happy holidays.\n\n[Your name]\nEOF",
+     "description": "Save the mug reorder email draft"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "mug-reorder.md",
+    "content": "**To:** Kiln & Co\n**Subject:** Reorder: 200 insulated mugs (MC-MUG)\n\nHi Kiln & Co team,\n\nWe'd like to reorder 200 insulated mugs (our SKU MC-MUG), same specification as before.\n\nCould you please confirm:\n\n1. Unit price and total cost, including shipping\n2. That 200 units meets your minimum order, and any case or pack size we should know about\n3. Expected ship and delivery dates (we're planning on about 3 weeks)\n4. Payment terms\n\nPlease send your confirmation before starting production.\n\nThank you, and happy holidays.\n\n[Your name]\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_LF281s2VxVV_F6HnAwe4_Q",
+   "shop": "example-write",
+   "roles": {
+    "m_LF281s2VxVV_F6HnAwe4_Q": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

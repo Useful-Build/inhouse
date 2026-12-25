@@ -1,13 +1,14 @@
 // The chat's status line (Wasim's pick 2026-12-03; its look, the "Quiet line", 2026-12-10). Its state always comes
 // from the run, the newest word winning:
-//   - Starting: the server took the send (its answer, never a timer) and nothing of the turn has come yet;
-//   - Thinking and Writing: the run's live state (a model call open with no words yet, words being written);
+//   - Getting started: the server took the send (its answer, never a timer) and nothing of the turn has come yet;
+//   - Thinking and Writing your answer: the run's live state (a model call open with no words yet, words being written);
 //   - a step's label (its tool's logo beside it), the job's own line, or a notice that holds the turn back;
 //   - nothing while the answer's own words show: live words take the line's place, and a stored part ends it until a later
 //     step or state brings it back;
-//   - a card that waits on the person says so under it ("Waiting for your approval", a question "Waiting for your answer"),
-//     and the moment they answer the line carries on ("Sending" while an approval goes out, then "Thinking", or "Starting"
-//     while the turn a question's answer resumes is on its way), so it never goes blank between the card and what's next.
+//   - a card that waits on the person says so under it ("Waiting for your OK", a question "Waiting for your answer"),
+//     and the moment they answer the line carries on ("Sending your OK" while an approval goes out, then "Thinking", or
+//     "Getting started" while the turn a question's answer resumes is on its way), so it never goes blank between the card
+//     and what's next.
 // A live state is newer than every stored event before it (state/live-words.ts drops it at the turn's next one), so it
 // wins over a step's label until then. Never words the run didn't send (no placeholder of ours).
 import { NOTICE } from '../../../shared/contract/chat-codes'
@@ -15,13 +16,13 @@ import type { LiveTurn } from '../../state/live-words'
 import { NOTICE_TEXT } from './notes'
 import type { ChatView } from './view'
 
-export const STARTING = 'Starting'
+export const STARTING = 'Getting started'
 export const THINKING = 'Thinking'
-export const WRITING = 'Writing'
-export const WAITING_YOU = 'Waiting for your approval'
+export const WRITING = 'Writing your answer'
+export const WAITING_YOU = 'Waiting for your OK'
 export const WAITING_OTHER = "Waiting for an admin's approval"
 export const WAITING_ANSWER = 'Waiting for your answer'
-export const SENDING = 'Sending'
+export const SENDING = 'Sending your OK'
 
 /**
  * What the line shows: live words in its place, or a state with its words. `held`: a notice holds the turn back.
@@ -80,6 +81,9 @@ function cardLook(card: Exclude<CardWait, 'answer'>): StatusLook {
   if (card === 'other') return { kind: 'waiting', text: WAITING_OTHER }
   return card === 'sending' ? { kind: 'thinking', text: SENDING } : { kind: 'thinking', text: THINKING }
 }
+
+/** Whether a turn with helpers shows their rows in this line's place: the run's own state, not a wait, a notice or the answer's words. */
+export const helpersTurn = (l: StatusLook | null): boolean => l !== null && (l.kind === 'thinking' || l.kind === 'step' || l.kind === 'writing')
 
 /** The line's words ('' when it shows none, or shows the answer's own words). */
 export const statusWords = (l: StatusLook | null): string => (l === null || l.kind === 'words' ? '' : l.text)

@@ -7,9 +7,16 @@ Library: browse and filter
   Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
   Expected: tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
-            ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list
+            ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
+            In the product the files are read when the page opens and again on each change while it shows; with the page
+            closed no tab reads them. The first visit shows the skeleton while they're read; a later one shows the list
+            it had at once and what changed when the read is in. A link to a file waits for that read before it says the
+            file isn't available. A first read that fails shows Retry, and the next visit reads again
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
-            src/state/session.property.test.ts
+            src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
+            with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
+            server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
+            holds, in order with ties by id)
 
 Library: gallery cards
   Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
@@ -20,15 +27,20 @@ Library: gallery cards
             it came from) on one line, each cut with an ellipsis, and a cut one shows whole in a tooltip over the card;
             a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
-            "# Friday email"; the viewer shows the file as written), CSV a table (header and first rows) with
-            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets", JSON coloured
+            "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
+            written), CSV a table (header and first rows) with
+            "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
+            stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
-            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view),
+            `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view and asked
+            for its page once, with no separate status read; a frame that errors or hasn't loaded in 30 s shows the HTML
+            type's icon face instead of keeping the loading look, and a page loading after that stays on the icon),
             a real PDF its first page and a deck its first slide (from route 174's PDF, only for a deck a task saved)
             with "N pages" or "N slides", drawn by PDF.js in a chunk of its own once the card is near, two files at a
-            time across the page and kept for the visit; a file that hasn't drawn in 30 s (a read that hangs, a PDF
+            time across the page, read once per card (the list read again doesn't cut a read on its way and start it over) and kept for the visit, the drawn page handed to the card as a data:image/png picture
+            (the app's img-src 'self' data: CSP shows it and nothing is left to revoke); a file that hasn't drawn in 30 s (a read that hangs, a PDF
             that never finishes) gives its place to the next card and shows its icon, and is tried again the next time
             its card shows; Word, ZIP and any other type, and a PDF, deck or workbook
             that can't be read (over 8 MB for a PDF, past the workbook caps, a password, no deck preview, the demo's
@@ -37,26 +49,56 @@ Library: gallery cards
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
+            src/screens/library/Previews.test.ts (an HTML card asks for its page once, through its frame, a list
+            read again keeps the same frame; a frame that never loads shows the HTML icon face at the deadline, one
+            that loads in time keeps its miniature, and one that errors shows the icon),
+            src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
+            again keeps the card's one fetch),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
-            previews give theirs back at the deadline)
+            previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
+            first page with no CSP violation)
   Gaps:     a stalled read is left running after its deadline (the queue stops waiting for it; the fetch isn't
-            cancelled until the card leaves); the PDF, deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
-            sheets are drawn from their `doc` and `table` data), so no spec draws one yet; the keyboard focus ring on a
-            tile has no assertion of its own (the visual baselines show it only if a run focuses a card); an HTML miniature that can't load
-            shows the viewer's "Couldn't load" words drawn tiny; Word text isn't extracted (the fallback sheet)
+            cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
+            sheets are drawn from their `doc` and `table` data), so no spec draws a deck or workbook yet; the keyboard focus ring on a
+            tile has no assertion of its own (the visual baselines show it only if a run focuses a card); Word text
+            isn't extracted (the fallback sheet)
 
 Library: viewer
   Path:     Library -> open a file
   Selector: viewer window, link back to the source
   Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes
-            it; a text, Markdown, CSV or JSON file over 16 KB previews its first 16 KB (cut on a whole character) with
-            "Showing the first 16 KB. Download to see all." under it, and a shorter one shows whole with no note
-            (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log,
+            it; a video plays in the viewer with the browser's own controls over its poster (`playsInline`,
+            `preload="metadata"`), and a recording under its waveform, each from the file itself (the download route
+            answers byte ranges, so it starts and seeks without the whole file; one with no bytes to play keeps its
+            still face); a picture or a video has an Enlarge button ("Enlarge <name>") in the header that opens the
+            media viewer over the file window (the chat's: zoom for a picture, the browser's controls for a video from
+            the second it had reached, Download, Close; Escape or a click outside closes it alone, the arrow keys stay
+            with it, and focus goes back to Enlarge; the media viewer sits on its own layer over the file window, a
+            question over it); a real file (product build) opens in the chat side panel's own
+            view from its bytes, after the app's loading look: a PDF its pages (up to 50; over 32 MB points to
+            Download), a deck its PDF preview (a deck with none says so), an Excel workbook its sheets (over 8 MB
+            points to Download), a CSV a table, Markdown typeset, JSON, text and code highlighted, each cut at the
+            panel's own cap with its note; a deck keeps its slides here after the chat that made it
+            is deleted; the demo's sample files have no bytes and keep their document page, table or text as written; downloads keep a data file's own name (tsv, log,
             yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts,
-            e2e/api/attachments.spec.ts, server/files/kinds.test.ts, server/files-io/caps.test.ts
+  Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none),
+            src/ui/z-layers.test.ts (the stacking order, the media viewer over the file window),
+            e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
+            server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
+            server/files-io/caps.test.ts, server/files-io/range.property.test.ts, server/api/library.test.ts (a byte
+            range on the download), server/files-io/preview.test.ts (a deck's preview outlives its chat),
+            src/screens/library/Viewer.preview.test.ts (a real PDF, XLSX, CSV, Markdown,
+            JSON and deck open in the side panel's view; a demo file keeps its doc and table),
+            e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
+  Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
+            runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
+            live QA; the demo's sample files are static assets, which answer no byte range, so there they play but
+            can't seek (and not at all in Safari) until the demo's Worker answers ranges (see chats.md, "what the agent
+            made"); the product keeps a video only as a connected tool's saved file (chats.md, "a connected tool's pictures
+            and videos are kept") and no audio type, so its Library shows a recording only in the demo; the agent's
+            Library search names a video's type as FILE
 
 Library: HTML and SVG files (S-20)
   Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it
@@ -88,7 +130,7 @@ Library: HTML and SVG files (S-20)
             made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
             demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way (the demo's sample
             pages are kept in the preview's form, under the same headers)
-  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads),
+  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads; a gallery miniature asks for its page once),
             e2e/real/html-preview-sandbox.spec.ts (storage in memory, a confirm() that shows no dialog, a fetch to a listed CDN blocked;
             and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
@@ -111,7 +153,9 @@ Chat files: caps and GIF
             answer), the Worker counts the bytes before any are written, and the rest are kept; a save that failed uses
             none of that room); a run's start brings the chat's files back into its work folder up to an automatic
             restore budget of 250 MB, counted per run (the rest are named as left out, with "over this run's automatic
-            restore budget, or the leak check couldn't read them"); a chat that holds no file (none saved, none still being
+            restore budget, or the leak check couldn't read them"); on a container that already holds them, an unchanged
+            PDF, Office file or video is kept without asking for it (the Worker's list names its hash, and the copy is
+            hashed and compared), while a text file or an image is asked for on every run, for the leak check; a chat that holds no file (none saved, none still being
             saved) skips that step's round trip to the Worker, and the work folder's `inputs/` and `outputs/` are still
             cleared of what an earlier run left; a GIF (`.gif`, checked by its structure to its
             trailer, also for a file over 1 MB as it streams: a `.gif` that is not a GIF, a GIF header with text after
@@ -146,8 +190,40 @@ Chat files: caps and GIF
 Library: select and delete
   Path:     Library -> Select -> Delete
   Selector: confirm dialog, toast "Undo"
-  Expected: delete asks first, Undo restores, the delete survives a reload
+  Expected: delete asks first, Undo restores, the delete survives a reload; a deleted file is restored later from
+            Recently deleted (below)
   Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts
+
+Library: Recently deleted
+  Path:     Library -> Recently deleted (the last place in the panel; a chip on a phone)
+  Selector: the place button "Recently deleted" with its count; the "Files" list (the same list and gallery); the
+            row's "Restore <name>" button; Select -> the bar's "Restore"; the toast "Restored N files"
+  Expected: the place lists every deleted file, whoever deleted it (this page, the agent's Delete card or a teammate),
+            last deleted first, each showing when it was deleted (the list's "Deleted" column, "Deleted today" on a
+            gallery card; Newest and Oldest sort by that time there), read when the page opens and again each time the place is chosen; the line under the title
+            says deleted files stay up to 30 days (the retention job's trash period) and a task's files can go sooner if the task expires (its own retention removes them with it, whatever their Library mark says); a deleted file has no viewer, no
+            Open or Download (the API answers 404 for its bytes and preview) and no preview, only its type's icon, and
+            Upload isn't offered there; Restore on a row, or on every picked file in Select (instead of Download and
+            Delete), puts the files back in their own place and says "Restored N files"; a request names 1 to 100
+            files, so past 100 picked the bar says "N selected, 100 at most" and Restore (and Delete, in a place of
+            live files) waits, and a refused Restore leaves the pick as it was; after a Restore with the keyboard the
+            focus goes to the next file's Restore button (the previous one for the last), else the search box;
+            the two lists agree by revision, so a file read as deleted at a newer revision than the live list has it
+            leaves All files at once, and a late read of either side can't bring a deleted file back or put a
+            restored one in the trash; Restore follows Delete's rule
+            (route 66's matrix row is the same as route 65: members and Admins), so a file with `canDelete: false` has
+            none; a failed read says "Couldn't load deleted files" with Retry; with nothing deleted it says "Nothing
+            deleted". The delete toast's Undo works as before. The demo shows the sample files deleted on the page
+  Covered:  src/agent/http/library.test.ts (the deleted read, last deleted first, restore at the server's rev, together,
+            a delete made here, a file restored elsewhere, a refused read, both lists by revision in each order),
+            server/api/library.test.ts (row 62's deleted order and deletion times, page by page),
+            src/agent/mock.library-restore.test.ts (demo), src/screens/Library.deleted.test.ts (100 and 101 picked, a
+            refused Restore, the dates and order by deletion time, no viewer for a deleted file), ops/coverage/chat-watch-connectors/retention.test.ts (a task
+            past its trash time takes a freshly deleted file with it), e2e/library-restore.spec.ts (demo: a deleted file
+            is listed after a reload, can't be opened, Restore on a row and in Select, the focus after Restore in the
+            gallery and the list)
+  Gaps:     deleted files aren't searched on the server (the page filters the ones it read by name); no real-browser
+            spec of the place on a product build
 
 Library: the agent reads a Library file (S-38)
   Path:     a chat (or a routine) -> "use the price list I uploaded" -> the agent's `library_search`, then `library_get`
@@ -170,7 +246,7 @@ Library: the agent reads a Library file (S-38)
             v9 says when to use the two tools (and, in a routine, to say a file is missing). Demo: "use the price list I
             uploaded" (an upload or Library word with a price list, file or sheet) answers from the sample
             `kestrel-price-list-nov.pdf` with a trace naming the Library steps (its live steps are the product's labels
-            for the two tools: "Searching the Library", "Bringing a file into the chat", then "Reading a file"), and
+            for the two tools: "Searching your Library", "Opening a file from your Library", then "Reading a file"), and
             says it found nothing once that file is deleted from the demo's Library
   Covered:  server/mcp/tools/library/tools.test.ts (visibility per member, admin and routine; refusals; the copy; caps
             and races at both limits; deletes during a paused copy; the leak-check capture and refusal; a search
@@ -185,6 +261,51 @@ Library: the agent reads a Library file (S-38)
             file over the run's restore budget left after other inputs is said to the agent but not offered again; the
             egress probe for an over-budget warm copy needs a runner that sends `x-inhouse-probe` (an older runner still
             gets the full read)
+
+Library: the agent deletes Library files, on the person's Delete
+  Path:     a chat -> "delete the old price lists from the Library" -> the agent's `library_search`, then
+            `library_delete` (1 to 25 `file_ids`) -> a card in the chat -> Delete or Keep
+  Selector: the card's body `[data-library-delete]`, its list "File to delete" or "Files to delete" (each row
+            `[data-delete-file=<id>]`: name, type and size), the buttons "Delete file" / "Delete N files" and "Keep it" /
+            "Keep them"; the same card on Approvals while it waits; answered, its step in the turn's opened steps row
+            (`[data-fold-card]`, the same file list, `[data-fold-outcome]`)
+  Expected: the tool never deletes by itself. The call must be the agent's only tool call in its step: the turn then
+            waits, and the person the chat belongs to gets one card naming every file (its whole name as plain text,
+            type and size, as the Library lists them when the card is made). Every id must be a live Library file then
+            (a deleted or superseded file, a chat's attachment or an unknown id: no card, the ids named, nothing
+            deleted). Only Delete or Keep answers the card (no own words, no other option), and only its own person can.
+            When its buttons leave as the card settles, a keyboard that was on one of them moves to the card's heading
+            (never the page), and a keyboard elsewhere stays put.
+            Delete removes exactly the card's files, all or none, as that person, through the Library's own soft delete
+            (the audit line and Activity say they did it; the Library's restore brings a file back). A file someone
+            deleted, restored or replaced after the card was made stops the whole delete, and the agent is told to look
+            again. A Stop after Delete, or Cancel on the long job that asked (itself, or in the turn of its settled change), wins until the delete itself is being
+            written, also when a later turn had picked the call up after a crash or a message: the files stay, and the chat's next message doesn't bring the delete back (nor after a Pause that ended the long job). A Stop on any turn of the task does it, also while the saved answer is still on its way to the agent.
+            Delete chosen after an earlier Stop of the task goes ahead, also one pressed again because the first never reached the agent. When
+            the files went just before the Stop, the agent is told they were already deleted. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
+            chose to delete these files. Your Inhouse agent says in this task if it worked." (the answer alone doesn't
+            prove the delete) or "You kept these files." ("this file" for one). Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
+            call names, and a call run again after its delete all delete nothing more. Never in a routine's run (said
+            to the agent, no card). A copy `library_get` was making of a file when it is deleted publishes nothing.
+            Prompt v19 says to use it when the person asks. Demo: "delete the price list from the Library" shows the
+            card for the sample `kestrel-price-list-nov.pdf`; Delete removes it from the demo's Library, Keep leaves it,
+            and asked again once it is gone the agent says it found nothing to delete
+  Covered:  server/mcp/tools/library/delete.test.ts (no card, an open, kept, expired and withdrawn card, a routine,
+            another person's answer, other files, all or none on a changed file, the exact bulk delete with its audit
+            and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
+            server/questions/library-delete.test.ts (the card the deferred call makes, who may answer it and with
+            what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/do/brand-agent/stop-per-task.test.ts (a Stop or a Cancel while the saved Delete is on its way, or on another waiting turn of the task, a Pause, a change two tasks wait on), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
+            only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
+            and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
+            src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's
+            words and prompt v19), e2e/library-delete.spec.ts (demo: Delete, Keep, the folded step, unanswered, the
+            keyboard staying in the task after a keyboard answer),
+            e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
+            then restore, Keep)
+  Gaps:     a Stop that lands while the delete is being written doesn't take it back, nor does one in the very millisecond of a Delete still on its way (the Library's restore does); after Delete, then Stop,
+            the card still says the agent says in this task if it worked, and no line follows (#2738); no
+            update or rename tool; no real-browser spec of the card on a product turn (the sandbox
+            spec drives the routes)
 
 Chat: the agent's question and the routine it made (product build)
   Path:     a chat -> the agent asks a question (`question_ask`), or creates or changes a routine (`routine_create`,
@@ -201,7 +322,9 @@ Chat: the agent's question and the routine it made (product build)
             hidden characters and runs of joiners, at most 1000 characters, the field capped there and longer words
             refused with "Your answer is too long: 1000 characters at most.", the server takes only clean words and
             stores them as typed; words that are exactly an option are
-            that option); the agent reads own words marked as the person's own, quoted exactly. Skip leaves the
+            that option); the agent reads own words marked as the person's own, quoted exactly. Own words go only into
+            the answerer's own chat (or the run chat of a routine they made): a routine's question asked of every Admin
+            takes an option only (route 141 answers 400 to own words), as its run chat isn't theirs. Skip leaves the
             question waiting on Approvals and the composer back to normal for this tab; answered here, on Approvals, in
             another tab or by someone else, the composer goes back to normal live (a refused answer says how it ended
             and keeps the words typed). The thread shows nothing of an open question; a connect card stays a card in the
@@ -212,7 +335,11 @@ Chat: the agent's question and the routine it made (product build)
             demo asks one when a message says "ask me a few questions". One question shows no step and no Back. The
             answers given so far are kept with the saved session (`questionSteps`: an option by its place, never the
             agent's words, and own words, like a draft), so a reload part way asks the question it was on, Back still
-            reaching the earlier ones; they go once the card is sent or no longer waits. A
+            reaching the earlier ones; they go once the card is sent or no longer waits. A double click picks once: its
+            second click never answers the next question. With a file attached no answer goes, typed or picked: the
+            panel says "Files can't go with an answer. Remove them, or press Skip and send them as a message.", and
+            the words and the file stay. Own words sent leave the task they answered, never the draft of another task
+            opened meanwhile. A
             question's part sits in the asking turn, once (also after a reload: the
             history read adds it for a turn that ended before the question was stored); the person answers it in the
             composer (route 141) or on Approvals, and the other place settles too (`question.updated`); a part for a question that is no longer
@@ -239,13 +366,15 @@ Chat: the agent's question and the routine it made (product build)
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
             src/screens/chat/ComposerQuestion.test.ts (keys, Send, Skip, answered elsewhere, a conflict, a retry; a
-            card answered part way asks the question it was on after a reload, answers that don't fit are let go),
+            card answered part way asks the question it was on after a reload, answers that don't fit are let go; a double click;
+            a file attached), src/screens/chat/ComposerQuestion.drafts.test.ts (own words sent while another task opens),
             src/state/session-product.test.ts and session.property.test.ts (the answers so far survive a reload and
             another tab's save, hold no agent words, and go when another member signs in),
             e2e/question-composer.spec.ts (the demo at 1440 and 1100 px with axe: own words, a digit, Skip then
             Approvals), shared/question-answers.test.ts (own words' cleaning, property),
             server/questions/questions.property.test.ts and server/mcp/tools/questions/questions.test.ts (own words
-            stored once and read back marked as the person's own), src/agent/mock.questions-ceiling.test.ts (the demo's
+            stored once and read back marked as the person's own; server/questions/questions.test.ts "own words go only
+            into the answerer's own chat"), src/agent/mock.questions-ceiling.test.ts (the demo's
             own words),
             src/screens/chat/RoutinePart.test.ts, src/screens/chat/routine-card.test.ts, src/screens/chat/view.test.ts,
             src/screens/approvals/question-words.test.ts, src/agent/http/actions.test.ts,

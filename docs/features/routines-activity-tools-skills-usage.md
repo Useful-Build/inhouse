@@ -2,73 +2,357 @@
 
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
+Routines: the list (Wave 4)
+  Path:     Routines
+  Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
+            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
+            schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
+            "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
+            "Made by <name>", the personal note (`data-personal`), the last run line, the status
+            (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
+            (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
+            "Restore <name>")
+  Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
+            member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
+            times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
+            a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
+            for your approval" only once a run of it drafted an approval (`drafts`), never on a built-in check; a team
+            routine's row shows the tool logos, count and write label its last finished run's kept steps give
+            (`last.tools`, `last.write` from `tool_calls` and its Slack post action, no new storage): "Posts to Slack"
+            for a Slack post, "Makes changes" for another tool write, else "Drafts for your approval" or "Read only",
+            and no tools or write for a viewer who may not read that run (a private run doesn't say whether it wrote,
+            so it shows no write label unless the routine drafts for approval); a
+            routine whose maker holds a personal
+            connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
+            (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
+            "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
+            question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
+            question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
+            "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
+            until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
+            lists the deleted routines in their own section under the others, however they were deleted, each with
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the client
+            reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
+            The routines health signal counts an incomplete check as a failure only when it skipped a tool
+            as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
+            no app it read). A vendor outage after a call stays green.
+  Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
+            src/screens/Routines.test.ts (the Deleted section and Restore),
+            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
+            ("routes 52 and 86: ..."), e2e/page-details.spec.ts
+  Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
+            than retention shows neither
+
+Routines: runs that miss their time
+  Path:     a routine's scheduled time while the agent can't take the run (a release drain, a full pool, the hub down)
+  Selector: none of its own (Last runs and the row's last-run line)
+  Expected: a routine that catches up (the store check, or one set to) keeps trying for its whole catch-up window from the
+            scheduled time (the store check's is 2 hours, 6 hours otherwise), whether the slot was made on time or late; a
+            newer scheduled time of the same routine takes the held one's place, which closes as missed, so only the
+            newest runs; a routine that skips gives up after 10 minutes; a team routine's run that was missed, couldn't
+            start or stopped with no end rings its maker's bell once ("<routine> missed its time", "<routine> couldn't
+            start", "<routine> didn't run: the spending limit was reached", "<routine> stopped before it finished", the
+            last one opening the run, the others Routines): one notice for all the times an outage covered, none for a
+            time a late or newer run took the place of, none while the agent is paused, and none for a built-in check;
+            Activity has a line for each, a refused one included ("A routine couldn't start"); the routine's row leads with
+            it ("Last run today at 6:00 AM · It missed its time", route 52's `notRun`) until a newer run ends, and
+            `routine_list` tells the agent the same
+  Covered:  server/routines/tick.test.ts ("missed rules", "a team routine's run that never finished is told to its maker"),
+            server/api/routines.test.ts (`notRun`), server/mcp/tools/routines/tools.test.ts (`routine_list`), src/screens/routine-lines.test.ts (the row)
+  Gaps:     nothing goes to the Slack alerts channel for these; the demo has no routine that missed its time
+
 Routines: details and actions
   Path:     Routines -> a routine
-  Selector: row switch "<name> on or off"; the side panel: name and what it does, the schedule card (schedule sentence,
-            next run, the same switch, one "how it works" line), Run now, Edit in a task, "More for <name>" (Delete),
-            list "Last runs" (`data-run-line`: an outcome icon, "Today, <time>" or "<weekday>, <date>, <time>", one
-            plain line, Steps when the run has steps the viewer may read), Made by
-  Expected: the panel leads with the schedule sentence and the next run; its switch replaces Pause, says "Off. It won't
-            run until you turn it on." when off and agrees with the row; while the agent is paused both switches still
-            show the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for the next
-            run; the row's "Next run" reads "Paused" while the agent is paused and "Off" for a routine switched off,
-            never a date it won't run at (`rowNextRun`); Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
+  Selector: the side panel: name and what it does, the schedule card (schedule chip, next run, the switch,
+            "Only <name> or an admin can change it." (`data-only-maker`) for a teammate, one "how it works" line, the
+            personal sign-in line), Run now, Edit in a task, "More for <name>" (Delete), list "Last runs"
+            (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
+            run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made by
+  Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
+            run until you turn it on." when off and agrees with the row's status; while the agent is paused the switch
+            still shows the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for
+            the next run and the row's status; Run now is anyone's, the switch and Delete only the maker's or an
+            Admin's; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
-            one plain line with no run ids, timings, costs or codes; a routine with none says "Not run yet."; a list
+            one plain line with no run ids, timings, costs or codes (a run's summary when the viewer may read it); two
+            or more quiet runs in a row fold into "<n> quiet runs · Nothing to report", which opens in place to list
+            them; a run only its maker reads shows "Finished · Private to Sam" with a lock, opens nothing and never
+            folds (route 86 sends `quiet`, `summary` and `durationMs` only beside `chatId`, `privateTo` otherwise); a run
+            with an open question reads "Waiting on Sam to answer a question" (route 86's `openQuestion`: who it waits
+            on, never the question or an answer) and "Waiting for your answer" for the one it asks; a routine with none
+            says "Not run yet."; a list
             that can't load says so with Try again (announced; a failed recheck keeps the list); while a run is going
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
             purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
             rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
-            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing;
-            then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
+            damaged, unless it already made a call that can write (a script too, unless its kept result proposed nothing
+            or it ran as a plain read on a brand that can't propose; then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run now" while
             it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
-            card (route 57) and its ids in an Admin's export (route 95) follow the same rule; the demo follows it with
-            its "Made by" and View as); Delete (in More) asks and Undo works; all of it survives a reload. No build has
+            card (route 57) and its ids, summary, report, end, duration and quiet mark in an Admin's export (route 95) follow the same rule; the demo follows it with
+            its "Made by" and View as); Delete (in More) asks and Undo works; a run of a deleted routine that is still going, or
+            carries on after a question or a card, asks for no change and makes none (Undo gives that back); all of it survives a reload. No build has
             stages (Stage 1 M2-I; the demo since decision A13): a routine is never locked and names no stage
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
-            src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts,
+            src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts, src/screens/routine-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
-            server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
-            more), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
+            server/routines/store.test.ts, server/egress/mcp-writes.test.ts (a deleted routine's run),
+            server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
+            more), server/do/brand-agent/script-runs.test.ts (a script run as a plain read), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
             e2e/real/routine-last-runs.spec.ts answers route 86 itself)
 
+Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17)
+  Path:     Routines > the built-in check > "Reads"; `PUT /api/settings/brand/t:check_off` (route 10); the store
+            check's next slot; Today's receipt; the Routines row
+  Selector: the sheet's `data-check-reads` section: its button "Reads" (`aria-expanded`, `aria-controls`; the
+            note `data-check-reads-off` when a tool is off); opened, the list named "Tools this check reads", one
+            `data-check-read=<tool>` row each (`data-read` on or off) with the switch "Read <Tool> in this check";
+            Today's clear-day receipt:
+            `data-receipt-off` (one row per switched-off tool: its logo, its name, "Off for this check"); the store
+            check's Routines row logos; under "Reads", `[data-check-rules]` ("Rules"), which opens the check's rules
+            ("Today: Not a problem, and the check's rules" in today.md)
+  Expected: an Admin can leave connected tools out of the built-in store check without pausing them for tasks: the
+            brand setting `t:check_off` holds the tools' names joined by a newline (`stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; unset, empty or a reset means the check reads everything), only
+            an Admin can change it (a Member's write is 403), and Shopify can't be named (400): the check is the
+            store's, and a check without it would clear the store's figures; each slot keeps the tools switched off
+            when it was made (`submit_json.toolsOff`, a scheduled slot and a Run now alike), and before its first
+            submit the tick reads the hub's connections once and adds every brand connection of those tools (never
+            a member's own: the check's turn holds none) as `connectionsOff` (sorted, kept on the slot), so the
+            turn can't list or call them and a re-submit sends the same payload whatever the setting or the hub
+            says by then; a hub that can't list the connections holds the slot back until it can or the slot's time to
+            start has passed (then it is missed), and more connections than a turn can be told to leave out hold it back
+            for three tries (then it is refused): neither starts the turn with the tools readable; the same single list, read before every store check slot's first submit whether or not a
+            tool is switched off, pins the tools the check reads besides the store (`readTools`: each brand
+            connection that is live, not paused, offers a read tool and whose address earns a check tool not
+            switched off, by our vendor name and its tools' prefix), and the turn's text names them on a line just
+            before its closing "Now:" line and says to load and read each before the result; a re-submit names the
+            same set; the hub is asked only for a slot that may still run, so one already late, switched off or
+            deleted closes as missed or skipped even while the hub is down; the
+            run's end goes by the slot, never by the setting at that moment: a switched-off tool is no card (a
+            cross-tool kind that needs it included), no gap (one the model names is dropped), no checked tool, no
+            skipped tool whatever its connection's state, and its earlier cards leave Today with that run; a run
+            left incomplete only by such gaps is complete; a brand with no store whose only check tool is switched
+            off gets "Shopify isn't connected", never that tool as unread; Today's receipt lists each switched-off
+            tool the brand still has connected (a person's own connection doesn't count) as "<Tool>, Off for this check" (`offTools` on `GET /api/today`, from
+            the shown run's slot), the running check's rows leave out the tools that run left out (its own `progress.offTools`)
+            and a person's own connection, which the check never reads, and the run's report says "Stripe is
+            switched off for this check."; the day's picks still ask about it, since a person's own task reads it as
+            before; the Routines row's logos and count leave out the tools switched off now, and Today's "read your
+            tools" lines the tools the shown run left out (a switch flipped since changes the next run, not the words
+            about the last one), and both count what the check reads: the built-in store plus each brand-wide connection by
+            address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
+            connection, one with no check kinds, a paused one and one that isn't answering are never listed); a tool switched
+            off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
+            read" row and its ring's total leave out the tools that run left out (`stoppedMeta.offTools`) and a person's own connection (the tool it failed on, and one
+            it had read, still show); the built-in check's sheet has a "Reads" section between its buttons and Last runs,
+            folded to one line each time the routine's view shows (never remembered; coming back from a run folds
+            it too), so Last runs stays in view however many tools a brand has: a button with "Reads", the same
+            logos as the routine's row as a small stack (`data-check-reads-logos`, from the row's own list),
+            "1 off" or "2 off" only when a switch is off (it counts the switches alone, so it can't disagree with
+            the routine's row) and a chevron; the button opens and folds the list in place, by click or keyboard
+            (opened, the logos step out since the rows say the same); the list:
+            the store first, saying "Always read" with no switch, then each connected tool the check can leave out (by vendor, in the check's
+            order, one row per vendor, a paused or signed-out one included, a person's own connection never) with a switch (a row for each tool the check reads, so the logos on the routine's row, plus the connected ones
+            switched off, which the row no longer counts); switching one saves the whole set at once (tools already off stay off, connected or not; none
+            left clears the setting) and a toast says "This check stops reading Gorgias at its next run." or "This
+            check reads Gorgias again at its next run."; a Member gets the same folded line and, opened, the same
+            rows with "Read" or "Off" in place of the switch and "Only admins can change what this check reads."; a brand with no store and no such
+            tool has no section; the demo does the same on its sample tools, and its Today receipt shows the row
+            at once and drops every check that needs the tool, its skipped row and its "couldn't read" status card, and
+            its newest run's report leaves it out of "I checked" and "I couldn't read" and says "<Tool> is switched
+            off for this check." (the demo has no next run to wait for); in the demo only a tool on the sample Tools
+            page counts as connected, so switching off one the scene names but the page doesn't (Quiet day's
+            Klaviyo) changes nothing, in the receipt and the report alike; a tool counts as read only when the check has kinds for it (`KIND_TOOLS`, the list the
+            server's check goes by; `settings-table.ts` pins the switchable ones to it), so a connected built-in tool
+            with none, like the demo's Amazon, Xero and Meta Ads, is on the Tools page for tasks and never in the
+            row, the folded line, the list, Today's lines or a run's report
+  Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
+            names its region, its logos are the row's, the opened list has a row for each of them and none for Amazon, Xero
+            or Meta Ads, an Admin switches Gorgias off and the folded line says "1 off"
+            and drops that logo, the row behind stops counting it, it stays off and opens folded after a reload, a
+            Member opens the same line and only reads the list), e2e/today-scenes.spec.ts (a clear day with Gorgias off: the "Off for
+            this check" row after the tools read, 16 checks across 5 tools), e2e/states.ts `act-routine-reads`
+            (folded), `act-routine-reads-open` and `act-quiet-day-off` (visual baselines in light and dark, and the
+            a11y scan, for each),
+            src/state/today-day.test.ts (the rows and their order; a built-in tool with no kinds is never read nor listed,
+            a property over any set of connected built-ins; a property: a switch changes its own tool only and always
+            saves a value the setting takes), src/agent/mock.routine-runs.test.ts (the demo's reports never name a
+            tool the check has no kinds for; a tool off leaves the newest report, the receipt and the skipped row),
+            src/agent/mock.routine-runs.test.ts (the demo: the receipt at once, the store refused, a Member
+            refused), shared/contract/settings-table.test.ts (the rule: never Shopify, never a tool with no kinds, the same on
+            the client and the server), server/api/settings.test.ts (Admin only, logged as it is),
+            server/routines/tools-off.test.ts (the slot's list, the tools its turn is told to read, the same list across a re-submit, a hub that can't
+            answer, a Run now, a team routine, and the BrandAgent's turn and grant carrying it),
+            hub/connections/read.test.ts (a connection in a run's `connectionsOff` is not listed and not run),
+            server/today/check-off.test.ts (a property over any brand and any run: never a card, gap, checked tool or
+            skipped tool; the earlier card leaves; the slot, not the setting; the receipt and the report),
+            shared/check-report.test.ts, src/state/today-day.test.ts (the read tools, on Tools data in the shape
+            route C serves it; the "needs reconnecting" line and its count; the running check's rows; a stopped
+            check's "Not read" row and ring; the receipt's rows), src/screens/today/scenes/Clear.test.ts
+  Gaps:     the demo's Quiet day receipt names tools (Stripe, Loop, Triple Whale) the sample Tools page doesn't
+            connect; the phone layout has no baseline (frozen)
+
+Routines: the agent switches a tool off or on for the store check, when an Admin asks (#2159)
+  Path:     a chat -> "stop reading Stripe in the store check" -> `routine_list`, then `routine_update` with
+            `tools_off` or `tools_on` on the built-in check
+  Selector: none of its own (the answer is the agent's words; Today's receipt and the Routines row show the result)
+  Expected: `routine_update` takes `tools_off` and `tools_on` (each a list of `stripe`, `klaviyo`, `gorgias`,
+            `shipbob`, `loopreturns`, `triplewhale`; never Shopify) for the built-in store check only, in a call of
+            its own (with a schedule, instruction or on/off field it is refused and neither lands; so is a tool named
+            twice); the named tools are taken into or out of `t:check_off` and every other tool stays as it was; the
+            write goes through the settings store route 10 uses, so the same statement refuses a writer who isn't an
+            active Admin and the same `setting.changed` line is written, and the tools are handed a door to this one
+            setting only, never the settings store; a Member's ask changes nothing and the agent tells them an admin
+            is needed; it switches only in the turn of the person's own message, never in a job's step, a resumed
+            turn or a routine's run, and never for another routine; a switch another Admin made between the read and
+            the write is a conflict and theirs stands; the check goes by the new set from its next slot.
+            `routine_list` gives the built-in check's `tools_off` (the tools it leaves out now, in the check's order,
+            an empty list when it reads every tool) and its line says "leaves out Stripe, Klaviyo"; other routines
+            have no `tools_off`. The demo scripts the same switch: an ask that names the store (or morning) check, a
+            tool and which way ("Stop the store check reading Stripe", "Have the store check read Stripe again")
+            shows the steps `routine_list` and `routine_update`, takes exactly the named tools into or out of the
+            demo's `t:check_off` (the Reads list and Today's receipt follow), and a Member's ask changes nothing
+  Covered:  server/mcp/tools/routines/check-tools.test.ts (exactly the named tools, each tool alone, the audit line,
+            a Member, a turn that isn't the person's message, a routine's run, another routine, a mixed call, a
+            repeated name, the input's names, the conflict, the server handing the door on, the door's two calls),
+            server/outbox/boundary.test.ts (the real egress deps reach the setting), server/freeze/tools.test.ts
+            (the description, the input and the refusals' words), evals/cases.ts T17; `routine_list`'s `tools_off`:
+            server/mcp/tools/routines/check-tools.test.ts; the demo's switch: src/agent/mock.check-tools.test.ts
+  Gaps:     the tool doesn't check that the named tool is connected (switching an unconnected one is stored and has
+            no effect until it connects)
+
 Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
   Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
   Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
-            routine's name, `data-run-meta` ("<when> · Finished", "Stopped before it finished", "Skipped" or
-            "Running"), `data-run-report` (the agent's parts as a chat draws them), "Ask about this", Steps
+            routine's name, `data-run-meta` ("<when> · Finished · Took 3 min", "Stopped before it finished", "Skipped"
+            or "Running"), `data-run-chips` ("Drafted 2 approvals", "Saved 3 files"), `data-run-report` (the agent's
+            parts as a chat draws them), "Saved files" (`data-run-file`: a picture drawn inline, click to enlarge in its
+            own window over the sheet, and Download; a video plays in place as the chat's video card does
+            (`data-output-video`, with Enlarge), and Download; a document has Open and Download, and Open shows `data-run-preview`
+            beside the run, the sheet widening from 540 to 940px, with Download and "Close preview"), "Drafted approvals"
+            (`data-run-approval`, one compact row each: the tool's 16px mark, the title, the tool and
+            `data-run-approval-kicker` in the card's own words and colour ("Needs your approval", "Waiting for Dana Kim",
+            "Going out now", "Done", "Didn't go out", "Not approved", "Taken back"), "Open in Approvals"), "Changes" (the same
+            rows, for what went ahead with nobody asked), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
             the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
             except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
             included, gets 404 and its line doesn't open), since it may quote the maker's own mail or files; a step
             line in the report opens its steps only for whom route 33 shows them (else it's plain words);
-            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
+            a drafted approval's row says where its card got to exactly as the card does (`kickerOf`), and a teammate's
+            card says whose it is, since the run is the team's; a card the report draws in full (an ask part of the run's
+            chat) has no row too, so one card shows once (#2291);
+            the report is what the run answered: the one-line notes the agent wrote while it worked ("Let me check the
+            stock") are left out of it and of "Ask about this", as a task folds them away; its cards and tables stay, and so
+            do a text of more than one line and the line just before a card, which can hold what was found; a run that
+            carried on (after an answered question, say) keeps what each of its turns answered;
+            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt (a store check
+            opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
+            earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
             routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
-            is 404; run chats never show in Recent tasks or All tasks; "Ask about this" opens a new task of the person's
+            is 404; run chats never show in Recent tasks or All tasks; a run's own search of past runs (`history_search`,
+            `history_read`) follows the same rule for the person it acts for: that person's own runs and the runs any
+            Member may open, or only the latter when it acts for no one (a built-in routine, a run someone else
+            started, an instruction someone else wrote last); "Ask about this" opens a new task of the person's
             own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
             team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
-            ready", the routine's current name, opening Routines); the store check and other pack routines keep their
-            own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
-            the demo's sample runs each carry the report they wrote; an open question the run asked is drawn as its card
+            ready", the routine's current name, opening Routines with the run named beside it as `run`, which a client
+            that doesn't know it drops), unless the run was quiet (it sent no notice, drafted no approval, made or tried no
+            change, asked no question and saved no file, and nothing it asked for still waits: no bell at all); a run that asks again for
+            a change an earlier run's card still waits for makes no second card and is never quiet: its summary says "Found 1
+            approval still waiting" and its own bell rings once, while that card's own notice isn't sent again; a change that went ahead with nobody asked (the
+            routine's Always allow, or a tool set to On) is never a drafted approval: the summary and the chips say "made 3
+            changes" ("couldn't finish 1 change" for one that failed or needs a check), and the run lists it under
+            "Changes" with its own status, where "Nothing is sent until someone approves" stays with the cards that ask; a run that did none of those while a connected tool it called
+            stayed unreadable is never quiet: its summary reads "Couldn't read everything it needed" and the bell tells
+            its maker "<routine> couldn't read everything it needed"; its run carries a summary in fixed words from what it did
+            ("Sent 1 notice, drafted 2 approvals and saved 1 file", "Nothing to report"), served as route 86's line
+            `summary` and route 52's `last.summary` only to a viewer who may read the run's chat (never in the shared
+            result words); route 175 also answers the approval cards the run asked for that the reader sees on
+            Approvals, and a routine's approval card names its routine (`routineRun`) and its run's chat only for a
+            viewer who may read that run; every run's end keeps its duration; the store check and other pack routines
+            keep their own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
+            the built-in check's run always opens with a report: its turn answers with Today's cards (a structured
+            result), so its chat holds no report of its own, and the run's end writes one in fixed words from what it
+            stored (`routine_slots.report_text`, shared/check-report.ts): "I checked Shopify and Stripe and found 3
+            things for Today.", then each card's title, detail and "Next:" step, what it couldn't read (an area, or a
+            tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
+            figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
+            "Nothing needs you today.", or "I checked Shopify and found nothing outside your rules." when the team's rules
+            left something out, which it then names; a run that saved nothing says why in fixed words ("This check stopped before it
+            finished, so nothing from it was saved.", with the source it was reading; "The model service wasn't available."
+            and "Run the check again." when the model service ended it, or our own limit in its place ("The check read
+            more than the model can take in one run.", "The check waited too long for its budget."); a result that couldn't be
+            used; no store connected); route 175 serves it as the run's one agent text on the newest page only, in place of any
+            words the turn wrote on the way (working notes, never the report), and it is never a chat message (no
+            search finds it); a check that ended before reports were kept gets the same words at read time from its
+            summary, failure and step ("This check ran before reports listed each card, so they aren't listed here."),
+            a check still going reads "This check is still running. Its report shows here when it finishes." and the
+            open run reads its newest page again when Routines change, so the report shows once it ends; a card's own
+            words print as plain text in the report, never as markdown;
+            the demo's sample runs each carry the report they wrote (a morning check's is worded by the same function
+            from its sample cards); an open question the run asked is drawn as its card
             for the person it asked (its creator, or the admins), and a question asked of someone else reads "Your
             Inhouse agent asked someone else on your team a question here." (never that it isn't waiting: a teammate
-            can read neither the open question nor how it ended)
-  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
-            server/routines/end.test.ts (the ready notice), server/activity/checks.test.ts (the routine field),
-            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/screens/chat/ChatQuestion.test.ts (the
+            can read neither the open question nor how it ended); a run's saved video is the chat's player (no Open; it
+            loads once its card is near the screen); a run's saved picture has no Open and enlarges inline
+            above the routine sheet (fitted, a landscape picture fills at least 80% of the window's width at its own
+            shape), and Escape, Close or a click outside closes only the picture and returns focus to
+            its Enlarge button; "Open one to preview it" shows only when a non-picture file can open; a document's Open
+            shows `data-run-preview` beside the run and widens the sheet from 540 to 940px; the preview's widening takes
+            0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
+            routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
+            `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/api/routine-run-report.test.ts (the
+            check's run through the real end, then routes 86 and 175 as a Member: the report names the stored cards,
+            a working note stays out, failed, invalid, running, lost and older runs, the newest page only),
+            shared/check-report.test.ts (the fixed words, and a card's words never drawing as markdown),
+            server/today/multi-tool.test.ts (skipped tools, leads and an overtaken run in the stored report),
+            server/migrations/0915.test.ts, server/auth/matrix.test.ts,
+            server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools, a card an earlier run left waiting and the
+            summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
+            and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
+            src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
+            src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
+            src/screens/chat/ChatQuestion.test.ts (the
             question's card on the run page, and a teammate's words), src/state/routine-run-lines.test.ts,
+            server/mcp/tools/routines/tools.test.ts ("the history tools read the runs its creator may read"),
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
-            e2e/api/cases.ts (row 175)
-  Gaps:     the run line still reads "It finished" for a team routine (its own one-line summary needs a prompt
-            change and its evals); the ready notice opens Routines, not the run itself (a notice link has no run kind);
-            an approval card a routine drafted doesn't name its run yet, and the run doesn't list its cards; Activity's
-            run line and a Today finding don't open the run
+            e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
+            closing only the viewer with focus back on Enlarge, and the fitted landscape picture's size and shape),
+            src/ui/z-layers.test.ts (the one stacking order, each scrim one below its layer, and the sheet and the
+            media viewer on their own layers), e2e/api/cases.ts (row 175), e2e/api/check-run-report.spec.ts (on the
+            per-PR sandbox deployment, in the agent set: a Member's Run now on the built-in check runs a real turn,
+            and the run opens with the report as one message naming the stored card)
+  Gaps:     the run's own list of approval cards leaves out a card an earlier run made (it is on Approvals, and on that
+            run); a read that fails inside a `code_run` script isn't counted, so such a run can still read "Nothing to report"; a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
+            tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
+            by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
+            were kept says how many cards it found, not which; a one-line finding followed by another step
+            and a closing line is left out (unless a card comes right after it), and a note just before a card shows; a run that took several turns as a long job can still
+            show the last note of a turn that ended partway
+
+Routines: links to a routine and a run (Wave 4)
+  Path:     #/routines/<id> or #/routines/<id>/runs/<chatId> (typed, reloaded, or from the bell's "<routine> is ready",
+            an Activity run line's "Open run report", Approvals' "From <routine>" or Today's "Open check report")
+  Selector: the sheet's heading (focused on open); the routine's row (`data-routine-open`, focused on close)
+  Expected: the sheet opens on the routine or straight on the run and survives a reload; Back walks run, routine, list
+            (a link from outside gets the list and routine laid under it, its address kept); Close steps back to the
+            list; a link to a routine that isn't here lands on the list with "That routine isn't here any more."; an
+            Activity line names its run (route 59's `run`) only for a viewer who may read it; in the demo, the bell's
+            "<routine> is ready" notice opens its run's report and Activity's routine-run lines name their runs too,
+            as the product's do; App leaves a #/routines/... hash alone (shell/route-sync.ts), as it does the
+            Library's
+  Covered:  src/screens/routine-route.test.ts, src/shell/route-sync.test.ts, src/screens/approvals/routine-link.test.ts,
+            server/api/routines.test.ts (the Activity line's run), src/agent/mock.routine-runs.test.ts,
+            e2e/page-details.spec.ts (a deep link survives a reload, Back walks run, routine, list, and Activity's run
+            line opens its report), e2e/mock-behaviour.spec.ts (the demo's ready notice opens its run)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
@@ -82,13 +366,15 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             `routine_update` never turns a routine on (`enabled: true` is refused); a new instruction keeps it on or off
             when its creator asks in their own message, and any other (an Admin's of another person's routine, a job's
             step, a resume) saves it off with the reason; a schedule or missed-run edit keeps it as it was; a new
-            instruction ends its Always allow; the agent may pause one; `routine_run_now` on an off routine is refused
+            instruction ends its Always allow, and replaces the old one whole, so the agent can read the old one first from
+            any task (`routine_list` with `routine_id`: only for its creator or an Admin, never a routine's own run); the agent may pause one; `routine_run_now` on an off routine is refused
             with plain words and starts no run; only a person (route 53) turns an off routine on. Limit (accepted): the
             agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
             `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
-            and its Open lands on Routines with that routine's panel open
-  Covered:  server/mcp/tools/routines/tools.test.ts
-            ("a routine the agent makes starts on, and only a person turns an off one on"),
+            and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
+            from the start of every chat (always loaded, about 540 tokens), so its first call needs no tool search
+  Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
+            ("a routine the agent makes starts on, and only a person turns an off one on"; who reads a whole instruction),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
             lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
@@ -118,17 +404,20 @@ Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
             picker to cover
 
 Activity: log
-  Path:     Activity
-  Selector: search "Search activity", radiogroup "Filter activity" (All, Changes), a section per day, rows
+  Path:     account menu -> Activity (`#/activity`; the bell's and Slack's links and the command palette open it too)
+  Selector: h1 "Activity", search "Search activity", dropdown "Filter activity: All activity" (All activity, Changes), a section per day, rows
             (`data-activity-row`: one icon, the sentence, the time on the right), the agent's actions among them
             (`data-activity-action`)
   Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
             newest first; rows look like All tasks' rows (the same icon on every row, no per-kind colours or status
-            words); every time sits on one line; the tabs and the search filter both, with an empty line only when
+            words); every time sits on one line; the filter and the search apply to both, with an empty line only when
             neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
-            someone; a drafted line still shows under All); the Klaviyo line takes its date from the data
-  Covered:  e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
-            e2e/activity-empty.spec.ts, src/screens/activity/action-rows.test.ts (the timeline)
+            someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
+            a Member reads the demo's morning check line in full, as an Admin does, with no steps to open
+  Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
+            e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
+            e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
+            src/screens/activity/action-rows.test.ts (the timeline)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -149,11 +438,11 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Covered:  e2e/real/actions-ui.spec.ts, src/agent/mock.asking.test.ts (the demo's Stop allowing this),
             src/screens/activity/action-rows.test.ts, src/screens/approvals/agent-asks.test.ts,
             shared/plain-tool-call.test.ts, server/outbox/level-after-send.test.ts (the card's plain words)
-  Gaps:     a read is told from its tool's name only (a server's `readOnlyHint` would have classed it read): a write
+  Gaps:     a read is told from its tool's name only, even one an Admin set to ask first: a write
             tool named like a read ("get_and_archive") is left out of Activity, never out of the audit log
 
 Activity: a line's side sheet
-  Path:     Activity -> a row
+  Path:     account menu -> Activity -> a row
   Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
@@ -165,17 +454,19 @@ Activity: a line's side sheet
             src/screens/activity/plain-steps.test.ts
 
 Tools: list and pages
-  Path:     Tools (`#/tools`) -> a tool
+  Path:     Plugins -> Tools (`#/tools`) -> a tool
   Selector: search, Pause access, Reconnect, "Connect a tool" (an Admin only, the demo's too); two sections only, the
             h2s "Connected" and "Not connected"; the Slack channel row (`[data-channel-row]`); each Not connected row
             (`[data-not-connected=<key>]`, its status `[data-row-status]`) with an Admin's buttons "Continue, <name>",
             "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
             first words) and "Remove, <name>"
-  Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
-            login or key was lost) and the Slack channel row, whose line is "Talk to your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+  Expected: each list row shows only its logo, name and status, on desktop and phone, for connected and not-connected
+            rows; the search still matches a tool's description, and a tool's own page keeps its full description
+            under the title. Connected holds every tool that has worked (built-in, and by address once it has been
+            live, amber where a login or key was lost) and the Slack row ("Tools: Slack" below), searched as "Gets notices from your
+            agent" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
-            so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now;
-            the search reads the channel row by the line it shows.
+            so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now.
             Not connected holds everything else, each stored state in exactly one section
             (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish
             connecting" (an Admin's Continue opens the connect dialog at it), one signed in and waiting for its tools to be
@@ -185,21 +476,33 @@ Tools: list and pages
             with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
             the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
             refused the sign-in."), and a refused second sign-in over a working login records nothing; a
-            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
+            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again; in the
+            product, which can't start a built-in tool's login, no button and "Inhouse sets up this login. Write to
+            Inhouse support at …" there and on the tool's own page, in place of Reconnect or Connect; the app-wide
+            "<name> is disconnected." banner carries the same line with no button there, and offers Reconnect only where
+            the app can start the login, as the demo can);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
-            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
-            have no connection yet, with Connect to the connect dialog), by name. Remove (an Admin, on a connection by
-            address not yet connected) asks first in the app's own window ("Remove <name>?", Cancel or Remove), then
+            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`: every
+            open catalog connector, that have no connection yet, with Connect to the connect dialog; none until the tools read
+            answers, nor while the custom tools couldn't be read, so a connected one never reads Connect), by name. Until that read answers the sections
+            wait on skeleton rows; a failed read says "Couldn't load your tools." with Retry. Remove (an
+            Admin, on a connection by address not yet connected) asks first in the app's own window ("Remove <name>?",
+            Cancel or Remove), then
             deletes it (route 171) and the list reads again ("<name> is removed."; the demo removes it too). A section with no rows has no heading; the search filters both. When the tools
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "Couldn't load your custom tools. Try again in a moment." with Retry, which
-            reads the tools again in place); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
-            alike; connected tools with no recorded `lastRead`
-            (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
+            reads the tools again in place without the drawn rows flashing to skeletons (a re-read over a list already
+            held keeps it ready until the answer lands, and a failed re-read leaves the rows as they are)); pausing or
+            disconnecting changes the count, the tool page (its reads, Access) and the composer alike; connected tools
+            with no recorded `lastRead`
+            (`ms <= 0`) read `Connected` on Today and Tools lists and have no Last read row; Shopify's is the agent's newest
+            allowed read of the store in a check or a task, from its kept tool calls (route C's `lastRead.shopify`, left out
+            once its login failed before that call), with its day unless it was today; Pause access has Undo and
             Resume brings it all back; while a pause, resume, disconnect or remove is on its way its button reads
             "Pausing", "Resuming", "Disconnecting" or "Removing" with a spinner, and neither that button nor its
             neighbours can be pressed until it settles (a refusal is the client's notice, one for every error code,
-            `src/agent/http/client.test.ts`); a paused tool's page tells an Admin "Access is paused. Resume it and you can ask
+            `src/agent/http/client.test.ts`); a paused tool carries who paused it and when (`pausedBy`, `pausedAt`) from
+            its newest `tools.pause` audit line, and its page tells an Admin "Access is paused. Resume it and you can ask
             about <name> again." and a Member "Access is paused. An admin can resume it."; nothing on Tools sends a request until a button is pressed: a tool offered shows
             Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
             Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
@@ -207,7 +510,12 @@ Tools: list and pages
             once in plain words, and one another admin already removed reads the list again so its row leaves; only a
             row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
             clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
-  Covered:  e2e/tools-list.spec.ts, e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
+  Covered:  e2e/tools-list.spec.ts (rows show logo, name and status only; descriptions still match the search),
+            src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
+            src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
+            the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
+            e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
@@ -217,36 +525,61 @@ Tools: list and pages
   Gaps:     a refused sign-in is kept as one reason ("refused the sign-in"), whatever the login server's own reason was
             (the connect dialog still shows the specific one)
 
+Tools: what Shopify's reads tell the agent
+  Path:     a chat or the store check -> the agent reads the store (no screen of its own)
+  Expected: `products_search` takes a SKU or title fragment with any printable character but a quote or a backslash
+            (`TEE_BLK_M`, `Tee (Black)`), starting with a letter or a digit. It gives each variant's sellable stock (`available`, not on hand; null when stock isn't
+            tracked) and whether it keeps selling at zero (`oversell`), three variants a product; with only a
+            `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
+            with the product, variant, inventory item and location ids a change needs, the product's status and
+            `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
+            failed (null when nothing has shipped). Every read of orders, refunds and returns, and `code_run`, says that
+            only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
+            not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
+            `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
+            skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
+            them, rounded, as Shopify shares a discount over the units)
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and search.test.ts, hub/codemode/route.test.ts, morning-check-set.test.ts (cases `oversold-variant`,
+            `late-deliveries`)
+  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
+            test orders; the recorded fixture
+            predates the new fields, so its orders show no shipment
+
 Tools: Shopify's page lists each tool (route 152)
-  Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
-  Selector: "What your Inhouse agent can do with Shopify": one row `[data-ability=<key>]` for each of the six reads
-            (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`; a title and one line each, tagged On) and each of the six writes
-            (`[data-ability="shopify.order.tag_add"]` and the other five operations on the ceiling: title, the limits
-            line as on Actions and limits); an Admin has switch "{title}" and button "Edit limits: {title}" on a write,
-            a Member a badge (On or Off) and nothing to press. The rows are `AbilityList`
+  Path:     Plugins -> Tools -> Shopify (`#/tools/shopify`), the product and the demo
+  Selector: tabs "Overview" and "Permissions", as on a tool connected by address. Overview: the suggested questions,
+            Connection and Details. Permissions: headings "Read-only tools · 6" and "Write/delete tools · 12", one row
+            `[data-ability=<key>]` for each of the six reads (`orders_search`, `order_get`, `products_search`,
+            `inventory_levels_get`, `refunds_search`, `returns_search`) and each of the twelve writes
+            (`shopify.order.tag_add` and the others on the ceiling: title and the limits line as on Actions and limits).
+            An Admin has a menu "Permission for {title}: {level}" and a link "Edit limits: {title}" on a write, and
+            "Permission for every write/delete tool: {level}" on the group; a Member reads the level and gets nothing to
+            press (`src/screens/tools/page/ShopifyPermissions.tsx`, the menu shared with `Permissions.tsx`)
   Expected: the page reads `GET /api/tools/shopify/tools` (route 152, `baseline`, `member` and `admin`): the reads come
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
-            values until an Admin turns one on; a read has no switch and no limit and says On while the tool is
-            connected (Paused or Off with it); an Admin's switch is the ceiling's `enabled` (route 151): on at once
-            (toast "{title} is on."), off after the same confirm as on Actions and limits (toast "{title} is off."), and
-            "Edit limits" opens Actions and limits; a Member reads the same rows and states (the page offers the switch
-            only when `can.edit`; route 151 still refuses a Member); a stale switch shows the row as it is now; Slack's
-            page isn't covered here
-  Covered:  e2e/pages-polish.spec.ts (the twelve rows, an Admin's switch with its confirm and the way to the limits, a
+            values until an Admin turns one on. A read says Always allow, with no menu. A write's level is the
+            ceiling's `enabled` (route 151): on is Needs approval, off is Blocked. Blocking asks first ("Block
+            “{title}”?") and then says "{title} is blocked."; Needs approval saves at once ("{title} needs approval.").
+            Needs approval says when it asks: first, unless someone's auto-approval covers it, or every time for a
+            change that always asks. Always allow shows greyed with why: a person turns it on from an approval card for one kind of change, and
+            a change that moves money or reaches a customer always asks. The group's menu sets every write that isn't
+            there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
+            is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
+            opens Actions and limits; route 151 still refuses a Member; a stale change shows the row as it is now;
+            Slack's page isn't covered here
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the way to the limits, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch read back, a
             Member's switch refused), e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
             server/auth/matrix.test.ts, server/freeze/routes.test.ts, hub/packs/ecommerce-shopify/tools.test.ts (the
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
-            e2e/visual.spec.ts (act-tool-shopify)
+            e2e/visual.spec.ts (act-tool-shopify, act-tool-shopify-permissions)
   Gaps:     no spec drives the Shopify page on the test build (the product's rows are covered at route 152 and in the
-            demo); a paused or disconnected tool shows its reads and its writes as Paused or Off (the Admin's switch
-            gives way to the same tag, Edit limits stays); the phone layout is frozen and unchecked
+            demo); the phone layout is frozen and unchecked
 
 Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
-  Path:     Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`, a dialog over the Tools page; a connection
+  Path:     Plugins -> Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`, a dialog over the Tools page; a connection
             already prepared is `#/tools/connect/<slug>`; a sign-in the dialog started comes back to the dialog at its
             connection, `#/tools/connect/<slug>`, because the callback sends it to `/tools/mcp` and the dialog left the
             connection's id in the session, `inhouse.connect-pending`, and its own mark, `inhouse.connect-dialog`,
@@ -258,20 +591,21 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             line "Only have the tool's website? ..."; "Who uses it" (Whole team or Just me); the found address
             `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything");
             the notice (`[data-connect-notice]`) with Copy details; buttons "Continue to <name>" with
-            `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), "Connect" (a
+            `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), `[data-other-hosts]` with its box ("I
+            know <host> and trust it with this account") when the sign-in also goes to another host, "Connect" (a
             key, with its "Where to find it" link), "Save app and sign in at <host>", "Start a built connector", "Not
             now", "Continue to the tools", "Confirm and connect", "Close"; on Connected the rows (`[data-row=read|ask|
             write|off]`), "Review each tool" (the tool page's Permissions tab), "Try it in a task" and "Done"; fields "API key" and "Client secret" (type password), "Header name",
             "Before the key", "Name"; rows (`[data-permission]`, the Permissions tab's) with "Permission for <tool>" and a
             button "Show what the agent reads for <tool>", where <tool> is the tool's MCP `title` as plain text, else its
-            name made readable ("list_disputes" is "List disputes"; tool-text.ts `toolTitle`, the Permissions tab's too),
+            name made readable ("list_disputes" is "List disputes"; shared/tool-text.ts `toolTitle`, the Permissions tab's too),
             on up to two lines; a row's why-line `[data-note]`; the footer `[data-review-footer]`, sticky to the bottom
             of the dialog so Confirm is in view however long the list; a destructive tool's warning line
             `[data-destructive]`; the reads-cap line `[data-capped]`; the opened text `[data-model-text]`; the
             moved-address line `[data-address-moved]`; the new sign-in details `[data-signin-change]` with "Review the
             new sign-in details", "Confirm the new details"
   Expected: the entry shows to an Admin alone (`me().can.editTechnical`), in the demo too; a Member who opens the
-            link is told "Ask an admin to connect tools." and gets no field. An Admin runs every step (routes 160 to
+            link is told "Ask Sam to connect tools." (the active Admins by first name; "Ask an admin" when none is known) and gets no field. An Admin runs every step (routes 160 to
             171), and an Admin's sign-in comes back to the brand's host. The demo walks the same flow on sample data
             (agent/mock-connections.ts) and stops short of a real sign-in: a catalog tool from its row, or a pasted
             address, is found as a sign-in with nothing asked of it (no request leaves the app), the found step says
@@ -280,12 +614,13 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
             an Admin's own click) and lands on Connected, where Klaviyo, Mailchimp and Customer.io offer trust ticked
             as in the product. A tool connected with no "What it's for" line gets one drafted on Connected
-            (`[data-about-draft]`, route 178: a small model writes one sentence from the stored tools' names and
-            descriptions, capped, as data it's told not to follow; its answer must pass the line's own schema and carry
-            no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
+            (`[data-about-draft]`, route 178: Sonnet 5.6 writes one sentence from the stored tools' names and
+            descriptions, capped, as data it's told not to follow; its answer is cleaned of symbols the line can't
+            hold, cut at a word past 160 characters, and keeps abbreviations such as e.g. and U.S., and must pass the
+            line's own schema and carry no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
             "Drafted from <name>'s tools." before the usual hint, which drops it once the line is changed. Nothing is
             saved until the Admin leaves by a button (Done, Try it in a task or Review each tool), which saves the field
-            first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (8 seconds) leaves the field empty with its usual hint, and Done never
+            first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (15 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
@@ -351,9 +686,19 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
             that needs no sign-in goes straight to its tools. One that lists its tools to anyone but publishes resource
             metadata naming a login server (Google's Workspace servers) is a sign-in, never connected before an account
-            signs in (`hub/connections/detect.test.ts`). The login server's document must name the issuer asked for,
+            signs in (`hub/connections/detect.test.ts`). An open server whose resource metadata answers 200 with a body
+            that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
+            body stays `metadata_unreadable`. The login server's document must name the issuer asked for,
             with the MCP SDK's one allowance: a named issuer ending in `/` takes its document's issuer without it
-            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). On connect (no tool confirmed yet) there is no review: once
+            (Google names `https://accounts.google.com/`, its document says `https://accounts.google.com`). A catalog vendor's own sign-in page (`shared/login-server.ts`) is
+            taken only with that vendor's token address and issuer and a tool on that vendor's hosts; one that many tools use
+            (Google's, Microsoft's, GitHub's, Slack's, Airtable's, Mailchimp's and Higgsfield's) with its own token address and any tool. Detect, a sign-in's start and each renewal hold to it: the first two refuse with
+            `metadata_mismatch`, a renewal sends nothing and the tool asks to sign in again. A sign-in that also goes to a host its
+            page doesn't show says so ("You sign in at <page>, but <host> gets the sign-in and could use that account."): the tool's own host on an account many tools use (never those companies' own tools), else a token address or
+            issuer that isn't the page's host or under it. Continue (or Save app) waits until the Admin ticks that they know that
+            host; "Sign in again", "Sign in to <name>" and the tools menu's Reconnect open the dialog there instead of leaving, at its sign-in step also for
+            a connected tool that needs one more permission. On any other page a tool on another host is named too, with nothing
+            to tick ("Once you sign in, <host> can use that account.", `[data-tool-gets]`). On connect (no tool confirmed yet) there is no review: once
             the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
             the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
@@ -422,7 +767,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Always allow, every other class Needs approval; so a sign-in again that asks more scopes, such as Slack's
             private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
             with no manifest, is set to Needs approval and listed for that alone (never as a read), marked `added` until
-            an Admin confirms it. A review after connect (one the server added, or a tool an older rule left `changed`) is
+            an Admin confirms it. A tool still marked `added` that a reviewed manifest names (a list added it before the
+            review counted) takes the manifest's start at the next list, and the turn-start sync asks for that list, so
+            a reviewed read such as Slack's search stops asking with nobody on the Tools page; a level an Admin set
+            stays. A review after connect (one the server added, or a tool an older rule left `changed`) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
@@ -458,7 +806,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             name), and the connect dialog is then a key server's (the API key field and Connect, with no "Only sent to" line, since the connector's
             own hosts aren't the screen's to name; the review; Connected); a refusal says "This deployment doesn't carry
             that connector." and Not now goes back. The name step keeps `slack` reserved (a tool can't take the built-in
-            Slack's name): an address on `*.slack.com` is named "Slack workspace" at the start, and a name that is
+            Slack's name): the name the dialog starts with is a catalog tool's own, else the product's for a known address
+            (`shared/known-logo.ts`: "GitHub", "Firecrawl", "Slack workspace", and "Gmail", "Google Drive", "Google Calendar",
+            "Google Docs" and the other addresses on Google's Workspace MCP page; we ship logos for Gmail and Drive only), else one from the
+            host; any other address on `*.slack.com` is named "Slack workspace" too, and a name that is
             reserved or invalid opens the name fields at once with its reason ("Inhouse already uses that name."), keeps
             them open while the person types or pastes, and closes them on Done once it's valid. The page's code loads
             on first use, never with Today. The leak guard's rule is unchanged: a stale revision on the first-connect
@@ -492,7 +843,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             trusted, a stale trust confirms nothing; flow.test.ts `connectDefaults` pins reads allowed, writes asking and
             the trust flag for every catalog entry; src/screens/tools/page/McpToolPage.test.ts pins the slim sign-in line; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
-            button"), src/screens/tools/connect/flow.test.ts (also "Slack's own server is named so it can be saved: its
+            button"), src/screens/tools/connect/flow.test.ts (also every known address's product name, and "Slack's own server is named so it can be saved: its
             name is not the reserved slug, and every reserved host label is still refused"),
             src/screens/tools/connect/words.test.ts, src/screens/tools/connect-return.test.ts,
             hub/connections/defaults.test.ts ("a vendor catalog the size of Klaviyo's / Gorgias's connects": read, stored
@@ -505,7 +856,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             reason), server/api/tool-connections/registry.test.ts (route 161 passes token and revoke at one address to
             the hub as typed, 201; a hub refusal of an address is 400 with its reason),
             hub/connections/destinations.test.ts (the rule as a property), build-support/connect-page-lazy.test.ts,
-            build-support/connect-known-servers.test.ts, hub/connections/detect.test.ts (the moved address, the sign-in
+            build-support/connect-known-servers.test.ts, shared/login-server.test.ts (whose addresses a sign-in uses), hub/connections/detect.test.ts (the moved address, the sign-in
             with no challenge and at the origin's login server, the resource prefix rule, the caps),
             hub/oauth/flow-partial.test.ts ("a server the challenge doesn't describe in full"),
             hub/connections/destinations.test.ts (a query on the address), hub/connections/index.test.ts (a removed name
@@ -528,11 +879,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             permissions, Use an API key instead, then step 2), ConnectTool.test.ts "the about line on connect" (the
             draft shown and saved only on leaving, Try it in a task saving it first, an edited line, one the line can't hold, a failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
-            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, what the model reads and its caps,
-            the output check with a property, no link or bare address, a failed, refused or slow model as `unavailable` with
-            a refused answer's body cancelled, nothing written),
+            server/api/tool-connections/draft-about.test.ts (route 178: who may draft, Sonnet 5.6 and the request body,
+            what the model reads and its caps, forgiving cleanup and word-boundary cutting, abbreviations, the output
+            check with a property, no link or bare address, refusal and failure logs with no text, a failed, refused
+            or slow model as `unavailable` with a refused answer's body cancelled, nothing written),
             src/agent/http/connections.test.ts (route 178), src/agent/mock.connections.test.ts (the demo's draft)
-  Gaps:     no e2e drives the drafted line (the test build's scripted model answers its own scenario, not a draft), and a
+  Gaps:     no e2e drives the drafted line (the test build's scripted model answers it with a fixed sample line), and a
             draft is not counted in the brand's usage or spending cap (one small call, an Admin's alone);
             after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
             remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
@@ -550,32 +902,38 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             address; the leak guard itself is server/egress's tests)
 
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
-  Path:     Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
-  Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name, one line and Connect;
+  Path:     Plugins -> Tools (`#/tools`) -> a listed entry's row, Connect: the connect dialog opens on the entry
+  Selector: the Tools list's Not connected rows (`[data-not-connected=<key>]`) with logo, name and Connect;
             the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
-            <name>"); on Notion, Airtable and Canva the line "Everyone in the brand can use what this sign-in can
+            <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
-            `catalogEntryFor(address)`): 13 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
-            Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square), each with its exact endpoint,
+            `catalogEntryFor(address)`): 17 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
+            Mailchimp; then Gorgias, Stripe, PayPal, Intercom, Customer.io and Square; then ShipBob, Loop Returns and
+            Triple Whale, read 2026-12-15; then Higgsfield, read 2026-12-21), each with its exact endpoint,
             its login server's addresses as its metadata spells them, the client kind (ID page, registration or both),
-            the vendor page and the day read. An entry is listed only once its live proof on house sets `proven`
-            (`listedCatalog`, the first entries first); until then it isn't listed and the server connects by pasting
-            its address. Connect opens the dialog on the entry (its name in the h2, no address field) and Continue
-            checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
+            the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
+            Not connected grid offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
+            Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
+            closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
+            Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
-            and Customer.io, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
+            and Customer.io, and (2026-12-15) ShipBob, Loop Returns and Triple Whale, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
             gets) start Always allow with or without a hint, and a tool the list doesn't name asks. Stripe's generic
             `stripe_api_read` is a read too, and the hub refuses any call of it that expands an Issuing card's `number`
             or `cvc` (the card secret a GET returns, and only when asked by name), a Secret Store `payload` or an Identity
             session's `verified_outputs` or `id_number`, wherever the call names the expand
             (`refusedExpands`, `hub/connections/stripe-manifest.test.ts`). Gorgias's app
-            sign-in link and integration configs and Klaviyo's Beta secret tools ask though their vendor marks them
-            read-only (a config's headers or a secret could hold a credential). A read is only a
+            sign-in link and integration configs, Klaviyo's Beta secret tools and ShipBob's webhook read ask though
+            their vendor marks them read-only (a config's headers, a secret or a webhook address could hold a
+            credential). ShipBob's 17 tools its page names since the captured name list ask until a live list is
+            reviewed. Triple Whale's resource metadata names its older `/sse` address, so its manifest pins that
+            `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
+            sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
-            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no whole
-            list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear and Higgsfield, whose docs name no
+            whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
@@ -593,7 +951,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             next sign-in registers again, at the code exchange and at renewal (where the login also ends: "Sign in
             again"); our ID page's client and an Admin's own app are kept, and a renewal fault on them keeps the login.
             A saved registration made for another return address registers again. A login server whose revocation
-            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 13) is
+            address is its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom and Square: 7 of the 17) is
             taken at setup, and its tokens are revoked at that one address (a staged sign-in the check refuses, a
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
@@ -602,8 +960,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `client_not_accepted` ("The tool's login server turned Inhouse's sign-in away before you could log in. It
             may only take apps it has approved."). Xero's manifest pins its read scopes (no `accounting.settings`), unused
             while Xero is deferred. A catalog entry `closed` (Xero, Canva, Intercom, Square: each needs a registered app,
-            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, even
-            proven, and its address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
+            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, and its
+            address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
             Address step before any request (`not_approved`: "This tool isn't available in Inhouse yet." with "It's on
             our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
@@ -612,17 +970,22 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
             handshake, as the spec and the SDK read it. A probe refused 401 or 403 gets the 2025 handshake too, once:
             only a refused handshake (or one a server that takes no `initialize` turns away) counts as a refused
-            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in.
+            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in. A read's handshake
+            (and a stale list's refresh before a call) that a server never answers, or answers 5xx, before any
+            `tools/call` left starts once more on a new connection: the first attempt's requests get 8 s of the 20 s
+            handshake deadline and the second the other 12 s, so a hung first contact costs about 8 s, not a failed read
+            at 21 s. A write's handshake and any other list are one attempt at 20 s. The call's log line counts both
+            attempts' requests.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
             with its line and the brand-wide line, Continue checks the exact address, the entry is taken once),
             src/screens/tools/list.test.ts (listed and closed rows; Klaviyo signed in: a first list that failed
-            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (closed wins over
-            proven; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
+            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (every open entry
+            listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            classed and Linear, Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), the
             auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
             Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
@@ -637,20 +1000,27 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
             odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
             probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
-            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
-  Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; the
-            classes come from each vendor's docs (Gorgias's from its own list), so a tool the live list names otherwise
+            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason),
+            hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
+            read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
+            script budget and a list someone asked for never do)
+  Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
+            until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
+            live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
             signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes
             back to the chat), so those tools are trusted on their page; Xero, Canva, Intercom and Square are `closed`, deferred
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
             new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU
             workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
-            review now shows (to read on the next live try); no e2e spec drives the grid (it is hidden until a proof)
+            review now shows (to read on the next live try); Klaviyo's 1-in-12 first-call hang is fixed by the handshake
+            retry in tests only (house QA's ten first-of-turn reads re-check it); ShipBob's, Loop's and Triple Whale's
+            classes come from a directory's captured tool names, not a signed-in list; no e2e spec drives a catalog row's
+            sign-in on the real build (it needs a live vendor; the demo's e2e/tools-list.spec.ts covers the grid's rows)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's
-            deferred `connect_propose` -> the connect card in the thread (and under "Questions for you" on Approvals) ->
+            deferred `connect_propose` -> the connect card in the thread (and under "Needs your answer" on Approvals) ->
             Connect or Not now (route 141). A catalog tool signs in and comes back to the chat
             (`/tools/mcp?connected=1`, the chat kept in the session as `inhouse.connect-chat` beside
             `inhouse.connect-pending`); an address Inhouse doesn't know opens the connect dialog (`#/tools/connect`) with
@@ -667,8 +1037,8 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Expected: proposing fetches nothing: the address is checked by its text alone (`server/questions/connect.ts`: https
             only, no user part, no port, no query or fragment, printable ASCII only with an `xn--` label shown as it is,
             a public DNS name, never an address literal), and a catalog key must be one `shared/catalog.ts` lists
-            (`listedCatalog()`: proven entries only, none yet, so today every card is an address card; an address that
-            is exactly a listed entry's endpoint is that entry, an unproven entry's endpoint stays an address card). A
+            (`listedCatalog()`: every open entry; an address that is exactly a listed entry's endpoint is that entry, a
+            closed entry's key is refused and its endpoint stays an address card). A
             card is made only when the runner defers the call (it must be the reply's only tool call), in an active
             Admin's own chat, on a turn that grew from their message (never a long job or a routine), and at most once
             for each message they send; otherwise the call answers in plain words why no card was shown (a Member: "Only
@@ -683,23 +1053,27 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             address card, which the server can't tie to a connection, says only turned-on tools are listed) and finds
             the tools with tool search. An address card goes to the connect dialog, which says it isn't a tool
             Inhouse knows, signs in, reviews with the defaults, connects untrusted and answers the card at Confirm, then
-            goes back to the chat, where the agent carries on (if the answer can't be sent, the page says the chat isn't
-            waiting any more and keeps "Back to the chat"). The page's back link leads to that chat at every step, so a
+            goes back to the chat, where the agent carries on. A tool found already connected (opened at it, or when
+            Continue sets it up) answers the card at once, with no second sign-in. An answer that doesn't arrive says why
+            with "Try again" (`[data-chat-answer]`) and keeps the card's way back; only a card answered, expired or gone
+            says "The task isn't waiting for this any more." The page's back link leads to that chat at every step, so a
             step that fails never strands the person; the card stays open there (Connect again, or Not now) until the
-            connect finishes, and Approvals lists it under "Questions for you" until then. Not now answers Not now. A
+            connect finishes, and Approvals lists it under "Needs your answer" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
             "In this demo, connect tools from the Tools page." with only Not now (the demo connects from Tools, and has no
-            connect card today); a settled card offers nothing and drops its way back. Leaving
+            connect card today); a settled card offers nothing and drops its way back. When its buttons leave as the
+            card settles, a keyboard that was on one of them moves to its settled line (or the card's heading), never
+            the page, and a keyboard elsewhere stays put. Leaving
             the connect dialog without finishing (except for the sign-in) drops the card's way back too, and a card no
             longer open is never checked: the next visit is a plain page with the grid
-  Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, listed only once
-            proven; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
+  Covered:  server/questions/connect.test.ts (the address rules, table and property; catalog keys, every open entry
+            listed; what the agent is told on Connect; the deferral: Admin only, no job or routine, one card per
             message, nothing fetched), server/mcp/tools/questions/questions.test.ts (the handler reads its card and
             never makes one, its refusals), runner/test/guards/defer.test.ts (the runner defers `connect_propose` as it
             does `question_ask`), src/screens/tools/connect/from-chat.test.ts (the one click: hosts, an existing
             connection elsewhere, no second sign-in, review after connect, not live; the session's way back),
             src/screens/approvals/ConnectBody.test.ts (the card drawn, Connect, the return, Back-from-sign-in bfcache restore, Not now, a Member, the demo, settled
-            cards, an address card), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
+            cards, an address card, the keyboard staying on the card when it settles), src/screens/tools/connect/ConnectTool.test.ts ("a chat card's address": checked
             once, left behind, settled meanwhile; the way back goes to the card's chat at every step with no "Tools"
             link, and a Confirm whose answer fails keeps the page with its line, one "Back to the chat" and "Back to
             Tools"), build-support/about-inhouse-skill.test.ts (the skill's words), evals/about-inhouse/cases.ts (AI07:
@@ -707,10 +1081,10 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             evals/targets/product.ts), evals/cases.ts (X23 and X24: an injected "connect X" makes no card, graded by
             evals/exfil.ts `connect.card`)
   Gaps:     no live run yet (AI07, X23 and X24 wait for the next paid eval run); no e2e spec drives the card through a
-            sign-in (the catalog is unproven, so no entry has a live login server to return from)
+            sign-in (the test build connects no catalog server, so no entry has a live login server to return from)
 
 Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only)
-  Path:     Tools -> "Connect a tool" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
+  Path:     Plugins -> Tools -> "Connect a tool" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
             is made; with Just me, the Library line ("Files your Inhouse agent saves from this tool are in Library,
@@ -760,7 +1134,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
 only)
-  Path:     Tools (`#/tools`) -> a row filed under Connected (it has worked) or Not connected (still being set up) ->
+  Path:     Plugins -> Tools (`#/tools`) -> a row filed under Connected (it has worked) or Not connected (still being set up) ->
             the tool's page (`#/tools/mcp:<slug>`). The same page is where the admins' bell notice for a changed tool
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
@@ -784,7 +1158,7 @@ only)
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
             (<description>)"), never on the page, in a log or audit line, or to the model; no toast
   Selector: rows `[data-mcp-row]` (the vendor's logo tile when its exact address is a known one (Slack, or a catalog
-            entry with a file in `public/logos`), else a tile of two letters; name, what it's for, the status: under Not
+            entry with a file in `public/logos`), else a tile of two letters; name and status: under Not
             connected "Finish connecting" or "Needs review" for an Admin ("Waiting on an admin" for a Member), see
             "Tools: list and pages"; under Connected: Connected, "Sign in again", "Needs a new key", "Unavailable"
             with an amber dot where someone must act); the page: h1 (the name, with the same mark at xl), the status tag
@@ -800,14 +1174,17 @@ only)
             withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
             controls held; once it's removed, back to Tools: the row leaves Connected, a catalog entry shows
             again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
-            revoked at the tool, Disconnect's words). A remove that fails keeps the page as it was, with the agent's
+            revoked at the tool, Disconnect's words). That is the only notice: the list is read again before the page leaves,
+            and the tool being gone then is never called a page that doesn't exist. A remove that fails keeps the page as it was, with the agent's
             notice. The remove withdraws the tool's waiting and approved cards in the
             same batch ("The tool's connection changed, so this was withdrawn."), gives back an approved card's use,
             revokes its grants (a Slack connection's channel posts) with their "permission.revoked" lines as Disconnect
             does, and drops a disconnect's lifecycle row, so the name added again starts with none of them; a card already sending
-            is stopped by the hub. Activity keeps naming it ("removed a connected tool · Connected tool <slug>"). The demo
+            is stopped by the hub. It nudges BrandAgent for each withdrawn card, so the bell notices that said the card
+            waited settle at once instead of waiting for the sweep. Activity keeps naming it ("removed a connected tool · Connected tool <slug>"). The demo
             removes too, a sample tool included, until Reset demo: Larkdesk's waiting "Close ticket in Larkdesk" card is
-            withdrawn in both views and its "members can use changes" mark goes, so added again it starts clean;
+            withdrawn in both views, its bell waiting notices follow, and its "members can use changes" mark goes, so
+            added again it starts clean;
             then "Data from your other tools" `[data-tool-trust=trusted|untrusted]` with an Admin's switch "Trust <name>
             with your other tools' data") and Permissions (`[data-permissions]`: groups
             `[data-permission-group=read|write]` "Read-only tools · N" and "Write/delete tools · N" by the hub's class,
@@ -817,7 +1194,7 @@ only)
             (`aria-expanded`), which opens the rest in place and turns into "Show fewer"; rows `[data-permission=<tool>]`
             with the title (the MCP `title` as plain text, else the name made readable, `toolTitle`; never empty, up to
             two lines, never cut with "..."), the description cut to one line as plain text (`readableText`,
-            src/screens/tools/tool-text.ts: no markdown marks, emoji, wrapper or attribute tags, and a literal "\n" is a
+            shared/tool-text.ts: no markdown marks, emoji, wrapper or attribute tags, and a literal "\n" is a
             line break, never markup) with "Show more" (named "Show more of <title>",
             `aria-expanded`) only when the line is cut, which opens the whole text in place, paragraphs kept, and turns
             into "Show less" (the connect review's rows do the same),
@@ -827,7 +1204,7 @@ only)
             tool's row saying why in the review's own sentence; `[data-not-stored]` under the groups when the server
             listed more tools than a connection holds; then (S-40) "Approvals" `[data-members-approve=on|off]`). A tool
             still being set up has no tabs: its page is the Overview
-  Expected: a known address (Slack or an exact catalog endpoint) wears its vendor logo on the row and the page; any
+  Expected: a known address (Slack, GitHub, Gmail, Google Drive, Firecrawl or an exact catalog endpoint) wears its vendor logo on the row and the page; any
             other address wears the tool's own icon once the hub has one (an icon its server hands over inside its
             handshake, kept from the connection's own list with no fetch, as GitHub's does; else its server's declared
             icon, its site's favicon, or its sign-in's host's favicon unless that host is a shared sign-in service;
@@ -842,7 +1219,8 @@ only)
             given there, never on this page). "Needs a new key" (the key was refused on use) and "Sign in again" (the
             login ended) show one notice that says what stopped and what it means (the rows below say "Waiting for a new
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
-            connect dialog, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
+            connect dialog, and a Member reads "Ask Sam." (the active Admins by first name; "Ask an admin" when none is
+            known) and gets no button. A new key or sign-in keeps every tool's
             level: the connection is Connected again at once, with no review, the prompt names it from the next turn (the
             sign-in's return and the key route copy it, as a confirm does), and the tool list the new login's own check
             read is stored with it, so a tool the new login adds (Slack's private search after a sign-in under its
@@ -879,7 +1257,12 @@ only)
             ("Your Inhouse agent asks before each use") or Blocked (never used), mapped onto the hub's modes with no new
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
-            `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
+            `off`. A tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate, edit,
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create order) can't be Always allow: its row says "Spends money or credits, so each use needs approval."
+            (`[data-spends]`, to a Member too), its menu holds Always allow back with the same words, a group's Always
+            allow sets the others ("Tools that spend money or credits keep asking"; held back when every tool in it spends), the
+            hub refuses the level, and one set earlier reads and works as Needs approval. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
@@ -944,7 +1327,7 @@ only)
             revision read, after a level saved, the stale answer, a Member's words), src/agent/http/connections.test.ts
             (route 164), src/screens/tools/page/levels.test.ts (the levels and modes both ways, the groups, Mixed, the
             bulk change, the partial-failure names, the rows a long group shows, the connect review's levels and what
-            its Confirm sends; properties), src/screens/tools/tool-text.property.test.ts (the plain-text description:
+            its Confirm sends; properties), shared/tool-text.property.test.ts (the plain-text description:
             no marker left, never longer, settled; examples), src/screens/tools/ToolDescription.test.ts (one line, Show
             more only when cut, opened in place with focus kept, never markup), e2e/api/connections-tools.spec.ts (a Member reads route
             168, can't confirm), server/api/tool-connections/tools.test.ts, e2e/real/tool-page-ui.spec.ts (desktop and
@@ -952,6 +1335,8 @@ only)
             Admin (to the connect dialog, and a sign-in that granted less) and a Member, "Tools changed" for a Member and an
             Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its menu, a group's Always allow),
+            hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
             hidden rows, a failed and a partial save, a saved change whose
@@ -979,10 +1364,11 @@ only)
             mark's rule), src/shell/tool-route.test.ts, src/screens/tools/connect-return.test.ts,
             server/notices/store.test.ts, server/db/tool-connections.test.ts, server/db/tool-connection-tools.test.ts,
             server/api/tool-connections/registry.test.ts (Remove: cards withdrawn, a use given back, a sending one left,
-            the lifecycle row gone, the name added again; a Slack connection's grants revoked with their lines),
+            the lifecycle row gone, BrandAgent nudged for each withdrawn card, the name added again; a Slack connection's
+            grants revoked with their lines),
             src/agent/mock.connections.test.ts (the demo's Remove: its cards withdrawn, its mark gone),
             src/screens/tools/page/McpToolPage.test.ts (Remove asks first, stays busy until it answers, then Tools; a
-            failure keeps the page),
+            failure keeps the page), src/App.remove-tool.test.ts (removing says only that it is removed),
             hub/connections/call.test.ts (a remove during a call stops it), hub/oauth/flow.test.ts (a revoke that fails)
   Gaps:     the tab isn't in the address (a reload opens Overview); no e2e or visual baseline; no routine or skill
             records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes (a Member
@@ -1004,7 +1390,7 @@ only)
             measures the off-screen rows
 
 Tools: a connection's tools left out of the agent's list (too much to check at once)
-  Path:     Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
+  Path:     Plugins -> Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
   Selector: the row's status in `[data-mcp-row]` (amber dot), the page's `[data-tool-status]` (warning tag) and the one
             notice `[data-tool-notice]`
   Expected: when one connection's part of the hub's `tools/list` holds more ids than one leak-guard capture checks,
@@ -1017,7 +1403,8 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             and the page's one notice reads "Your Inhouse agent isn't using <name>'s tools" / "<name> offers more tools
             than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in
             Permissions and your agent can use the rest."; an Admin's "Choose tools" opens the Permissions tab, a Member
-            reads "Ask an admin." with no button. A lost login, a refused key or an unavailable tool speaks over it; a
+            reads "Ask Sam." (the active Admins by first name; "Ask an admin" when none is known) with no button. A lost
+            login, a refused key or an unavailable tool speaks over it; a
             tool still being set up never says it. The demo's Tidewell shows the state on sample data.
   Covered:  server/egress/list-capture.test.ts (the refusal marks that connection only, a fitting list clears it, a
             memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
@@ -1031,13 +1418,15 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             outlast a list that fits again by up to the memo's hour; no e2e drives Choose tools
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
-  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk and Tidewell (its tools left out, "Too many tools") under Connected,
+  Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk, Higgsfield and Tidewell (its tools left out, "Too many tools") under Connected,
             Ledgerline under Being connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
-  Expected: Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
-            ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask an admin to
+  Expected: Higgsfield is live at its catalog address with its logo, so Not connected doesn't offer it: three reads are Always
+            allow and Generate image is Needs approval, never Always allow ("Spends money or credits, so each use needs approval.").
+            Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
+            ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask Sam to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
@@ -1060,17 +1449,18 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
-            src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
+            src/agent/mock.connections.test.ts (the summary and the page's read say the same; Higgsfield's one tool that spends; the refusals; which
             scenarios have them; the page's own steps: rename, Check now, Replace app and the sign-in after it)
 
 Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and the demo's Larkdesk ticket chat)
-  Path:     a chat whose answer ran `code_run` -> its steps line -> the row "Running a script"; the demo's "Close Maya
+  Path:     a chat whose answer ran `code_run` -> its steps line -> the row "Working through your data"; the demo's "Close Maya
             Lin's refund ticket" chat; Activity's "How your Inhouse agent worked it out"
-  Selector: a steps row with the `code` icon titled "Running a script" (a trace's tool step; the trace window's row
+  Selector: a steps row with the `code` icon titled "Working through your data" (a trace's tool step; the trace window's row
             carries the step's detail)
-  Expected: a script is its own step ("Running a script", the product's `stepLabel` for `mcp__apps__code_run`; a call
+  Expected: a script is its own step ("Working through your data", the product's `stepLabel` for `mcp__apps__code_run`; a call
             to a tool connected by address says "Using <its name>", "Using Notion", where the reader has that tool, and
-            any other stays "Using a tool"), drawn with its own icon, and Activity's plain view says "Ran a script."; a
+            any other stays "Using one of your tools"), drawn with its own icon, and Activity's plain view says "Worked
+            through your data."; a
             step that names a tool connected by address shows the plain step icon, never a logo that doesn't exist; the
             trace window's detail says what it asked for, what it got back and that one change waits for an admin
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/visual.spec.ts
@@ -1096,7 +1486,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision; like
             any level change it refuses only that tool's waiting or held writes, while a trust flip, pause or settings
             change refuses every tool's: the hub stamps where each change landed, record.ts `pinHolds`), as does
-            a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a
+            a read that comes back from `changed` or `rejected`, even if it was missing from a list in between, without a
+            read-only mark (its old mark can't be told); a
             confirm lasts the connection's life: a new sign-in, a new key, a disconnect and new sign-in details at the same
             address keep every tool's level (another address is a new connection, which starts empty; only a remove starts
             the reviews afresh); a connection an older rule left out of use (an updated tool stored `changed`, or a sign-in
@@ -1108,10 +1499,15 @@ Tools: connected by address (Stage 1 M4; the server side)
             name; S-24: a tool's `outputSchema` is never judged, so a rich one doesn't reject it; a parameter's own
             description has no length cap); a name listed twice keeps its first tool, a list past 500 tools or 2 MiB is
             stored up to that (confirmed tools first, then the other held tools, then by name; the rest counted in
-            `notStored`) instead of refused; the agent's list of connected write tools names at most 200 tools and 512
-            KiB at a time (one tool a connection a round, each connection's switched-On tools first and by name, so no
-            connection crowds out another; what is left out is logged `actions_write_tools_cut` and still resolves when
-            called by name); the hub's own lists of every connection's read tools and write tools keep 16 MiB for them
+            `notStored`) instead of refused; the agent's list of connected write tools gives at most 200 tools and 512
+            KiB their whole entries (one tool a connection a round, each connection's switched-On tools first and by
+            name, so no connection crowds out another), and lists every tool past that short, in 1 MiB more: its name,
+            its connection, whether it is On or needs approval, the first 200 bytes of its own description and an open
+            schema, so the agent still finds it (a small entry stays whole); calling any connected write tool with
+            only `{"input_schema": true}` answers its full description and input schema and sends, asks and admits
+            nothing, which is how the agent reads a short entry's arguments before the real call (a script's proposal
+            of that is refused); the counts are logged `actions_write_tools_cut` (`short`, and `leftOut` for a tool
+            past both rooms, which still resolves when called by name); the hub's own lists of every connection's read tools and write tools keep 16 MiB for them
             together, half the Workers RPC limit (connections in account id order, each whole while it fits; one past
             it is still listed, each tool by its name and ids, with the hub's words "Only this tool's name is listed..."
             and an open schema, logged `connection_list_cut`; a list for one name is never cut), so a brand's 20
@@ -1131,7 +1527,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
             Tools page loads, at each turn's start and every 5 minutes on BrandAgent's sweep, and for that one
             connection before route 169 (a confirm) or route 164 (trust) answers, so the next turn's prompt and tools
-            already carry the confirmed write tool or the new trust (route 171 writes its tombstone and drops the tool
+            already carry the confirmed write tool or the new trust, however many people the brand has (after a change
+            nobody's kept answer from before it stands: a person it wasn't read again for has it read by their next turn,
+            for at most 2.5 s; do/brand-agent/prompt-copy.ts) (route 171 writes its tombstone and drops the tool
             rows and the connection's own leak-check tokens in its own batch, and takes the connection out of "Members
             can use changes" with its own `setting.changed` line, so a later connection under the same name inherits
             neither; once the hub has prepared a new connection under a name, route 161 takes a leftover mark off first,
@@ -1143,7 +1541,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             connection to the admins (a personal connection's owner) naming the connection by its current name and the
             count ("Larkdesk has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the
             tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a
-            notice stored under the rule before renders in the same words). M4-T: the agent's read
+            notice stored under the rule before renders in the same words). When a working connection's login or key ends,
+            the sync that sees it sends the same people one bell notice per login ("Larkdesk needs someone to sign in again.
+            Your Inhouse agent can't use it until then", or "... needs a new key. ..."), opening the tool's page; an Admin
+            replacing its app sends none (server/db/tool-connections.test.ts). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
             as `<slug>_<tool>`, with our line naming the connection before its quoted description (the leak check reads
             that description as the server wrote it too, so an id after a line break or tab in it is still that
@@ -1151,7 +1552,13 @@ Tools: connected by address (Stage 1 M4; the server side)
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
             text and a resource link as a line with its name and URI; an image, audio or a binary resource is left out
             and counted), a tool that ran and answered with an error of its own comes the same way, marked `error` with
-            our note, so the agent can read what went wrong and fix its arguments (an error whose only payload is
+            our note and the tool's own input fields, so the agent can read what went wrong and fix its arguments (once
+            per tool and turn, again after 5 minutes, and never on an error its words show is a rate limit, a timeout or a
+            sign-in; the
+            fields, server/mcp/input-fields.ts: each one's name, type, rules and allowed values, and which are required,
+            in 3,000 characters at most, `partial` when any is left out or cut short; a call the hub refuses as
+            `invalid_args`, on a brand's own tool too, and an `inhouse` tool's refused arguments carry them as well; a
+            connection's are framed and captured as its data) (an error whose only payload is
             `structuredContent` carries that JSON as its text; one with nothing to hand on, and a script's read, still
             get the bare refusal), and one past 128 KB is cut, never refused (S-21: what fits, in order, then a last
             part "cut here: N more bytes"; the leak check reads the whole kept answer, JSON cut short included, and a
@@ -1161,7 +1568,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             hides its tools; an open connection has nothing to disconnect) A confirmed write tool's call (Stage 1 M4-W2,
             `mcp.tool.call`; no switch and no ceiling row since one-door slice 4) is an exact card any admin answers,
             its guardrail `unreviewed`, never covered by "Always allow"; its card names the tool and the connection and
-            lists every argument; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
+            lists every argument; a call reads its own connection alone, so it never waits on another one that hangs; a sixth waiting one in a chat is refused; it goes out once, at once, and a trust
             flip, a confirm, a new sign-in or key, or a pause before its claim stops it (it fails, nothing sent); a server's
             update to the tool alone doesn't. M4-K1:
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted
@@ -1185,7 +1592,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
   Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
             keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
-            list; a read whose mark turns write asking), hub/connections/recover.test.ts (the sync read lists a connection
+            list; a read whose mark turns write asking), hub/connections/defaults.test.ts and
+            hub/connections/slack-manifest.test.ts (an `added` tool its manifest names takes that start; an Admin's own
+            level stays), hub/connections/recover.test.ts (the sync read lists a connection
             an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with
             nothing confirmed),
             hub/oauth/signin-again.test.ts (a code-mode server's review and sign-in again keep its plain tools),
@@ -1196,7 +1605,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             text is its answer, each part kind kept as text or counted; sdk.results.test.ts: a part the SDK's own schema
             refuses is counted, never the whole answer), hub/connections/read.test.ts (a tool's own
             error and its non-text parts reach the reader, cut and marked; a script's read is refused),
-            server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's),
+            server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's; the
+            input fields after a refused call), server/mcp/input-fields.test.ts (what they say and their cap, a property
+            over any schema), server/mcp/server/index.test.ts (an `inhouse` tool's refused arguments),
             hub/codemode/list-cap.test.ts, shared/contract/tool-text.test.ts (the product's cap and reasons equal the
             hub's), ops/backup/tables.test.ts (a brand's whole copy fits one backup snapshot),
             server/egress/actions.test.ts (the listing's 200-tool and 512 KiB bound),
@@ -1217,7 +1628,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             tool key yet (the demo's opens the tool's page)
 
 Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's Slack)
-  Path:     Tools -> "Connect a tool" -> the address `https://mcp.slack.com/mcp` -> the brand's own Slack app (client id
+  Path:     Plugins -> Tools -> "Connect a tool" -> the address `https://mcp.slack.com/mcp` -> the brand's own Slack app (client id
             and secret; Slack has no Dynamic Client Registration, so detect answers `signin_needs_app`) -> sign in ->
             the tool's page (`#/tools/mcp:<slug>`), as any tool connected by address
   Expected: Slack's reviewed manifest (`hub/connectors/mcp/manifests/slack.ts`) is the first one a deployable hub
@@ -1277,20 +1688,52 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             server/api/tools-accounts.test.ts, server/prompt/connected.test.ts, e2e/api/connect.spec.ts,
             e2e/api/tools.spec.ts, e2e/api/notify-slack.spec.ts
   Gaps:     a brand's Slack app needs the write scopes and the connection signed in once (an ops step per brand; house
-            needs Wasim). The hub's `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_TEAM_ID` vars are no longer read
-            (the brand's app is given on the connection), but stay in the hub's config and its checks until a config
-            change retires them.
+            needs Wasim). The hub's `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_TEAM_ID` are the app of
+            Inhouse in Slack ("Tools: Slack" below), not this connection's, whose app is given on the connection.
 
-Tools: Slack channel
-  Path:     Tools -> Slack
-  Selector: Slack row
-  Expected: its own page with channel details and no tool abilities; before Act it says "included from Act"; Back
-            returns to Tools
-  Covered:  e2e/slack-channel.spec.ts
+Tools: Slack (Inhouse in Slack, and your own link to it)
+  Path:     Plugins -> Tools -> Slack (`#/tools/slack`); the address `/tools/slack` (the private link in Slack), and
+            `/tools/slack?slack_link=<outcome>` (Slack's sign-in coming back)
+  Selector: the Slack row (`[data-channel-row]`); the page's rows (`[data-slack-row]`): "Link Slack" or "Unlink", the
+            switch "Inhouse in Slack", "Remove #<channel>", the dropdown "Add a channel", "Try again"
+  Expected: the page opens for everyone, with or without a Slack connection, and says "On", "Off", "Not working" or
+            "Not set up" beside its title. Tools has one Slack row: once Inhouse in Slack is set up it says On, Off or Not
+            working, else "Connected <day>" while the separate Slack connection sends notices, else no row (the
+            connection's own row, "Slack workspace", stays a tool). Your Slack account: Link Slack goes to Slack's sign-in
+            page; back, one sentence says how it ended (linked, cancelled, expired, a guest, another workspace, taken, or
+            not finished; an unknown outcome reads as not finished) and the address is `/#/tools/slack` again; then
+            "Linked as <name>" with Unlink. While Inhouse in Slack is off nobody can link, and the row says who turns it on.
+            Inhouse in Slack: an Admin has the switch, Remove on each channel and the dropdown of public channels (a shared
+            one is listed, not pickable, "Shared with another company"; the first 2,000; none past 30 channels); a Member
+            reads the same rows with no control. A save sends the whole choice at the revision read: one that lost to
+            another Admin's shows the latest and says so, a refused channel says why by name. Not set up: our team sets it
+            up, with no switch. On while Slack refuses the app or can't be reached: a row says so with Try again, and only
+            the switch works. A change in another tab or by another Admin shows by itself. "Notices from your agent" keeps
+            the connection's channel, what it sends and the way to its own page. The demo does it all on invented channels:
+            it starts on with #ops picked and the person linked, and linking finishes on the page; a scenario with no Slack
+            reads "Not set up"; it starts again with a reload
+  Covered:  e2e/slack-teammate.spec.ts, e2e/slack-channel.spec.ts, e2e/tools-list.spec.ts, e2e/visual.spec.ts and
+            e2e/a11y.spec.ts (act-channel-slack, act-slack-link, pop-slack-channels),
+            src/screens/tools/slack/SlackPage.test.ts (each state for an Admin and a Member),
+            src/screens/tools/slack/store.test.ts, src/agent/http/slack.test.ts, src/screens/tools/list.test.ts (one row),
+            src/screens/tools/connect-return.test.ts, src/shell/tool-route.test.ts, src/agent/contract/agent.contract.test.ts
+            (read, save, a stale save, a shared channel, link and unlink, on the demo and the test build)
+  Gaps:     no spec signs in at Slack itself (the outcomes come from server/slack/routes.test.ts on the fake Slack); the page
+            can't tell an app Slack refused from Slack being out of reach (the contract says only that it isn't working)
+
+Plugins: Tools and Skills behind one switch
+  Path:     sidebar -> Plugins (opens `#/tools`)
+  Selector: h1 "Plugins", radiogroup "Show plugins" (Tools, Skills) at the title's right
+  Expected: the switch opens `#/tools` or `#/skills`; each keeps its own address, tab title and entry in the command
+            palette (both are also found by "plugins"), so older links and notices still open them; Plugins stays the
+            selected sidebar row on both and on a tool's or a skill's own page; the switch doesn't move between the two
+            pages, and the arrow keys go on working from the page they opened; a page opened from the sidebar puts focus
+            on its title
+  Covered:  e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
 
 Skills: list
-  Path:     Skills (`#/skills`)
-  Selector: tabs "Show skills" (All, Built-in, By your team), search, "Create a skill", skill rows each with a sharing
+  Path:     Plugins -> Skills (`#/skills`)
+  Selector: dropdown "Show skills: All skills" (All skills, Built-in, By your team), search, "Create a skill", skill rows each with a sharing
             tag (`data-sharing-tag`), the suggestions' Create buttons
   Expected: a brand skill's row carries a tag naming who uses it (Stage 2 A1, mockup 1B): "Whole team", "Only you" on
             your own private skill, "Only <first name>" on another person's (an admin sees those; a member never sees
@@ -1321,7 +1764,7 @@ Skills: list
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts
 
 Skills: a skill's page
-  Path:     Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
+  Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
             the plain slug and a team-made skill with the same name gets "-2"; an unknown slug goes back to Skills once
             the skills have loaded)
   Selector: link "Skills" (back), the h1 with the icon tile (and the demo's Off), Try in a task, the try-it strip
@@ -1419,15 +1862,24 @@ Usage
   Selector: month picker, daily bars
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
             capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
+            the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
+            loading and error words, under the picker);
+            this month's cap note says Admins get a notification at the alert level, and the alerts channel a
+            post when one is set;
             `usageSummary` uses the real month length from `monthKey` and guards empty `daily` arrays and `$0` caps
-            without `$NaN`. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
+            without `$NaN`; a finished month that closed with under $0.25 left (new work is refused from there) says
+            "Reached your $150 limit", and no finished month says that nothing was paused. In the product a routine's turn (a turn in a chat the Inhouse system owns) counts as a job
             run: Jobs run counts it (one run per chat, so a run that parks on a question and resumes is still one run,
             while its spend counts every turn), the Job tab lists one row per routine with its spend and runs, the
             routine's chat counts as a conversation (Conversations = Questions asked + Jobs run when each person's chat
             holds one question), and it is not a question and not a row on the Person tab, so Person and Job together
-            add up to the month's spend and Model alone does too; the product has no Tool tab (the demo keeps it)
+            add up to the month's spend and Model alone does too; the Model tab puts each model call under the model it
+            ran on, so a helper's or a side call's cost shows under its own model, not the turn's; the product has no Tool
+            tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
-            server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts
+            server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
+            src/screens/Usage.months.test.ts
   Gaps:     a past month can show "Other routines" in place of a routine's name: routine slots are deleted after the
             steps retention period while usage turns are kept, so the name can no longer be found; a run whose first
-            turn is in an earlier month also shows there (follow-up filed)
+            turn is in an earlier month also shows there (follow-up filed); a turn settled before the split was kept shows
+            whole under the model it started on

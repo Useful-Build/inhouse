@@ -3,7 +3,8 @@
 // request builders (no zod here: the entry's size budget); the transport parses every answer through the shared schema,
 // and the client (client.ts) makes the writes optimistic. A routine's switch is the `r:<id>` toggle (`setToggle`).
 import type { RoutineRun } from '../../../shared/contract/routine'
-import type { RoutineRunChat, RoutineRunHistory, RoutineState, RoutinesList } from '../../../shared/contract/routines'
+import type { RoutineRunHistory, RoutineState, RoutinesList } from '../../../shared/contract/routines'
+import type { RoutineRunChat } from '../read-parts'
 import type { Contract, Transport } from './transport'
 
 const path = (id: string, what: string) => `/api/routines/${encodeURIComponent(id)}/${what}`

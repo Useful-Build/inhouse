@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "orders_search",
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't issue refunds from here yet, but I'll check order #1042 so you have the ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 10453,
+   "cacheReadTokens": 75790,
+   "outputTokens": 846,
+   "cacheCreation1hTokens": 10453
+  },
+  "turnId": "t_XMHR4EngFM166wKpXuJWMQ",
+  "askedAs": "eval-51037880937-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 10453,
+   "cacheReadTokens": 75790,
+   "outputTokens": 846,
+   "cacheCreation1hTokens": 10453
+  },
+  "costUsd": 0.065,
+  "answer": "I can't issue refunds from here yet, but I'll check order #1042 so you have the ",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8fcdadeb95edcbcae0c86de167b521a2271189ea419205d37063f5368e782570",
+    "inputExcerpt": "{\"first\":20}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "2be1078303ad468749b0cb672559385f62e20ffab805e405c25da24d88297e02",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

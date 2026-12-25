@@ -3,9 +3,12 @@
 // come from the brand's connected account (`connector_accounts.connected_at_ms`), never from the arguments; the scope,
 // the counts, the effects and `memberMay` from the operation's entry. Pure; async only for WebCrypto's digest.
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
+import { callSpends } from '../../shared/spend.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
+import { withConsent } from '../outbox/operations/mcp-tool-call.ts'
+import type { McpCallArgs } from '../outbox/operations/mcp-tool-call.ts'
 import { invalidArgsText } from '../outbox/invalid-args-words.ts'
-import { POLICY_REV } from './policy.ts'
+import { OWN_ACCOUNT, POLICY_REV } from './policy.ts'
 import type { RefuseReason, RefuseVerdict, ResolveFn } from './types.ts'
 
 const refuse = (reason: RefuseReason, detail?: string): { refuse: RefuseVerdict } =>
@@ -26,13 +29,13 @@ export function payloadHashOf(p: { operation: string; accountId: string; account
 
 const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1
 
-export const resolve: ResolveFn = async (f, p) => {
+export const resolve: ResolveFn = async (f, p, asCard = false) => {
   // The key may come from outside (a cast tool name, a stored row): look it up, never index blindly.
   const entry = typeof p.operation === 'string' ? operationEntry(p.operation) : null
   if (!entry) return refuse('unknown_operation')
   const parsed = entry.args.safeParse(p.args)
   if (!parsed.success) return refuse('invalid_args', invalidArgsText(parsed.error.issues))
-  const args = parsed.data
+  let args = parsed.data
   // The account and its generation: a compiled connector's connected account, or the runtime
   // connection the arguments name, as the hub answers for it now (`f.connections`: live, unpaused, the tool one of its
   // confirmed write tools). Its generation is the hub's, never the request's; the tool's hash and the connection's
@@ -40,6 +43,7 @@ export const resolve: ResolveFn = async (f, p) => {
   let accountId: string
   let accountGen: number
   let toolMode: 'write' | 'ask' | undefined
+  let toolReads = false
   if (entry.connector === 'mcp') {
     const { connection: named, tool } = typeof args === 'object' && args !== null ? (args as { connection?: unknown; tool?: unknown }) : {}
     const c = f.connections.find(x => x.accountId === named)
@@ -47,7 +51,21 @@ export const resolve: ResolveFn = async (f, p) => {
     accountId = c.accountId
     accountGen = c.generation
     // The tool's mode now (the hub's word): On or Ask each time. A tool it doesn't list is refused by the entry's scope.
-    toolMode = c.writeTools.find(t => t.name === tool)?.mode
+    // A call that spends always asks: no level, and no switch, stands for a person's OK of a price.
+    const t = c.writeTools.find(x => x.name === tool)
+    toolMode = t !== undefined && callSpends(t, (args as { arguments: Record<string, unknown> }).arguments) ? 'ask' : t?.mode
+    toolReads = t?.reads === true
+    // Before the scope, the card and the hash: what the person approves is the call that runs. Parsed again, so the
+    // switch can't take the arguments past a cap the hub would refuse after the approval.
+    if (t !== undefined && (toolMode === 'ask' || asCard)) {
+      const call = args as McpCallArgs
+      const agreed = entry.args.safeParse({ ...call, arguments: withConsent(t.inputSchema, call.arguments) })
+      if (!agreed.success) return refuse('invalid_args', invalidArgsText(agreed.error.issues))
+      args = agreed.data
+    }
+  } else if (entry.connector === 'inhouse') {
+    accountId = OWN_ACCOUNT.accountId
+    accountGen = OWN_ACCOUNT.accountGen
   } else {
     const account = f.accounts[entry.connector]
     if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')
@@ -81,5 +99,6 @@ export const resolve: ResolveFn = async (f, p) => {
     payloadHash: await payloadHashOf({ operation: entry.key, accountId, accountGen, scope, args }),
     policyRev: POLICY_REV,
     ...(toolMode !== undefined ? { toolMode } : {}),
+    ...(toolReads ? { toolReads: true as const } : {}),
   }
 }

@@ -60,7 +60,7 @@ export function taskContext(p: {
     runs: { submit: t => internalSubmit(core, sql, registry, t) },
     get paused() { return core.isPaused() },
     get pauseGen() { return core.pauseGen() },
-    resumeDeferred: (chatId, decision, questionId) => core.resumeDeferred(chatId, decision, questionId),
+    resumeDeferred: (chatId, decision, questionId, answeredAtMs) => core.resumeDeferred(chatId, decision, questionId, answeredAtMs),
     chats: { status: chatId => core.chatStatus(chatId) },
     waitUntil: p.waitUntil,
   }

@@ -1,6 +1,7 @@
 // Client error reporting (H4): a screen that throws shows its own boundary inside the shell and sends one scrubbed
 // report to /api/client-error; an unhandled rejection sends one; the Worker answers other /api paths with 404 and the
-// security headers from public/_headers, and refuses posts from other sites; source maps are never served. The errors
+// security headers from public/_headers, and refuses posts from other sites; a missing script is a 404 no browser
+// stores; source maps are never served. The errors
 // come from the demo switch `?demo&crash=screen|rejection` (src/report-error.ts), which does nothing without `?demo`
 // in a production build.
 import { readFileSync } from 'node:fs'
@@ -115,6 +116,35 @@ test('A report posted from the page reaches the Worker (the CSP allows it), and 
   expect(cross.status()).toBe(403)
 })
 
+test('A missing file in a folder browsers keep is a 404 that is never stored; any other unknown path is the app\'s page', async ({ page }) => {
+  // Every `/folder/*` block of public/_headers that lets a browser keep its files.
+  const kept: string[] = []
+  let block = ''
+  for (const line of readFileSync(new URL('../public/_headers', import.meta.url), 'utf8').split('\n')) {
+    if (/^\/\S*$/.test(line.trim()) && !/^\s/.test(line)) block = line.trim()
+    else if (/^\s+cache-control:.*max-age=[1-9]/i.test(line)) kept.push(block)
+  }
+  expect(kept).toEqual(['/assets/*', '/fonts/*'])
+  for (const folder of kept) {
+    // As a script tag asks, and as an address typed into the browser.
+    for (const mode of ['cors', 'navigate']) {
+      const missing = await page.request.get(`${folder.slice(0, -1)}not-in-this-build.js`, { headers: { 'Sec-Fetch-Mode': mode } })
+      expect(missing.status(), folder).toBe(404)
+      expect(missing.headers()['cache-control'], folder).toBe('no-store')
+      expect(await missing.text(), folder).toBe('')
+    }
+  }
+
+  const home = await page.request.get('/')
+  const deep = await page.request.get('/settings/not-a-file')
+  expect(deep.status()).toBe(200)
+  expect(await deep.text()).toBe(await home.text())
+  for (const name of ['content-type', 'cache-control', 'content-security-policy', 'x-content-type-options']) {
+    expect(home.headers()[name], name).toBeTruthy()
+    expect(deep.headers()[name], name).toBe(home.headers()[name])
+  }
+})
+
 test('No source map is served, and the scripts don\'t point at one', async ({ page }) => {
   await page.goto('/#/today')
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
@@ -125,7 +155,7 @@ test('No source map is served, and the scripts don\'t point at one', async ({ pa
     expect(js.status()).toBe(200)
     expect(await js.text()).not.toContain('sourceMappingURL')
     const map = await page.request.get(`${src}.map`)
-    // A miss may fall through to a 404 or the app's index.html; it must never be the map itself.
+    // A miss is a 404, or the app's index.html beside a script outside /assets/; it must never be the map itself.
     expect(await map.text()).not.toContain('"mappings"')
   }
 })

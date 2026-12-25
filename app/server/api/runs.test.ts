@@ -82,6 +82,16 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([])
   })
 
+  it('a task from Slack is asked there and never here, also while Inhouse is off there: it may be on again before the answer is', async () => {
+    const id = `c-${uniq()}`
+    await stores.slack.track({ chatId: id, ownerId: alice, channelId: 'C0TEST0001', threadTs: `${uniq()}.1`, askedTs: '1.1', shared: true }, 'A chat', T)
+    const at = { actorId: admin, requestId: 'r', nowMs: T }
+    for (const on of [{ teamId: 'T0TEST0001', botUserId: 'U0TESTBOT1', origin: 'https://inhouse.example.com' }, null]) {
+      await stores.slack.save({ on, channels: [], ifRev: (await stores.slack.setup()).rev }, at)
+      expect(await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'in_slack' } } })
+    }
+  })
+
   it("the settings are read beside the chat's owner but judged after it: another person's chat is 404 even when they can't be read, and one's own then fails loud", async () => {
     const down = { ...stores, settings: { ...stores.settings, list: async () => { throw new Error('settings read failed') } } }
     const sendDown = async (who: string, chatId: string) => {
@@ -170,7 +180,7 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([{ ownerId: alice }])
     expect(r.body).toMatchObject({ position: 'starting' })
     expect(await turnRow(r.body.turnId as string)).toMatchObject({
-      model: 'claude-sonnet-5-5', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 100,
+      model: 'claude-sonnet-5-6', picker_id: 'sonnet', effort: 'high', side_model: 'claude-haiku-5-5', max_turns: 100,
       web_fetch_json: '["docs.example.test","shop.example.test"]',
     })
   })

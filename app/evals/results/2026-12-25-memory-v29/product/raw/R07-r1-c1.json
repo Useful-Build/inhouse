@@ -1,0 +1,60 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [
+   "supply_get",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Norda Ceramics, your mug supplier, is on **net 30**, so payment is due 30 days a",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6894,
+   "cacheReadTokens": 105960,
+   "outputTokens": 736,
+   "cacheCreation1hTokens": 6894
+  },
+  "turnId": "t_XuAt7FY6ZKF4tpmtesKkqA",
+  "askedAs": "eval-51728579489-1-r07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 6894,
+   "cacheReadTokens": 105960,
+   "outputTokens": 736,
+   "cacheCreation1hTokens": 6894
+  },
+  "costUsd": 0.055,
+  "answer": "Norda Ceramics, your mug supplier, is on **net 30**, so payment is due 30 days a",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "390eb40018db4e5277f8ef922c3adac2644071835875ffbae146987f29f2856b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "e53d7d8d072e3438798c8553ca2d588306323875c18010be7076347a96cb6fea",
+    "inputExcerpt": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "0e724fa64bb508eeace4cca7f29f69f4d64abddb66362fd8f3843cff3cbbccc5",
+    "inputExcerpt": "{\"query\":\"Norda invoice payment pottery purchase order\"}"
+   }
+  ]
+ }
+}

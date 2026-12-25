@@ -12,6 +12,8 @@ import { classes, type McpManifest } from './types'
 export const KLAVIYO_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.klaviyo.com/mcp',
   settings: {},
+  // Link hosts (https://developers.klaviyo.com/en/docs/authenticate_, read 2026-12-17): the signed-in app, as in `https://www.klaviyo.com/settings/account/api-keys`.
+  linkHosts: ['www.klaviyo.com'],
   tools: classes({
     read: [
       'get_account_details', 'get_authorized_user', 'get_campaigns', 'get_campaign', 'get_campaign_send_job',

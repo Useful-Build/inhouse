@@ -9,7 +9,9 @@
 //  5. a member's copy outlives their person data delete;
 //  6. the tool lists' stamp stays the same when what a turn's servers list changed (a tool removed, renamed or
 //     described anew, a write tool, an account, an operation, a connection switched off, the Worker's version), or
-//     differs for the same lists; or is given with no lists read for the member, or for a system run.
+//     differs for the same lists; or is given with no lists read for the member, or for a system run;
+//  7. a change on a brand with thousands of kept members reads the hub for all of them at once, or a person whose answer
+//     it didn't read again gets the "no writes" kept from before it.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
@@ -20,9 +22,9 @@ import { promptHubReads, turnPromptDeps, turnSystemPrompt, type TurnPrompt } fro
 import { resetPermissions } from '../../permissions/test-support.ts'
 import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
-import { hubMemberLists, PromptCopy } from './prompt-copy.ts'
+import { CHANGE_WAIT_MS, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
 
-type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number }
+type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true; reads?: 'ask' | 'write' }
 
 function account(accountId: string, o: { paused?: boolean; needsReconnect?: boolean; configured?: boolean } = {}): AccountSummary {
   return {
@@ -48,7 +50,7 @@ function fakeHub(h: Hub) {
     listWriteTools: async () => {
       h.calls++
       if (h.writes === 'throws') throw new Error('hub down')
-      return { ok: true, value: (await h.writes) ? [DESK_REPLY] : [] }
+      return { ok: true, value: (await h.writes) ? [{ ...DESK_REPLY, ...(h.reads ? { reads: true, mode: h.reads } : {}) }] : [], ...(h.writesPartial ? { partial: true } : {}) }
     },
     listConnections: async () => { throw new Error('the prompt asked the hub for its connection list') },
   }
@@ -68,10 +70,16 @@ async function seedConnection(): Promise<void> {
   ).bind('a'.repeat(64)).run()
 }
 
-/** A fresh BrandAgent's SQLite, and a copy over it reading `hub`. */
-async function inCopy(hub: Hub, body: (copy: PromptCopy, build: (turnId: string) => Promise<TurnPrompt>, sql: SqlStorage) => Promise<void>): Promise<void> {
-  const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
-  await runInDurableObject(agent, async (_: BrandAgent, state) => {
+/** A BrandAgent no other test has used. */
+const freshAgent = () => `prompt-copy-${crypto.randomUUID()}`
+
+/**
+ * An empty `prompt_copy` in the BrandAgent called `agent`, and a copy over it reading `hub`. A property names one agent for
+ * all its runs: each new object sets an alarm for its seed tasks, and a hundred of those then run in the next test's time.
+ */
+async function inCopy(hub: Hub, body: (copy: PromptCopy, build: (turnId: string) => Promise<TurnPrompt>, sql: SqlStorage) => Promise<void>, agent = freshAgent()): Promise<void> {
+  await runInDurableObject(env.BRAND_AGENT.getByName(agent), async (_: BrandAgent, state) => {
+    state.storage.sql.exec('DELETE FROM prompt_copy')
     const promptEnv = { DB: env.DB, HUB_CONNECT: fakeHub(hub) }
     const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads(promptEnv) })
     await body(copy, turnId => turnSystemPrompt(turnPromptDeps(promptEnv, null, undefined, copy.reads()), turnId), state.storage.sql)
@@ -90,11 +98,126 @@ beforeEach(async () => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+describe('a change to the tools on a brand with thousands of kept members', () => {
+  /** A copy over `kept` members told "no writes" (`m_1` the longest ago), over a hub that refuses more than `room` reads at a time. */
+  async function inBrand(kept: number, room: number, body: (copy: PromptCopy, hub: { writes: boolean; down: boolean; hold: Promise<void> | null; reads: string[]; peak: number }, sql: SqlStorage) => Promise<void>) {
+    const hub = { writes: false, down: false, hold: null as Promise<void> | null, reads: [] as string[], peak: 0 }
+    let now = 0
+    const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
+    await runInDurableObject(agent, async (_: BrandAgent, state) => {
+      const copy = new PromptCopy({
+        sql: state.storage.sql, now: () => 10_000 + ++now,
+        hub: {
+          gateway: { listAccounts: async () => ({ ok: true, value: [SHOPIFY] }) },
+          writes: async acting => {
+            hub.reads.push(acting ?? '')
+            const answer = hub.writes
+            inFlight++
+            hub.peak = Math.max(hub.peak, inFlight)
+            const refused = hub.down || inFlight > room
+            await (hub.hold ?? new Promise(resolve => setTimeout(resolve, 0)))
+            inFlight--
+            return refused ? null : answer
+          },
+        },
+      })
+      state.storage.sql.exec(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) SELECT 'writes', 'm_' || i, 'false', i FROM n", kept)
+      await body(copy, hub, state.storage.sql)
+    })
+  }
+  let inFlight = 0
+  beforeEach(() => { inFlight = 0 })
+
+  it("reads a few of them, the most recent, and anyone else's next turn asks the hub and sees the new write tool", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await inBrand(3000, 50, async (copy, hub) => {
+      hub.writes = true
+      copy.listsChanged(['tools'])
+      // Not one of the recent ones, and right after the notice.
+      expect(await copy.reads().writes('m_7')).toBe(true)
+      await copy.refresh('run_start')
+      expect(hub.peak).toBeLessThanOrEqual(REFRESH_MEMBERS_MAX + 1)
+      expect(hub.reads.length).toBeLessThanOrEqual(2 * REFRESH_MEMBERS_MAX)
+      hub.reads = []
+      // Read again by the refresh, or by the turn above: kept, so nothing is asked.
+      expect(await copy.reads().writes('m_3000')).toBe(true)
+      expect(await copy.reads().writes('m_7')).toBe(true)
+      expect(hub.reads).toEqual([])
+    })
+  })
+
+  it('a hub that is down gives a kept "has writes" and never a kept "no writes"; once it answers, the next turn sees the tool', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await inBrand(1, 50, async (copy, hub, sql) => {
+      sql.exec("INSERT INTO prompt_copy (kind, member_id, value_json, at_ms) VALUES ('writes', 'm_had', 'true', 1)")
+      hub.down = true
+      copy.listsChanged(['tools'])
+      await copy.refresh('run_start')
+      expect(await copy.reads().writes('m_1')).toBeNull()
+      expect(await copy.reads().writes('m_had')).toBe(true)
+      Object.assign(hub, { down: false, writes: true })
+      expect(await copy.reads().writes('m_1')).toBe(true)
+    })
+  })
+
+  it("a hub too slow for the turn costs it the wait and no more, and the late answer is the next turn's", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await inBrand(20, 50, async (copy, hub) => {
+        let release!: () => void
+        Object.assign(hub, { writes: true, hold: new Promise<void>(resolve => { release = resolve }) })
+        copy.listsChanged(['tools'])
+        const turn = copy.reads().writes('m_1')
+        await vi.advanceTimersByTimeAsync(CHANGE_WAIT_MS)
+        expect(await turn).toBeNull()
+        release()
+        await vi.advanceTimersByTimeAsync(0)
+        hub.reads = []
+        expect(await copy.reads().writes('m_1')).toBe(true)
+        expect(hub.reads).toEqual([])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an answer asked for before the change is never kept past it', async () => {
+    await inBrand(0, 50, async (copy, hub) => {
+      let release!: () => void
+      hub.hold = new Promise<void>(resolve => { release = resolve })
+      const before = copy.reads().writes('m_new')
+      const socket = copy.refresh('socket', 'm_open')
+      hub.writes = true
+      copy.listsChanged(['tools'])
+      hub.hold = null
+      release()
+      expect(await before).toBe(false)
+      await socket
+      expect(await copy.reads().writes('m_new')).toBe(true)
+      expect(await copy.reads().writes('m_open')).toBe(true)
+    })
+  })
+
+  it('more people than one refresh reads are all read, a few at a time', async () => {
+    await inBrand(0, REFRESH_MEMBERS_MAX, async (copy, hub, sql) => {
+      hub.writes = true
+      const people = Array.from({ length: 3 * REFRESH_MEMBERS_MAX }, (_, n) => `m_p${n}`)
+      for (const p of people) void copy.refresh('socket', p)
+      await vi.waitFor(() => expect(sql.exec("SELECT 1 FROM prompt_copy WHERE kind = 'writes' AND value_json = 'true'").toArray()).toHaveLength(people.length), { timeout: 20_000 })
+      expect(hub.peak).toBeLessThanOrEqual(REFRESH_MEMBERS_MAX)
+      expect([...hub.reads].sort()).toEqual([...people].sort())
+    })
+  })
+})
+
 describe("the prompt built from BrandAgent's copy", () => {
   const accountArb = fc.record({
     id: fc.constantFrom('shopify:store', 'mcp:teamslack', 'gorgias:desk'),
     paused: fc.boolean(), needsReconnect: fc.boolean(), configured: fc.boolean(),
   }).map(a => account(a.id, a))
+  const agent = freshAgent()
   test.prop([fc.uniqueArray(accountArb, { selector: a => a.accountId, maxLength: 3 }), fc.boolean()], { numRuns: runs('default') })(
     'is byte for byte the prompt the hub\'s own answers give, with the same version, apps and acting word',
     async (accounts, writes) => {
@@ -104,7 +227,7 @@ describe("the prompt built from BrandAgent's copy", () => {
       await inCopy(hub, async (copy, build) => {
         await copy.refresh('socket', null)
         expect(await build('t_kept')).toEqual(today)
-      })
+      }, agent)
     },
   )
 })
@@ -263,24 +386,25 @@ describe("a person's data delete", () => {
 })
 
 describe("the tool lists' stamp", () => {
-  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string }
+  /** `partial` / `writesPartial`: the hub says its read / write list is short (a connection it couldn't read now). */
+  type Lists = { tools: { name: string; description: string }[]; writes: boolean; accounts: AccountSummary[]; operations: string[]; off: string[]; version: string; partial?: true; writesPartial?: true }
   const OWNER = 'm_owner'
 
-  /** A copy over a fresh BrandAgent's SQLite reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
-  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }, hub: Hub) => Promise<void>, first: Lists) {
+  /** A copy over an empty `prompt_copy` (as `inCopy`'s) reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
+  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }, hub: Hub) => Promise<void>, first: Lists, agent = freshAgent()) {
     const current = { lists: first }
-    const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0 }
+    const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0, ...(first.writesPartial ? { writesPartial: true as const } : {}) }
     const listsEnv = {
       DB: env.DB,
       HUB_CONNECT: fakeHub(hub),
-      HUB: { listTools: async () => ({ ok: true, value: current.lists.tools }), callTool: async () => { throw new Error('the stamp called a tool') } },
+      HUB: { listTools: async () => ({ ok: true, value: current.lists.tools, ...(current.lists.partial ? { partial: true } : {}) }), callTool: async () => { throw new Error('the stamp called a tool') } },
     }
-    const agent = env.BRAND_AGENT.getByName(`prompt-copy-${crypto.randomUUID()}`)
-    await runInDurableObject(agent, async (_: BrandAgent, state) => {
+    await runInDurableObject(env.BRAND_AGENT.getByName(agent), async (_: BrandAgent, state) => {
+      state.storage.sql.exec('DELETE FROM prompt_copy')
       const copy = new PromptCopy({ sql: state.storage.sql, now: () => Date.now(), hub: promptHubReads(listsEnv), lists: hubMemberLists(listsEnv) })
       const stamp = async (l: Lists, owner = OWNER) => {
         current.lists = l
-        Object.assign(hub, { accounts: { ok: true, value: l.accounts }, writes: l.writes })
+        Object.assign(hub, { accounts: { ok: true, value: l.accounts }, writes: l.writes, writesPartial: l.writesPartial })
         await copy.refresh('socket', owner)
         return copy.toolStamp({ ownerId: owner, connectionsOff: l.off }, l.version, async () => l.operations)
       }
@@ -299,6 +423,7 @@ describe("the tool lists' stamp", () => {
   /** What a turn's servers list, as the stamp should see it: the switched-off connections in any order are one set. */
   const same = (a: Lists, b: Lists) => JSON.stringify({ ...a, off: [...a.off].sort() }) === JSON.stringify({ ...b, off: [...b.off].sort() })
 
+  const agent = freshAgent()
   test.prop([listsArb, listsArb], { numRuns: runs('default') })('two turns get the same stamp exactly when their servers list the same', async (a, b) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     await inStamps(async stamp => {
@@ -307,7 +432,7 @@ describe("the tool lists' stamp", () => {
       expect(first).toMatch(/^[0-9a-f]{64}$/)
       expect(second).toMatch(/^[0-9a-f]{64}$/)
       expect(first === second).toBe(same(a, b))
-    }, a)
+    }, a, agent)
   })
 
   const BASE: Lists = { tools: [{ name: 'desk_search', description: 'Finds.' }, { name: 'desk_reply', description: 'Sends.' }], writes: true, accounts: [SHOPIFY], operations: [], off: [], version: 'v1' }
@@ -317,6 +442,75 @@ describe("the tool lists' stamp", () => {
       const before = await stamp(BASE)
       expect(await stamp({ ...BASE, tools: BASE.tools.slice(0, 1) })).not.toBe(before)
     }, BASE)
+  })
+
+  it('a short list keeps the last good stamp, and the whole list again gives the same one; after a change, none', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (stamp, copy, current) => {
+      const whole = await stamp(BASE)
+      expect(await stamp({ ...BASE, tools: BASE.tools.slice(0, 1), partial: true })).toBe(whole)
+      expect(warn).toHaveBeenCalledWith({ event: 'prompt_copy_lists_short', why: 'socket' })
+      expect(await stamp(BASE)).toBe(whole)
+      // A change's refresh drops the old hash first: a short read then leaves no stamp, so the runner reads its lists.
+      current.lists = { ...BASE, tools: BASE.tools.slice(0, 1), partial: true }
+      copy.listsChanged(['tools'])
+      expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
+    }, BASE)
+  })
+
+  it('knows a tool that only reads and asks first by the name the agent calls; a short list keeps that, a change forgets it until read again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (stamp, copy, _, hub) => {
+      const asks = () => ['mcp__actions__desk_reply', 'mcp__actions__desk_other', 'mcp__apps__desk_reply', 'desk_reply'].map(t => copy.asksToRead(t))
+      const none = [false, false, false, false]
+      await stamp(BASE)
+      expect(asks()).toEqual(none)
+      // Always allow: it runs with nobody asked.
+      hub.reads = 'write'
+      await stamp(BASE)
+      expect(asks()).toEqual(none)
+      hub.reads = 'ask'
+      await stamp(BASE)
+      expect(asks()).toEqual([true, false, false, false])
+      await stamp({ ...BASE, writes: false, writesPartial: true })
+      expect(asks()).toEqual([true, false, false, false])
+      delete hub.reads
+      hub.writesPartial = undefined
+      hub.writes = true
+      const read = copy.refresh('changed')
+      expect(asks()).toEqual(none)
+      await read
+      expect(asks()).toEqual(none)
+    }, BASE)
+  })
+
+  it('a write list short of a connection keeps the last good stamp too; the whole list again gives the same one', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (stamp, copy) => {
+      const whole = await stamp(BASE)
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+      // The hub skipped the connection with the write tool: its list lacks it, and says it is short.
+      expect(await stamp({ ...BASE, writes: false, writesPartial: true })).toBe(whole)
+      expect(warn).toHaveBeenCalledWith({ event: 'prompt_copy_lists_short', why: 'socket' })
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+      expect(await stamp(BASE)).toBe(whole)
+      // The same list, whole, did lose the tool.
+      expect(await stamp({ ...BASE, writes: false })).not.toBe(whole)
+      expect(await copy.reads().writes(OWNER)).toBe(false)
+    }, BASE)
+  })
+
+  it("a turn's own read of a write list short of every tool is unknown and not kept; the whole list's word is", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await inStamps(async (_stamp, copy, _current, hub) => {
+      // Nothing kept yet: the turn reads the hub itself, which skipped the one connection with a write tool.
+      expect(await copy.reads().writes(OWNER)).toBeNull()
+      Object.assign(hub, { writes: true, writesPartial: undefined })
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+      expect(hub.calls).toBe(2)
+      Object.assign(hub, { writes: false })
+      expect(await copy.reads().writes(OWNER)).toBe(true)
+    }, { ...BASE, writes: false, writesPartial: true })
   })
 
   it("a change to the tools is in the next turn's stamp: the turn stamps after the change's refresh", async () => {
@@ -383,6 +577,25 @@ describe("the tool lists' stamp", () => {
       expect(await stamp(BASE, SYSTEM_MEMBER_ID)).toBeUndefined()
       await stamp(BASE)
       expect(await copy.toolStamp({ ownerId: 'm_unread' }, BASE.version, async () => BASE.operations)).toBeUndefined()
+    }, BASE)
+  })
+
+  it("a routine's turn is stamped as the member it acts as (the egress's acting member), or as the brand's own lists", async () => {
+    await inStamps(async (stamp, copy) => {
+      const asOwner = await stamp(BASE)
+      expect(asOwner).toBeDefined()
+      const routine = (acting: string | null) => copy.toolStamp({ ownerId: SYSTEM_MEMBER_ID }, BASE.version, async () => BASE.operations, async () => acting)
+      // Acting as its creator: the creator's own stamp, the same on the kept session's next turn, so it reads no list again.
+      expect(await routine(OWNER)).toBe(asOwner)
+      expect(await routine(OWNER)).toBe(asOwner)
+      // Acting as no one (a system routine): the brand's lists, once a refresh read them (the turn's start asks for one).
+      expect(await routine(null)).toBeUndefined()
+      await copy.refresh('socket')
+      const asBrand = await routine(null)
+      expect(asBrand).toBeDefined()
+      expect(await routine(null)).toBe(asBrand)
+      // A member whose lists the copy hasn't read: none, as for a person's turn.
+      expect(await routine('m_unread')).toBeUndefined()
     }, BASE)
   })
 

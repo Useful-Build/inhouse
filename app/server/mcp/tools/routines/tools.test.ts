@@ -3,13 +3,13 @@
 // makes, changes, deletes or runs a routine; another member changes or deletes a routine they didn't make; an Admin
 // can't; an Activity line or an audit line carries a routine's name or instruction; one person sees another's source
 // chat; a schedule edit backfills; on/off isn't its own audit line.
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TOOL_HANDLERS } from '../index.ts'
 import { RUN_BLOCKED_TEXT } from './index.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { ToolResult, ToolScope } from '../../server/tool.ts'
 import { readRoutine, updateRoutine } from '../../../routines/store.ts'
-import { MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
+import { MIN, addPerson, at, db, fresh, harness, insertRoutine, insertSlot, routine, setSetting, setStage, setZone, slotsOf, turnIdFor } from '../../../routines/test-kit.ts'
 import { CATALOG } from '../../../model/catalog.ts'
 import { insertGrant } from '../../../permissions/test-support.ts'
 
@@ -117,8 +117,8 @@ describe('the routine card in the chat', () => {
 })
 
 describe('the routine tools (test 9)', () => {
-  it('the server still serves exactly the 23 tools (P6a added skill_save, M3-T member_find, S-38 the two Library tools, connect from chat connect_propose; the team request tools left), the five routine ones built', () => {
-    expect(TOOL_HANDLERS.size).toBe(23)
+  it('the server serves exactly the registry\'s tools, the five routine ones built', () => {
+    expect(TOOL_HANDLERS.size).toBe(28)
     for (const name of ['routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now']) {
       expect(TOOL_HANDLERS.get(name)!.input.safeParse({ anything: 1 }).success, name).toBe(false)
     }
@@ -203,6 +203,51 @@ describe('the routine tools (test 9)', () => {
     await db.prepare('UPDATE routines SET checked_until_ms = ? WHERE id = ?').bind(NOW - 3 * 86_400_000, id).run()
     await call('routine_update', { routine_id: id, days: 'daily' }, scope(ALEX, { nowMs: NOW + 1000 }))
     expect(await db.prepare('SELECT checked_until_ms, days_mask, rev FROM routines WHERE id = ?').bind(id).first()).toEqual({ checked_until_ms: NOW + 1000, days_mask: 127, rev: 2 })
+  })
+
+  it("the creator and an Admin read a routine's whole instruction back from any chat; nobody else does, nor does a routine's own run", async () => {
+    const long = `Check the socks. ${'Leave out the samples and tell Dana when under 40 are left. '.repeat(20)}End with the total.`
+    const id = data(await call('routine_create', { name: NAME, instruction: long, days: 'daily', time: '06:00' }, scope(ALEX))).routine_id as string
+    for (const who of [scope(ALEX, { chatId: 'c_tools_another_chat' }), scope(ADMIN)]) {
+      const r = await call('routine_list', { routine_id: id }, who)
+      expect(r.isError, text(r)).toBeUndefined()
+      expect(data(r).routines).toMatchObject([{ routine_id: id, name: NAME, schedule: 'Every day at 06:00', instruction: long }])
+    }
+    for (const [who, error] of [[scope(SAM), 'not_allowed'], [scope('m_system', { chatId: 'rc_routinechat' }), 'forbidden']] as const) {
+      const r = await call('routine_list', { routine_id: id }, who)
+      expect([r.isError, data(r).error]).toEqual([true, error])
+      expect(JSON.stringify(r)).not.toContain('End with the total')
+    }
+    // Nor where others read the chat, its creator's ask included.
+    const shared = await call('routine_list', { routine_id: id }, scope(ALEX, { othersRead: true }))
+    expect(data(shared).error).toBe('others_read_this_chat')
+    expect(JSON.stringify(shared)).not.toContain('End with the total')
+    // The whole list never carries it.
+    expect(JSON.stringify(await call('routine_list', {}, scope(ALEX)))).not.toContain('End with the total')
+    expect(data(await call('routine_list', { routine_id: 'rt_AAAAAAAAAAAAAAAAAAAAAA' }, scope(ALEX))).error).toBe('not_found')
+    expect(data(await call('routine_list', { routine_id: id, cursor: 'abc' }, scope(ALEX))).error).toBe('invalid')
+    await call('routine_delete', { routine_id: id }, scope(ALEX))
+    expect(data(await call('routine_list', { routine_id: id }, scope(ALEX))).error).toBe('not_found')
+  })
+
+  it("routine_list gives a routine's newest run when that one never finished, until a newer one ends", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const listed = async () => {
+      const o = await call('routine_list', {}, scope(ALEX))
+      return { last: (data(o).routines as { last: unknown }[])[0]!.last, text: text(o) }
+    }
+    const ended = async (date: string, ms: number) => {
+      const s = await insertSlot({ routine_id: r.id, local_date: date, claimed_at_ms: ms, creator_id: ALEX })
+      await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(s.slot_key, r.id).run()
+    }
+    await ended('2026-05-29', NOW - 4500 * MIN)
+    expect((await listed()).text).not.toContain('It missed its time')
+    await insertSlot({ routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, creator_id: ALEX, state: 'missed', reason: 'late', outcome: null, started_at_ms: null, ended_at_ms: null })
+    const missed = await listed()
+    expect(missed.last).toEqual({ at: new Date(NOW - 1500 * MIN).toISOString(), result: 'It missed its time' })
+    expect(missed.text).toContain('; last: It missed its time')
+    await ended('2026-06-01', NOW - 60 * MIN)
+    expect((await listed()).text).not.toContain('It missed its time')
   })
 
   it('routine_list shows the source chat only to the person who made it, newest first, 20 a page', async () => {
@@ -396,6 +441,8 @@ describe('what a routine run reads (test 7, acceptance 6)', () => {
       msg('t_AAAAAAAAAAAAAAAAAAAAA2.u', 'c_w2_sam', 'parrot stock question from Sam'),
       msg('t_AAAAAAAAAAAAAAAAAAAAA3.u', 'rc_w2_routine', 'parrot stock check by the routine'),
     ])
+    const owner = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW }))
+    await insertSlot({ routine_id: owner.id, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: SAM, chat_id: 'rc_w2_routine', turn_id: turnIdFor() })
     const sys = scope('m_system', { chatId: 'rc_w2_now' })
     const facts = data(await call('memory_search', { query: 'parrot' }, sys)).facts as { memory_id: string }[]
     expect(facts.map(f => f.memory_id)).toEqual(['mem_w2_brand'])
@@ -406,6 +453,78 @@ describe('what a routine run reads (test 7, acceptance 6)', () => {
       expect((await call('history_read', { chat_id: chatId }, sys)).isError, chatId).toBe(true)
     }
     expect((await call('history_read', { chat_id: 'rc_w2_routine' }, sys)).isError).toBeUndefined()
+  })
+
+  describe('the history tools read the runs its creator may read', () => {
+    /** A routine `creator` wrote, as `routine_create` stores it. */
+    const written = (creator: string) => insertRoutine(routine({ creator_id: creator, instruction_by: creator, checked_until_ms: NOW }))
+    /** A started run of `routineId` in chat `chatId`, whose report says `words`. */
+    async function run(routineId: string, creator: string, chatId: string, words: string, over: { requested_by?: string } = {}): Promise<void> {
+      const turnId = turnIdFor()
+      await insertSlot({ routine_id: routineId, local_date: '2026-06-01', claimed_at_ms: NOW, creator_id: creator, chat_id: chatId, turn_id: turnId, ...over })
+      await db.batch([
+        db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_system', 'A run', 0, 0)").bind(chatId),
+        db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, at_ms) VALUES (?, ?, 'r_AAAAAAAAAAAAAAAAAAAAAA', ?, 0, 'agent', ?, 0)").bind(`${turnId}.0`, chatId, turnId, words),
+      ])
+    }
+    /** The chats a run in `chatId` finds by the word every report here holds, and those of `chats` it can open. */
+    async function reads(chatId: string, chats: string[]): Promise<{ found: string[]; opened: string[] }> {
+      const sys = scope('m_system', { chatId })
+      const found = (data(await call('history_search', { query: 'toucan' }, sys)).matches as { chat_id: string }[]).map(m => m.chat_id).sort()
+      const opened: string[] = []
+      for (const id of chats) {
+        const r = await call('history_read', { chat_id: id }, sys)
+        if (r.isError === true) expect(data(r).error, id).toBe('not_found')
+        else opened.push(id)
+      }
+      return { found, opened }
+    }
+    const personalConnection = (owner: string) =>
+      db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+        VALUES ('mcp:w2history', 'w2history', 'Invented mail', '', 'https', 'signin', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_w2', ?, 1)`).bind(owner).run()
+    afterEach(async () => { await db.prepare("DELETE FROM tool_connections WHERE account_id = 'mcp:w2history'").run() })
+
+    it('a run of a creator with a personal connection is read by that creator\'s own runs, and a run of one without by every run', async () => {
+      await personalConnection(ALEX)
+      const [alex, sam] = [await written(ALEX), await written(SAM)]
+      await run(alex.id, ALEX, 'rc_a', 'toucan digest for Alex')
+      await run(alex.id, ALEX, 'rc_a_later', 'toucan digest for Alex, the next day')
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      const all = ['rc_a', 'rc_a_later', 'rc_b']
+      expect(await reads('rc_b', all)).toEqual({ found: ['rc_b'], opened: ['rc_b'] })
+      expect(await reads('rc_a_later', all)).toEqual({ found: all, opened: all })
+    })
+
+    it('a run that doesn\'t act for its creator reads the team\'s runs only: one another person started, or one whose instruction another person wrote', async () => {
+      await personalConnection(ALEX)
+      const [alex, rewritten, sam] = [await written(ALEX), await written(ALEX), await written(SAM)]
+      await db.prepare('UPDATE routines SET instruction_by = ? WHERE id = ?').bind(ADMIN, rewritten.id).run()
+      await run(alex.id, ALEX, 'rc_a', 'toucan digest for Alex')
+      await run(alex.id, ALEX, 'rc_a_pressed', 'toucan digest a teammate asked for', { requested_by: SAM })
+      await run(rewritten.id, ALEX, 'rc_a_rewritten', 'toucan digest with new words')
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      const all = ['rc_a', 'rc_a_pressed', 'rc_a_rewritten', 'rc_b']
+      for (const from of ['rc_a_pressed', 'rc_a_rewritten']) expect(await reads(from, all), from).toEqual({ found: ['rc_b'], opened: ['rc_b'] })
+    })
+
+    it('a system routine\'s run is read by every run, and reads the team\'s runs only', async () => {
+      await personalConnection(ALEX)
+      const system = await insertRoutine(routine({ origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: NOW }))
+      const [alex, sam] = [await written(ALEX), await written(SAM)]
+      await run(system.id, 'm_system', 'rc_check', 'toucan store check')
+      await run(alex.id, ALEX, 'rc_a', 'toucan digest for Alex')
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      const all = ['rc_a', 'rc_b', 'rc_check']
+      for (const from of ['rc_check', 'rc_b']) expect(await reads(from, all), from).toEqual({ found: ['rc_b', 'rc_check'], opened: ['rc_b', 'rc_check'] })
+    })
+
+    it('a chat no run owns is never read by a run', async () => {
+      const sam = await written(SAM)
+      await run(sam.id, SAM, 'rc_b', 'toucan stock for the team')
+      await run(sam.id, SAM, 'rc_unowned', 'toucan notes')
+      await db.prepare("DELETE FROM routine_slots WHERE chat_id = 'rc_unowned'").run()
+      expect(await reads('rc_b', ['rc_b', 'rc_unowned'])).toEqual({ found: ['rc_b'], opened: ['rc_b'] })
+    })
   })
 })
 

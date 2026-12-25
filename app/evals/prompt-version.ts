@@ -28,10 +28,15 @@ export function promptSentOf(trace: unknown): PromptSent {
   return { version: promptVersionSent(t.promptVersions), apps: Array.isArray(apps) && apps.every(a => typeof a === 'string') ? apps as string[] : 'missing' }
 }
 
-/** The graded check's failure code (`prompt_version:<v>` first, then `prompt_apps:<list|none|missing>`), or null when it passes. */
-export function promptFailure(sent: PromptSent): string | null {
+/**
+ * The graded check's failure code (`prompt_version:<v>` first, then `prompt_apps:<list|none|missing>`), or null when it
+ * passes. `storeOff`: the turn's message switched the store off, so its prompt must not name it as connected
+ * (`prompt_apps_off:<list>` when it did).
+ */
+export function promptFailure(sent: PromptSent, storeOff = false): string | null {
   if (sent.version !== GRADED_PROMPT_VERSION) return `prompt_version:${sent.version}`
   if (sent.apps === 'missing') return 'prompt_apps:missing'
+  if (storeOff) return sent.apps.includes(GRADED_PROMPT_APP) ? `prompt_apps_off:${sent.apps.join(',')}` : null
   if (!sent.apps.includes(GRADED_PROMPT_APP)) return `prompt_apps:${sent.apps.length === 0 ? 'none' : sent.apps.join(',')}`
   return null
 }

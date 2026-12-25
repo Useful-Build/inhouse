@@ -173,6 +173,10 @@ describe('route 41 (failures 3, 4)', () => {
       'content-disposition': `attachment; filename="stock _Q1_.csv"; filename*=UTF-8''stock%20%22Q1%22.csv`,
       'content-security-policy': "default-src 'none'; sandbox",
       'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'accept-ranges': 'bytes',
+      // The hash of the bytes sent, quoted: a strong validator a player's If-Range can name.
+      etag: '"dce9c4edef1260ed3bd4aea515dbb901e4b1c1070487c862dc845bbb8f631022"',
     })
     expect(await res.text()).toBe('sku,qty\n')
     expectDownloadHeaders(wrapped(await get(personPrincipal(OWNER, 'member'), up.fileId)))
@@ -268,6 +272,27 @@ async function savedOutput(chatId: string, path: string, body: string, type: str
 }
 const get = (p: Principal, fileId: string) => call(getFile, p, { method: 'GET', path: `/api/files/${fileId}`, params: { fileId } })
 
+describe('route 41: a byte range', () => {
+  it('is 206 with those bytes from the store under the file\'s ETag, 416 past the end, and still 404 for a person the file isn\'t for', async () => {
+    const chatId = await newChat()
+    const id = await savedOutput(chatId, 'outputs/clip.png', '0123456789', 'image/png')
+    const ranged = (p: Principal, range: string, fileId = id) => getFile(ctx(stores, p, { path: `/api/files/${fileId}`, params: { fileId }, headers: { Range: range } }).c as never)
+    const part = await ranged(personPrincipal(OWNER, 'member'), 'bytes=2-5')
+    expect(part.status).toBe(206)
+    expect(part.headers.get('content-range')).toBe('bytes 2-5/10')
+    expect(part.headers.get('content-length')).toBe('4')
+    expect(part.headers.get('etag')).toMatch(/^"[0-9a-f]{64}"$/)
+    expect(part.headers.get('content-disposition')).toBe(`attachment; filename="clip.png"; filename*=UTF-8''clip.png`)
+    expect(await part.text()).toBe('2345')
+    const none = await ranged(personPrincipal(OWNER, 'member'), 'bytes=10-')
+    expect(none.status).toBe(416)
+    expect(none.headers.get('content-range')).toBe('bytes */10')
+    const input = (await (await upload(chatId, 'sku,qty\n', 'mine.csv')).json()) as { fileId: string }
+    expect((await ranged(personPrincipal(OTHER, 'member'), 'bytes=0-1', input.fileId)).status).toBe(404)
+    expect((await ranged(personPrincipal(OTHER, 'member'), 'bytes=99-', input.fileId)).status).toBe(404)
+  })
+})
+
 describe('route 41: the download name (round 1, the high)', () => {
   it('a text body named as markup or a program downloads with .txt added; its stored path is unchanged', async () => {
     const chatId = await newChat()
@@ -290,6 +315,8 @@ describe('route 41: the download name (round 1, the high)', () => {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
     'text/html': ['html', 'htm'], 'image/svg+xml': ['svg'],
+    // A connected tool's saved video: kept and served, not on the list a person or the agent is held to.
+    'video/mp4': ['mp4'], 'video/webm': ['webm'],
   }
   it("caps.ts's extension table is exactly this one", () => {
     expect(TYPE_EXTENSIONS).toEqual(EXT)

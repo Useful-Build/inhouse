@@ -75,8 +75,8 @@ async function input(chatId: string, owner: string): Promise<string> {
   return saved.id
 }
 
-const call = async (handler: typeof listLibrary, p: Principal, init: { method: string; path: string; params?: Record<string, string>; body?: unknown; bytes?: Uint8Array; headers?: Record<string, string> }, s = stores) => {
-  const { c } = ctx(s, p, { method: init.method, path: init.path, params: init.params, body: init.body })
+const call = async (handler: typeof listLibrary, p: Principal, init: { method: string; path: string; params?: Record<string, string>; body?: unknown; bytes?: Uint8Array; headers?: Record<string, string>; nowMs?: number }, s = stores) => {
+  const { c } = ctx(s, p, { method: init.method, path: init.path, params: init.params, body: init.body, nowMs: init.nowMs })
   if (init.bytes === undefined) return handler(c)
   const headers = new Headers(init.headers)
   headers.set('Content-Length', String(init.bytes.length))
@@ -199,6 +199,8 @@ describe('headers on every download (test 2)', () => {
         'content-type': served,
         'content-length': '4',
         'content-disposition': `attachment; filename="${as}"; filename*=UTF-8''${as}`,
+        'accept-ranges': 'bytes',
+        etag: `"${await sha(enc.encode('body'))}"`,
         'x-content-type-options': 'nosniff',
         'content-security-policy': "default-src 'none'; sandbox",
         'cache-control': 'private, no-store',
@@ -209,6 +211,24 @@ describe('headers on every download (test 2)', () => {
       expect(out.headers.get('x-content-type-options'), name).toBe('nosniff')
       expect(out.headers.get('content-disposition'), name).not.toMatch(/inline/)
     }
+  })
+  it('a byte range is 206 with those bytes from the store, a range past the end 416, and both keep the download headers through the wrap', async () => {
+    const id = await output(await newChat(A), 'clip.png', '0123456789', 'image/png')
+    const ranged = (range: string) => downloadLibraryFile(ctx(stores, personPrincipal(B, 'member'), { path: `/api/library/${id}/download`, params: { id }, headers: { Range: range } }).c)
+    const part = wrapped(await ranged('bytes=2-5'))
+    expect(part.status).toBe(206)
+    expect(part.headers.get('content-range')).toBe('bytes 2-5/10')
+    expect(part.headers.get('content-length')).toBe('4')
+    expect(part.headers.get('content-disposition')).toBe(`attachment; filename="clip.png"; filename*=UTF-8''clip.png`)
+    expect(part.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox")
+    expect(part.headers.get('cache-control')).toBe('private, no-store')
+    expect(await part.text()).toBe('2345')
+    expect(await (await ranged('bytes=-3')).text()).toBe('789')
+    const none = wrapped(await ranged('bytes=10-'))
+    expect(none.status).toBe(416)
+    expect(none.headers.get('content-range')).toBe('bytes */10')
+    expect(none.headers.get('cache-control')).toBe('private, no-store')
+    expect(await none.text()).toBe('')
   })
   it('the filename fallback is ASCII without quotes, backslashes or controls; filename* keeps the name', async () => {
     const up = await upload(personPrincipal(A, 'member'), 'Q1 "stock" \\ €.csv', enc.encode('a,1\n'))
@@ -690,5 +710,31 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     const saved = await files.saveInput({ chatId: chat, name: 'mine.html', request, createdBy: A, nowMs: 7 })
     if ('refused' in saved) throw new Error(saved.refused)
     expect(await (await preview(personPrincipal(A, 'member'), saved.id)).json()).toEqual(NOT_FOUND)
+  })
+})
+
+describe('the deleted files, row 62 with deleted=1', () => {
+  it('lists the last deleted first, not the last made, each with when it was deleted, page by page', async () => {
+    const chat = await newChat(A)
+    const older = await output(chat, 'older.csv', 'o,1\n', 'text/csv', { atMs: 1_000 })
+    const newer = await output(chat, 'newer.csv', 'n,1\n', 'text/csv', { atMs: 2_000 })
+    const p = personPrincipal(A, 'member')
+    const delAt = (id: string, nowMs: number) => call(deleteLibraryFiles, p, { method: 'POST', path: '/api/library/delete', body: { items: [{ id, ifRev: 1 }] }, nowMs })
+    expect((await delAt(newer, 1_800_000_100_000)).status).toBe(200)
+    const res = await delAt(older, 1_800_000_200_000)
+    const [gone] = ((await res.json()) as { items: LibraryFile[] }).items
+    const listed: LibraryFile[] = []
+    let cursor: string | null = null
+    do {
+      const q: string = `?limit=1&deleted=1${cursor ? `&cursor=${cursor}` : ''}`
+      const page = (await (await call(listLibrary, p, { method: 'GET', path: `/api/library${q}` })).json()) as { items: LibraryFile[]; nextCursor: string | null }
+      listed.push(...page.items)
+      cursor = page.nextCursor
+    } while (cursor)
+    const ours = listed.filter(f => f.id === older || f.id === newer)
+    expect(ours.map(f => f.id)).toEqual([older, newer])
+    expect(ours[0]!.deletedAt).toEqual(gone!.deletedAt)
+    expect(ours[0]!.deletedAt!.ms).toBeGreaterThan(ours[1]!.deletedAt!.ms)
+    expect((await listAll(p)).every(f => f.deletedAt === undefined), 'a live file has none').toBe(true)
   })
 })

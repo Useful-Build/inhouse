@@ -6,6 +6,15 @@ import { chunk } from '@/lib/lazy-route'
 const helpersChunk = chunk(() => import('./HelpersLine'))
 export const HelpersLine = lazy(async () => ({ default: (await helpersChunk.load()).HelpersLine }))
 
+/** Whether the helpers' code is in. */
+export const helpersReady = (): boolean => helpersChunk.get() !== undefined
+
+/**
+ * The helpers' code, loaded before a chat's page with a helper turn shows (store-history.ts), so the turn's steps row draws
+ * its crew and words in its first frame. A failed load doesn't keep the page back: the row loads it again where it shows.
+ */
+export const preloadHelpers = (): Promise<void> => helpersChunk.load().then(() => undefined, (e: unknown) => { console.warn('Inhouse: could not load the helpers ahead of their chat.', e) })
+
 /**
  * The chunk as it is now (undefined until it's in), loading it when `want` and drawing again once it's in. Words that
  * read it this way never wait on a Suspense boundary: by a helper turn's end the status line has loaded it, so they're

@@ -5,14 +5,16 @@
 // micro-USD, every time in epoch ms.
 import type { AdmitRefusal, Admitted, StoredScriptRun } from './invocations.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
-import type { ConnectionWriteTools } from './write-tools.ts'
+import type { HubWriteTools } from './write-tools.ts'
+import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
-import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
+import type { AuditEntry, OutputFormat, OwnLimit, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
-import type { RoutineCard } from '../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
@@ -72,9 +74,9 @@ export interface RunnerPoolPort {
   >
   /**
    * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
-   * Absent where no pool runs one.
+   * `person`: whose it is (their member id), so the runner shares its waiting places fairly. Absent where no pool runs one.
    */
-  prestart?(spare: SpareStart): Promise<PrestartAnswer>
+  prestart?(spare: SpareStart, token: string, stamp: string | undefined, person: string): Promise<PrestartAnswer>
   interrupt(runner: string, turnId: string): Promise<void>
   stop(runner: string, turnId: string): Promise<void>
   /** `containerGone`: the runner's container generation is gone or not running (design 1.3's second condition). */
@@ -96,6 +98,8 @@ export interface RunnerPoolPort {
   warmup(): Promise<{ ok: true } | Refusal>
   /** A container exited: the turn ids the BrandAgent fences, or null when this generation was already reported. */
   containerExited(runner: string, gen: number, cameUp: boolean): string[] | null
+  /** A keep-warm says this container is up (no admission did): the pool's row for it follows. */
+  containerUp(runner: string, gen: number, protocol: number): void
   /** The `pool-retry` task's work (its handler only gets `ctx.ports.pool`): try the placement queue again. */
   retryQueue(): Promise<void>
   /** Takes a turn out of the placement queue (the BrandAgent cancelled it); nothing when it isn't queued. */
@@ -126,13 +130,19 @@ export interface OpenJobInput { jobId: string; rootTurnId: string; nowMs: number
 export type JobBudgetRefusal = 'job_budget'
 export type UsageExtendRefusal = 'cap_reached' | 'turn_budget' | 'held' | JobBudgetRefusal
 
+/** A turn's cost by the model each of its calls ran on, in micro-USD: only models that cost something, summing to the turn's. */
+export type ModelMicro = Record<string, number>
+
 export interface UsageLedgerPort {
   /** Snapshot the job budget and charge its root turn once. */
   openJob(input: OpenJobInput): Promise<void>
   /** Fence new holds. Existing holds still settle or release. */
   closeJob(jobId: string): Promise<void>
-  /** The turn's start hold, idempotent by turn id. */
-  reserve(t: ReserveInput): Promise<{ reservedMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
+  /**
+   * The turn's start hold, idempotent by turn id: the turn's hold now, and the room it leaves (what `headroom` would
+   * answer next, read in the same transaction), so the turn's first model call needs no read of its own.
+   */
+  reserve(t: ReserveInput): Promise<{ reservedMicro: number; roomMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
   /** Raise the turn's hold before admitting a call, idempotent by `(turnId, callId)`; every answer carries the hold after it. */
   extend(turnId: string, callId: string, needMicro: number): Promise<({ ok: true } | { refused: UsageExtendRefusal }) & { ledgerHold: number }>
   /**
@@ -142,8 +152,11 @@ export interface UsageLedgerPort {
   headroom(turnId: string): Promise<number>
   /** Record a call's actual cost and set the turn's hold to `holdMicro`; a no-op once the turn is final. */
   close(turnId: string, callId: string, actualMicro: number, holdMicro: number): Promise<{ ledgerHold: number }>
-  /** Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added. */
-  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null): Promise<void>
+  /**
+   * Final, from the tally only (design 9); the runner's own cost estimate is logged beside it, never added.
+   * `byModel` splits `micro` by model; null leaves all of it under the turn's own model.
+   */
+  settle(turnId: string, micro: number, nowMs: number, runnerCostMicro?: number | null, byModel?: ModelMicro | null): Promise<void>
   release(turnId: string, nowMs: number): Promise<void>
 }
 
@@ -208,8 +221,8 @@ export interface ModelCallUsage {
   webSearches: number
   micro: number
   /**
-   * Set only on the close of a call the model service answered with its own error (`{ type: 'error' }`, any status):
-   * nothing ran and nothing is billed, so the usage is zero. The trace shows it as refused, not as a zero-token step.
+   * Set only on the close of a call refused before any generation (the model service's own error, or a status that only
+   * comes before one, whoever sent it: egress/http.ts `mapUpstreamError`): nothing is billed, so the usage is zero. The trace shows it as refused, not as a zero-token step.
    */
   refused?: true
 }
@@ -286,7 +299,9 @@ export type InternalSubmit = SubmitTurn & { outputFormat?: OutputFormat; onEnd?:
 /**
  * The payload of a turn's `onEnd` task, fixed in the step that stores the turn final. `outcome` names how it ended:
  * `done`, `failed`, `stopped`, `interrupted` or `cancelled`; `failure` is the failure code (or, for a cancelled turn,
- * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null.
+ * why it was cancelled), else null; `structuredOutput` the terminal event's value, else null. `apiStatus`: the API error
+ * status a failed turn's query ended on, as the runner recorded it (`sdk_end`); absent when it recorded none. `ownLimit`:
+ * that status was our own gate's, at this limit; absent when the model service gave it.
  */
 export interface TurnEndPayload {
   turnId: string
@@ -295,6 +310,18 @@ export interface TurnEndPayload {
   outcome: 'done' | 'failed' | 'stopped' | 'interrupted' | 'cancelled'
   failure: string | null
   structuredOutput: unknown
+  apiStatus?: number
+  ownLimit?: OwnLimit
+  /**
+   * On a `done` end only: how many of the connected apps' read tools it called had failed at their last answer, so what
+   * they hold went unread. Absent when none had.
+   */
+  failedReads?: number
+  /**
+   * On a `done` end only: the actions the chat's turns asked for, or were answered with. One of them may be a card an
+   * earlier run of the same routine left waiting, which holds no row in this chat. Absent when there were none.
+   */
+  askedActions?: string[]
 }
 
 // ---------- PR 6: the P6 seams (p6-design section 14, asks 3-5) and P8 C1's person data ----------
@@ -355,7 +382,7 @@ export const PERSON_DATA_TABLES = [
   'jobs',
   // An admitted script's stored set, by its turn (it may hold what the script read).
   'script_runs',
-  // The prompt's copy of whether the hub lists a write tool for a member (prompt-copy.ts).
+  // The copy of whether the hub lists a write tool for a member, and which of those only read (prompt-copy.ts).
   'prompt_copy',
 ] as const
 export type PersonDataTable = (typeof PERSON_DATA_TABLES)[number]
@@ -414,11 +441,20 @@ export interface BrandAgentRpc {
    * clamps the call's `max_tokens` to fit; admission still decides on the clamped worst case.
    */
   modelRoom(turnId: string, worstMicro: number): Promise<number | null>
-  /** Confirms a grant (the first renew) and extends its 60 s lease with the running usage. */
+  /**
+   * Confirms a grant (the first renew) and extends its 60 s lease with the running usage. Answered once the ledger holds
+   * the call's money: a call granted `unheld` (it rides beside its extend) hears `gone` when that extend was refused.
+   */
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer>
   /** Closes the call's slot; `cut`: the stream ended early (priced at its admitted worst case). */
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer>
   submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
+  /** A fix's first turn (route 179): its text is the server's instruction, so it's never shown or kept as the person's words. */
+  submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal>
+  /** Which of these chats the agent is at work in: a live run (a turn, or a job between two), or a check-back that is due. */
+  busyChats(chatIds: string[]): Promise<string[]>
+  /** The tools a turn called without one answer: a call of it failed, and none is known to have worked. By the SDK's names. */
+  failedTools(turnId: string): Promise<string[]>
   interrupt(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   stop(turnId: string, by: Actor): Promise<{ ok: true } | Refusal>
   pause(by: Actor): Promise<PauseState>
@@ -433,6 +469,8 @@ export interface BrandAgentRpc {
   onMemberRemoved(memberId: string): Promise<void>
   /** A Runner's container exited: the pool names that runner's turns once per generation, and the BrandAgent fences them. */
   containerExited(runner: string, gen: number, cameUp: boolean): Promise<void>
+  /** A Runner's keep-warm has its container up (`RunnerPoolPort.containerUp`). */
+  containerUp(runner: string, gen: number, protocol: number): Promise<void>
   poolHealth(): Promise<PoolHealth>
   runsHealth(): Promise<RunsHealth>
   /** `drain`, `drainState` and `warmup` delegate to the pool (`RunnerPoolPort`). */
@@ -456,7 +494,7 @@ export interface BrandAgentRpc {
   /**
    * Answers the question a chat waits on (P6 ask 5): submits the resume turn, idempotent by `questionId`. `not_found`
    * when the chat doesn't wait on it, or is in the trash (its parked end task then fires `cancelled`/`deleted`). A
-   * wait (paused, draining, a full queue) is answered as refused and tried again by P3 itself.
+   * wait (paused, draining) is answered as refused and tried again by P3 itself.
    */
   resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal>
   /** P8 C1: a person's rows in this object's SQLite, counted or deleted (`busy` while any of their turns is live or waiting). */
@@ -472,10 +510,30 @@ export interface BrandAgentRpc {
    * stands; null when the call isn't an admitted code_run invocation of the turn.
    */
   keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null>
+  /**
+   * Marks a code_run call the egress ran as a plain read (the brand can't propose) so it's never admitted and its turn
+   * counts it as a read (invocations.ts `markScriptPlain`). True when an unused invocation matched.
+   */
+  markScriptPlain(turnId: string, inputSha256: string): Promise<boolean>
   /** A request made or found an action for this turn: its `ask` part (once) and the chat's `action.updated`. */
   askNoted(turnId: string, actionId: string): Promise<void>
   /** A routine the agent made or changed in this turn: its `routine` part, while the turn is open. */
   routineNoted(turnId: string, card: RoutineCard): Promise<void>
+  /** A team rule the agent proposed in this turn: its `memory` part (once per proposal), while the turn is open. */
+  ruleNoted(turnId: string, rule: ProposedRule): Promise<void>
+  /** Whether the answer to this question of the turn's chat may still act: false once the person stopped its task, or the turn that takes it in. */
+  answerStands(turnId: string, questionId: string): Promise<boolean>
+  /**
+   * A file the server saved for this turn (a connected tool's picture or video): confirmed and shown as the runner's
+   * own saves are (its `file` event, the Library's change). False when the turn is no longer open.
+   */
+  emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean>
+  /**
+   * `check_back`: this turn asks for its chat to be opened again in `minutes`, to read a job's status (check-back.ts).
+   * One waits per chat, three in a row at most, never from a routine's run or a long job's step. Throws on a time or
+   * note outside the tool's own bounds.
+   */
+  checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer>
   /**
    * Lists a route or a tool changed (after its 2xx or its success): the sockets' `changed` notice, the person lists to
    * `ownerId`'s sockets only (sockets.ts). Names outside `LIVE_LISTS` are dropped.
@@ -496,16 +554,21 @@ export interface BrandAgentRpc {
   hubAccounts(): Promise<HubAccountFacts[]>
   /**
    * The confirmed write tools of the live, unpaused connections, by connection, read now through the
-   * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused). A personal
-   * connection's only for `actingMemberId`, its owner (routines/acting.ts); null lists none.
+   * object's ConnectGateway (write-tools.ts). Empty when the hub can't say (every MCP write refused); `partial` when the
+   * list is short of a connection the hub couldn't read now. A personal connection's only for `actingMemberId`, its owner
+   * (routines/acting.ts); null lists none. `only`: that one connection's, so a call never waits on another.
    */
-  writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]>
+  writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools>
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside a write's ids, read now from the write store
    * through the object's ConnectGateway, its tokens captured for the leak check, cleaned (card-facts.ts). Null when the
    * store didn't answer. Display only.
    */
   cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  /** Keeps a price quote a connected tool's read answered with, on the turn (quotes.ts). */
+  keepQuote(turnId: string, quote: SpendQuote): Promise<void>
+  /** The quote a call stands for, from this turn's own task and person only, marked used; null when there is none (quotes.ts). */
+  takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null>
   /**
    * The live lane: a run's live frames, its token checked on the `events` route and the frames sent
    * to the sockets that follow the run live, in one call. Never stored. `scope`: a batch of another turn than the token's.
@@ -545,15 +608,16 @@ export interface ModelAdmitAsk {
 /**
  * `token`: the run token refused (401). `wrongModel`: not one of the turn's models (403). `searchOff`: the turn can't search
  * the web (400). `count`: count the call and ask again with its counted worst case. `granted`: admitted and confirmed (its
- * 60 s lease runs), with the worst case it holds (`maxTokens` clamped to the room, or as asked). `gone`: closed before
- * it started. A refusal or `busy` as `AdmitAnswer`.
+ * 60 s lease runs), with the worst case it holds (`maxTokens` clamped to the room, or as asked); `unheld` when its extend
+ * is still out (it rides, gate.ts): the egress sends a renew beside its request and stops it when that answers `gone`.
+ * `gone`: closed before it started. A refusal or `busy` as `AdmitAnswer`.
  */
 export type ModelAdmitAnswer =
   | { token: TokenRefusal }
   | { wrongModel: true }
   | { searchOff: true }
   | { count: true; grant: RunGrant }
-  | { granted: true; grant: RunGrant; worst: ModelCallWorst }
+  | { granted: true; grant: RunGrant; worst: ModelCallWorst; unheld?: true }
   | { gone: true }
   | Exclude<AdmitAnswer, { granted: true }>
 

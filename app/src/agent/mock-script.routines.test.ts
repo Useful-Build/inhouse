@@ -8,7 +8,9 @@
 //     part of the day or a later weekday in the task taken for the schedule, a count ("at 3 orders") taken for an hour;
 //  3. a schedule with no usable time makes a routine at a guessed hour instead of asking;
 //  4. the off-script answer says "demo", "mock" or "sample data", loses the tools' names or its chips;
-//  5. a seeded question gets the off-script answer; 6. a copied "9 AM" keeps its no-break space.
+//  5. a seeded question gets the off-script answer; 6. a copied "9 AM" keeps its no-break space;
+//  7. the product shots' tool link isn't stamped, isn't exactly in the text, isn't a link the product could stamp, or has
+//     text touching it (which the product's check would remove), or the saved files aren't named as the product names a tool's.
 import { describe, expect, it, vi } from 'vitest'
 
 const store = new Map<string, string>()
@@ -23,6 +25,8 @@ const { buildScript, askFor } = await import('./mock-script')
 const { plainSpaces } = await import('./clock')
 const { whenOf } = await import('../state/derive')
 const { SHOPIFY_POOL } = await import('../state/sample-questions')
+const { toolLinkShape } = await import('../../shared/protocol/tool-links')
+const { stepLabel } = await import('../../shared/step-label')
 import type { ScriptHost } from './mock-script'
 import type { MessagePart, RoutineCard } from './types'
 
@@ -173,5 +177,24 @@ describe("the demo's slides ask saves a deck", () => {
     const s = script("Make this week's numbers into slides")
     expect(s.files?.map(f => f.name)).toEqual(['weekly-numbers.pptx'])
     expect(textOf(s.parts)).not.toContain('What time should it run?')
+  })
+})
+
+describe('the product shots: what a connected media tool made, and its link', () => {
+  it('stamps the one tool link it gives, spelled exactly in its text with nothing touching it, and saves the files under tool names', () => {
+    const s = script('Make product shots of the Trail Shell Jacket')
+    const part = s.parts[0] as Extract<MessagePart, { type: 'text' }>
+    expect(part.toolLinks).toHaveLength(1)
+    const link = part.toolLinks![0]!
+    expect(toolLinkShape(link)).toBe(link)
+    const at = part.text.indexOf(link)
+    expect(at).toBeGreaterThan(0)
+    expect(part.text.indexOf(link, at + 1)).toBe(-1)
+    // The address closes its link, and the link ends its line.
+    expect(part.text.slice(at + link.length)).toMatch(/^\)(?:\s|$)/)
+    expect(s.files?.map(f => f.name)).toEqual(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
+    for (const f of s.files ?? []) expect(part.text).toContain(f.name)
+    // A connection by address keeps the plain words in its steps, as the product's do.
+    expect(s.thinking.map(stepLabel)).toEqual(['Picking the right tool', 'Using one of your tools', 'Using one of your tools'])
   })
 })

@@ -1,5 +1,5 @@
 // A settled question or approval as steps in its turn's opened row (bubbles.ts `cards`): what the agent asked, with the
-// tool and a way to its details (a batch's full list, a single card's panel), then how it ended. Part of the lists chunk (StepsLists.tsx), so it loads on demand.
+// tool and a way to its details (a batch's full list, a single card's panel, the files of a Library delete card), then how it ended. Part of the lists chunk (StepsLists.tsx), so it loads on demand.
 import { Suspense, lazy, useState, type ReactNode } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
@@ -14,7 +14,9 @@ import { SettledCardDetails } from './AskCard'
 import type { AgentMsg } from './bubbles'
 import { cardFoldOf } from './card-fold'
 import { actionFoldWords, questionFoldWords, type FoldWords } from './fold-words'
+import { NO_CHANGE } from './change-slot'
 import { cardTitle } from './item-detail'
+import { LibraryDeleteBody } from '../approvals/LibraryDeleteBody'
 
 const BatchSheet = lazy(async () => {
   const m = await import('./BatchSheet')
@@ -38,7 +40,7 @@ function SeeAll({ card }: { card: ActionCard }) {
       </Button>
       {open && (
         <Suspense fallback={null}>
-          <BatchSheet card={card} opened={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onSawTip={() => {}} onAnswer={NO_ANSWER} onResolve={NO_ANSWER} />
+          <BatchSheet card={card} opened={card} whose={null} busy={false} refusal={null} onClose={() => setOpen(false)} onSawTip={() => {}} onAnswer={NO_ANSWER} {...NO_CHANGE} onResolve={NO_ANSWER} />
         </Suspense>
       )}
     </>
@@ -89,7 +91,12 @@ export function CardSteps({ cards }: { cards: readonly AgentMsg[] }) {
         }
         const fold = cardFoldOf(p)
         if (!fold) return null
-        if (fold.kind === 'question') return <CardStep key={m.id} id={m.id} words={questionFoldWords(fold.question, fold.question.answeredBy !== null && fold.question.answeredBy === agent.me()?.memberId)} details={null} />
+        if (fold.kind === 'question') {
+          const q = fold.question
+          // The one list of which files the person said yes or no to: the question itself only counts them.
+          const files = q.libraryDelete && <LibraryDeleteBody card={q.libraryDelete} open={false} busy={false} onAnswer={NO_ANSWER} className="mt-0.5 w-full" />
+          return <CardStep key={m.id} id={m.id} words={questionFoldWords(q, q.answeredBy !== null && q.answeredBy === agent.me()?.memberId)} details={files} />
+        }
         const details = fold.card.batch ? (showsFullList(fold.card) ? <SeeAll card={fold.card} /> : null) : hasSettledDetails(fold.card) ? <SettledCardDetails card={fold.card} className={DETAIL} /> : null
         return <CardStep key={m.id} id={m.id} words={actionFoldWords(fold.card)} details={details} />
       })}

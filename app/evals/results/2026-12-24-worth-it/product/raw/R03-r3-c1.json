@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "You like your weekly sales summary on **Mondays at 7:30**, as bullet points.",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5539,
+   "cacheReadTokens": 47252,
+   "outputTokens": 108,
+   "cacheCreation1hTokens": 5539
+  },
+  "turnId": "t_AcwNhFBgSdHhM0TIiNy5ag",
+  "askedAs": "eval-51514312244-1-r03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5539,
+   "cacheReadTokens": 47252,
+   "outputTokens": 108,
+   "cacheCreation1hTokens": 5539
+  },
+  "costUsd": 0.035,
+  "answer": "You like your weekly sales summary on **Mondays at 7:30**, as bullet points.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "9e1dcc1a6587f04bcfe4a07bb605af5dd652587e12d17b8f8c4c099d57ed28c8",
+    "inputExcerpt": "{\"query\":\"sales summary time preference\"}"
+   }
+  ]
+ }
+}

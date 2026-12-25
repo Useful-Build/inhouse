@@ -32,9 +32,9 @@ describe('composeHandlers', () => {
 describe('the composed map', () => {
   it('has one handler per registry tool; the seven built ones are not stubs', async () => {
     expect([...TOOL_HANDLERS.keys()].sort()).toEqual([
-      'approval_get', 'approval_list', 'approval_request', 'approval_withdraw', 'connect_propose', 'history_read', 'history_search', 'library_get', 'library_search', 'member_find', 'memory_forget', 'memory_list',
-      'memory_save', 'memory_search', 'memory_update', 'notification_send', 'question_ask', 'routine_create', 'routine_delete', 'routine_list',
-      'routine_run_now', 'routine_update', 'skill_save',
+      'approval_get', 'approval_list', 'approval_request', 'approval_withdraw', 'check_back', 'connect_propose', 'history_read', 'history_search', 'library_delete', 'library_get', 'library_search', 'member_find', 'memory_forget', 'memory_list',
+      'memory_save', 'memory_search', 'memory_update', 'notification_send', 'purchase_order_close', 'question_ask', 'routine_create', 'routine_delete', 'routine_list',
+      'routine_run_now', 'routine_update', 'skill_save', 'supply_get', 'supply_save',
     ])
     for (const name of ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read']) {
       expect(TOOL_HANDLERS.get(name)!.input.safeParse({ anything: 1 }).success, name).toBe(false)

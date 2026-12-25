@@ -18,3 +18,10 @@ describe('the speed switches', () => {
     expect(() => runnerKeepWarm('Always')).toThrow('RUNNER_KEEP_WARM must be one of always, on-open, off')
   })
 })
+
+describe('HUB_PRELOAD_READS', () => {
+  it('ships on, so the main search tools are listed as loaded up front', async () => {
+    const { HUB_PRELOAD_READS } = await import('./speed-switches.ts')
+    expect(HUB_PRELOAD_READS).toBe(true)
+  })
+})

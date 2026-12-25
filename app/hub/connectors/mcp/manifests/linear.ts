@@ -7,5 +7,7 @@ import type { McpManifest } from './types'
 export const LINEAR_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.linear.app/mcp',
   settings: {},
+  // Link hosts (https://linear.app/developers/graphql, read 2026-12-17): an issue's address is `https://linear.app/<workspace>/issue/...`.
+  linkHosts: ['linear.app'],
   tools: {},
 }

@@ -8,7 +8,7 @@ The brand team's app: Today, Library, Approvals, Routines, Activity, Tools, Skil
 
 - React 19 + TypeScript, built with Vite.
 - Tailwind v4 + shadcn/ui (Radix base) from ui-base (the base registry), with light and dark themes. The base's rules are in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md) (rewritten on every update), Inhouse's own layer in [`DESIGN_APP.md`](DESIGN_APP.md).
-- Cloudflare Workers with static assets (the `create-cloudflare` React template). `worker/index.ts` returns 404 for anything that is not a static asset; everything else is the single-page app.
+- Cloudflare Workers with static assets (the `create-cloudflare` React template). `worker/index.ts` takes error reports, returns 404 for any other `/api/*` path and for a missing script or font, and answers the app's page for every other path.
 - Sign-in is Cloudflare Access in front of the product Worker: each brand has one host behind one Access app, and a person is a Member or an Admin. The app has no login code; the Worker checks the Access token against `INHOUSE_ACCESS` (team domain, audience and origin, filled per brand at release).
 - State: a small zustand store for UI state; domain state lives in the agent client.
 
@@ -17,7 +17,7 @@ The brand team's app: Today, Library, Approvals, Routines, Activity, Tools, Skil
 ```bash
 npm install
 npm run dev        # http://localhost:5173 (the demo switcher shows in dev; on Wasim's laptop only when Wasim asks)
-npm run typecheck  # tsc -b
+npm run typecheck  # tsc on every project, side by side
 npm run lint       # oxlint
 npm run test:unit  # Vitest: src/**/*.test.ts (property tests included) and build-support/; prints its property seed and budget (PROP_SEED=<n> replays; PROP_TIER=deep PROP_SHARE=k/n is one share of the deep tier, shared/testing/prop-budget.ts)
 npm run test:e2e   # Playwright against the production build (runs in CI, see AGENTS.md §4)
@@ -45,7 +45,7 @@ Open any build with `?demo` to show the demo switcher (Scenario, View as Admin o
 
 Two specs guard the look and the basics of accessibility. Both read the states they cover from `e2e/states.ts`: every page, scenario and pop-up from the tour, plus the problem panel, the trace window, a Settings dropdown, the Library and See all.
 
-CI runs both in the `e2e (1/4)` to `e2e (4/4)` jobs. CI runs the whole suite sharded (`npx playwright test --fully-parallel --shard=n/4`), which includes these projects. The commands below run them on their own, in CI or a cloud runner, never on Wasim's laptop:
+CI runs `a11y` in the `e2e (1/8)` to `e2e (8/8)` jobs, which split the suite by measured time (`scripts/e2e-shards.mjs`), and `visual-desktop` in its own `visual` job. The commands below run them on their own, in CI or a cloud runner, never on Wasim's laptop:
 
 ```bash
 npx playwright test --project=visual-desktop   # compare with the committed baselines (PHONE=1 adds visual-phone, frozen)
@@ -61,12 +61,13 @@ npm run test:a11y                              # axe, WCAG 2.1 A and AA
 
 ## CI
 
-`.github/workflows/ci.yml` is the required `ci` check. It runs on every pull request into `main` and `fleet/**`, on each push to `fleet/**` (none once a ready, mergeable PR into `main` has the pushed commit as its head: that PR's run covers it) and on dispatch, in the Playwright image on GitHub's Linux runners. A pull request into `main`, a push to `fleet/**` and a dispatch run the whole suite below (the `e2e` shards, `test-build` and the full `runner` job). A pull request into `fleet/**` runs only the fast checks (phase batching, Wasim, 2026-11-21): the `fast` job (typecheck, lint, unit, the builds and their guards, the fresh-install migrations) and the `runner` job's tests without its image; a newer push to the same `fleet/**` branch cancels the run in progress.
+`.github/workflows/ci.yml` is the required `ci` check. It runs on every pull request into `main` and `fleet/**`, on each push to `fleet/**` (none once a ready, mergeable PR into `main` has the pushed commit as its head: that PR's run covers it) and on dispatch, in the Playwright image on GitHub's Linux runners. A pull request into `main`, a push to `fleet/**` and a dispatch run the whole suite below (the `e2e` shards, `visual`, `test-build` and the full `runner` job). A ready pull request into `fleet/**` runs all of it but `visual`. A draft pull request runs only the fast checks: the `fast` job (typecheck, lint, the builds and their guards, the fresh-install migrations), the `unit` shards and the `runner` job's tests without its image. A newer push to the same `fleet/**` branch cancels the run in progress.
 
-- Four `e2e` jobs. Playwright splits shards by test count, not time, so the suite is cut in four by test (`--fully-parallel --shard=n/4`) and job n runs quarter n, one test at a time. Job 1 also runs `npm run typecheck`, `npm run lint`, the bundle check and the preview build's upload; job 3 builds and checks the product, test and eval builds and runs the `product` project; job 4, the shortest quarter, runs `npm run test:unit`. Each job runs `npm run build` once and its quarter serves that build. Every default Playwright project runs: desktop, phone-smoke (the one phone check; phone is frozen, `PHONE=1` brings back phone, visual-phone and real-phone), visual-desktop and a11y.
+- Eight `e2e` jobs. `scripts/e2e-shards.mjs` cuts the suite (all but `visual-desktop`) into eight lists of equal measured time, and job n runs list n with `--test-list`, one test at a time. Job 1 also runs `npm run typecheck`, `npm run lint`, the bundle check and the preview build's upload; job 3 builds and checks the product, test and eval builds and runs the `product` project. Each job runs `npm run build` once and its shard serves that build.
+- The `visual` job runs `visual-desktop` on its own build. On a push to `fleet/**` changed screenshots warn instead of failing; everywhere it runs, a changed screenshot leaves the new baselines as the `visual-baseline-patch` artifact, with the command that adopts them in the job's summary. Every default Playwright project runs: desktop, phone-smoke (the one phone check; phone is frozen, `PHONE=1` brings back phone, visual-phone and real-phone), visual-desktop and a11y.
 - A docs-only change skips the app's jobs: when every changed file is a `.md` file outside `app/` and `.github/` that no code in `app/` names by path, the `changes` job says so, `e2e`, `test-build`, `runner`, `hub` and `fast` skip, and `ci` passes on that skip alone (about a minute). `pr-gates` still runs.
-- A final job named `ci` passes only when every job that event runs passed (on a docs-only change: none; on a pull request into `fleet/**`: `fast`, `runner` and `hub`; otherwise every shard, `test-build`, `runner` and `hub`), so a ruleset requires one name. It always runs, so a cancelled job, or one skipped other than by that design, makes it fail, never skip. A committed `test.only` fails the run (`--forbid-only`).
-- On failure, a timeout or a cancel each job uploads its HTML reports and test results (expected, actual and diff PNGs, and traces and videos of the failed tests), one folder per quarter, as the `playwright-shard-<n>` artifact, kept 7 days. Download it with `gh run download <run id>` and open `quarter-<n>/report/index.html`. Each folder's `results/.last-run.json` lists the failed tests, so `targeted.yml` can re-run just those (`gh workflow run targeted --ref <branch> -f project=<project> -f failed_run=<run id>`, optionally `-f repeat_each=5`).
+- A final job named `ci` passes only when every job that event runs passed (on a docs-only change: none; on a draft pull request: `fast`, the `unit` shards, `runner` and `hub`; on a pull request into `fleet/**`: every job but `fast` and `visual`; otherwise every shard, `visual`, `test-build`, `runner` and `hub`), so a ruleset requires one name. It always runs, so a cancelled job, or one skipped other than by that design, makes it fail, never skip. A committed `test.only` fails the run (`--forbid-only`).
+- On failure, a timeout or a cancel each job uploads its HTML reports and test results (expected, actual and diff PNGs, and traces and videos of the failed tests), one folder per shard, as the `playwright-shard-<n>` artifact (`playwright-shard-visual` for the `visual` job), kept 7 days. Download it with `gh run download <run id>` and open `shard-<n>/report/index.html` (or `visual/report/index.html`). Each folder's `results/.last-run.json` lists the failed tests, so `targeted.yml` can re-run just those (`gh workflow run targeted --ref <branch> -f project=<project> -f failed_run=<run id>`, optionally `-f repeat_each=5`).
 - After `ci` passes on a same-repo PR, `preview.yml` (trusted code from `main`) deploys the build as a Cloudflare Workers Preview and comments its URLs; `preview-cleanup.yml` deletes previews of closed PRs. `ship.yml` records a PR's ship specs against that preview (see [VERIFY.md](../VERIFY.md)).
 
 ## Deploy

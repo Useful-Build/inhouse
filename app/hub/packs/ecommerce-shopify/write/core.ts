@@ -14,7 +14,8 @@ import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provi
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import { isKnownCurrency } from './ops/money'
-import { postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
+import { refundFacts, refundLookup } from './ops/refund-create'
+import { holdsScope, postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
 export type ShopifyWriteInput = {
@@ -57,6 +58,13 @@ const CURRENCY_FAILED_KEY = 'shop_currency_failed'
  * a query, each up to the write deadline, on every turn's prompt. A new token, or other credentials, forget it at once.
  */
 export const CURRENCY_RETRY_AFTER_MS = 5 * 60_000
+
+const SCOPES_ASKED_KEY = 'scopes_asked'
+/**
+ * How long a grant that lacks a permission an operation needs is believed before the store is asked again: its owner may
+ * have added it in Shopify since, which nothing tells the hub.
+ */
+export const SCOPES_ASK_AGAIN_MS = 5 * 60_000
 
 /** The write store's currency as last read (`shop.currencyCode`), for the store it was read from. */
 type CurrencyRecord = { v: 1; shop: string; code: string; readAtMs: number }
@@ -124,8 +132,11 @@ export class ShopifyWriteCore {
   async #doGrant(ring: KeyRing, config: ShopifyConfig, upstream: Upstream): Promise<{ ok: true } | { ok: false; code: HubErrorCode; detail?: string }> {
     const grant = await requestGrant(upstream, config, this.#d.now)
     if (!grant.ok) return { ok: false, code: grant.code }
-    // Stage 1 M3 (card details): the card's read scopes are allowed beside the write scopes, never required.
-    const check = checkGrantedScopes(grant.scope, { read: [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES], required: SHOPIFY_WRITE_SCOPES })
+    // The card's read scopes and the optional scopes are allowed beside the required ones; anything else fails the grant.
+    const check = checkGrantedScopes(grant.scope, {
+      read: [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_READS],
+      required: SHOPIFY_WRITE_SCOPES,
+    })
     if (!check.ok) return { ok: false, code: 'scope_mismatch', detail: describeScopeMismatch(check) }
     const token = await seal(ring, SHOPIFY_WRITE_SIGNIN_ACCOUNT, 'token', grant.accessToken)
     this.#write({
@@ -140,19 +151,22 @@ export class ShopifyWriteCore {
   }
 
   /**
-   * The write token, granted when there's none, it's near expiry, or (#490) the stored grant's scopes don't cover `need`:
+   * The write token, granted when there's none, it's near expiry, or the stored grant's scopes don't hold all of `need`:
    * a token granted before an operation's scope was added would otherwise refuse that operation (`scope_mismatch`) until
-   * it expired. A new grant must hold every write scope (`#doGrant`), so a second miss is the grant's own refusal.
+   * it expired. Any one of `need` is enough to run. A new grant always holds the required scopes (`#doGrant`), so when it
+   * still has none of `need`, the store hasn't granted that optional one: refused by its name, and the next call asks again,
+   * so a permission added since counts at once.
    */
   async #acquire(
     ring: KeyRing,
     config: ShopifyConfig,
     upstream: Upstream,
-    need: ShopifyWriteScope | null,
+    need: readonly ShopifyWriteScope[],
   ): Promise<{ ok: true; token: string; envelope: Envelope; scopes: string[] } | { ok: false; code: HubErrorCode; detail?: string }> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const r = this.#read()
-      const covers = r !== undefined && (need === null || r.scopes.includes(need))
+      // The second look follows a new grant: nothing more to ask Shopify for, so what it gave is what there is.
+      const covers = r !== undefined && (attempt > 0 || need.every(s => r.scopes.includes(s)))
       if (r?.token && covers && r.expiresAtMs !== null && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
         const opened = await open(ring, SHOPIFY_WRITE_SIGNIN_ACCOUNT, 'token', r.token)
         if (opened.ok && this.#d.now() < r.expiresAtMs - EXPIRY_MARGIN_MS) {
@@ -161,6 +175,8 @@ export class ShopifyWriteCore {
       }
       const g = await this.#grant(ring, config, upstream)
       if (!g.ok) return g
+      const granted = this.#read()
+      if (need.length > 0 && granted !== undefined && !need.some(s => granted.scopes.includes(s))) return { ok: false, code: 'scope_mismatch', detail: `missing ${need[0]}` }
     }
     return { ok: false, code: 'upstream_unavailable' }
   }
@@ -169,11 +185,11 @@ export class ShopifyWriteCore {
    * Re-checks config, the approved store, the operation's scope and the account status right before an upstream request,
    * after every awaited step. Null when the request may go.
    */
-  async #recheck(req: ShopifyWriteInput, scope: ShopifyWriteScope, scopes: readonly string[]): Promise<WriteResult | null> {
+  async #recheck(req: ShopifyWriteInput, need: readonly ShopifyWriteScope[], scopes: readonly string[]): Promise<WriteResult | null> {
     const configNow = this.#d.config()
     if (!configNow) return writeErr('not_configured', 'no', 'shopify_write')
     if (configNow.shop !== req.expect.shop) return writeErr('connect_stale', 'no', 'shop')
-    if (!scopes.includes(scope)) return writeErr('scope_mismatch', 'no', `missing ${scope}`)
+    if (!need.some(s => scopes.includes(s))) return writeErr('scope_mismatch', 'no', `missing ${need[0]}`)
     return checkShopifyAccountState(await this.#d.accountStatus(req.accountId), req.expect.connectedAtMs)
   }
 
@@ -206,33 +222,33 @@ export class ShopifyWriteCore {
     if (!ring.ok) return writeErr('key_unavailable', 'no')
     const upstream = await this.#d.upstream()
 
-    const acquired = await this.#acquire(ring.ring, config, upstream, op.scope)
+    const acquired = await this.#acquire(ring.ring, config, upstream, op.scopes)
     if (!acquired.ok) return writeErr(acquired.code, 'no', acquired.detail)
 
     let lookupData: Record<string, unknown> | null = null
     if (prepared.call.lookup) {
-      const beforeLookup = await this.#recheck(req, op.scope, acquired.scopes)
+      const beforeLookup = await this.#recheck(req, op.scopes, acquired.scopes)
       if (beforeLookup) return beforeLookup
       const looked = await postMutation(upstream, this.#d.config() ?? config, acquired.token, prepared.call.lookup, this.#d.writeTimeoutMs)
       if (!looked.ok) {
-        if (looked.result.ok === false && looked.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
+        this.#afterRefusal(looked.result, acquired.envelope)
         // A query changes nothing: whatever its answer, the write didn't happen.
         return looked.result.ok ? writeErr('internal', 'no') : { ...looked.result, sent: 'no' }
       }
       lookupData = looked.data
     }
-    const step = prepared.call.mutation(lookupData)
+    const step = prepared.call.mutation(lookupData, acquired.scopes)
     if (!step.ok) return step.result
 
     // Re-check config, scopes, and account state right before the upstream write request (after every awaited step).
-    const rightBeforeSend = await this.#recheck(req, op.scope, acquired.scopes)
+    const rightBeforeSend = await this.#recheck(req, op.scopes, acquired.scopes)
     if (rightBeforeSend) return rightBeforeSend
     const configNow = this.#d.config()
     if (!configNow) return writeErr('not_configured', 'no', 'shopify_write')
 
     const answer = await postMutation(upstream, configNow, acquired.token, step.doc, this.#d.writeTimeoutMs)
     if (!answer.ok) {
-      if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
+      this.#afterRefusal(answer.result, acquired.envelope)
       return answer.result
     }
     return step.read(answer.data)
@@ -272,7 +288,7 @@ export class ShopifyWriteCore {
       const ring = await this.#d.keyring()
       if (!ring.ok) return unread()
       const upstream = await this.#d.upstream()
-      const acquired = await this.#acquire(ring.ring, config, upstream, null)
+      const acquired = await this.#acquire(ring.ring, config, upstream, [])
       if (!acquired.ok) return unread()
       saved = this.#tokensSaved
       const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
@@ -299,14 +315,42 @@ export class ShopifyWriteCore {
   }
 
   /**
+   * The permissions the store has given the write app, from its newest grant, for the connect/status answer; null when
+   * there's no config or no grant yet. It never waits for Shopify: when an operation has none of the permissions that let
+   * it run, or Shopify refused one the grant lists, a new grant is asked for behind the answer, at most once per
+   * `SCOPES_ASK_AGAIN_MS`, and a later call reads it. When Shopify gives none, the last one's stand.
+   */
+  grantedScopes(): string[] | null {
+    const config = this.#d.config()
+    const r = this.#read()
+    if (!config || !r) return null
+    const now = this.#d.now()
+    const lacking = Object.values(SHOPIFY_WRITE_OPS).some(op => !op.scopes.some(s => r.scopes.includes(s)))
+    const asked = Math.max(r.obtainedAtMs ?? 0, this.#d.store.get<number>(SCOPES_ASKED_KEY) ?? 0)
+    if ((lacking || r.token === null) && now - asked >= SCOPES_ASK_AGAIN_MS) {
+      this.#d.store.put(SCOPES_ASKED_KEY, now)
+      this.#renew(config).catch(() => log('hub_internal', { code: 'write_scopes_unrenewed' }))
+    }
+    return [...r.scopes]
+  }
+
+  /** A new grant for `grantedScopes`, unless the store is paused or disconnected: no one can send it a write then. */
+  async #renew(config: ShopifyConfig): Promise<void> {
+    const status = await this.#d.accountStatus(SHOPIFY_WRITE_ACCOUNT)
+    if (!status.ok || status.value.paused || status.value.state === 'disconnected') return
+    const ring = await this.#d.keyring()
+    if (ring.ok) await this.#grant(ring.ring, config, await this.#d.upstream())
+  }
+
+  /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside the ids (card-facts.ts), read from the store the
-   * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most two
-   * queries (orders, variants), no retry. The customer is asked only when the grant holds `read_customers`; variants
-   * only when it holds `read_products` (else `variants: null`). Any query that fails or doesn't read fails the whole
-   * answer: the card then shows its ids only.
+   * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most three
+   * queries (orders, variants, a refund's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
+   * only when it holds `read_products` or `write_products` (else `variants: null`). Orders or variants that fail or don't read fail the whole
+   * answer: the card then shows its ids only. A refund's check that does is left out, and the card says it wasn't checked.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
-    if (req.orderIds.length === 0 && req.variantIds.length === 0) return { ok: true, value: { orders: null, variants: null } }
+    if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined) return { ok: true, value: { orders: null, variants: null } }
     const config = this.#d.config()
     if (!config) return err('not_configured', 'shopify_write')
     if (config.shop !== req.expect.shop) return err('connect_stale', 'shop')
@@ -320,7 +364,7 @@ export class ShopifyWriteCore {
     const ring = await this.#d.keyring()
     if (!ring.ok) return err('key_unavailable')
     const upstream = await this.#d.upstream()
-    const acquired = await this.#acquire(ring.ring, config, upstream, null)
+    const acquired = await this.#acquire(ring.ring, config, upstream, [])
     if (!acquired.ok) return err(acquired.code, acquired.detail)
 
     const ask = async <T>(doc: MutationDoc, read: (data: Record<string, unknown>) => T | null): Promise<HubResult<T>> => {
@@ -336,17 +380,32 @@ export class ShopifyWriteCore {
     }
     let orders: CardFacts['orders'] = null
     if (req.orderIds.length > 0) {
-      const r = await ask(ordersDoc(req.orderIds, acquired.scopes.includes('read_customers')), d => readOrders(req.orderIds, d))
+      const r = await ask(ordersDoc(req.orderIds, holdsScope(acquired.scopes, 'read_customers')), d => readOrders(req.orderIds, d))
       if (!r.ok) return r
       orders = r.value
     }
     let variants: CardFacts['variants'] = null
-    if (req.variantIds.length > 0 && acquired.scopes.includes('read_products')) {
+    if (req.variantIds.length > 0 && holdsScope(acquired.scopes, 'read_products')) {
       const r = await ask(variantsDoc(req.variantIds), d => readVariants(req.variantIds, d))
       if (!r.ok) return r
       variants = r.value
     }
-    return { ok: true, value: { orders, variants } }
+    if (req.refund === undefined) return { ok: true, value: { orders, variants } }
+    const asked = req.refund
+    const refund = await ask(refundLookup(asked), d => refundFacts(d, asked))
+    return { ok: true, value: { orders, variants, ...(refund.ok ? { refund: refund.value } : {}) } }
+  }
+
+  /**
+   * What a refused write says of the token it went with. A permission the grant lists but Shopify no longer allows ends
+   * the token and keeps its scopes: the next write, or the next `grantedScopes`, asks for a grant that lists what is true.
+   */
+  #afterRefusal(result: WriteResult, sent: Envelope): void {
+    if (result.ok) return
+    if (result.error.code === 'credentials_rejected') return this.#dropRejected(sent)
+    if (result.error.code !== 'upstream_rejected' || !result.error.message.includes('ACCESS_DENIED')) return
+    const r = this.#read()
+    if (r?.token && sameEnvelope(r.token, sent)) this.#d.store.put(WRITE_RECORD_KEY, { ...r, token: null, expiresAtMs: null } satisfies WriteTokenRecord)
   }
 
   /**

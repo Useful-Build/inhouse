@@ -14,7 +14,7 @@
     "check:zod": "node scripts/check-zod-major.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.328",
+    "@anthropic-ai/claude-agent-sdk": "0.3.354",
     "zod": "^4.6.7"
   },
   "devDependencies": {

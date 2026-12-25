@@ -1,7 +1,7 @@
 // TraceStepSchema and TraceSchema contract checks: old rows without outcomes still parse, new outcomes and errorText
 // validate, invalid combinations fail, and an unknown field (a newer server's) is dropped rather than refused.
 import { describe, expect, it } from 'vitest'
-import { HELPER_NAME_MAX_CHARS, TraceSchema, TraceStepSchema } from './trace.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, TraceSchema, TraceStepSchema } from './trace.ts'
 
 const baseStep = {
   label: 'Reading a file',
@@ -50,11 +50,15 @@ describe("a step's helper", () => {
     expect(TraceStepSchema.parse({ ...baseStep, helper })).toEqual({ ...baseStep, helper })
     const ended = { ...helper, ended: { ms: 4000, outcome: 'failed' as const } }
     expect(TraceStepSchema.parse({ ...baseStep, helper: ended })).toEqual({ ...baseStep, helper: ended })
+    const found = { ...helper, ended: { ms: 4000, outcome: 'done' as const, summary: 'Refunds are mostly sizing.' } }
+    expect(TraceStepSchema.parse({ ...baseStep, helper: found })).toEqual({ ...baseStep, helper: found })
   })
   it('refuses a name past the cap, an empty one, an unknown kind or end, or an id that is not a call id', () => {
     for (const bad of [
       { ...helper, name: 'x'.repeat(HELPER_NAME_MAX_CHARS + 1) }, { ...helper, name: '' }, { ...helper, work: 'researcher' },
       { ...helper, ended: { ms: 1, outcome: 'stopped' } }, { ...helper, id: 'a b' },
+      { ...helper, ended: { ms: 1, outcome: 'done', summary: '' } },
+      { ...helper, ended: { ms: 1, outcome: 'done', summary: 'x'.repeat(HELPER_SUMMARY_MAX_CHARS + 1) } },
     ]) expect(TraceStepSchema.safeParse({ ...baseStep, helper: bad }).success, JSON.stringify(bad)).toBe(false)
   })
 })

@@ -17,9 +17,10 @@ import { LIBRARY_NOTE } from '../page/view'
 const fake = vi.hoisted(() => ({ detect: vi.fn(), prepare: vi.fn(), startSignIn: vi.fn(), retry: vi.fn(), leave: vi.fn() }))
 // One object, as a store's snapshot is: a new one per read would never settle.
 const ME = vi.hoisted(() => ({ name: 'Sam', can: { editTechnical: true } }))
+const TEAM = vi.hoisted(() => ({ people: { members: [{ id: 'm_sam', name: 'Sam Mercer', role: 'admin', status: 'active' }] } }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, onChanged: () => () => undefined, me: () => ME, retry: fake.retry,
+    subscribe: () => () => undefined, onChanged: () => () => undefined, me: () => ME, retry: fake.retry, read: () => TEAM,
     connections: { detect: fake.detect, prepare: fake.prepare, read: vi.fn(), startSignIn: fake.startSignIn, giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn() },
   },
   demo: null,
@@ -40,7 +41,7 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const SIGNIN: DetectAnswer['destinations'] = {
-  mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize',
+  mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize',
   token: 'https://auth.kestreldesk.com/token', registration: null, revoke: null,
 }
 const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({

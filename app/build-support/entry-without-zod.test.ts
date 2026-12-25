@@ -16,7 +16,7 @@ const SPLIT_PARTS = [
   'src/state/store-approvals.ts', 'src/state/store-demo.ts', 'src/state/store-helpers.ts', 'src/state/store-hooks.ts',
   'src/state/store-navigation.ts', 'src/state/store-session.ts', 'src/state/store-toasts.ts', 'src/state/store-types.ts',
 ]
-const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes']
+const PLAIN = ['keys', 'settings-table', 'error-codes', 'chat-codes', 'today-kinds']
 /** Every non-test .ts/.tsx file under dir. */
 const files = (dir: string): string[] => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })
   .flatMap(e => (e.isDirectory() ? files(`${dir}/${e.name}`) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [`${dir}/${e.name}`] : []))
@@ -108,6 +108,11 @@ describe('what opens only on a click loads then, not with Today', () => {
   it("the sample skills' instructions are a dynamic import in the data layer, and nothing imports them up front", () => {
     expect(read('src/agent/data.ts')).toContain("await import('@sample/skill-bodies.json')")
     for (const file of files('src')) expect(runtimeImports(read(file)).filter(i => /skill-bodies/.test(i)), `${file} imports the skill bodies up front`).toEqual([])
+  })
+  it("the demo Library's files are the demo Library's own chunk, and nothing else imports them", () => {
+    expect(read('src/agent/mock-data.ts')).toContain("import('./mock-library')")
+    const upFront = files('src').filter(f => runtimeImports(read(f)).some(i => /\/(library\.json|mock-library)$/.test(i)))
+    expect(upFront).toEqual(['src/agent/mock-library.ts'])
   })
   for (const name of ['ProblemPanel']) {
     it(`${name} is a lazy route in App.tsx and prefetched, and imported at run time nowhere else`, () => {

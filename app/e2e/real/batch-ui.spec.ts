@@ -19,6 +19,7 @@ import { actor, call, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
+import { openRequest, said } from '../support/approvals.js'
 
 const TAG_ADD = 'shopify.order.tag_add'
 const dana = actor('memberA')
@@ -100,15 +101,16 @@ test('Approvals shows the 450-item batch: what it does, 2 rows, See all and Appr
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
-  await expect(card).toBeVisible()
+  await openRequest(page, card)
   await expect(card.getByRole('heading', { name: 'Add tags to 450 orders' })).toBeVisible()
-  await expect(card.locator('[data-card-subtitle]')).toHaveText('Shopify · One approval covers all 450')
+  await expect(card.locator('[data-card-tool]')).toHaveText('Shopify')
+  await expect(card.locator('[data-card-kicker]')).toHaveText('One approval covers all 450')
   const rows = card.locator('[data-card-rows] [data-row]')
   await expect(rows).toHaveCount(2)
   // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.
   await expect(rows.first()).toHaveText(`#9001Alex Mooreadd “${prefix}-6”$642.10`)
   await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'Change something', 'No'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`)
 })
@@ -118,6 +120,7 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
+  await openRequest(page, card)
   await card.getByRole('button', { name: /^See all 450: / }).click()
   const sheet = page.locator('[data-batch-sheet]')
   await expect(sheet).toBeVisible()
@@ -134,7 +137,7 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   await expect(sheet.locator('[data-more-arrived]')).toHaveText('3 more arrived while you looked. They wait for their own approval.', { timeout: 15_000 })
   await expect(sheet.locator('[data-item]')).toHaveCount(450)
   await sheet.getByRole('button', { name: 'Approve all 450' }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: "Approved 450. They're going out now." })).toBeVisible()
+  await expect(said(page)).toContainText('Add tags to 450 orders.')
   await expect(card).toHaveAttribute('data-action-card', /approved|sending|sent/)
   await expect(card.locator('[data-left-over]')).toContainText('3 more arrived while you looked.')
 

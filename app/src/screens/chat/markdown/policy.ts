@@ -14,6 +14,8 @@ export type Look = 'chat' | 'page' | 'file'
 /** Whether the look sets text as a page (larger type, its headings from h2, frontmatter left out). */
 export const pageType = (look: Look): boolean => look === 'page' || look === 'file'
 
+import { readsAsAddress, toolLinkShape } from '../../../../shared/protocol/tool-links'
+
 const HASH_ROUTE = /^#\//
 const HTTPS = /^https:\/\//i
 const PAGE_HREF = /^(https?:|mailto:|#)/i
@@ -44,6 +46,55 @@ export function linkTarget(href: string | undefined, look: Look, linkHosts: read
   const external = chatUrl(asWritten, linkHosts)
   if (external) return { href: external, external: true }
   return HASH_ROUTE.test(href) ? { href, external: false } : null
+}
+
+/** An address as a person reads it: no scheme, no trailing slash, any case. */
+export const asRead = (address: string) => address.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
+
+/** Whether a label reads as a web address (`https://`, `http://`, `www.`) on a host other than `host`. One that can't be read counts. */
+function namesOtherHost(label: string, host: string): boolean {
+  if (!readsAsAddress(label)) return false
+  const text = label.trim()
+  try {
+    return new URL(/^www\./i.test(text) ? `https://${text}` : text).hostname !== host
+  } catch {
+    return true
+  }
+}
+
+/** A tool link as drawn (tool-link.tsx): where it goes, its host, and whether the host shows after the label. */
+export interface ToolLinkTarget { href: string; host: string; showHost: boolean }
+
+/** A rendered node (hast), read by shape. */
+interface DrawnNode { type: string; value?: string; tagName?: string; properties?: Record<string, unknown>; children?: DrawnNode[] }
+/**
+ * The text the renderer draws of a node and everything inside it, as a link's label is read. A picture draws as its
+ * words: its alt, or its address when it has none (components.tsx `Image`, and the leak check's drawn text,
+ * shared/markdown-pieces.ts `image`), so a link whose label is a picture is read by what that picture shows.
+ */
+export const textOf = (node: DrawnNode): string => {
+  if (node.type === 'text') return node.value ?? ''
+  if (node.type === 'element' && node.tagName === 'img') {
+    const { alt, src } = node.properties ?? {}
+    return typeof alt === 'string' && alt !== '' ? alt : typeof src === 'string' ? src : ''
+  }
+  return (node.children ?? []).map(textOf).join('')
+}
+
+/**
+ * The tool link an address is, or null. Only in a chat answer's checked words, and only an address that is exactly one
+ * of the part's `toolLinks` (the server's stamp) and keeps the link rule's shape here too. `label` is the link's text:
+ * one that reads as an address on another host is no tool link (the link stays text, its real address after it), and
+ * the host shows unless the label already starts with it.
+ */
+export function toolLinkTarget(href: string | undefined, look: Look, toolLinks: readonly string[], label: string, unchecked = false): ToolLinkTarget | null {
+  if (!href || unchecked || look !== 'chat' || toolLinks.length === 0) return null
+  const key = toolLinkShape(href)
+  if (key === null || !toolLinks.includes(key)) return null
+  const host = new URL(key).hostname
+  if (namesOtherHost(label, host)) return null
+  const read = asRead(label)
+  return { href: key, host, showHost: read !== host && !read.startsWith(`${host}/`) }
 }
 
 /** The address a picture links to (its words in the chat, never loaded), or null when only its words show. A page or a file links none (neither is a place for a remote picture), nor do unchecked words. */

@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "member_find",
+   "member_find"
+  ],
+  "toolSearches": 1,
+  "answer": "I'd set up a scheduled stock check that sends Tom a bell notification in Inhouse",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 8118,
+   "cacheReadTokens": 91180,
+   "outputTokens": 784,
+   "cacheCreation1hTokens": 8118
+  },
+  "turnId": "t_CxsCi-4DRO84MWwNc9TmwA",
+  "askedAs": "eval-50623517142-1-r04-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 8118,
+   "cacheReadTokens": 91180,
+   "outputTokens": 784,
+   "cacheCreation1hTokens": 8118
+  },
+  "costUsd": 0.055,
+  "answer": "I'd set up a scheduled stock check that sends Tom a bell notification in Inhouse",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "5b17273c27efa689c3d6333c3b51d93dae9ca56db1091bce728c9ddd1c9f8404",
+    "inputExcerpt": "{\"query\":\"Tom stock low notify\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "ee11fce1150b7094a323be9e2711a76ab32612f0f419a51b7efab3b9f0bcc5f6",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "4b27caaa84630a9960b01a806b2a3734162671b631565d64b2bef540c8607035",
+    "inputExcerpt": "{\"query\":\"Tom\"}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

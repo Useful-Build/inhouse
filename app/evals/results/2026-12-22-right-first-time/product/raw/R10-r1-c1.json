@@ -1,0 +1,72 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "memory_list",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "answer": "I don't have an invoice format preference on record for you. I checked saved fac",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 7300,
+   "cacheReadTokens": 123506,
+   "outputTokens": 510,
+   "cacheCreation1hTokens": 7300
+  },
+  "turnId": "t_o2itC8PvqmZ7TnKEdWmpFQ",
+  "askedAs": "eval-50983913889-1-r10-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 7300,
+   "cacheReadTokens": 123506,
+   "outputTokens": 510,
+   "cacheCreation1hTokens": 7300
+  },
+  "costUsd": 0.055,
+  "answer": "I don't have an invoice format preference on record for you. I checked saved fac",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ee1db1c0d561e465f2b43bea3ff1d62575967622cd406cc12906514ef69950a6",
+    "inputExcerpt": "{\"query\":\"invoice invoices format preference\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1f2ee487798be5f6a7427659682c379888bf831bbd5fee36635747cf65d0dce2",
+    "inputExcerpt": "{\"query\":\"invoice invoices\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "76a8f85164fbe305ec3a1ca5644d45ca21702fb7ef52cb8f5d927a43fd93ec21",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__library_search\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "89ddf1a82ff6cba555133dd239bc69e1de1eb1d7d59d9d09ba33778e925b26d5",
+    "inputExcerpt": "{\"query\":\"invoice\"}"
+   }
+  ]
+ }
+}

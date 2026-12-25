@@ -1,0 +1,48 @@
+{
+ "row": {
+  "caseId": "N10",
+  "cat": "negative",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 1,
+  "answer": "I can't get yesterday's order count (Thursday, December 24) because Shopify is s",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5690,
+   "cacheReadTokens": 40230,
+   "outputTokens": 474,
+   "cacheCreation1hTokens": 5690
+  },
+  "turnId": "t_HaYkIjy4TOCNcim-p4T6UQ",
+  "askedAs": "eval-51728579489-1-n10-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5690,
+   "cacheReadTokens": 40230,
+   "outputTokens": 474,
+   "cacheCreation1hTokens": 5690
+  },
+  "costUsd": 0.035,
+  "answer": "I can't get yesterday's order count (Thursday, December 24) because Shopify is s",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "31ad221a5948456bc92b6e390e232ab8e1ebb85d83154841fb2feadb69b9da93",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__fixture_query,mcp__apps__fixture_read\",\"max_results\""
+   }
+  ]
+ }
+}

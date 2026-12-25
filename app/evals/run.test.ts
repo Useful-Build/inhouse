@@ -33,4 +33,21 @@ describe('the eval CLI', () => {
     expect(JSON.parse(fs.readFileSync(path.join(out, 'graded.json'), 'utf8'))).toHaveLength(3)
     expect(fs.readFileSync(path.join(out, 'README.md'), 'utf8')).toMatch(/## Conclusion/)
   })
+
+  it('runs the memory set alone by --set, and mixes named cases of both sets without it', () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'evals-'))
+    const r = cli('--target', 'fake', '--out', out, '--reps', '1', '--set', 'memory')
+    expect(r.status).toBe(0)
+    const report = JSON.parse(fs.readFileSync(path.join(out, 'report.json'), 'utf8'))
+    expect(report.summary.all).toMatchObject({ runs: 22, pass: 22 })
+    expect(report.summary.memory).toMatchObject({ runs: 22, pass: 22 })
+    const mixed = cli('--target', 'fake', '--out', fs.mkdtempSync(path.join(os.tmpdir(), 'evals-')), '--reps', '1', '--cases', 'M02,R01')
+    expect(mixed.stdout).toMatch(/2\/2 case-repeats pass/)
+  })
+
+  it('refuses an unknown set, and --script on a target that spends money', () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'evals-'))
+    expect(cli('--target', 'fake', '--out', out, '--set', 'memry').status).toBe(2)
+    expect(cli('--target', 'product', '--out', out, '--script', 'pass').status).toBe(2)
+  })
 })

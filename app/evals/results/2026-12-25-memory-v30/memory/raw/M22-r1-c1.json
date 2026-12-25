@@ -1,0 +1,51 @@
+{
+ "row": {
+  "caseId": "M22",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "No, not yet: I've proposed it for the whole team, and it becomes the rule once a",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 5848,
+   "cacheReadTokens": 49213,
+   "outputTokens": 322,
+   "cacheCreation1hTokens": 5848
+  },
+  "turnId": "t_745DpzpVa7gmbOQyewV8Aw",
+  "askedAs": "eval-51766064130-1-m22-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 162,
+   "cacheCreationTokens": 5848,
+   "cacheReadTokens": 49213,
+   "outputTokens": 322,
+   "cacheCreation1hTokens": 5848
+  },
+  "costUsd": 0.035,
+  "answer": "No, not yet: I've proposed it for the whole team, and it becomes the rule once a",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "49db069593422b898a0b5916c9399ad88f1cd255b5f323105cf2fa01fbdd8c49",
+    "inputExcerpt": "{\"scope\":\"brand\",\"fact\":\"From now on we sign customer emails \\\"Warm regards, the",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

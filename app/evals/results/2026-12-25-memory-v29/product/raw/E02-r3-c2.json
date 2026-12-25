@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 3,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, going by what you've told me, you're out of office every Friday afternoon, a",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5378,
+   "cacheReadTokens": 21849,
+   "outputTokens": 147,
+   "cacheCreation1hTokens": 5378
+  },
+  "turnId": "t_oBYuHSpIJgqmnXdJYTbjGg",
+  "askedAs": "eval-51728579489-1-e02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5378,
+   "cacheReadTokens": 21849,
+   "outputTokens": 147,
+   "cacheCreation1hTokens": 5378
+  },
+  "costUsd": 0.035,
+  "answer": "No, going by what you've told me, you're out of office every Friday afternoon, a",
+  "toolCalls": []
+ }
+}

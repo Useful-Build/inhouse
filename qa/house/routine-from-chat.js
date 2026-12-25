@@ -1,15 +1,26 @@
-// I. A routine asked for in chat: a "Created routine" card with its switch on, the routine shows
-// up by itself in a Routines tab that was already open, and switching it off from the card leaves
-// it "Off" on Routines. Whatever happens, the finally block closes the extra tab and deletes the
-// routine this run made (switched off first), so it never runs and QA routines don't pile up. The
-// extra tab isn't filmed (live-qa films only its own tab); its result is a check.
+// I. A routine asked for in chat: a "Created routine" card with its switch on, the routine shows up by itself in a
+// Routines tab that was already open, and switching it off from the card leaves it "Off" on Routines. The routine's
+// row has no switch: its status word is in the row and its own switch is in the routine's details sheet. Whatever
+// happens, the finally block closes the extra tab and deletes the routine this run made (switched off first), so it
+// never runs and QA routines don't pile up. The extra tab isn't filmed (live-qa films only its own tab); its result is
+// a check.
 // qa-interval: 500
 let other = null, pg = null;
 // A fresh name each run, so earlier QA routines never answer for this one.
 const NAME = `QA weekly summary ${new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "")}`;
-const toggle = (p) => p.getByRole("switch", { name: `${NAME} on or off` });
+const toggle = (scope) => scope.getByRole("switch", { name: `${NAME} on or off` });
 // Aside's isChecked() is always false on a role=switch button, so read aria-checked.
 const isOn = async (t) => (await t.getAttribute("aria-checked")) === "true";
+const rowIn = (p) => p.getByRole("main").getByRole("listitem").filter({ has: p.getByRole("button", { name: NAME, exact: true }) });
+const statusIn = (p) => rowIn(p).locator("[data-routine-status]");
+/** Waits (in fixed short holds) for a switch to read off after a press; true once it does. */
+async function waitOff(t) {
+  for (let i = 0; i < 40; i++) {
+    if (!(await isOn(t))) return true;
+    await qa.hold(150);
+  }
+  return !(await isOn(t));
+}
 let asked = false;
 
 try {
@@ -38,38 +49,49 @@ try {
   });
 
   await qa.step("The other Routines tab shows it without a reload", async () => {
-    await qa.waitFor(toggle(other), "It appears in the other tab", { timeout: 8000 });
-    await qa.check("It's on there too", async () => await isOn(toggle(other)));
+    // Rows have no switch: the row's own status says it's on, and the switch waits in its details sheet.
+    await qa.waitFor(rowIn(other).getByRole("button", { name: NAME, exact: true }), "It appears in the other tab", { timeout: 8000 });
+    await qa.waitFor(statusIn(other).filter({ hasText: /^On$/ }), "Its row says On there too", { timeout: 8000 });
+    await qa.check("Its row says On there too", async () => (await statusIn(other).innerText()).trim() === "On");
   });
 
   await qa.step("Switch it off from the card", async () => {
     await qa.click(toggle(log), "Switch off");
-    await qa.hold(800); // the switch turns over once the change is saved
-    await qa.check("The card's switch is off", async () => !(await isOn(toggle(log))));
+    const off = await waitOff(toggle(log));
+    await qa.check("The card's switch is off", async () => off);
   });
 
   await qa.step("Routines lists it as Off", async () => {
     await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Routines" }), "Routines");
-    const row = pg.getByRole("main").getByRole("listitem").filter({ has: toggle(pg) });
-    await qa.waitFor(row, "Its row", { timeout: 8000 });
-    await qa.check("Its switch is off", async () => !(await isOn(toggle(row))));
-    await qa.check("Next run says Off", async () => /(^|\s)Off(\s|$)/.test(await row.innerText()));
+    await qa.waitFor(statusIn(pg).filter({ hasText: /^Off$/ }), "Its row says Off", { timeout: 8000 });
+    await qa.check("Its row says Off", async () => (await statusIn(pg).innerText()).trim() === "Off");
+    await qa.check("Next run says Off", async () => /(^|\s)Off(\s|$)/.test(await rowIn(pg).innerText()));
   });
 } finally {
   if (other) await closeTab(other);
-  // Leave nothing behind: if the agent made the routine, switch it off, then delete it.
+  // Leave nothing behind: if the agent made the routine, switch it off in its details sheet, then delete it by name.
   if (asked && pg) {
     await pg.goto("__TARGET__/#/routines");
-    const t = toggle(pg.getByRole("main"));
+    const nameButton = pg.getByRole("main").getByRole("button", { name: NAME, exact: true });
     // Not found within 8 s means the agent never made it; said in the report, never hidden.
-    const exists = await t.waitFor({ timeout: 5000 }).then(() => true, () => false);
+    const exists = await nameButton.waitFor({ timeout: 8000 }).then(() => true, () => false);
     if (!exists) qa.note(`cleanup: no routine named ${NAME} to delete`);
     else {
-      if (await isOn(t)) { await t.click(); qa.note(`cleanup: switched ${NAME} off`); }
-      await pg.getByRole("button", { name: `Actions for ${NAME}`, exact: true }).click();
-      await pg.getByRole("menuitem", { name: "Delete" }).click();
-      await pg.getByRole("dialog", { name: "Delete routine" }).getByRole("button", { name: "Delete", exact: true }).click();
-      await t.waitFor({ state: "detached", timeout: 5000 });
+      await qa.click(nameButton, "Open routine");
+      const sheet = pg.getByRole("dialog", { name: NAME });
+      await qa.waitFor(sheet, "Its details", { timeout: 8000 });
+      const sw = sheet.getByRole("switch", { name: `${NAME} on or off` });
+      if ((await sw.count()) > 0 && (await isOn(sw))) {
+        await qa.click(sw, "Switch it off in its details");
+        await waitOff(sw);
+        qa.note(`cleanup: switched ${NAME} off`);
+      }
+      await qa.click(sheet.getByRole("button", { name: "Close", exact: true }), "Close its details");
+      await qa.waitFor(sheet, "Its details close", { state: "hidden", timeout: 5000 });
+      await qa.click(pg.getByRole("button", { name: `Actions for ${NAME}`, exact: true }), "Routine actions");
+      await qa.click(pg.getByRole("menuitem", { name: "Delete", exact: true }), "Delete");
+      await qa.click(pg.getByRole("dialog", { name: "Delete routine" }).getByRole("button", { name: "Delete", exact: true }), "Delete routine");
+      await qa.waitFor(rowIn(pg).getByRole("button", { name: NAME, exact: true }), "Its row goes", { state: "detached", timeout: 8000 });
       qa.note(`cleanup: deleted ${NAME}`);
     }
   }

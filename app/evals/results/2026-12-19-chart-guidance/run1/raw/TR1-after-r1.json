@@ -1,0 +1,34 @@
+{
+  "id": "TR1",
+  "arm": "after",
+  "rep": 1,
+  "text": "Daily orders rose over the two weeks, from 112 on Dec 1 to a peak of 168 on Dec 14. The 14 days total 1,809 orders, about 129 a day.\n\n```chart\ntype: line\ntitle: Daily orders climbed from 112 to 168 despite a dip on Dec 7-8\nunit: orders\nsource: Shopify orders, Dec 1 to Dec 14\nday,Orders\n2026-12-01,112\n2026-12-02,118\n2026-12-03,109\n2026-12-04,125\n2026-12-05,131\n2026-12-06,140\n2026-12-07,96\n2026-12-08,101\n2026-12-09,127\n2026-12-10,133\n2026-12-11,138\n2026-12-12,151\n2026-12-13,160\n2026-12-14,168\n```\n\n| | Dec 1-7 | Dec 8-14 |\n|---|---|---|\n| Total orders | 831 | 978 |\n| Daily average | 119 | 140 |\n\n- **Week over week:** the second week was up about 18% (978 vs 831).\n- **The dip:** orders fell 31% from 140 on Dec 6 to 96 on Dec 7, and stayed low at 101 on Dec 8. They were back to 127 by Dec 9 and rose every day after that.\n- **The last five days:** the last five days of the period each set a new high, and Dec 12-14 (151, 160, 168) were the strongest.\n\nThe figures you pasted stop at Dec 14, and today is Dec 19, so I haven't seen Dec 15-18. I can't tell what caused the Dec 7-8 dip or the late climb from this data alone. If you ran a promotion, email or ad push in those windows, that would be the first place to check.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 6286,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 994,
+    "output_tokens_details": {
+      "thinking_tokens": 424
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 6286,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0353359,
+  "ms": 7743,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

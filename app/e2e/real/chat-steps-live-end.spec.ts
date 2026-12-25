@@ -13,6 +13,7 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
+import { SOCKET_PING } from '../../shared/contract/keys.ts'
 
 const RUN = 'r_Plainendaaaaaaaaaaaaaa'
 const TURN = 't_Plainendaaaaaaaaaaaaaa'
@@ -24,7 +25,7 @@ const TRACE = {
   id: TURN, title: QUESTION, durationMs: 4_200, cost: { minor: 1, currency: 'USD' }, tokens: '1.2k',
   steps: [
     { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 4_200, depth: 0, detail: '1 question' },
-    { label: 'claude-sonnet-5-5', kind: 'model', startMs: 100, endMs: 4_100, depth: 1, detail: '1100 in · 100 out' },
+    { label: 'claude-sonnet-5-6', kind: 'model', startMs: 100, endMs: 4_100, depth: 1, detail: '1100 in · 100 out' },
   ],
 }
 
@@ -45,6 +46,8 @@ for (const outcome of ['done', 'stopped', 'interrupted'] as const) test(`a plain
   await page.routeWebSocket(/\/api\/socket/, ws => {
     socket = ws
     ws.onMessage(raw => {
+      // The client's heartbeat is a bare word, not a JSON message: a slow test sees one every 25 s.
+      if (String(raw) === SOCKET_PING) return
       const m = JSON.parse(String(raw)) as { type: string; runId?: string }
       if (m.type === 'attach' && m.runId === RUN) { ws.send(JSON.stringify({ type: 'attached', runId: RUN, lastSeq: 0 })); attachedRun?.() }
     })

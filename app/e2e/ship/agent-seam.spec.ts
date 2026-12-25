@@ -75,7 +75,7 @@ async function switches(page: Page) {
 
 test('S1: Today opens at the morning start with the same six things and the same dollar amounts', async ({ fx, page }) => {
   await start(page, fx)
-  await expect(h1(page)).toContainText('6 things need you. Drafts are ready.')
+  await expect(h1(page)).toContainText('3 things need you today.')
   await expect(page.getByRole('article')).toHaveCount(6)
   // Every card's amount goes through the money formatter: it reads as it did before P1.
   // The amount element itself is checked: a title can carry the figure too ("Amazon paid out $1,240 less than expected").
@@ -92,15 +92,15 @@ test('S1: Today opens at the morning start with the same six things and the same
   await expect(panel).not.toContainText(KESTREL_MEMORY)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  // The morning check, in Activity: its 6:00 AM time and its count. The sample also has 'Morning check: read' rows on
+  // The morning check, in Activity: its 7:30 AM time and its count. The sample also has 'Morning check: read' rows on
   // earlier days, so the row is looked up inside the first day group, Today (the groups run newest first).
   await goTo(page, 'Activity')
-  await expect(h1(page)).toHaveText('Activity')
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   const today = main(page).locator('section').first()
   await expect(today).toContainText('Today')
   const morning = today.locator('button[data-activity-row]').filter({ hasText: 'Morning check: read' })
-  await expect(morning).toContainText('found 6 things')
-  await expect(morning).toContainText(/6:00\s*AM/)
+  await expect(morning).toContainText('found 5 things')
+  await expect(morning).toContainText(/7:30\s*AM/)
   await expect(main(page).locator('section').filter({ hasText: 'Fri, Nov 13' }).first()).toBeVisible()
   // A file made this morning: its time reads from the demo clock in the Library list (desktop only: the list's time column
   // is hidden on a phone; the Library opens in the gallery, so pick List first). The viewer's date line is a fixed instant;
@@ -147,7 +147,7 @@ test('S3: Approving a fix sends it at once with no Undo, and Activity shows the 
   await expect(toast(page, KESTREL_SENT).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(card(page, KESTREL)).not.toContainText('going out')
   await goTo(page, 'Activity')
-  await expect(h1(page)).toHaveText('Activity')
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
   // Once sent, the row reads the record's own text, from the sample data.
   const row = page.locator('button[data-activity-row]').filter({ hasText: KESTREL_SENT }).first()
   await expect(row).toBeVisible()
@@ -187,7 +187,7 @@ test('S5: The demo switches move to Cap reached, and Reset demo returns to the s
   await expect(toast(page, 'Demo reset. Every change is cleared.')).toBeVisible()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await expect(page.getByRole('button', { name: 'Demo switches: Normal' })).toBeVisible()
-  await expect(h1(page)).toContainText('6 things need you. Drafts are ready.')
+  await expect(h1(page)).toContainText('3 things need you today.')
   await expect(page.getByRole('alert')).toHaveCount(0)
   // The clock is back at the 8:00 AM start: an approval is stamped 8:00 AM, not 8:30.
   await approve(page)

@@ -1,18 +1,21 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
-import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
-import { draftTimes, routineIdOf, sampleAt } from './data'
-import type { ProblemSeed, TraceKey } from './data'
-import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
-import { STAGES, isFirstDayScenario } from './types'
+import { activityFixed, auditLog, chatList, seedChat, helpGuides, defaultModel, libraryPlaces, memory, memoryWaiting, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { CHECK_RUN, draftTimes, foundByRoutine, routineIdOf, sampleAt, sampleRuns } from './data'
+import type { ProblemSeed, RunReport, TraceKey } from './data'
+import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, LibraryFile, NoticePage, Problem, RoutineDef, RoutineHistoryRun, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
+import { STAGES } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { TodayScene } from '../../shared/contract/today'
 import { demoDateOf } from './demo-clock'
 import { RESOURCE_KEYS } from '../../shared/contract/keys'
 import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
-import { PRODUCT_STAGE } from '../state/derive'
+import { hasDraft, PRODUCT_STAGE } from '../state/derive'
+import { NO_TODAY_CHECK, NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../shared/today-cards'
 
 /**
  * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
- * "longChat"?: number }`: the brand's name, no connected channel, and a chat of that many question-and-answer turns (`#/chats/long-thread`,
- * the oldest chat). Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's, or a very long thread.
+ * "longChat"?: number, "longChatParts"?: number }`: the brand's name, no connected channel, and a chat of that many question-and-answer
+ * turns (`#/chats/long-thread`, the oldest chat), each answer that many messages (1 by default). Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's, or a very long thread.
  */
 export const DATA_OVERRIDE_KEY = 'inhouse.demo.data.v1'
 const override = (() => {
@@ -23,12 +26,15 @@ const override = (() => {
       brandName: typeof raw.brandName === 'string' && raw.brandName ? raw.brandName : undefined,
       channels: raw.channels === false ? false as const : undefined,
       longChat: typeof raw.longChat === 'number' && Number.isInteger(raw.longChat) && raw.longChat >= 1 && raw.longChat <= 1000 ? raw.longChat : undefined,
+      longChatParts: typeof raw.longChatParts === 'number' && Number.isInteger(raw.longChatParts) && raw.longChatParts >= 1 && raw.longChatParts <= 5 ? raw.longChatParts : 1,
     }
-  } catch { return { brandName: undefined, channels: undefined, longChat: undefined } }
+  } catch { return { brandName: undefined, channels: undefined, longChat: undefined, longChatParts: 1 } }
 })()
 /** The hook's long chat: its id, and how many question-and-answer turns it has (undefined: no such chat). Its messages are built by mock-long-thread.ts. */
 export const LONG_THREAD_ID = 'long-thread'
 export const longChatTurns = override.longChat
+/** How many messages each of the long chat's answers is: more than 1 cuts its pages part way into a turn. */
+export const longChatParts = override.longChatParts
 /** True when the brand or channels came from the override: they were built at load, so only a reload drops them. */
 export const dataOverrideActive = !!override.brandName || override.channels === false || !!override.longChat
 // ---------- People by member id. The sample data names people by name and by ids like "sam"; the mock converts at load. ----------
@@ -74,7 +80,7 @@ export const tools: ToolsData = { ...sampleTools, ...(override.channels === fals
  * The tools connected by address show in the Normal scenario and the one at the cap: the brand's days. Not on the
  * first day (nothing is connected yet), while the morning check is still reading, or when the hub couldn't answer for them.
  */
-const withoutAddressTools = (t: ToolsData): ToolsData => ({ ...t, details: Object.fromEntries(Object.entries(t.details).filter(([, d]) => d.connection === undefined)) })
+export const withoutAddressTools = (t: ToolsData): ToolsData => ({ ...t, details: Object.fromEntries(Object.entries(t.details).filter(([, d]) => d.connection === undefined)) })
 
 /** v2: times are on the demo clock and records carry who did it. v1 is dropped. Earlier a time was saved as it
  *  showed ("8:03 AM", with a sortable minute); `sanitize` turns those into instants, so the key doesn't change. */
@@ -140,7 +146,7 @@ const seedPart = (a: Record<string, unknown>): MessagePart => {
   }
 }
 
-const seedThread: SeedTurn[] = (chatScript.seedThread.turns as RawTurn[]).map((turn): SeedTurn =>
+const seedThread: SeedTurn[] = (seedChat.turns as RawTurn[]).map((turn): SeedTurn =>
   turn.user
     ? { role: 'user', text: turn.user }
     : { role: 'agent', trace: traceKey(needTrace(turn, 'the seed thread')), model: needModel(turn, 'the seed thread'), parts: (turn.agent ?? []).map(seedPart) })
@@ -153,6 +159,12 @@ const chatPart = (a: Record<string, unknown>): MessagePart => {
     case 'table': return { type: 'table', table: a.table as TablePart }
     // One of the demo's agent actions (sample-data/actions.json), as its card.
     case 'ask': return { type: 'ask', actionId: a.actionId as string }
+    // The change to a team rule this chat proposed, one of those waiting (sample-data/memory.json), as its card.
+    case 'memory': {
+      const line = memoryWaiting.find(l => l.proposed === a.proposed)
+      if (line?.proposed === undefined) throw new Error(`Sample data: no change to a team rule waits with the words "${String(a.proposed)}".`)
+      return { type: 'memory', rule: { key: line.key, rev: line.rev, text: line.proposed, was: line.text } }
+    }
     default: throw new Error(`Unknown chat part type: ${String(a.type)}`)
   }
 }
@@ -177,11 +189,15 @@ function loadChats(): ChatThread[] {
   return override.longChat ? [...out, { id: LONG_THREAD_ID, title: 'Catalog review, a long one', at: sampleAt('the long chat hook', '-30d 09:00'), openedAt: sampleAt('the long chat hook', '-30d 09:00'), turns: [] }] : out
 }
 export const chats = loadChats()
+/** The sample chats that were asked in Slack. */
+export const slackChats: ReadonlySet<string> = new Set(chatList.chats.filter(c => 'slack' in c).map(c => c.id))
+/** The chats as the app lists them. One from Slack comes without its turns, so the app reads its page, which says where it's asked. */
+const listedChats = chats.map(c => (slackChats.has(c.id) ? { ...c, turns: [] } : c))
 
 /** The sample routines, each with its id, and the one the stuck orders chat set up. Ids must not repeat. */
 function routineDefs(): RoutineDef[] {
-  const asked = (chatScript.seedThread.turns as RawTurn[]).find(t => t.user && /\bevery morning\b/.test(t.user))
-  if (!asked?.user) throw new Error('chat-script.json: the seed thread has no request for the stuck orders routine.')
+  const asked = (seedChat.turns as RawTurn[]).find(t => t.user && /\bevery morning\b/.test(t.user))
+  if (!asked?.user) throw new Error('seed-thread.json: the seed thread has no request for the stuck orders routine.')
   const { name, freq, day, time, next, need, by } = seedRoutine
   if (![0, 1, 2].includes(need)) throw new Error(`Sample data: the routine "${name}" has an unknown stage "${String(need)}".`)
   // `by` stays: the routine's details say who made it ("Made by You" for the signed-in person).
@@ -202,12 +218,22 @@ export const asFinding = <T extends ProblemSeed>(p: T): T => ({ ...p, doneText: 
 const withoutSlackPost = (p: ProblemSeed): ProblemSeed => (tools.channels.some(c => c.key === 'slack') || tools.connected.includes('slack') || !isSlackPost(p) ? p : asFinding(p))
 /** A problem's draft trace id: the recorded `draft` steps, titled for that problem (see `getTrace`). */
 export const DRAFT_TRACE = 'draft:'
+/** A problem as Today and Approvals read it: a draft names how it was made, a finding the morning check's run that found it. */
+const withSource = (p: ProblemSeed): Problem => {
+  const made = { ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] }
+  return hasDraft(made) || foundByRoutine.has(p.id) ? made : { ...made, runChatId: CHECK_RUN }
+}
 /** Built once, so `read()` returns the same object every time. The data for the Normal scenario (and, with their changes below, the others). */
 export const DATA: AgentData = {
   status: 'ready',
   meta,
-  problems: problems.map(p => ({ ...withoutSlackPost(p), trace: `${DRAFT_TRACE}${p.id}`, draftedAt: draftTimes[p.id] })),
+  problems: problems.map(withSource),
   todaySummary: null,
+  // The scenes' data (the day's picks among it) arrives with the scenes' chunk (`SCENES` below).
+  todayScene: NO_TODAY_SCENE,
+  todayCheck: NO_TODAY_CHECK,
+  // With the first load, unlike the scenes: the buttons never arrive after their cards. A card left out has none.
+  todayFixes: { ...NO_TODAY_FIXES, can: { oversell: { mode: 'agent', label: 'Stop overselling' }, stock: { mode: 'agent', label: 'Plan the reorder' } } },
   tools,
   routines: routineDefs(),
   skills,
@@ -221,10 +247,10 @@ export const DATA: AgentData = {
   activity: ACTIVITY,
   models,
   defaultModel,
-  library: { places: library.places },
+  library: { places: libraryPlaces },
   help: helpGuides,
-  chat: { chats },
-  more: { audit: false, members: false },
+  chat: { chats: listedChats },
+  more: { audit: false, members: false, chats: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>,
 }
 
@@ -233,9 +259,9 @@ const noUsage = (u: UsageData): UsageData => ({
   ...u, total: { ...u.total, minor: 0 }, conversations: 0, questionsAsked: 0, jobsRun: 0, daily: u.daily.map(d => ({ ...d, minor: 0 })),
   breakdown: { person: [], job: [], model: [], tool: [] },
 })
-/** Nothing found or done yet: no problems, chats, Activity lines, audit lines or usage. */
-const NOTHING_YET = {
-  problems: [], activity: { today: [], earlier: [] }, auditLog: [],
+/** Nothing found or done yet: no problems, picks, chats, Activity lines, audit lines or usage. */
+export const NOTHING_YET = {
+  problems: [], todayScene: NO_TODAY_SCENE, todayCheck: NO_TODAY_CHECK, todayFixes: NO_TODAY_FIXES, activity: { today: [], earlier: [] }, auditLog: [],
   usage: noUsage(usage), usageMonths: [noUsage(usage)],
   chat: { ...DATA.chat, chats: [] },
 } satisfies Partial<AgentData>
@@ -270,7 +296,15 @@ const FIRST_DAY: AgentData = {
  * Still loading: a real client starts here, with empty lists, until the agent's data arrives. The tools are known (the
  * morning check is reading them, scenarios.json `readDone` of them so far); everything they hold isn't yet.
  */
-const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>, routines: [], skills: [], skillSuggestions: [], tools: { ...withoutAddressTools(DATA.tools), readDone: scenarios.Loading.today.readDone } }
+export const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>, routines: [], skills: [], skillSuggestions: [], tools: { ...withoutAddressTools(DATA.tools), readDone: scenarios.Loading.today.readDone } }
+/** These tools with the sign-in of `keys` ended at `since`: each was last read by the check before that. */
+export const signedOut = (tools: AgentData['tools'], keys: readonly string[], since: Instant): AgentData['tools'] => {
+  const before = (at: Instant): Instant => (at.ms < since.ms ? at : before({ iso: new Date(at.ms - 86_400_000).toISOString(), ms: at.ms - 86_400_000 }))
+  return {
+    ...tools, connection: { ...tools.connection, ...Object.fromEntries(keys.map(k => [k, { status: 'disconnected' as const, since }])) },
+    lastRead: { ...tools.lastRead, ...Object.fromEntries(keys.map(k => [k, before(tools.lastRead[k] ?? tools.lastRead.default)])) },
+  }
+}
 /** One tool's login expired this morning (scenarios.json): it stays connected but can't be read. */
 const LOST_TOOL = scenarios['Tool disconnected'].tool
 if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the Tool disconnected scenario names an unknown tool.')
@@ -278,43 +312,50 @@ if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the 
  * The chats a scenario with no agent actions lists: the demo's action cards show in the Normal scenario only (mock-core.ts
  * `shown`), so a chat that holds one would show its card as gone ("This isn't there any more") with a Try again that can't work.
  */
-const WITHOUT_ACTION_CHATS: AgentData['chat'] = {
-  chats: chats.filter(c => !c.turns.some(t => t.role === 'agent' && t.parts.some(part => part.type === 'ask'))),
+export const WITHOUT_ACTION_CHATS: AgentData['chat'] = {
+  chats: listedChats.filter(c => !c.turns.some(t => t.role === 'agent' && t.parts.some(part => part.type === 'ask'))),
 }
 const TOOL_DISCONNECTED: AgentData = {
   ...DATA,
   chat: WITHOUT_ACTION_CHATS,
   // The hub couldn't answer for the tools connected by address (`connectionsUnreadable`, route C's flag): the list holds the built-in tools
   // alone and says so, and a link to one of them says it couldn't be read.
-  tools: { ...withoutAddressTools(DATA.tools), connection: { [LOST_TOOL]: { status: 'disconnected', since: sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at) } }, connectionsUnreadable: true },
+  tools: { ...signedOut(withoutAddressTools(DATA.tools), [LOST_TOOL], sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at)), connectionsUnreadable: true },
 }
 /** At the cap: this month's own usage with spend at the cap (usage.json `capReached`), so the chart, the cost per
  *  conversation and the breakdowns agree with it. Earlier months don't change. */
 const CAP_REACHED: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
 /** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
-const MORNING_CHECK = routineIdOf('Morning check')
-/** The routines with the morning check's last run as a scenario has it. */
-const withMorningLast = (last: RoutineDef['last']): RoutineDef[] => DATA.routines.map(r => (r.id === MORNING_CHECK ? { ...r, last } : r))
+export const MORNING_CHECK = routineIdOf('Morning check')
+/**
+ * The routines as the scenarios with their own morning check have them: the same four-check schedule as Normal's
+ * (7:30 AM, 11:30 AM, 2:00 PM and 6:00 PM), last ran as given and next at 11:30 AM.
+ */
+export const withMorningLast = (last?: RoutineDef['last'], next?: RoutineDef['next']): RoutineDef[] => DATA.routines.map(r => {
+  if (r.id !== MORNING_CHECK) return r
+  return { ...r, ...(last ? { last } : {}), next: next ?? sampleAt('the next morning check', '0d 11:30') }
+})
 /**
  * A quiet day: this morning's check found nothing, so nothing is drafted or waiting, and Today
  * shows the store's figures (scenarios.json) beside the questions that explain them.
  */
-const QUIET_DAY: AgentData = {
+export const QUIET_DAY: AgentData = {
   ...DATA,
   chat: WITHOUT_ACTION_CHATS,
   problems: [],
   todaySummary: quietDaySummary,
-  routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 06:00'), result: scenarios['Quiet day'].checkResult }),
+  routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 07:30'), result: scenarios['Quiet day'].checkResult }),
 }
 /** The status card's id, as the server makes it (server/today/ids.ts `cardId`): Today reads the cause from it. */
 const failedCardId = (at: Instant) => `p_check_${demoDateOf(at)}_failed_demo0000000000000000000`
 const FAILED_AT = sampleAt('the Check failed scenario', scenarios['Check failed'].failedAt)
 const FAILED_CARD = scenarios['Check failed'].card
+const failedRoutines = withMorningLast({ at: FAILED_AT, result: "It didn't finish" })
 /**
  * This morning's check didn't finish: the server's status card (server/today/problem.ts
  * `cardProblem`, the same words), nothing else found today, and the last full check's figures.
  */
-const CHECK_FAILED: AgentData = {
+export const CHECK_FAILED: AgentData = {
   ...DATA,
   chat: WITHOUT_ACTION_CHATS,
   problems: [{
@@ -323,16 +364,71 @@ const CHECK_FAILED: AgentData = {
     draft: { title: FAILED_CARD.next, lines: [], cta: 'Approve' }, draftedAt: FAILED_AT,
   }],
   todaySummary: checkFailedSummary,
-  routines: withMorningLast({ at: FAILED_AT, result: "It didn't finish" }),
+  routines: failedRoutines,
+  todayCheck: { ...NO_TODAY_CHECK, lastAt: checkFailedSummary.asOf, nextAt: failedRoutines.find(r => r.id === MORNING_CHECK)!.next },
 }
-/** A problem by id: the sample problems, and the Check failed scenario's status card (not a sample problem: it's the server's). */
-export const problemOf = (id: string): ProblemSeed => CHECK_FAILED.problems.find(p => p.id === id) ?? problemById(id)
-export const DATA_FOR: Record<Scenario, AgentData> = {
+/**
+ * The loads the mock starts and nothing awaits (its chat engine, the scenes' chunk), kept where a test run can await
+ * them before a test file ends (src/agent/testing/settle-engine.ts): a load still reaching for its modules after Vitest
+ * tore the file's environment down fails the run though every test passed. The demo app never reads it.
+ */
+const BACKGROUND_LOADS = Symbol.for('inhouse.mock.backgroundLoads')
+export function backgroundLoad(load: Promise<unknown>): void {
+  const g = globalThis as { [BACKGROUND_LOADS]?: Set<Promise<unknown>> }
+  const loads = (g[BACKGROUND_LOADS] ??= new Set())
+  const tracked = load.finally(() => loads.delete(tracked))
+  loads.add(tracked)
+}
+/**
+ * The Today and New Task scenes' data (mock-scenes.ts, today-scenes.json): the scenarios that show them and the scenes
+ * of Normal, Quiet day and Check failed. Its own chunk, so Today's first load doesn't carry it: it starts loading with
+ * this module, and until it lands a scenario of its own reads as still loading. Bad sample data in it rejects here.
+ */
+const SCENES: Partial<Record<Scenario, AgentData>> = {}
+let sceneProblems: readonly ProblemSeed[] = []
+/** A scene's own morning check runs, each with what it wrote. */
+export interface CheckRun { run: RoutineHistoryRun; report?: RunReport }
+let sceneChecks: Partial<Record<Scenario, CheckRun[]>> = {}
+/** The morning check's runs in a scenario whose day isn't Normal's; undefined where they're the sample routine's own. */
+export const checkRunsOf = (sc: Scenario): CheckRun[] | undefined => sceneChecks[sc]
+let checkWithoutOff: typeof import('./sample-scenes').checkWithout | undefined
+/**
+ * The tools Today and the Reads list count as the brand's: the sample Tools page's built-in tools and the vendors of its
+ * connections by address.
+ */
+export const connectedVendors = (t: ToolsData): string[] => [...t.connected, ...Object.values(t.details).flatMap(d => (d.connection?.logo === undefined ? [] : [d.connection.logo]))]
+/**
+ * Today's data with the tools switched off for the check left out (sample-scenes.ts `checkWithout`). A scene with a
+ * receipt or skipped tools is built only once the scenes have loaded, so only one with neither can come before.
+ */
+export function todayWithout<T extends { todayScene: TodayScene; problems: Problem[] }>(data: T, off: readonly string[], connected: readonly string[], nameOf: (tool: string) => string | undefined): { todayScene: TodayScene; problems: Problem[] } {
+  if (checkWithoutOff) return checkWithoutOff(data, off, connected, nameOf)
+  const { todayScene: scene } = data
+  if (scene.receipt !== null || scene.skippedTools !== undefined) throw new Error('Sample data: a scene with a receipt was served before the scenes loaded.')
+  const named = off.filter(t => connected.includes(t))
+  return { todayScene: named.length === 0 ? scene : { ...scene, offTools: named.map(tool => ({ tool, name: nameOf(tool) ?? tool })) }, problems: data.problems }
+}
+export const scenesReady: Promise<void> = import('./mock-scenes').then(m => {
+  checkWithoutOff = m.checkWithout
+  const built = m.buildScenes()
+  Object.assign(SCENES, built.data)
+  sceneProblems = built.problems
+  sceneChecks = built.checks
+})
+backgroundLoad(scenesReady)
+/** The demo Library's files (mock-library.ts), its own chunk as the scenes are: null until it lands, and until then the Library reads as still loading. */
+let libraryFiles: LibraryFile[] | null = null
+export const sampleFiles = (): LibraryFile[] | null => libraryFiles
+export const libraryReady: Promise<void> = import('./mock-library').then(m => { libraryFiles = m.libraryFiles })
+backgroundLoad(libraryReady)
+/** A problem by id: the sample problems, and the status cards and findings of the scenes (not sample problems: they're the server's). */
+export const problemOf = (id: string): ProblemSeed => [...CHECK_FAILED.problems, ...sceneProblems].find(p => p.id === id) ?? problemById(id)
+const BASE: Partial<Record<Scenario, AgentData>> = {
   Normal: DATA, 'Tool disconnected': TOOL_DISCONNECTED, 'Cap reached': CAP_REACHED, 'First day': FIRST_DAY, 'Setup hidden': FIRST_DAY,
   'Quiet day': QUIET_DAY, 'Check failed': CHECK_FAILED, Loading: LOADING,
 }
-/** The scenarios where the agent has read nothing yet. */
-export const isNoData = (sc: Scenario) => isFirstDayScenario(sc) || sc === 'Loading'
+/** A scenario's data: with its scenes once they have loaded, else as Today's first load has it. */
+export const dataFor = (sc: Scenario): AgentData => SCENES[sc] ?? BASE[sc] ?? LOADING
 
 /** A seeded chat's first question, so a notification can open the chat that holds its answer. */
 const chatAsking = (q: string): string => {
@@ -342,7 +438,8 @@ const chatAsking = (q: string): string => {
 }
 const PAGES: Record<string, NoticePage> = { Today: 'today', Approvals: 'approvals', Activity: 'activity', Routines: 'routines', Library: 'library' }
 /** What a notification in notifications.json opens: "tool page: <key>", "chat: <id>", "new chat: <a seeded question>" (opens
- *  the seeded chat that answers it, never a new question) or a page name. */
+ *  the seeded chat that answers it, never a new question), "run: <routine name>" (its newest sample run's report) or a
+ *  page name. */
 export const linkOf = (opens: string): AgentNotification['link'] => {
   let m = /^tool page: (.+)$/.exec(opens)
   if (m) { if (!Object.hasOwn(tools.details, m[1])) throw new Error(`Sample data: notification opens unknown tool "${m[1]}".`); return { to: 'tool', key: m[1] } }
@@ -350,8 +447,15 @@ export const linkOf = (opens: string): AgentNotification['link'] => {
   if (m) { if (!chats.some(c => c.id === m![1])) throw new Error(`Sample data: notification opens unknown chat "${m[1]}".`); return { to: 'chat', id: m[1] } }
   m = /^new chat: (.+)$/.exec(opens)
   if (m) return { to: 'chat', id: chatAsking(m[1]) }
+  m = /^run: (.+)$/.exec(opens)
+  if (m) {
+    const name = m[1]!
+    const chatId = sampleRuns[name]?.[0]?.chatId
+    if (!routines.some(r => r.name === name) || chatId === undefined) throw new Error(`Sample data: notification opens unknown run of routine "${name}".`)
+    return { to: 'page', page: 'routines', run: { routineId: routineIdOf(name), chatId } }
+  }
   if (Object.hasOwn(PAGES, opens)) return { to: 'page', page: PAGES[opens] }
-  throw new Error(`Sample data: notification opens "${opens}", which isn't a tool, chat or page.`)
+  throw new Error(`Sample data: notification opens "${opens}", which isn't a tool, chat, run or page.`)
 }
 /** A notification's id from what it says, so changed content arrives unread. */
 export const noticeId = (text: string) => 'n-' + text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48)

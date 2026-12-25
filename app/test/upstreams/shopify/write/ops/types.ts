@@ -21,8 +21,8 @@ export interface FakeWriteOp<K extends string = string> {
   /** The query cost Shopify would ask for (the throttle fault reports it). */
   cost(variables: Record<string, unknown>): number
   /**
-   * A read scope the fake's grant must hold for this query; without it the fake answers
-   * ACCESS_DENIED and runs nothing, as Shopify does.
+   * A scope the fake's grant must hold for this document (a read scope is also held through its write scope); without it
+   * the fake answers ACCESS_DENIED and runs nothing, as Shopify does.
    */
   needs?: string
   /**

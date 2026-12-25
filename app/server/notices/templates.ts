@@ -1,8 +1,8 @@
 // The bell's fixed notices: a literal table, one row per template. A row names its
 // fields (counts and fixed codes, see ../activity/fields.ts) and fills `{field}` slots at read time; `{person}` is the
 // notice's `person_id` rendered from the members table. `body: { max }` marks the templates that may carry plain text
-// (agent-written content, in code points); every other template refuses a body. The eleven notify and system rows are lines
-// only (`notify_message`, `notify_report` at 3,122; the nine system kinds at 300). The four attributed agent rows
+// (agent-written content, in code points); every other template refuses a body. The notify and system rows are lines
+// only (`notify_message`, `notify_report` at 3,122; the system kinds at 300). The four attributed agent rows
 // (`notify_chat_*` naming `{person}`, `notify_routine_*`) are also at 3,122.
 import type { FieldSpec } from '../activity/fields.ts'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact.ts'
@@ -31,6 +31,16 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   routine_ready: {
     source: 'routine-slot', text: '{routine} is ready', who: 'Your Inhouse agent', fields: { routine: 'routine' },
   },
+  // In place of `routine_ready` for a run that did nothing and couldn't read a connected tool, to the routine's maker only.
+  routine_incomplete: {
+    source: 'routine-slot', text: "{routine} couldn't read everything it needed", who: 'Your Inhouse agent', fields: { routine: 'routine' },
+  },
+  // A team routine's run that never finished, to the routine's maker only: its time passed, it stopped with no end, it
+  // couldn't start, or the brand's spending limit was reached (routines/rows.ts `notRunNotice`).
+  routine_missed: { source: 'routine-slot', text: '{routine} missed its time', who: 'Your Inhouse agent', fields: { routine: 'routine' } },
+  routine_lost: { source: 'routine-slot', text: '{routine} stopped before it finished', who: 'Your Inhouse agent', fields: { routine: 'routine' } },
+  routine_refused: { source: 'routine-slot', text: "{routine} couldn't start", who: 'Your Inhouse agent', fields: { routine: 'routine' } },
+  routine_over_limit: { source: 'routine-slot', text: "{routine} didn't run: the spending limit was reached", who: 'Your Inhouse agent', fields: { routine: 'routine' } },
   // The store check's first find of the day (the template id is from before the rename), then a later check's new finds
   // only (Today build 2, dedupe rule 7): `items` counts the ids not yet stored for the date.
   morning_check_found: {
@@ -65,8 +75,13 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   needs_check: { source: 'approvals', text: 'A send needs a check', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   approval_expired: { source: 'approvals', text: 'An approval expired', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   restore_reconciled: { source: 'approvals', text: 'Sends checked after a restore', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
+  // Team facts waiting for an admin (mcp/tools/memory/notices.ts): one a day to the admins, and the decision to who proposed it.
+  memory_waiting: { source: 'memory', text: 'Team memory is waiting for approval', who: 'Inhouse', fields: {} },
+  memory_decided: { source: 'memory', text: 'An admin decided on your team memory', who: 'Inhouse', fields: {}, body: { max: 2400 } },
   question_waiting: { source: 'questions', text: 'A question is waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   question_closed: { source: 'questions', text: 'A question was closed', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
+  // Monthly spend reached the brand's alert level (usage/spend-alert.ts); the level is in the body.
+  spend_alert: { source: 'usage', text: 'Monthly spending reached your alert level', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },
   // A long job's one notice, to its owner, bell only. `job_stopped` says why in a fixed server line
   // (jobs/notice.ts), and for the budget what to raise.
   job_finished: { source: 'jobs', text: 'A long job finished', who: 'Your Inhouse agent', fields: {} },
@@ -83,6 +98,13 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   connection_tools_changed: {
     source: 'connections', text: "{connection} has {tools} tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again", who: 'Inhouse',
     fields: { connection: 'code', tools: 'number' },
+  },
+  // The login of a tool connected by address ended (the server stopped taking it): once per login, to who can bring it back.
+  connection_signin_ended: {
+    source: 'connections', text: "{connection} needs someone to sign in again. Your Inhouse agent can't use it until then", who: 'Inhouse', fields: { connection: 'code' },
+  },
+  connection_key_ended: {
+    source: 'connections', text: "{connection} needs a new key. Your Inhouse agent can't use it until then", who: 'Inhouse', fields: { connection: 'code' },
   },
   // One notice per tool, before the notice per connection: never sent now. Kept so a notice stored before still renders.
   connection_tool_changed: {

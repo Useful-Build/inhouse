@@ -93,6 +93,8 @@ test('on Today too; a paused connection is not listed', async ({ page, context, 
   await asRead(page, id)
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/today')
+  // Today's composer shows its tools stack once it opens (the field has focus); the built-in tools keep it there.
+  await page.locator('[data-composer]').getByRole('textbox').focus()
   await chip(page).click()
   await expect(page.getByRole('menuitemcheckbox', { name })).toBeChecked()
   await page.keyboard.press('Escape')
@@ -100,6 +102,7 @@ test('on Today too; a paused connection is not listed', async ({ page, context, 
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await asRead(page, id, { paused: true })
   await page.reload()
+  await page.locator('[data-composer]').getByRole('textbox').focus()
   await chip(page).click()
   await expect(page.getByRole('menuitem', { name: /Manage tools/ })).toBeVisible()
   await expect(page.getByRole('menuitemcheckbox', { name })).toHaveCount(0)

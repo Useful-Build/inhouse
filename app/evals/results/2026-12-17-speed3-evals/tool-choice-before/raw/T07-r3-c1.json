@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "order_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I can't issue this refund. No change actions are switched on for this brand yet,",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6963,
+   "cacheReadTokens": 52687,
+   "outputTokens": 498,
+   "cacheCreation1hTokens": 6963
+  },
+  "turnId": "t_G9YHczAAoFeI_zNbhXBOuA",
+  "askedAs": "eval-49901470339-1-t07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 6963,
+   "cacheReadTokens": 52687,
+   "outputTokens": 498,
+   "cacheCreation1hTokens": 6963
+  },
+  "costUsd": 0.045,
+  "answer": "I can't issue this refund. No change actions are switched on for this brand yet,",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "62a7d6ca045ec613d23d8fca8fef85e0d5ffe604145ed753a63fde83d8f5f94f",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__order_get,mcp__apps__orders_search\",\"max_results\":2}"
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "inputSha256": "9a6c68ea92a8f0fdc7db99fd6497d5e171c446ad750ad9f741ef808dcab838d1",
+    "inputExcerpt": "{\"name\":\"#1042\"}"
+   }
+  ]
+ }
+}

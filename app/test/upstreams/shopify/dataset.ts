@@ -3,7 +3,8 @@
 // every operation. A dataset is a plain value: tests build variants by editing a copy, never by changing the fake.
 
 export type MoneyBag = { shopMoney: { amount: string; currencyCode: string } }
-export type LineNode = { sku: string | null; title: string; currentQuantity: number; unfulfilledQuantity: number; originalUnitPriceSet: MoneyBag }
+/** `id`, `quantity`, `variant` and the discounted price are optional: without them a line has a number of its own, its current units, the variant its SKU names and no discount (server.ts). */
+export type LineNode = { id?: string; sku: string | null; title: string; quantity?: number; variant?: { id: string } | null; currentQuantity: number; unfulfilledQuantity: number; originalUnitPriceSet: MoneyBag; discountedUnitPriceAfterAllDiscountsSet?: MoneyBag }
 export type RefundNode = {
   createdAt: string | null
   note: string | null
@@ -40,14 +41,19 @@ export type OrderNode = {
   lineItems: { nodes: LineNode[] }
   refunds: RefundNode[]
   returns: { nodes: ReturnNode[] }
+  /** Optional as above: without it nothing has a shipment recorded. */
+  fulfillments?: { createdAt: string; status: string }[]
 }
-export type LevelNode = { location: { name: string }; quantities: { name: string; quantity: number }[] }
+export type LevelNode = { location: { id?: string; name: string }; quantities: { name: string; quantity: number }[] }
 export type VariantNode = {
   id: string
   sku: string | null
   title: string
   price: string
-  inventoryItem: { tracked: boolean; inventoryLevels: { nodes: LevelNode[] } }
+  /** Optional with the item and location ids, the policy and a level's location id: the live recording predates them (server.ts fills them). */
+  inventoryQuantity?: number
+  inventoryPolicy?: string
+  inventoryItem: { id?: string; tracked: boolean; unitCost?: { amount: string; currencyCode: string } | null; inventoryLevels: { nodes: LevelNode[] } }
 }
 export type ProductNode = {
   id: string
@@ -55,6 +61,8 @@ export type ProductNode = {
   status: string
   totalInventory: number
   tracksInventory: boolean
+  /** Optional: a missing one is the shop itself (server.ts). */
+  vendor?: string
   variants: { nodes: VariantNode[] }
 }
 export type Dataset = {
@@ -131,7 +139,7 @@ const order = obj({
   totalPriceSet: money,
   test: bool,
   currentSubtotalLineItemsQuantity: int,
-  lineItems: nodes(obj({ sku: nullable(str), title: str, currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money })),
+  lineItems: nodes(obj({ id: gid, sku: nullable(str), title: str, quantity: int, variant: nullable(obj({ id: gid })), currentQuantity: int, unfulfilledQuantity: int, originalUnitPriceSet: money, discountedUnitPriceAfterAllDiscountsSet: money }, ['id', 'quantity', 'variant', 'discountedUnitPriceAfterAllDiscountsSet'])),
   refunds: list(
     obj({
       createdAt: nullable(instant),
@@ -155,26 +163,32 @@ const order = obj({
       ),
     }),
   ),
-}, ['totalPriceSet', 'test', 'closedAt'])
+  fulfillments: list(obj({ createdAt: instant, status: str })),
+}, ['totalPriceSet', 'test', 'closedAt', 'fulfillments'])
 const product = obj({
   id: gid,
   title: str,
   status: str,
   totalInventory: int,
   tracksInventory: bool,
+  vendor: str,
   variants: nodes(
     obj({
       id: gid,
       sku: nullable(str),
       title: str,
       price: str,
+      inventoryQuantity: int,
+      inventoryPolicy: str,
       inventoryItem: obj({
+        id: gid,
         tracked: bool,
-        inventoryLevels: nodes(obj({ location: obj({ name: str }), quantities: list(obj({ name: str, quantity: int })) })),
-      }),
-    }),
+        unitCost: nullable(obj({ amount: str, currencyCode: str })),
+        inventoryLevels: nodes(obj({ location: obj({ id: gid, name: str }, ['id']), quantities: list(obj({ name: str, quantity: int })) })),
+      }, ['id', 'unitCost']),
+    }, ['inventoryQuantity', 'inventoryPolicy']),
   ),
-})
+}, ['vendor'])
 const hashes: Check = (v, p) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(p, 'must be an object')
   for (const [k, h] of Object.entries(v as object)) if (typeof h !== 'string' || !/^[0-9a-f]{8}$/.test(h)) bad(`${p}.${k}`, 'must be a hash')

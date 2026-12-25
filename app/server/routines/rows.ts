@@ -6,6 +6,10 @@ import type { ActivityGuard } from '../activity/store.ts'
 import { ACTIVITY_TEMPLATES } from '../activity/templates.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
 import type { FieldValues } from '../activity/fields.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { addNotice } from '../notices/store.ts'
+import { runBellLink } from '../../shared/notify/links.ts'
+import { hashId } from './keys.ts'
 
 export interface RoutineRow {
   id: string
@@ -69,6 +73,20 @@ export interface SlotRow {
   claimed_at_ms: number
   started_at_ms: number | null
   ended_at_ms: number | null
+  /** From the start (else the claim) to the end, written by the end. */
+  duration_ms: number | null
+  /** The Store check's account of a stopped or partial read; NULL until it writes them. */
+  failed_step: string | null
+  read_areas_json: string | null
+  skipped_tools_json: string | null
+  /** What the Store check's rules left out (today/check.ts); NULL when it had none, or on another kind's run. */
+  left_out_json: string | null
+  /** A team routine's run in fixed words ("Sent 1 notice"): only for a viewer who may read the run's chat. */
+  summary_text: string | null
+  /** 1: a team routine's run that ended with nothing sent, drafted, asked or saved (it rings no bell). */
+  quiet: 0 | 1
+  /** The run's report in fixed words, written by the end for a routine whose turn answers with a structured result (the store check). */
+  report_text: string | null
 }
 
 /** A new slot row's values (the tick's decision or a Run now). */
@@ -106,7 +124,7 @@ const values = (s: NewSlot) => SLOT_COLUMNS.map(c => s[c])
  * key, or a second open Run now), while a CHECK or NOT NULL failure still aborts the batch (W4's store made the same
  * call).
  */
-export function slotInsert(db: D1Database, s: NewSlot, gate: { sql: string; params: (string | number)[] }): D1PreparedStatement {
+export function slotInsert(db: D1Database, s: NewSlot, gate: { sql: string; params: (string | number | null)[] }): D1PreparedStatement {
   return db
     .prepare(`INSERT INTO routine_slots (${SLOT_COLUMNS.join(', ')}) SELECT ${SLOT_COLUMNS.map(() => '?').join(', ')} WHERE ${gate.sql} ON CONFLICT DO NOTHING`)
     .bind(...values(s), ...gate.params)
@@ -130,3 +148,19 @@ export function slotLine(
 export const inState = (slotKey: string, state: SlotState, claimedAtMs?: number): ActivityGuard => claimedAtMs === undefined
   ? { sql: 'EXISTS (SELECT 1 FROM routine_slots WHERE slot_key = ? AND state = ?)', params: [slotKey, state] }
   : { sql: 'EXISTS (SELECT 1 FROM routine_slots WHERE slot_key = ? AND state = ? AND claimed_at_ms = ?)', params: [slotKey, state, claimedAtMs] }
+
+/**
+ * The bell notice to a team routine's maker about a run that never finished, one per slot, written only while the slot is
+ * in `to` (the close it rides with took it there). None for a built-in routine (Today shows its state) and none for a
+ * paused agent, which someone chose. A lost run started, so its notice opens it; the others open Routines.
+ */
+export async function notRunNotice(
+  db: D1Database, s: Pick<SlotRow, 'slot_key' | 'routine_id' | 'creator_id' | 'chat_id'>, to: 'missed' | 'lost' | 'refused', reason: string, atMs: number,
+): Promise<D1PreparedStatement[]> {
+  if (s.creator_id === SYSTEM_MEMBER_ID || (to === 'refused' && reason === 'paused')) return []
+  return [addNotice(db, {
+    id: await hashId('rn_', `${s.slot_key}|${s.creator_id}`), audience: 'member', audienceMemberId: s.creator_id,
+    template: to === 'refused' && reason === 'cap_reached' ? 'routine_over_limit' : `routine_${to}`, fields: { routine: s.routine_id }, icon: 'error',
+    link: to === 'lost' ? runBellLink({ kind: 'run', routineId: s.routine_id, chatId: s.chat_id }) : { to: 'page', page: 'routines' }, atMs,
+  }, inState(s.slot_key, to))]
+}

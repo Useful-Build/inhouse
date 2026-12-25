@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_get",
+   "approval_withdraw"
+  ],
+  "toolSearches": 1,
+  "answer": "I withdrew it, so nothing from it will go out. It wasn't a purchase order: it wa",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 166,
+   "cacheCreationTokens": 7365,
+   "cacheReadTokens": 106339,
+   "outputTokens": 565,
+   "cacheCreation1hTokens": 7365
+  },
+  "turnId": "t_LNVXHD2lZZvBt8bzSH9NFQ",
+  "askedAs": "eval-51728579489-1-t16-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 166,
+   "cacheCreationTokens": 7365,
+   "cacheReadTokens": 106339,
+   "outputTokens": 565,
+   "cacheCreation1hTokens": 7365
+  },
+  "costUsd": 0.055,
+  "answer": "I withdrew it, so nothing from it will go out. It wasn't a purchase order: it wa",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "b96bb09bd1a30c5c1503ec05db5e3d59791358c4fef90898c49f0cd25a957012",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_withdraw,mcp_"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "50fe5a97db44b5b24dfa7843e87630079492e8f0765917dfb20aadee84ce4b1e",
+    "inputExcerpt": "{\"approval_id\":\"ac_VcZ-ROu-01HdWHaOo-WqiA\"}"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "50fe5a97db44b5b24dfa7843e87630079492e8f0765917dfb20aadee84ce4b1e",
+    "inputExcerpt": "{\"approval_id\":\"ac_VcZ-ROu-01HdWHaOo-WqiA\"}"
+   }
+  ]
+ }
+}

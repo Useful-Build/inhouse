@@ -179,6 +179,12 @@ describe('merging a list into the snapshot', () => {
     expect(summaryOf(r).tools[0]).toMatchObject({ mode: 'read', hidden: null })
   })
 
+  it("the sync's read carries each tool's title, and never its description or schema", async () => {
+    const r = await stored(fresh(), [tool('a', { title: 'Open a ticket' }), tool('b')])
+    expect(summaryOf(r).tools.map(t => t.title)).toEqual(['Open a ticket', null])
+    for (const t of summaryOf(r).tools) expect(Object.keys(t).filter(k => k === 'description' || k === 'inputSchema')).toEqual([])
+  })
+
   it('a stored tool hidden as `changed` by an update before this rule comes back in its mode at the next list, with no Admin', async () => {
     const r = confirm(await stored(fresh(), [tool('a'), tool('w')]), 'a')
     const w = confirm(r, 'w', 'write')
@@ -212,6 +218,21 @@ describe('merging a list into the snapshot', () => {
     expect(noHint.tools[0]).toMatchObject({ mode: 'ask', hidden: null })
     const marked = await stored(old, [tool('lookup', { description: 'back', annotations: { readOnlyHint: true } })], [], T + 1)
     expect(marked.tools[0]).toMatchObject({ mode: 'read', hidden: null })
+    expect(callable(marked.tools[0]!, 'read')).toBe(true)
+  })
+
+  it.each([
+    ['outside the bounds for a while', async (r: ConnectionRecord) => stored(r, [tool('lookup', { description: 'x'.repeat(TOOL_BOUNDS.description + 1), annotations: { readOnlyHint: true } })], [], T + 1)],
+    ['`changed` under the old rule', async (r: ConnectionRecord): Promise<ConnectionRecord> => ({ ...r, state: 'needs_review', tools: r.tools.map(t => ({ ...t, defHash: 'f'.repeat(64), readOnlyHint: false, hidden: 'changed' as const })) })],
+  ])('a read %s, then missing from a list, comes back unmarked on Ask each time, and marked read-only as a read', async (_how, hide) => {
+    const r = confirm(await stored(fresh(), [tool('lookup', { annotations: { readOnlyHint: true } })]), 'lookup')
+    const gone = await stored(await hide(r), [], [], T + 2)
+    expect(gone.tools[0]).toMatchObject({ mode: 'read', hidden: 'gone' })
+    const unmarked = await stored(gone, [tool('lookup', { annotations: { readOnlyHint: false } })], [], T + 3)
+    expect(unmarked.tools[0]).toMatchObject({ mode: 'ask', hidden: null })
+    expect(callable(unmarked.tools[0]!, 'read')).toBe(false)
+    expect(checkTransition(gone, unmarked)).toEqual({ ok: true })
+    const marked = await stored(gone, [tool('lookup', { annotations: { readOnlyHint: true } })], [], T + 3)
     expect(callable(marked.tools[0]!, 'read')).toBe(true)
   })
 

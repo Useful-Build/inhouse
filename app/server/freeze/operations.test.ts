@@ -12,13 +12,14 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { WRITE_OPERATIONS, type WriteOperationKey } from '../../hub/index/contract.ts'
 import { WriteOperationKeySchema } from '../../hub/index/schemas.ts'
 import { auditText } from '../../shared/audit-text.ts'
-import { isCeilingOperation } from '../../shared/packs/installed.ts'
+import { isCeilingOperation, OWN_OPERATION, WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import type { WriteOperationKey } from '../../shared/packs/installed.ts'
 import { WriteOperationArgSchema } from '../../shared/contract/audit.ts'
 import { ceilingStore } from '../api/ceiling-store.ts'
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
+import { PurchaseOrderInputSchema } from '../outbox/operations/purchase-order-create.ts'
 import { permissionOf } from '../permissions/grants.ts'
 import { actingLine } from '../prompt/actions.ts'
 
@@ -54,7 +55,7 @@ function entryFields(k: WriteOperationKey): { values: Record<string, unknown>; f
 function listed(k: WriteOperationKey) {
   const e = OPERATIONS[k]
   return {
-    name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
+    name: e.tool, description: e.description, inputSchema: z.toJSONSchema(k === OWN_OPERATION ? PurchaseOrderInputSchema : e.args, { io: 'input' }),
     annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
   }
 }
@@ -84,7 +85,7 @@ async function render(): Promise<string> {
     'settings page order': rows.map(r => r.operation),
     operations: WRITE_OPERATIONS.map(k => {
       const row = page.get(k)
-      // One-door slice 4: the connected tools' write has no ceiling row, so no settings row, limits or permission (null);
+      // The connected tools' write and Inhouse's own have no ceiling row, so no settings row, limits or permission (null);
       // every other operation is on the page.
       const onCeiling = isCeilingOperation(k)
       if (onCeiling !== (row !== undefined)) throw new Error(`${k}: ${onCeiling ? 'not on' : 'wrongly on'} the settings page`)

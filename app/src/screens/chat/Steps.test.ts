@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Trace } from '../../agent/types'
+import type { StepsSummary, Trace } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({ getTrace: vi.fn(), toasts: [] as string[] }))
 vi.mock('../../agent', () => ({ agent: { getTrace: fake.getTrace } }))
@@ -23,6 +23,7 @@ vi.mock('./lists-chunk', async orig => {
 const { StepsLine } = await import('./Steps')
 const { workedMsOf } = await import('./bubbles')
 const { traceOf } = await import('./traces')
+const { ViewChat } = await import('../../ui/agent/view-memory')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -33,7 +34,7 @@ const trace: Trace = {
   steps: [
     { label: 'Inhouse agent', kind: 'root', startMs: 0, endMs: 12_400, depth: 0, detail: '1 question' },
     { label: 'Shopify · orders', kind: 'tool', startMs: 100, endMs: 100, depth: 1, detail: '' },
-    { label: 'claude-sonnet-5-5', kind: 'model', startMs: 0, endMs: 12_000, depth: 1, detail: '1 in · 1 out' },
+    { label: 'claude-sonnet-5-6', kind: 'model', startMs: 0, endMs: 12_000, depth: 1, detail: '1 in · 1 out' },
   ],
 }
 const summary = { count: 2, durationMs: 12_400 }
@@ -47,7 +48,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 /** The row as the thread draws a stored answer: the summary, and the trace only if it has been read. */
-const show = (s: typeof summary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
+const show = (s: StepsSummary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
   trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)), keep: `steps:${id}`,
 })))
 const label = () => host.querySelector('[data-steps-label]')?.textContent
@@ -160,5 +161,41 @@ describe('StepsLine for a turn this view saw end with no live steps', () => {
     fake.getTrace.mockReturnValue(new Promise<Trace>(() => {}))
     await ended(id, false)
     expect(host.querySelector('[data-steps]')).toBeNull()
+  })
+})
+
+// The dots before the words: how the turn ended, moving once and only for a turn that ended in front of the reader. Ways it
+// can fail: a stored row plays its check as the chat opens, a row drawn again plays it again, or a stopped turn gets a check.
+describe("StepsLine's dots", () => {
+  const dots = () => host.querySelector('[data-steps-label]')!.parentElement!.querySelector('svg[data-mark]')!
+  const draw = (props: { cut?: boolean; fresh?: boolean }, at = root) => act(async () => at.render(createElement(ViewChat.Provider, { value: 'c_dots' },
+    createElement(StepsLine, { trace, traceId: ID, live: [], ended: true, workedMs: 12_400, keep: `steps:${ID}`, ...props }))))
+
+  test('a turn from history shows the check, already drawn', async () => {
+    await show(summary)
+    expect(dots().getAttribute('data-mark')).toBe('done')
+    expect(dots().hasAttribute('data-still')).toBe(true)
+  })
+
+  test('a turn that ends in view moves once: its row drawn again is still', async () => {
+    await draw({ fresh: true })
+    expect(dots().hasAttribute('data-still')).toBe(false)
+    await draw({ fresh: true })
+    expect(dots().hasAttribute('data-still'), 'a redraw never cuts the move short').toBe(false)
+    act(() => root.unmount())
+    root = createRoot(host)
+    await draw({ fresh: true })
+    expect(dots().hasAttribute('data-still')).toBe(true)
+  })
+
+  test('a turn cut short ends on the stopped dots, not a check', async () => {
+    await draw({ cut: true })
+    expect(dots().getAttribute('data-mark')).toBe('stopped')
+  })
+
+  test.each([['stopped', 'stopped'], ['interrupted', 'stopped'], ['cancelled', 'stopped'], ['failed', 'stopped'], ['done', 'done']] as const)('a reopened turn that ended %s shows the %s dots, still', async (outcome, mark) => {
+    await show({ ...summary, outcome })
+    expect(dots().getAttribute('data-mark')).toBe(mark)
+    expect(dots().hasAttribute('data-still')).toBe(true)
   })
 })

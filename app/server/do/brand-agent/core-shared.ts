@@ -12,6 +12,7 @@ import type { SocketAuthority } from './authority.ts'
 import type { SpanSink } from '../../trace/export.ts'
 import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
+import type { SavedNotes } from '../../mcp/tools/memory/notes.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
@@ -44,7 +45,9 @@ export const QUEUE_MAX_CHAT = 10
 export const QUEUE_MAX_MEMBER = 20
 export const QUEUE_MAX_BRAND = 200
 export const EFFECT_RETRY_MS = 30_000
-/** A resume refused for a wait (paused, draining, a full queue) is tried again this often, never counted. */
+/** Where the server's own file effects of a turn start counting (`emitTurnFile`): below every runner event's seq, which start at 0. */
+export const SERVER_EFFECT_SEQ_FROM = -1_000_000_000
+/** A resume refused for a wait (paused, draining) is tried again this often, never counted. */
 export const RESUME_RETRY_MS = 60_000
 
 /** P6's question id for a turn's deferral (one per turn: a deferred run stops there): `q_` and the turn id's random part. */
@@ -78,7 +81,7 @@ export interface TurnRow {
   session_id: string | null; last_push_ms: number | null; last_progress_ms: number | null
   starting_deadline_ms: number | null; placed: number; pool_queued: number; query_ran: number; reserved: number
   interrupt_asked: number; budget_wait_since_ms: number | null; requeues: number; fenced: number
-  grace_until_ms: number | null; ending_since_ms: number | null; watch_json: string | null; saw_checkpoint: number
+  grace_until_ms: number | null; ending_since_ms: number | null; watch_json: string | null; saw_checkpoint: number; held_prompt: number
   mirror_error: number; deferred_json: string | null; start_json: string | null; settled: number; ledger_hold_micro: number
   start_hold_micro: number; ledger_fails: number; ledger_retry_at_ms: number | null; runner_cost_micro: number | null; parts_n: number
   steps_n: number; outcome: string | null; failure: string | null; cancel_why: string | null
@@ -97,6 +100,12 @@ export interface TurnRow {
   request_id: string | null
   // 0: the start asked for a title, 1: a usable one came; null: none asked, or a turn stored before it (schema.ts).
   titled: number | null
+  // A question's or an action's resume: the job its asking turn was in (the parked turn's, the action's); null for none.
+  asked_job_id: string | null
+  // The price quotes its reads answered with (JSON list, quotes.ts), null for none.
+  quotes_json: string | null
+  // The saved notes the session holds after this turn (a hash, schema.ts), null for none.
+  notes_stamp: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -105,10 +114,23 @@ export interface ChatStateRow {
   chat_id: string; owner_id: string; live_run_id: string | null; session_id: string | null; provider: string | null
   session: 'none' | 'resumable' | 'waiting' | 'damaged'; checkpoint_main_entries: number | null
   checkpoint_last_uuid: string | null; checkpoint_last_uuid_index: number | null; waiting_json: string | null
+  notes_stamp: string | null
 }
 
 /** `chat_state.waiting_json`: the question the chat waits on and the turn that parked it. */
 export interface Waiting { questionId: string; turnId: string; toolUseId: string; toolName: string; input: unknown }
+
+/** When the person last ended the task of a turn whose question waits: kept beside the call it deferred (jobs/engine.ts `endTask`). */
+const stoppedAtOf = (t: Pick<TurnRow, 'deferred_json'>): number | undefined =>
+  t.deferred_json === null ? undefined : (JSON.parse(t.deferred_json) as { stoppedAtMs?: number }).stoppedAtMs
+/**
+ * The person ended the asking turn's task while their answer was on its way to it: since `before`, the turn as it was when
+ * the answer got here, or since they gave it (`answeredAtMs`). An answer given after a Stop stands.
+ */
+export function stoppedSince(asking: TurnRow, before: TurnRow, answeredAtMs: number | undefined): boolean {
+  const at = stoppedAtOf(asking)
+  return at !== stoppedAtOf(before) || (at !== undefined && answeredAtMs !== undefined && answeredAtMs < at)
+}
 
 /** The resume turn's decision (`turns.resume_json`), for protocol v3's `RunStart.deferred` (R3, P6 ask 6). */
 export interface Resume { questionId: string; decision: DeferDecision; toolUseId: string }
@@ -123,6 +145,8 @@ export interface CoreDeps {
    * (trace-export.ts). Absent: the Worker holds no key, so nothing is read or built.
    */
   traceSink?: SpanSink
+  /** A turn's money was just settled (index.ts: the spending alert). Never throws; the ledger queue doesn't wait on it. */
+  onSettled?(): void
   scheduler: Scheduler
   tokens: RunTokens
   ports: BrandAgentPorts
@@ -143,7 +167,12 @@ export interface CoreDeps {
    * (server/prompt/turn-context.ts). Absent (tests), or a read that throws (logged): the UTC-only time line instead, so a
    * turn's prompt still ends with a line from Inhouse.
    */
-  turnFacts?: (ownerId: string) => Promise<TurnFacts>
+  turnFacts?: (ownerId: string, chatId: string) => Promise<TurnFacts>
+  /**
+   * The saved facts the turn's owner may read in this chat, for the notes its message carries
+   * (server/mcp/tools/memory/notes.ts). Absent (tests), or a read that throws (logged): no notes, and the agent searches.
+   */
+  savedNotes?: (ownerId: string, chatId: string) => Promise<SavedNotes>
   /** D1, for the redacted `tool_calls` rows (8.7). */
   db: D1Database
   /** A new session id (a UUID); tests pass literal ones. */
@@ -164,7 +193,7 @@ export interface CoreDeps {
    * what the brand has then: the team's and the owner's own private ones, the team's only for a run with no
    * person (`m_system`). Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.
    */
-  brandSkills: (ownerId: string) => Promise<BrandSkillFile[]>
+  brandSkills: (ownerId: string, chatId: string) => Promise<BrandSkillFile[]>
   /** The seed tasks the registry declares (`registrySeeds(taskHandlers)`), ensured by `ensureSeeds()` (PR 5, ask D). */
   taskSeeds: readonly { id: string; kind: string }[]
   /** Every stored chat event, for the sockets. */
@@ -191,6 +220,8 @@ export interface CoreDeps {
    * then carries `actions: true` (the runner's `actions` MCP server). Absent or throwing: off.
    */
   actionsOn?: () => Promise<boolean>
+  /** Whether a call by this name is a connected tool that only reads and asks first (prompt-copy.ts). Absent, or not known: its step keeps the words it has. */
+  asksToRead?: (tool: string) => boolean
   /**
    * Told when a turn starts (each placement attempt), so the object can sync the connections' copy
    * beside it. Synchronous: it must start its work in the background and never hold the start up or throw.
@@ -214,8 +245,11 @@ export function submitterRefusal(by: Actor): Refusal | null {
  * The `onEnd` task's payload (ask B), read from the turn row as stored final. `failure` follows the outcome: a failed
  * turn's code, a cancelled turn's reason, else null. A fence that lands after the terminal event keeps the outcome but
  * still writes its own reason on the row (e.g. `done` then a pause), which must not read as a failure (#168 r1).
+ * `apiError`: what its `turn.finished` recorded of the API error its query ended on. `failedReads`: the app tools whose
+ * reads failed for good, and `askedActions`: the actions its chat asked for (`TurnEndPayload`), both said only of a turn
+ * that ended well.
  */
-export function endPayload(t: TurnRow): TurnEndPayload {
+export function endPayload(t: TurnRow, apiError: Pick<TurnEndPayload, 'apiStatus' | 'ownLimit'>, failedReads: number, askedActions: string[]): TurnEndPayload {
   // A deferred turn whose wait was given up (PR 6 r1): its question was closed, so its result is never delivered.
   if (t.abandoned !== null) return { turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome: 'cancelled', failure: t.abandoned, structuredOutput: null }
   const outcome = (t.outcome ?? 'cancelled') as TurnEndPayload['outcome']
@@ -223,6 +257,9 @@ export function endPayload(t: TurnRow): TurnEndPayload {
   return {
     turnId: t.turn_id, runId: t.run_id, chatId: t.chat_id, outcome, failure,
     structuredOutput: t.structured_output_json === null ? null : JSON.parse(t.structured_output_json),
+    ...(outcome === 'failed' ? apiError : {}),
+    ...(outcome === 'done' && failedReads > 0 ? { failedReads } : {}),
+    ...(outcome === 'done' && askedActions.length > 0 ? { askedActions } : {}),
   }
 }
 
@@ -232,22 +269,29 @@ export interface Extra {
   onEnd?: OnEnd
   resume?: Resume & { parkedTurnId: string }
   job?: JobSubmit
-  /** An action's result told to the agent (asks.ts, key `act_<id>`). */
-  source?: 'action'
+  /** An action's result told to the agent (asks.ts, key `act_<id>`), a check-back the agent set (check-back.ts, key `cb_<turn>.<n>`), or a fix's first turn (key: the fix's id). */
+  source?: 'action' | 'check_back' | 'fix'
+  /** An action's result: the job the turn that asked the action was in (the action's own `job_id`), or null. */
+  askedJobId?: string | null
+  /**
+   * Asked in the admission's one synchronous step, after a retried key has answered: false refuses `conflict`. For a
+   * caller whose reason to open the turn can go away during the submit's own awaits (a cancelled check-back).
+   */
+  admitIf?: () => boolean
 }
 
 /** Refusals a resume waits out: it's tried again by the `deferred-resume` task, never counted toward quarantine. */
 export const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
-  || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
 
 /**
  * A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (cheaper-mode.ts), and
- * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts).
+ * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts). `waits`: it asked a question
+ * the chat now waits on.
  */
-export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming): ChatEvent {
+export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming, waits = false): ChatEvent {
   const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
-  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }) }
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }), ...(waits ? { waits: true as const } : {}) }
 }
 
 export class AgentCoreStatics {

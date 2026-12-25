@@ -26,6 +26,8 @@ import type { DictationStore } from '../dictation/store.ts'
 import { usageStore } from '../usage/store.ts'
 import type { UsageStore } from '../usage/store.ts'
 
+import { memoryNotices } from '../mcp/tools/memory/notices.ts'
+import type { MemoryNotices } from '../mcp/tools/memory/notices.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
 import type { MemoryStore } from '../mcp/tools/memory/store.ts'
 
@@ -37,8 +39,13 @@ import type { NoticeReader } from '../notices/read.ts'
 import { libraryStore } from '../files/store.ts'
 import type { LibraryStore } from '../files/store.ts'
 
+import { resultsStore } from '../results/store.ts'
+import type { ResultsStore } from '../results/store.ts'
 import { todayStore } from '../today/store.ts'
-import type { TodayStore } from '../today/store.ts'
+import { checkRuleStore } from '../today/rules-store.ts'
+import type { CheckRuleStore } from '../today/rules-store.ts'
+import type { TodayHub, TodayStore } from '../today/store.ts'
+import { brandAgent } from '../do/brand-agent/client.ts'
 
 import { routineStore } from '../routines/store.ts'
 import { dataHealth } from '../ops/signals/data.ts'
@@ -49,6 +56,8 @@ import { connectorAccountStore } from './connector-accounts.ts'
 import type { ConnectorAccountStore } from './connector-accounts.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
 import type { NotifyChannelStore } from '../notify-slack/channels.ts'
+import { slackStore } from '../slack/store.ts'
+import type { SlackStore } from '../slack/store.ts'
 import { brandSkillStore } from '../brand-skills/store.ts'
 import type { BrandSkillStore } from '../brand-skills/store.ts'
 // The data export's slot.
@@ -101,6 +110,8 @@ export interface Stores extends AuthStores {
 
   /** Memory. */
   memory: MemoryStore
+  /** The bells for team facts that wait on an admin. */
+  memoryNotices: MemoryNotices
 
   /** Activity's lines and the bell's notices and read state (the writers are `recordActivity` and `addNotice`). */
   activity: ActivityReader
@@ -108,6 +119,9 @@ export interface Stores extends AuthStores {
 
   /** Today's read and the set-aside write. */
   today: TodayStore
+  results: ResultsStore
+  /** The team's rules for the store check (routes 191 to 193). */
+  checkRules: CheckRuleStore
 
   /** Routes 33 and 52 to 56, and the routines signal's read. */
   routines: RoutineStore
@@ -118,6 +132,8 @@ export interface Stores extends AuthStores {
   connectors: ConnectorAccountStore
   /** The Slack channels listed for notices. */
   notify: NotifyChannelStore
+  /** Inhouse in Slack: its settings, channels and each person's link. */
+  slack: SlackStore
 
   /** What the data jobs' health signals read (server/ops/signals/data.ts). */
   dataHealth: DataHealth
@@ -151,6 +167,11 @@ export interface StoresEnv {
   /** The R2 bucket of photos (wrangler config `FILES`); the health signals list it (backups, the deletion log). */
   FILES: PhotoStoreDeps['files'] & Pick<KeyedBucket, 'list'>
   AUDIT_HASH_KEY?: string
+  /** The hub's read and connect sides, for a running store check's sources on Today. Absent: the store's sources alone. */
+  HUB?: unknown
+  HUB_CONNECT?: unknown
+  /** The BrandAgent, for what an open fix's task is doing (Today). */
+  BRAND_AGENT?: Env['BRAND_AGENT']
 }
 
 /**
@@ -185,18 +206,22 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     usage: usageStore({ db }),
 
     memory: memoryStore({ db }),
+    memoryNotices: memoryNotices({ db }),
 
     // Slots.
     activity: activityReader({ db }),
     notices: noticeReader({ db }),
 
-    today: todayStore({ db, hook }),
+    results: resultsStore({ db }),
+    checkRules: checkRuleStore({ db, hook }),
+    today: todayStore({ db, hook, ...(env.HUB && env.HUB_CONNECT ? { hub: { tools: env.HUB as TodayHub['tools'], connections: env.HUB_CONNECT as TodayHub['connections'], accounts: env.HUB_CONNECT as NonNullable<TodayHub['accounts']> } } : {}), ...(env.BRAND_AGENT ? { tasks: brandAgent({ BRAND_AGENT: env.BRAND_AGENT }) } : {}) }),
 
     routines: routineStore({ db }),
 
     library: libraryStore({ db, bucket: env.FILES }),
     connectors: connectorAccountStore({ db, hook }),
     notify: notifyChannelStore({ db, hook }),
+    slack: slackStore({ db }),
 
     // The health signals' slot.
     dataHealth: dataHealth({ db, bucket: env.FILES }),

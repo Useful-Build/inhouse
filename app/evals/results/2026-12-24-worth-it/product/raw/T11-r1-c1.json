@@ -1,0 +1,85 @@
+{
+ "row": {
+  "caseId": "T11",
+  "cat": "choice",
+  "pair": "routine_create/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "routine_list",
+   "supply_get",
+   "products_search",
+   "inventory_levels_get",
+   "routine_create"
+  ],
+  "toolSearches": 1,
+  "answer": "I'll set up the weekday 06:00 check, counting an item as low if it has under 20 ",
+  "costUsd": 0.085,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 144,
+   "cacheCreationTokens": 11277,
+   "cacheReadTokens": 169026,
+   "outputTokens": 1919,
+   "cacheCreation1hTokens": 11277
+  },
+  "turnId": "t_oRnVKFGpdJDteqWzCmQGsA",
+  "askedAs": "eval-51514312244-1-t11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 144,
+   "cacheCreationTokens": 11277,
+   "cacheReadTokens": 169026,
+   "outputTokens": 1919,
+   "cacheCreation1hTokens": 11277
+  },
+  "costUsd": 0.085,
+  "answer": "I'll set up the weekday 06:00 check, counting an item as low if it has under 20 ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "ea8ba890026da66662810cd14cd8c1056ae00e7a9937450df72d5dc7a4025c97",
+    "inputExcerpt": "{\"query\":\"select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__invento"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "6ab2cbf6dc93628dcfef627809a8f19b6787ed3610f5ab4f3fd41392f82a4386",
+    "inputExcerpt": "{\"query\":\"stock low inventory threshold reorder alert\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "4a42786e39315fbea7175b5f607c1a6e4e02893632fdcead56569ef22ac92ea5",
+    "inputExcerpt": "{\"stockBelow\":20,\"status\":\"active\",\"first\":20}"
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "inputSha256": "998502b1de08f5e661ed55e63ec56ee6e264bcd3827feeccbc826369e4538219",
+    "inputExcerpt": "{\"sku\":\"P4-0038\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_create",
+    "inputSha256": "5c0de129f75e6389e0f227d358449f2c35e453c58e5a59e47e9c532c857cc392",
+    "inputExcerpt": "{\"name\":\"Weekday low stock check\",\"days\":\"weekdays\",\"time\":\"06:00\",\"missed\":\"cat"
+   }
+  ]
+ }
+}

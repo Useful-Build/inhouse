@@ -131,6 +131,9 @@ export interface EvAction {
   approvedUpto: number | null
   grantId: string | null
   origin: string
+  /** A step of a whole fix: the card it is on (its first step's id), and its place there from 1. Absent or null: a card of its own. */
+  groupId?: string | null
+  groupStep?: number | null
 }
 export interface EvItem { actionId: string; n: number; args: Record<string, unknown> | null; state: string }
 export interface EvUse { actionId: string; actionRev: number; grantId: string; units: number; released: boolean }

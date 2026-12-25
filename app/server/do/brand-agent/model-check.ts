@@ -4,7 +4,7 @@ import { BRAND_OWNER } from '../../db/settings.ts'
 import type { Stores } from '../../db/stores.ts'
 import { resolveModel } from '../../model/catalog.ts'
 import type { CatalogModel, SettingsView } from '../../model/catalog.ts'
-import { CATALOG } from '../../model/catalog.ts'
+import { CATALOG, modelByApiId } from '../../model/catalog.ts'
 import { webSearchOn } from '../../../shared/contract/settings-table.ts'
 
 /** `catalog` is for tests only (an unpriced copy); the BrandAgent uses the shipped one. */
@@ -38,7 +38,7 @@ type TurnModels = { turn_id: string; model: string; side_model: string; subagent
  */
 function pickerOf(apiId: string | null, turnModel: string): string | null {
   if (apiId === null || apiId === turnModel) return null
-  return CATALOG.find(m => m.apiId === apiId)?.id ?? `unknown:${apiId}`
+  return modelByApiId(apiId)?.id ?? `unknown:${apiId}`
 }
 
 /** The picker ids the start asks about beyond the turn's own: its side model's, then its helpers', each only if other. */

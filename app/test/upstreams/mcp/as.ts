@@ -18,7 +18,7 @@
 // The "person" never sees a page: GET on the authorize endpoint approves at once and answers the redirect, so a test
 // reads `Location`. Deterministic: ids from counters, time from the injected clock. Every value here is invented.
 
-import { b64url, FIXTURE_EPOCH_MS, HOSTS, json, s256 } from './wire'
+import { b64url, FIXTURE_EPOCH_MS, HOSTS, json, s256 } from './wire.ts'
 
 const LOGIN = `https://${HOSTS.login}`
 

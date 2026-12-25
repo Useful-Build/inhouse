@@ -1,6 +1,6 @@
 // Code mode's real-model half of the acceptance check: the four whole-list questions over the recorded
 // fixture store (300 orders, 150 products). Each passes when the agent picks code_run by itself and answers right.
-// The orchestrator runs them on Sonnet 5.5 at medium in its live check and also checks that at most
+// The orchestrator runs them on Sonnet 5.6 at medium in its live check and also checks that at most
 // MAX_TOOL_RESULT_CHARS of tool result reached the model per question (the harness's Expect has no size field).
 // LIVE ONLY: they run at the live check against the real dev store, never against the recorded test
 // store (which answers only its recorded documents, so a script the model writes gets ACCESS_DENIED there). The harness

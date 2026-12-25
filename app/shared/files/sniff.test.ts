@@ -169,3 +169,62 @@ test('a name that only looks like .gif is no .gif name', () => {
   for (const near of ['x.gif.txt', 'gif', 'x.gifx']) expect(sniffType(ascii('hello'), near), near).toBe('text/plain')
   for (const near of ['GIF86a', 'GIF89', 'gif89a', ' GIF89a']) expect(sniffType(ascii(`${near}xxxx`), 'x.gif'), near).toBe('application/octet-stream')
 })
+
+// MP4 and WebM video. Ways the two checks can fail, written first:
+//  1. a real encoder's file (its `ftyp` box, its EBML header) is not recognised;
+//  2. a file the same box opens that is not MP4 video is called one: audio only, a still picture, QuickTime, 3GP;
+//  3. a box whose size is too small, too long, not whole brands or past the bytes at hand is trusted;
+//  4. Matroska, or an EBML header that only holds the letters `webm` somewhere, is called WebM;
+//  5. text that names a box reads as a video.
+const u32 = (n: number) => new Uint8Array([n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff])
+/** A file opening with an `ftyp` box: the major brand, a version, then the compatible brands; `size` overrides the box's stated size. */
+const ftyp = (major: string, compatible: string[], size?: number) => {
+  const body = cat(ascii('ftyp'), ascii(major), u32(0x200), ...compatible.map(ascii))
+  return cat(u32(size ?? body.length + 4), body, u32(8), ascii('free'))
+}
+/** The EBML header ffmpeg writes, with this DocType. */
+const ebml = (docType: string) => cat(hexBytes('1a45dfa39f42868101' + '42f78101' + '42f28104' + '42f38108'), new Uint8Array([0x42, 0x82, 0x80 | docType.length]), ascii(docType), hexBytes('4287810242858102'))
+
+test('an MP4 video is known by its ftyp box, whatever its name (failure 1)', () => {
+  const real = hexBytes('0000002066747970' + '69736f6d00000200' + '69736f6d69736f32' + '617663316d703431' + '000007f66d6f6f76')
+  for (const name of ['clip.mp4', 'clip.bin', 'clip.txt', 'clip']) expect(sniffType(real, name), name).toBe('video/mp4')
+  for (const [major, compatible] of [['isom', ['isom', 'iso2', 'avc1', 'mp41']], ['mp42', ['mp42', 'isom']], ['mp42', []], ['M4V ', ['M4V ', 'mp42']], ['iso5', ['iso6']], ['dash', ['iso6', 'mp41']]] as [string, string[]][]) {
+    expect(sniffType(ftyp(major, compatible), 'x.mp4'), `${major} ${compatible.join(' ')}`).toBe('video/mp4')
+  }
+  expect(sniffPrefix(real, 'clip.mp4', 84425).contentType).toBe('video/mp4')
+})
+test('the other files an ftyp box opens are not MP4 video (failure 2)', () => {
+  const real = hexBytes('0000001c66747970' + '4d34412000000200' + '4d34412069736f6d' + '69736f32' + '0000058e6d6f6f76')
+  expect(sniffType(real, 'call.m4a')).toBe('application/octet-stream')
+  for (const [major, compatible] of [['M4A ', ['M4A ', 'mp42', 'isom']], ['M4B ', ['isom']], ['M4P ', ['mp42']], ['F4A ', ['isom']], ['heic', ['mif1', 'heic']], ['avif', ['mif1', 'miaf']], ['qt  ', ['qt  ']], ['3gp4', ['3gp4']], ['crx ', []]] as [string, string[]][]) {
+    expect(sniffType(ftyp(major, compatible), 'x.mp4'), `${major} ${compatible.join(' ')}`).toBe('application/octet-stream')
+  }
+})
+test('an ftyp box with a size that cannot be right is not trusted (failure 3)', () => {
+  const good = ftyp('isom', ['mp41'])
+  expect(sniffType(good, 'x.mp4')).toBe('video/mp4')
+  for (const size of [0, 1, 8, 12, 18, 21, 1028, 0xffffffff]) expect(sniffType(ftyp('isom', ['mp41'], size), 'x.mp4'), `size ${size}`).toBe('application/octet-stream')
+  // The box says more bytes than there are: cut short, it is unknown.
+  expect(sniffType(good.subarray(0, 16), 'x.mp4')).toBe('application/octet-stream')
+  // A brand past the box's end is not one of its brands.
+  expect(sniffType(cat(u32(16), ascii('ftyp'), ascii('qt  '), u32(0), ascii('mp42')), 'x.mp4')).toBe('application/octet-stream')
+  // The box must open the file.
+  expect(sniffType(cat(u32(8), ascii('free'), good), 'x.mp4')).toBe('application/octet-stream')
+})
+test('a WebM file is known by its EBML header; Matroska and a header that only holds the letters are not (failures 1 and 4)', () => {
+  const real = hexBytes('1a45dfa39f42868101' + '42f78101' + '42f28104' + '42f38108' + '42828477' + '65626d42' + '87810242' + '85810218' + '538067')
+  for (const name of ['clip.webm', 'clip.bin', 'clip']) expect(sniffType(real, name), name).toBe('video/webm')
+  expect(sniffType(ebml('webm'), 'x.webm')).toBe('video/webm')
+  expect(sniffPrefix(real, 'clip.webm', 57213).contentType).toBe('video/webm')
+  expect(sniffType(ebml('matroska'), 'x.webm')).toBe('application/octet-stream')
+  expect(sniffType(ebml('webmx'), 'x.webm')).toBe('application/octet-stream')
+  expect(sniffType(cat(hexBytes('1a45dfa3'), ascii('webm webm webm webm')), 'x.webm')).not.toBe('video/webm')
+  // The DocType sits in the header's first bytes; one far into the file is not this file's.
+  expect(sniffType(cat(hexBytes('1a45dfa3'), new Uint8Array(80), hexBytes('428284'), ascii('webm')), 'x.webm')).toBe('application/octet-stream')
+  expect(sniffType(hexBytes('1a45dfa3'), 'x.webm')).not.toBe('video/webm')
+})
+test('text that names a box or a DocType stays text (failure 5)', () => {
+  for (const body of ['    ftypisom and then some notes about mp42', 'ftypmp42', 'webm is a container; ftyp is a box', '\x1aE webm']) {
+    expect(sniffType(ascii(body), 'notes.txt'), body).toBe('text/plain')
+  }
+})

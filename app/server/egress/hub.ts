@@ -2,8 +2,9 @@
 // Streamable HTTP (POST with a JSON answer only), answered from the hub's `ReadGateway` service binding. The egress's
 // dispatch checks the run token against the grant's `mcp` route first (so `/hub/` closes exactly when `mcp` does) and
 // hands this handler the grant; the hub sees only the run's ids from that grant, never anything from the request body.
-// Every hub tool is listed read only and without `_meta`, so none is loaded upfront: the model finds them through
-// tool search. Specs read 2026-11-21: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
+// Every hub tool is listed read only and without `_meta`, so none is loaded upfront and the model finds them through
+// tool search, except the few search tools `HUB_PRELOAD_READS` marks (hub-preload.ts).
+// Specs read 2026-11-21: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
 // `tools/call`, `isError`, protocol vs tool execution errors), .../basic/transports (POST, 202 for a notification,
 // `MCP-Protocol-Version`, `Origin`); https://code.claude.com/docs/en/agent-sdk/tool-search (tool search is on by
 // default; a tool not marked `alwaysLoad` is deferred).
@@ -42,17 +43,28 @@
 // one that reads no list (it failed, or no store is set up) leaves none, so the next list reads the hub. So a later
 // list in the turn may be up to 5 minutes old: the same turn and person only, and every call is still checked at the hub.
 // A list too large to keep is not kept (`CONNECT_READ_MAX_BYTES`), and all kept lists share one byte budget.
+// A list the hub says is short (a connection it couldn't read in time) is not kept either, and its `tools/list` answer
+// carries `_meta` `inhouse/partial`, so the runner keeps no shortcut on it (runner/src/server/kept-tools.ts).
+// The actions route keeps the hub's write list the same way (actions.ts `connectedWrites`), in the same cache and under the same switch.
 import { z } from 'zod'
-import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo, ToolNotListedWhy } from '../../hub/index/contract.ts'
-import { LIST_CUT_DESCRIPTION } from '../../shared/list-cut.ts'
+import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
+import { LIST_CUT_DESCRIPTION, PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
-import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
+import { PRELOAD_META, preloadNames } from './hub-preload.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
+import { budgetText, type ReadBudget } from './read-budget.ts'
+import { mayBeTheInputs, outsideFields, refusedParts } from './hub-error-words.ts'
+import type { MediaOutcome, ToolMedia } from './media.ts'
+import { savedWords } from './media-words.ts'
+import type { QuoteKeeper } from './spend-quote.ts'
+import { ToolLinksSchema } from './tool-links.ts'
+import { connectionOf, NOT_LISTED_TEXT, notListedText } from './not-listed-words.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -67,6 +79,8 @@ export type HubLogCode = 'ok' | HubErrorCode | 'binding_failed' | 'not_listed' |
   | 'leak_overflow' | 'leak_unchecked'
   // An admitted script's replay with no stored set (never run again).
   | 'script_replay'
+  // A store check's call past its connection's read budget (read-budget.ts), never asked of the hub.
+  | 'read_budget'
 
 /** One line per call, these fields only: never the token, its hash, arguments, results, documents or hub messages. */
 export type HubEgressLog = {
@@ -79,8 +93,17 @@ export type HubEgressLog = {
   turnId: string
   /** `tools/list` only: answered from the list its turn's connect read in this isolate (true), or from a new hub read (false). */
   connect_hit?: boolean
+  /**
+   * `initialize` only, when it read a list with a turn cache set up: what the list weighs (`listWeight`), and whether it
+   * was kept for the turn's lists. Without the weight a brand whose list is over the cap only shows as `connect_hit`
+   * false on every list, which doesn't say by how much.
+   */
+  connect_bytes?: number
+  connect_kept?: boolean
+  /** `initialize` or `tools/list` read from the hub: the hub said the list is short of a connection it couldn't read now. */
+  list_partial?: boolean
 }
-const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit']
+const LOG_FIELDS: readonly (keyof HubEgressLog)[] = ['event', 'method', 'tool', 'code', 'ms', 'turnId', 'connect_hit', 'connect_bytes', 'connect_kept', 'list_partial']
 
 export interface HubRouteDeps {
   hub: ReadGatewayLike
@@ -92,10 +115,7 @@ export interface HubRouteDeps {
    * the brand's own or trusted is refused whenever its arguments carry a token (fail closed), never sent unchecked.
    */
   guard?: ArgGuardLookup
-  /**
-   * The proposals leg's deps (the actions route's, with BrandAgent's stored sets). Absent: no call
-   * is ever admitted to propose, so `code_run` is always a plain read.
-   */
+  /** The proposals leg's deps (the actions route's, with BrandAgent's stored sets). Absent: no call is ever admitted to propose. */
   scripts?: ScriptRouteDeps
   /**
    * The run's acting member (routines/acting.ts), whose personal connections the hub lists and runs for this call.
@@ -104,6 +124,14 @@ export interface HubRouteDeps {
   actingMember?: (grant: RunGrant) => Promise<string | null>
   /** The turn cache (`HUB_TURN_CACHE`). Absent: the acting member and the listing are read on every call. */
   turnCache?: HubTurnCache
+  /** The store check's per-connection read budget (read-budget.ts). Absent: no call is budgeted. */
+  readBudget?: ReadBudget
+  /** `HUB_PRELOAD_READS`: the main search tools are listed as always loaded (hub-preload.ts). Absent: no listed tool has `_meta`. */
+  preloadReads?: true
+  /** Saves the full files a connection's read named to the run's chat (egress/media.ts), and says what became of each. Absent: none is. */
+  media?: (grant: RunGrant, connection: string, media: ToolMedia) => Promise<MediaOutcome>
+  /** Keeps the price quote a connection's read answered with, for the card of the call that spends it (spend-quote.ts). */
+  quote?: QuoteKeeper
 }
 
 /** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
@@ -116,10 +144,16 @@ export const HUB_TURN_CACHE_MAX = 4096
  * list does.
  */
 export const CONNECT_READS_KEEP_MAX = 64
-/** The largest connect read kept, by its JSON's weight (`listWeight`); a larger list is read from the hub each time. */
-export const CONNECT_READ_MAX_BYTES = 512 * 1024
-/** What all kept connect reads weigh together at most; past it the oldest go, so the isolate's heap stays bounded. */
-export const CONNECT_READS_MAX_BYTES = 8 * 1024 * 1024
+/**
+ * The largest connect read kept, by its JSON's weight (`listWeight`); a larger list is read from the hub each time.
+ * Room for a brand whose list runs to several hundred tools with long descriptions, counted double when one holds a
+ * character past Latin-1: under it, each connect read the hub's whole list three times. House's list (ten tools, some
+ * with hundreds of actions) weighed about 2.2 MB on 2026-12-21, just over an earlier 2 MiB cap, so it was never kept;
+ * this leaves it room to grow. The heap's bound is `CONNECT_READS_MAX_BYTES`, whatever one read may weigh.
+ */
+export const CONNECT_READ_MAX_BYTES = 4 * 1024 * 1024
+/** All kept connect reads' weight at most (the oldest go past it): two turns' read and write lists, each at the cap. */
+export const CONNECT_READS_MAX_BYTES = 16 * 1024 * 1024
 
 /** At least what a value's strings weigh: its JSON's length, doubled when a character needs two bytes. */
 const listWeight = (value: unknown): number => {
@@ -161,22 +195,29 @@ export class HubTurnCache {
     }
   }
 
+  /** Forgets a value the hub has since contradicted, so the next call reads it again. */
+  drop(key: string): void {
+    this.#entries.delete(key)
+  }
+
   /**
    * A connect's read, for its turn's lists (`connectRead`), kept apart and capped at `CONNECT_READS_KEEP_MAX` reads and
    * `CONNECT_READS_MAX_BYTES` in all. It replaces the key's earlier read; one over `CONNECT_READ_MAX_BYTES` is not kept.
+   * Answers what the read weighs and whether it is kept.
    */
-  keepConnect(key: string, value: unknown, now: number): void {
+  keepConnect(key: string, value: unknown, now: number): { bytes: number; kept: boolean } {
     // Only the truly old go here: one from a clock that went back is judged when its list reads it, like any lookup.
     for (const [k, e] of this.#connects) if (now - e.at >= HUB_TURN_CACHE_MS) this.dropConnect(k)
     this.dropConnect(key)
     const bytes = listWeight(value)
-    if (bytes > CONNECT_READ_MAX_BYTES) return
+    if (bytes > CONNECT_READ_MAX_BYTES) return { bytes, kept: false }
     this.#connects.set(key, { at: now, value, bytes })
     this.#connectBytes += bytes
     for (const k of this.#connects.keys()) {
       if (this.#connects.size <= CONNECT_READS_KEEP_MAX && this.#connectBytes <= CONNECT_READS_MAX_BYTES) break
       this.dropConnect(k)
     }
+    return { bytes, kept: this.#connects.has(key) }
   }
 
   /** Forgets a connect's read: a reconnect that read no list leaves none, so its turn's next list reads the hub. */
@@ -210,7 +251,7 @@ export class HubTurnCache {
 }
 
 /** One isolate's turn cache, for the real route while `HUB_TURN_CACHE` is on. */
-const isolateTurnCache = new HubTurnCache()
+export const isolateTurnCache = new HubTurnCache()
 
 /** What a cached value was read for: everything of the grant that shapes the hub's scope, and the value's own name. */
 export const turnKey = (grant: RunGrant, what: string): string =>
@@ -221,31 +262,13 @@ export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unkno
   return {
     hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}), ...(actingMember ? { actingMember } : {}),
     ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
+    ...(HUB_PRELOAD_READS ? { preloadReads: true as const } : {}),
   }
 }
 
-/**
- * What the model reads when a call names a tool the hub's read list doesn't: only reading tools run here. Writes go
- * through the `actions` server and a person's OK (server/egress/actions.ts), never through `apps`.
- */
-export const NOT_LISTED_TEXT = "not_listed: this tool isn't available to run right now, so it didn't run and nothing outside Inhouse was changed. Only reading tools run here, and only while their app is connected: if the person expected it to work, ask them to check its app in Tools (it may be paused or need a reconnect)."
-/**
- * What the model reads when the hub said why a connection's read tool isn't listed now (contract.ts `ToolNotListed`):
- * our words for each fixed reason, naming the connection by its slug only. A reason this Worker doesn't know, or no
- * reason (a hub without it, or a name it can't speak of), is NOT_LISTED_TEXT.
- */
-export const NOT_LISTED_WHY_TEXT: Record<ToolNotListedWhy, (app: string) => string> = {
-  sign_in_again: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} needs someone to sign in to it again. Don't retry: tell the person, so an Admin can sign in to ${app} again on the Tools page (or they can, if it's their own connection).`,
-  needs_key: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} needs its key given again. Don't retry: tell the person, so an Admin can give ${app} its key again on the Tools page (or they can, if it's their own connection).`,
-  paused: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} is paused. Don't retry: tell the person, so an Admin can resume ${app} on the Tools page (or they can, if it's their own connection).`,
-  tool_gone: app => `not_listed: this tool didn't run and nothing outside Inhouse was changed. ${app} no longer offers this tool: its server dropped or renamed it. Don't retry it: look for another tool that does the job, or tell the person this tool is gone from ${app}.`,
-}
-/** The model's text for a tool the per-call check didn't find: the hub's reason in our words when it gave one we know. */
-export function notListedText(notListed: { why: string; source: string } | undefined): string {
-  const words = notListed !== undefined && Object.hasOwn(NOT_LISTED_WHY_TEXT, notListed.why) ? NOT_LISTED_WHY_TEXT[notListed.why as ToolNotListedWhy] : undefined
-  const id = notListed !== undefined ? connectionOf(notListed) : undefined
-  return words !== undefined && id !== undefined ? words(`"${id.slice(4)}"`) : NOT_LISTED_TEXT
-}
+/** The answers to a call whose name is no read of the hub's: it gave no reason, or said the tool is a write. */
+const unlisted = new WeakSet<Response>()
+export const hubUnlisted = (res: Response): boolean => unlisted.has(res)
 /** The model's text when the hub's read list couldn't be read (fail closed). */
 const LIST_FAILED_TEXT = 'internal: the tool list could not be read, so the call did not run'
 
@@ -277,15 +300,16 @@ export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
 ]
 const isHubCode = (c: string): c is HubErrorCode => (HUB_ERROR_CODES as readonly string[]).includes(c)
 const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional() })
-const resultMirror = <T extends z.ZodType>(value: T) =>
-  z.discriminatedUnion('ok', [z.object({ ok: z.literal(true), value }), z.object({ ok: z.literal(false), error: HubErrorMirror })])
+const resultMirror = <T extends z.ZodType, E extends z.ZodRawShape = Record<never, never>>(value: T, extra: E = {} as E) =>
+  z.discriminatedUnion('ok', [z.object({ ok: z.literal(true), value, ...extra }), z.object({ ok: z.literal(false), error: HubErrorMirror })])
 // `trust` as any string: a word this Worker doesn't know reads as untrusted (`trustOf`), never as a failed list.
 const ToolInfoMirror = z.object({
   name: z.string(), connector: z.string(), description: z.string(), inputSchema: z.record(z.string(), z.unknown()),
   source: z.string().optional(), trust: z.string().optional(),
 })
 type ListedInfo = z.infer<typeof ToolInfoMirror>
-const listMirror = resultMirror(z.array(ToolInfoMirror))
+// `partial`: the hub left a connection out for now (contract.ts `ListToolsResult`); a mark in another shape is no mark.
+const listMirror = resultMirror(z.array(ToolInfoMirror), { partial: z.literal(true).optional().catch(undefined) })
 /**
  * The per-call check's answer: the list, and why the hub left the name out when it knows (contract.ts `ListToolsResult`).
  * A reason in a shape this Worker doesn't read is no reason: the list still stands.
@@ -300,22 +324,20 @@ const proposingMirror = resultMirror(z.object({ data: z.unknown(), proposals: z.
 /** The one tool whose call may propose (hub registry.ts PROPOSING_TOOLS). */
 const PROPOSING_TOOL = 'code_run'
 /** A connection read's answer (hub registry.ts `ConnectionReadAnswer`). Anything else from a connection is a binding failure. */
-const ConnectionAnswerMirror = z.object({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional() })
+const ConnectionAnswerMirror = z.object({
+  texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.number().int().min(0), isError: z.literal(true).optional(),
+  links: ToolLinksSchema.optional(),
+  // The full files a reviewed read named, with the hosts its manifest lists (hub registry.ts `ConnectionMedia`).
+  media: z.object({ hosts: z.array(z.string().max(253)).min(1).max(16), urls: z.array(z.string().max(4096)).min(1).max(32), cut: z.number().int().min(1).optional() }).optional(),
+})
 
 /** The hub's word on a tool; missing or unknown is `untrusted` (fail closed, contract.ts `ToolInfo`). */
 const trustOf = (t: Pick<ListedInfo, 'trust'>): 'own' | 'trusted' | 'untrusted' => (t.trust === 'own' || t.trust === 'trusted' ? t.trust : 'untrusted')
-const CONNECTION_ACCOUNT = /^mcp:[a-z][a-z0-9]{1,23}$/
-/** A connection's account id from a listed tool's `source`, when it names one (`mcp:<slug>`). */
-const connectionOf = (t: Pick<ListedInfo, 'source'>): string | undefined => (t.source !== undefined && CONNECTION_ACCOUNT.test(t.source) ? t.source : undefined)
 /** How our words name a connection: its slug, or a fixed phrase when the hub named none. */
 const connectionName = (t: Pick<ListedInfo, 'source'>): string => {
   const id = connectionOf(t)
   return id ? `the connected tool "${id.slice(4)}"` : 'a tool connected from outside Inhouse'
 }
-
-/** The most of the hub's message the model reads (defence in depth: the hub's is already a fixed text). */
-export const HUB_MESSAGE_MAX_CHARS = 500
-const CUT_MARKER = ' [cut]'
 
 /**
  * Every tool name any hub list in this isolate has named, keyed by nothing (no brand, member or run): a per-isolate set.
@@ -338,12 +360,13 @@ const isId = (v: unknown): v is Id => typeof v === 'string' || (typeof v === 'nu
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
- * A `tools/list` entry: read only, and no `_meta` at all (never `anthropic/alwaysLoad`). A tool that isn't the brand's
- * own: our line naming the connection, then the server's description as quoted text (escaped as JSON).
+ * A `tools/list` entry: read only, and no `_meta` unless `preload` (hub-preload.ts decides, `HUB_PRELOAD_READS`): the
+ * only `_meta` is our own `anthropic/alwaysLoad`, never a word from the hub or a connection. A tool that isn't the
+ * brand's own: our line naming the connection, then the server's description as quoted text (escaped as JSON).
  */
-export function listedTool(t: ToolInfo) {
+export function listedTool(t: ToolInfo, preload = false) {
   const description = trustOf(t) === 'own' ? t.description : outsideDescription(connectionName(t), t.description)
-  return { name: t.name, description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true } }
+  return { name: t.name, description, inputSchema: t.inputSchema, annotations: { readOnlyHint: true }, ...(preload ? { _meta: PRELOAD_META } : {}) }
 }
 
 /** Our words before a connection tool's description. The quoted text after it is the server's, stored as confirmed. */
@@ -359,9 +382,13 @@ export const OUTSIDE_RESULT_NOTE = "Data returned by a tool connected from outsi
 export const OUTSIDE_ERROR_NOTE = "The tool answered with an error. Its content says what went wrong, in that server's words: fix the arguments and try again if that fits the person's request."
 /** The most a framed answer may be: the hub's 128 KiB of content (hub/registry/registry.ts MAX_RESULT_BYTES) plus our envelope's fixed words. */
 export const OUTSIDE_RESULT_MAX_BYTES = 128 * 1024 + 1024
-
-/** A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. */
-export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>): string {
+/**
+ * A connection read's answer as the model reads it: one JSON envelope, so the capture walks it as JSON first. `saved`
+ * is ours, about the files its media was kept as. `inputSchema`: the tool's, for its input fields beside an error of its
+ * own, since many a server refuses its input that way. The answer's own cap is measured without either.
+ */
+export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof ConnectionAnswerMirror>, saved?: MediaOutcome, inputSchema?: ListedInfo['inputSchema']): string {
+  const kept = saved === undefined ? null : savedWords(saved)
   return JSON.stringify({
     outside: true,
     source: connectionOf(t) ?? 'outside',
@@ -370,7 +397,8 @@ export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof
     ...(data.structuredContent !== undefined ? { structuredContent: data.structuredContent } : {}),
     ...(data.dropped > 0 ? { dropped: data.dropped } : {}),
     // The tool ran and answered with an error of its own: its words are still that server's data, never ours.
-    ...(data.isError ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}),
+    ...(data.isError ? { error: true, errorNote: OUTSIDE_ERROR_NOTE, ...(inputSchema !== undefined ? outsideFields(inputSchema) : {}) } : {}),
+    ...(kept !== null ? { saved: kept } : {}),
   })
 }
 
@@ -392,8 +420,11 @@ export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<List
 /** The backstop: an answer over the cap here (the hub cuts first, so a hub that didn't) is refused, never cut again. */
 const OUTSIDE_TOO_LARGE_TEXT = 'result_too_large: the answer is larger than one read may carry, so it was not read. Narrow the search or ask for fewer items.'
 
-/** What `/hub/` answered a call with, for the egress's taint capture (index.ts): the tool and, for a connection, its account. */
-export type HubCaptureSource = { tool: string; accountId?: string }
+/**
+ * What `/hub/` answered a call with, for the egress's taint capture (index.ts): the tool and, for a connection, its
+ * account and the answer's tool links (the hub's word for their hosts; never beside a tool's own error).
+ */
+export type HubCaptureSource = { tool: string; accountId?: string; links?: readonly string[] }
 const captureSources = new WeakMap<Response, HubCaptureSource>()
 /** The capture source of a `/hub/` answer: set only for a tool the hub's list named, so a connection's own tokens are its own. */
 export const hubCaptureSource = (res: Response): HubCaptureSource | undefined => captureSources.get(res)
@@ -412,33 +443,6 @@ const NO_GUARD: ArgGuardLookup = {
   },
 }
 
-/**
- * What to do next, by the error's code, in Inhouse's own words after the app's message (an `apps` read or a script's call).
- * A temporary failure is tried once more; a connection only a person can fix is said, not retried; a busy app waits
- * while the rest of the task goes on. Refused arguments point at the argument named, if any. Other codes say nothing
- * more: the message is the agent's to act on.
- */
-export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
-  upstream_unavailable: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
-  internal: 'Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn\'t do.',
-  rate_limited: 'Inhouse: the app is busy for now (not a refusal). Do the rest of the task first, then try this call once more.',
-  credentials_rejected: 'Inhouse: the app\'s connection needs a person to sign in again in Tools. Don\'t retry; tell the person and carry on with the rest.',
-  needs_key: 'Inhouse: the app\'s connection needs a person to give its key again in Tools. Don\'t retry; tell the person and carry on with the rest.',
-  scope_mismatch: 'Inhouse: the app\'s connection doesn\'t allow this call. Don\'t retry; tell the person and carry on with the rest.',
-  not_configured: 'Inhouse: this app isn\'t connected. Don\'t retry; tell the person and carry on with the rest.',
-  paused: 'Inhouse: this app is paused by the team. Don\'t retry; tell the person and carry on with the rest.',
-  invalid_args: 'Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool\'s input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn\'t do.',
-}
-
-/** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
-export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number }): string {
-  const retry = e.code === 'rate_limited' && e.retryAfterMs !== undefined ? ` (retry after ${Math.ceil(e.retryAfterMs / 1000)} s)` : ''
-  // One line: a line break in the app's message could start a line that reads like Inhouse's own hint below it.
-  const flat = e.message.replace(/[\r\n\u2028\u2029]+/g, ' ')
-  const message = flat.length > HUB_MESSAGE_MAX_CHARS ? `${flat.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : flat
-  const hint = HUB_ERROR_HINTS[e.code]
-  return `${e.code}: ${message}${retry}${hint === undefined ? '' : `\n${hint}`}`
-}
 const INTERNAL_TEXT = 'internal: internal error'
 
 /** One MCP POST to `/hub/`, answered from the hub as the grant's run, in a span with the log line's fields. */
@@ -451,8 +455,10 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   let method: HubLogMethod = 'none'
   let tool: string | undefined
   let connectHit: boolean | undefined
-  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call.
-  const times: { member_ms?: number; list_ms?: number; call_ms?: number } = {}
+  let connectRead: { bytes: number; kept: boolean } | undefined
+  let listPartial: boolean | undefined
+  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call, the save of its media.
+  const times: { member_ms?: number; list_ms?: number; call_ms?: number; media_ms?: number } = {}
   const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
     const since = deps.now()
     try {
@@ -466,11 +472,12 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     const ms = Math.max(0, deps.now() - started)
     setAttrs(span, {
       'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms, 'inhouse.connect_hit': connectHit,
-      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms,
+      'inhouse.connect_bytes': connectRead?.bytes, 'inhouse.connect_kept': connectRead?.kept,
+      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms, 'inhouse.t.media_ms': times.media_ms,
     })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
-    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}) }
+    const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId, ...(connectHit !== undefined ? { connect_hit: connectHit } : {}), ...(connectRead !== undefined ? { connect_bytes: connectRead.bytes, connect_kept: connectRead.kept } : {}), ...(listPartial ? { list_partial: true } : {}) }
     // The runtime allowlist behind the type: a field nobody listed never reaches the log.
     const out: Record<string, unknown> = {}
     for (const k of LOG_FIELDS) if (typeof line[k] === 'string' || typeof line[k] === 'number' || typeof line[k] === 'boolean') out[k] = line[k]
@@ -536,8 +543,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // What a connect's `initialize` read, for every `tools/list` of the same turn, run, person, acting member and
   // switched-off set (the key is the grant's, checked against the run token before this handler runs).
   const connectKey = turnKey(grant, JSON.stringify(['connect', acting]))
-  /** The hub's read list, read now; or the error answer (already logged) when it can't be read. */
-  const listNow = async (): Promise<{ tools: ListedInfo[] } | { failed: Response }> => {
+  /** The hub's read list, read now (`partial`: short for now); or the error answer (already logged) when it can't be read. */
+  const listNow = async (): Promise<{ tools: ListedInfo[]; partial?: true } | { failed: Response }> => {
     let answer: unknown
     try {
       answer = await timed('list_ms', () => deps.hub.listTools(scope()))
@@ -553,7 +560,10 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if (code === 'not_configured' && message.method === 'initialize') return { tools: [] }
       return { failed: done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`)) }
     }
-    if (message.method === 'initialize') cache?.keepConnect(connectKey, parsed.data.value, deps.now())
+    // A short list is never kept for the turn: the turn's next list reads the hub again, and may find it whole.
+    listPartial = parsed.data.partial === true
+    if (listPartial) return { tools: parsed.data.value, partial: true }
+    if (message.method === 'initialize') connectRead = cache?.keepConnect(connectKey, parsed.data.value, deps.now())
     return { tools: parsed.data.value }
   }
 
@@ -584,11 +594,12 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if ('failed' in listed) return listed.failed
       for (const t of listed.tools) knownTools.add(t.name)
       // Each entry with the connection whose text it carries, as a call's answer names it (the brand's own: none).
+      const preload = deps.preloadReads ? preloadNames(listed.tools.map(t => ({ ...t, trust: trustOf(t) })), t => JSON.stringify(listedTool(t)).length) : new Set<string>()
       const entries = listed.tools.map(t => {
         const accountId = trustOf(t) !== 'own' ? connectionOf(t) : undefined
-        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }), description: t.description }
+        return { ...(accountId ? { accountId } : {}), entry: listedTool({ ...t, trust: trustOf(t) }, preload.has(t.name)), description: t.description }
       })
-      const response = rpcResult(id, { tools: entries.map(e => e.entry) })
+      const response = rpcResult(id, { tools: entries.map(e => e.entry), ...('partial' in listed && listed.partial ? { _meta: { [PARTIAL_LIST_META]: true } } : {}) })
       listCaptures.set(response, { id, entries })
       return done('ok', response)
     }
@@ -602,7 +613,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // A name no tool can have (the hub's names are 1 to 200 characters) is not listed, never asked of the hub: its
       // `name` option would be refused as invalid and read here as a list that couldn't be read.
       if (name.length === 0 || name.length > TOOL_NAME_MAX) {
-        return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        unlisted.add(refused)
+        return refused
       }
       // The read-list check, on every call: a tool runs only when the hub's read list, read now, names it. The
       // hub's ReadGateway refuses a write itself; this check doesn't rest on that, so a hub that grows a write tool still
@@ -611,23 +624,35 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // turn cache kept for this turn and acting member is used as it is (a fresh acting read that differs asks again);
       // a tool not listed is asked again on every call.
       const entryKey = turnKey(grant, JSON.stringify(['tool', name, acting]))
-      let entry = cache?.get(entryKey, deps.now())?.value as ListedInfo | undefined
-      if (entry === undefined) {
+      const listedNow = async (): Promise<ListedInfo | { refused: Response }> => {
         let listed: unknown
         try {
           listed = await timed('list_ms', () => deps.hub.listTools(scope(), { name }))
         } catch (err) {
-          return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err))
+          return { refused: done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err)) }
         }
         const reads = nameListMirror.safeParse(listed)
-        if (!reads.success || !reads.data.ok) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }))
-        entry = reads.data.value.find(t => t.name === name)
-        if (!entry) {
-          return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: notListedText(reads.data.notListed) }], isError: true }))
+        if (!reads.success || !reads.data.ok) return { refused: done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true })) }
+        const found = reads.data.value.find(t => t.name === name)
+        if (!found) {
+          const text = notListedText(reads.data.notListed, name)
+          const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text }], isError: true }))
+          if (text === NOT_LISTED_TEXT || reads.data.notListed?.why === 'write_now') unlisted.add(refused)
+          return { refused }
         }
-        cache?.set(entryKey, entry, deps.now())
+        cache?.set(entryKey, found, deps.now())
+        return found
       }
+      const kept = cache?.get(entryKey, deps.now())?.value as ListedInfo | undefined
+      const entry = kept ?? (await listedNow())
+      if ('refused' in entry) return entry.refused
       const trust = trustOf(entry)
+      // A store check's connection past its read budget: refused before the hub is asked, so the other tools keep the turn.
+      const budgeted = trust !== 'own' ? connectionOf(entry) : undefined
+      if (budgeted !== undefined && deps.readBudget) {
+        const verdict = await deps.readBudget(grant, budgeted, deps.now())
+        if (!verdict.ok) return done('read_budget', rpcResult(id, { content: [{ type: 'text', text: budgetText(verdict.why, connectionName(entry)) }], isError: true }))
+      }
       // The leak rule: toward a tool that isn't the brand's own or trusted, another tool's data never leaves. The
       // trust is the hub's listing's, read now or (the turn cache) at most 5 minutes earlier in this turn; the check
       // itself runs on every call. A guard that can't read refuses.
@@ -637,6 +662,13 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           const code: HubLogCode = verdict.code === 'leak' ? 'leak' : verdict.code === 'overflow' ? 'leak_overflow' : 'leak_unchecked'
           return done(code, rpcResult(id, { content: [{ type: 'text', text: leakText(verdict.code, entry) }], isError: true }))
         }
+      }
+      const accountId = trust !== 'own' ? connectionOf(entry) : undefined
+      const refusedBy = (error: { code: HubErrorCode; message: string; retryAfterMs?: number }) => {
+        const response = rpcResult(id, { content: refusedParts(error, entry.inputSchema, trust === 'own' ? null : accountId ?? 'outside'), isError: true })
+        // A connection's input fields are its server's text, captured as its own like any answer of it.
+        if (accountId) captureSources.set(response, { tool: name, accountId })
+        return done(error.code, response)
       }
       // Admission first, before the hub is asked anything of this call.
       const leg = name === PROPOSING_TOOL && trust === 'own' && deps.scripts ? await scriptLeg(grant, args ?? {}, deps.scripts) : { kind: 'plain' as const }
@@ -655,7 +687,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           if (!got.data.ok) {
             const error = got.data.error
             if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
-            return done(error.code, rpcResult(id, { content: [{ type: 'text', text: errorText({ ...error, code: error.code }) }], isError: true }))
+            return refusedBy({ ...error, code: error.code })
           }
           run = await keepScript(leg.admitted, { data: got.data.value.data, proposals: got.data.value.proposals ?? [] }, deps.scripts!)
         }
@@ -685,12 +717,20 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       if (!parsed.data.ok) {
         const error = parsed.data.error
         if (!isHubCode(error.code)) return done('unknown_hub_code', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
-        return done(error.code, rpcResult(id, { content: [{ type: 'text', text: errorText({ ...error, code: error.code }) }], isError: true }))
+        // A listing the turn kept, for a tool the connection no longer runs as a read: the hub says why. The kept one is
+        // forgotten first, so no later call rests on it: the read may come back with its connection no longer trusted.
+        if (error.code === 'unknown_tool' && kept !== undefined && trust !== 'own') {
+          cache?.drop(entryKey)
+          const again = await listedNow()
+          if ('refused' in again) return again.refused
+        }
+        return refusedBy({ ...error, code: error.code })
       }
       // A value JSON can't carry (a BigInt, a cycle) is a binding failure, never an uncaught 500.
       let text: string
       // A connected tool's own error: its framed text goes to the model marked as an error, captured like any answer.
       let toolError = false
+      let links: string[] | undefined
       if (trust === 'own') {
         try {
           text = JSON.stringify(parsed.data.value.data) ?? 'null'
@@ -703,13 +743,34 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         if (!answerOf.success) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }))
         text = framedResult(entry, answerOf.data)
         toolError = answerOf.data.isError === true
+        links = answerOf.data.links
+        if (!toolError) await deps.quote?.(grant, connectionOf(entry), name, args ?? {}, answerOf.data)
         if (new TextEncoder().encode(text).byteLength > OUTSIDE_RESULT_MAX_BYTES) {
           return done('result_too_large', rpcResult(id, { content: [{ type: 'text', text: OUTSIDE_TOO_LARGE_TEXT }], isError: true }))
         }
+        // Its input fields go once per tool and turn (again once the turn cache's entry is too old, or in another isolate).
+        const fieldsKey = turnKey(grant, JSON.stringify(['fields', name]))
+        if (toolError && mayBeTheInputs(answerOf.data.texts) && cache?.get(fieldsKey, deps.now()) === undefined) {
+          text = framedResult(entry, answerOf.data, undefined, entry.inputSchema)
+          cache?.set(fieldsKey, true, deps.now())
+        }
+        // The files the read named are saved before the model reads the answer, so it is told the truth about each. A
+        // save that throws never fails the read: the answer goes back, saying none of them was saved.
+        const media = answerOf.data.media
+        const from = connectionOf(entry)
+        if (media !== undefined && from !== undefined && deps.media && !toolError) {
+          let outcome: MediaOutcome
+          try {
+            outcome = await timed('media_ms', () => deps.media!(grant, from, media))
+          } catch (err) {
+            console.error({ event: 'egress_media_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, error: safeError(err) })
+            outcome = { saved: [], already: [], failed: 0, retry: media.urls.length, left: 0, cut: media.cut ?? 0, deleted: 0 }
+          }
+          text = framedResult(entry, answerOf.data, outcome)
+        }
       }
       const response = rpcResult(id, { content: [{ type: 'text', text }], ...(toolError ? { isError: true } : {}) })
-      const accountId = connectionOf(entry)
-      captureSources.set(response, { tool: name, ...(trust !== 'own' && accountId ? { accountId } : {}) })
+      captureSources.set(response, { tool: name, ...(accountId ? { accountId, ...(links !== undefined && !toolError ? { links } : {}) } : {}) })
       // Logged under the code it always had, so a server's failing tool still shows in the egress log.
       return done(toolError ? 'upstream_rejected' : 'ok', response)
     }

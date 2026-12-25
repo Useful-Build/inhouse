@@ -1,7 +1,7 @@
 // What a file chip or card says about a file: its size line, its icon, its kind in words and its type's colour.
 import { PPTX_TYPE } from '../../shared/files/preview'
 export const fileSize = (b: number) => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB'
-export const fileIcon = (n: string) => /\.(png|jpe?g|gif|webp|heic|svg)$/i.test(n) ? 'image' : /\.(csv|xlsx?|numbers)$/i.test(n) ? 'table_view' : /\.pdf$/i.test(n) ? 'picture_as_pdf' : /\.html?$/i.test(n) ? 'web_asset' : 'description'
+export const fileIcon = (n: string) => /\.(png|jpe?g|gif|webp|heic|svg)$/i.test(n) ? 'image' : /\.(mp4|webm)$/i.test(n) ? 'play_circle' : /\.(csv|xlsx?|numbers)$/i.test(n) ? 'table_view' : /\.pdf$/i.test(n) ? 'picture_as_pdf' : /\.html?$/i.test(n) ? 'web_asset' : 'description'
 
 const UNIT: Readonly<Record<string, number>> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }
 /** A Library size as the screen shows it ("2.4 KB") in bytes. Throws on one it can't read: the server writes every size. */
@@ -21,8 +21,9 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'Slides',
   'text/markdown': 'Markdown', 'application/json': 'JSON', 'text/plain': 'Text file',
+  'video/mp4': 'MP4 video', 'video/webm': 'WebM video',
 }
-/** A file's kind in words, for a file card: "HTML page", "Excel sheet", "PNG image", else its type ("ZIP file"), else "File". */
+/** A file's kind in words, for a file card: "HTML page", "Excel sheet", "PNG image", "MP4 video", else its type ("ZIP file"), else "File". */
 export function fileKind(name: string, contentType: string): string {
   const known = KIND_WORDS[contentType]
   if (known !== undefined) return known
@@ -55,7 +56,7 @@ const TONE: Readonly<Record<string, string>> = {
   PNG: GREY, JPG: GREY, ICS: GREY,
   CSV: 'bg-tag-green-tint text-tag-green-text', XLSX: 'bg-tag-green-tint text-tag-green-text',
   HTML: 'bg-tag-teal-tint text-tag-teal-text', SVG: GREY,
-  M4A: 'bg-tag-violet-tint text-tag-violet-text', MP4: 'bg-tag-teal-tint text-tag-teal-text',
+  M4A: 'bg-tag-violet-tint text-tag-violet-text', MP4: 'bg-tag-teal-tint text-tag-teal-text', WEBM: 'bg-tag-teal-tint text-tag-teal-text',
   ZIP: 'bg-tag-brown-tint text-tag-brown-text',
   PPTX: 'bg-tag-violet-tint text-tag-violet-text', DOCX: 'bg-brand-tint text-brand-text',
 }
@@ -64,8 +65,15 @@ export const typeTone = (type: string): string => TONE[type] ?? GREY
 
 const TYPE_ICON: Readonly<Record<string, string>> = {
   PDF: 'picture_as_pdf', CSV: 'table_view', XLSX: 'table_view', HTML: 'web_asset', PPTX: 'desktop_windows',
-  JSON: 'code', SQL: 'code', PY: 'code', ZIP: 'folder_open', ICS: 'schedule', M4A: 'volume_up', MP4: 'play_circle',
+  JSON: 'code', SQL: 'code', PY: 'code', ZIP: 'folder_open', ICS: 'schedule', M4A: 'volume_up', MP4: 'play_circle', WEBM: 'play_circle',
   PNG: 'image', JPG: 'image', WEBP: 'image', GIF: 'image', SVG: 'image',
 }
 /** A type's icon, by its Library type ("ZIP", "DOCX"): a document for Word, text and anything else. */
 export const typeIcon = (type: string): string => TYPE_ICON[type] ?? 'description'
+
+/**
+ * A Library file's picture, if it is one: its `src`, unless the file is a video or a recording, whose `src` is the
+ * file itself (the viewer plays it; a card or a row never loads it).
+ */
+export const pictureOf = (f: { src?: string; media?: 'audio' | 'video' }): string | undefined => (f.media ? undefined : f.src)
+

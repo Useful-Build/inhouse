@@ -135,6 +135,18 @@ describe('the fake write store across a restart (#619)', () => {
     expect(await issue(b)).not.toBe(token)
   })
 
+  test('a permission taken away before a restart is still missing from the next grant after it', async () => {
+    const kv = new MemStorage()
+    const a = await restart()
+    a.seam.attachFakeStorage(kv)
+    op(a, kv, { op: 'set', shopifyWrite: { withhold: ['write_products'] } })
+    const b = await restart()
+    b.seam.attachFakeStorage(kv)
+    const { scope } = (await (await b.seam.testUpstreamFetch(tokenRequest())).json()) as { scope: string }
+    expect(scope.split(',')).toEqual(expect.arrayContaining(['write_orders', 'read_products', 'write_merchant_managed_fulfillment_orders']))
+    expect(scope).not.toContain('write_products')
+  })
+
   test('the control: an unbound fresh instance (the old behavior) answers the saved token with a 401', async () => {
     const a = await restart()
     a.seam.attachFakeStorage(new MemStorage())
@@ -334,7 +346,7 @@ describe('kept state from other code (#687)', () => {
   })
 
   test('the version is stamped on every snapshot and is the same for every fake of this code', () => {
-    expect(writeStateVersion()).toMatch(/^2-[0-9a-f]{8}$/)
+    expect(writeStateVersion()).toMatch(/^4-[0-9a-f]{8}$/)
     expect(new FakeShopifyWriteUpstream().snapshot().version).toBe(writeStateVersion())
     expect(FakeShopifyWriteUpstream.versionSource()).toBe(FakeShopifyWriteUpstream.versionSource())
   })

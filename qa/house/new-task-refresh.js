@@ -1,6 +1,6 @@
 // A reload of New Task shows New Task's own frame (its title and the composer) from the first frames, never the
-// Library's page skeleton (#1912), and its title, line and composer sit at fixed gaps: title, 8px, line, 24px,
-// composer (#1907). A poll right after the reload names what each moment shows; judge the spacing from the stills too.
+// Library's page skeleton (#1912), and its title, line and composer sit at the board's fixed gaps on a computer: title,
+// 12px, line, 26px, composer. A poll right after the reload names what each moment shows; judge the spacing from the stills too.
 // qa-interval: 100
 const pg = await qa.open("__TARGET__/#/chats/new");
 await pg.setViewportSize({ width: 1440, height: 900 });
@@ -33,8 +33,8 @@ await qa.step("New Task opens with its title, line and composer", async () => {
   await qa.check("Its title shows", async () => await title.isVisible());
   const g = await gaps();
   qa.note(`gaps: ${JSON.stringify(g)}`);
-  await qa.check("Title to its line is 8px (±2)", async () => g?.titleToLine != null && Math.abs(g.titleToLine - 8) <= 2);
-  await qa.check("Line to the composer is 24px (±2)", async () => g?.lineToComposer != null && Math.abs(g.lineToComposer - 24) <= 2);
+  await qa.check("Title to its line is 12px (±2)", async () => g?.titleToLine != null && Math.abs(g.titleToLine - 12) <= 2);
+  await qa.check("Line to the composer is 26px (±2)", async () => g?.lineToComposer != null && Math.abs(g.lineToComposer - 26) <= 2);
 });
 
 await qa.step("Reload: the first frames are New Task's own, not the Library's", async () => {
@@ -54,6 +54,6 @@ await qa.step("Reload: the first frames are New Task's own, not the Library's", 
   await qa.hold(1000);
   const g = await gaps();
   qa.note(`gaps after reload: ${JSON.stringify(g)}`);
-  await qa.check("Same gaps after the reload", async () => g?.titleToLine != null && Math.abs(g.titleToLine - 8) <= 2 && Math.abs(g.lineToComposer - 24) <= 2);
+  await qa.check("Same gaps after the reload", async () => g?.titleToLine != null && Math.abs(g.titleToLine - 12) <= 2 && Math.abs(g.lineToComposer - 26) <= 2);
   await qa.check("Still on New Task", async () => (await pg.evaluate(() => location.hash)) === "#/chats/new");
 });

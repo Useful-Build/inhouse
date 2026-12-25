@@ -17,7 +17,7 @@ export const OTHER = 'm_ob_other'
 
 /**
  * One connection in the brand's copy (`tool_connections`), so the routes ask the hub for its write tools at all
- * (db/tool-connections.ts `anyToolConnection`); the write tools themselves come from the fake hub answer. `null`
+ * (db/tool-connections.ts `connectionRevs`); the write tools themselves come from the fake hub answer. `null`
  * empties the copy.
  */
 export async function copiedConnection(db: D1Database, accountId: string | null): Promise<void> {
@@ -86,7 +86,7 @@ export const unreleasedUses = async (db: D1Database, actionId: string) =>
   (await db.prepare('SELECT * FROM permission_uses WHERE action_id = ? AND released_at_ms IS NULL').bind(actionId).all<{ id: string; grant_id: string; action_rev: number; units: number }>()).results
 
 /** How the fake hub answers one call. `hang`: never, until the test releases it. */
-export type HubMode = 'ok' | 'no' | 'unknown' | 'throw' | 'bad' | 'hang' | 'not_data'
+export type HubMode = 'ok' | 'no' | 'unknown' | 'throw' | 'bad' | 'hang' | 'not_data' | 'no_scope' | 'part'
 
 export interface Call { req: WriteRequest; violation: string | null }
 
@@ -94,6 +94,9 @@ export interface Call { req: WriteRequest; violation: string | null }
  * A fake WriteGateway. Every call is recorded (the effect at the tool), and at call time it reads the row and records
  * a violation when the call didn't follow a winning claim at this attempt, or a grant-backed call has no live use.
  */
+/** A hold that took on only part of its order, and the permission that hid the rest. */
+export const PART_HELD: WriteResult = { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: part held; holds 501; missing write_third_party_fulfillment_orders' }, sent: 'unknown' }
+
 export function fakeHub(db: D1Database, next: () => HubMode, onCall?: () => void) {
   const calls: Call[] = []
   const hanging: ((r: WriteResult) => void)[] = []
@@ -113,6 +116,8 @@ export function fakeHub(db: D1Database, next: () => HubMode, onCall?: () => void
       switch (mode) {
         case 'ok': return { ok: true, value: { ref: 'vip' } }
         case 'no': return { ok: false, error: { code: 'upstream_rejected', message: 'refused' }, sent: 'no' }
+        case 'no_scope': return { ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing write_products' }, sent: 'no' }
+        case 'part': return PART_HELD
         case 'unknown': return { ok: false, error: { code: 'upstream_unavailable', message: 'unclear' }, sent: 'unknown' }
         case 'throw': throw new Error('binding broke')
         case 'bad': return { ok: true, value: { nope: 1 } } as unknown as WriteResult
@@ -137,8 +142,8 @@ export const notices = (): { list: OutboxNotice[]; notify: (n: OutboxNotice) => 
  * paused. For tests outside the outbox (the egress's) that need a real send without naming the dispatcher (the
  * egress's import boundary).
  */
-export async function sendNow(db: D1Database, actionId: string, nowMs: number, o: { result?: string; isError?: true } = {}) {
-  const hub = fakeHub(db, () => 'ok')
+export async function sendNow(db: D1Database, actionId: string, nowMs: number, o: { result?: string; isError?: true; mode?: HubMode } = {}) {
+  const hub = fakeHub(db, () => o.mode ?? 'ok')
   const gateway: WriteGateway = {
     async runAction(req) {
       const a = await hub.gateway.runAction(req)

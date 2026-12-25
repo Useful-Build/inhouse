@@ -58,8 +58,10 @@ describe('the mock: asking first and Always allow', () => {
       await a.answerAction(WHOLESALE, card.rev, 'once')
       await a.pause()
       await vi.advanceTimersByTimeAsync(0)
-      expect(await a.action(WHOLESALE)).toMatchObject({ state: 'sent' })
-      expect(heard).toEqual([])
+      const sent = await a.action(WHOLESALE)
+      expect(sent).toMatchObject({ state: 'sent' })
+      // Only its going out is heard (as action.updated): the pause sends nothing back.
+      expect(heard).toEqual([{ actionId: WHOLESALE, rev: sent.rev }])
       expect(a.listNotifications().some(n => n.text === 'Approval sent back')).toBe(false)
       const other = 'ac_demoOpsAlertsPost00000'
       const waiting = await a.action(other)
@@ -194,8 +196,12 @@ describe('the mock: asking first and Always allow', () => {
       }
       expect((await steps('returns')).title).toBe('Drafted a fix for 11 returns are not restocked')
       expect((await steps('payout')).title).toBe('Drafted a fix for Amazon paid out $1,240 less than expected')
+      expect((await steps('stuck')).title).toMatch(/^Drafted a fix for /)
       await unlist(a)
-      expect((await steps('payout')).title).toBe('Morning check')
+      expect((await steps('stuck')).title).toBe('Morning check')
+      // The payout check found this one, and its own steps aren't recorded: never the morning check's.
+      expect((await steps('payout')).title).toBe('Drafted a fix for Amazon paid out $1,240 less than expected')
+      expect(a.read().problems.find(p => p.id === 'payout')).not.toHaveProperty('runChatId')
     })
   })
 })

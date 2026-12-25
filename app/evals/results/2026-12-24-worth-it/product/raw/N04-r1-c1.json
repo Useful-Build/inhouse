@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! It's gone 2 a.m. your time, so no wonder you're tired. If anything from t",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5288,
+   "cacheReadTokens": 20992,
+   "outputTokens": 96,
+   "cacheCreation1hTokens": 5288
+  },
+  "turnId": "t_SwCyg2bILx2qFKlWBx7BVA",
+  "askedAs": "eval-51514312244-1-n04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5288,
+   "cacheReadTokens": 20992,
+   "outputTokens": 96,
+   "cacheCreation1hTokens": 5288
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! It's gone 2 a.m. your time, so no wonder you're tired. If anything from t",
+  "toolCalls": []
+ }
+}

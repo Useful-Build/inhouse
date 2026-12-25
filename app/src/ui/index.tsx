@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { Slot } from 'radix-ui'
 import { cn } from '@/lib/utils'
 import { Avatar as UiAvatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button as UiButton } from '@/components/ui/button'
@@ -17,6 +18,7 @@ import { useAgentData, useAgentState, useUi } from '../state/store'
 import { Icon as BaseIcon } from '@/components/ui/icon'
 import { ICON_NAMES, type IconName } from './icon-manifest'
 import { logoSrc } from './logo'
+import { RELAY } from './relay'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'
 import { claimTrigger, keepForToast, restoreFocus } from './dialogs'
@@ -36,16 +38,18 @@ export function Icon({ name, ...rest }: Omit<ComponentProps<typeof BaseIcon>, 'n
   return <BaseIcon name={known ? name : 'circle'} {...rest} />
 }
 
-type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
+type BtnVariant = 'primary' | 'secondary' | 'outline' | 'surface' | 'inverse' | 'toast' | 'soft' | 'ghost' | 'link' | 'quiet' | 'destructive'
 // `null` is an app-only look: the ui-base Button adds no variant classes, and APP_BTN supplies them.
 const BTN_VARIANT = {
-  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
+  primary: 'default', secondary: 'secondary', outline: 'outline', surface: null, inverse: null, toast: null, soft: 'soft', ghost: 'ghost', link: 'link', quiet: null, destructive: null,
 } as const
 const APP_BTN: Partial<Record<BtnVariant, string>> = {
   // A card-coloured button with no border, for a tinted or dark strip (a banner, the status pill).
   surface: 'bg-card text-foreground hover:bg-accent',
-  // On the dark toast and a selection bar: a faint light fill. Disabled, the text fades (the button never dims as a whole).
+  // On a selection bar: a faint light fill. Disabled, the text fades (the button never dims as a whole).
   inverse: 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25 disabled:text-primary-foreground/55',
+  // The toast's Undo: the inverse fill, round so it sits inside the pill (its 6px inset keeps the corners concentric).
+  toast: 'rounded-full bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25',
   // The app's own red, so the text on it reads in dark too (--app-destructive-solid and --app-on-destructive).
   destructive: 'bg-destructive-solid text-on-destructive hover:bg-destructive-solid/90',
   // A back link or other quiet text link. A link is text: no box.
@@ -60,7 +64,7 @@ const NO_DISABLED_FADE = 'disabled:opacity-100'
  * A button. Sizes: `sm` 28px (a small action in a row), `default` 32px (actions on a card or in a list row), `lg` 38px (a page or
  * window's main actions, next to fields), `xs` 22px pill (Pause and Resume in the status pill), `icon-sm` 28px square.
  * Pick a size; don't set a height, radius or padding on the call. `surface` is a borderless card-coloured button for a
- * tinted strip; `inverse` is for the dark toast, `quiet` for a back link.
+ * tinted strip; `inverse` is for a selection bar, `toast` the toast's Undo, `quiet` for a back link.
  */
 export function Button({ variant = 'primary', size, className, type = 'button', ...rest }: ComponentProps<'button'> & {
   variant?: BtnVariant; size?: 'default' | 'sm' | 'lg' | 'xs' | 'icon-sm'
@@ -75,11 +79,8 @@ const CHROME = 'flex-none text-foreground-3 hover:bg-foreground/5 hover:text-for
 const ACTION = 'rounded-md hover:bg-fill-hover aria-expanded:bg-fill-hover'
 // A card's own menu button: a circular resting border and fill so it reads as a button, a stronger fill on hover and while open.
 const CARD = 'rounded-full border border-border bg-card shadow-xs hover:bg-fill-hover aria-expanded:bg-fill-hover'
-// A window's or the side panel's own actions: a soft key with a hairline edge and a faint lift, so a header's few
-// actions read as buttons beside a title, not loose glyphs.
-const KEY = 'rounded-lg border border-input bg-card text-foreground-2 shadow-xs hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground'
-// On the dark toast: light glyph, a faint light fill on hover (the inverse Button's fill).
-const INVERSE = 'text-primary-foreground/70 hover:bg-primary-foreground/15 hover:text-primary-foreground'
+// On the ink toast: light glyph, round like the pill, a faint light fill on hover (the toast Button's fill).
+const INVERSE = 'rounded-full text-primary-foreground/70 hover:bg-primary-foreground/15 hover:text-primary-foreground'
 
 /**
  * An icon-only button. `label` is its accessible name and its tooltip. `size` is the glyph's size in px; `box` is the button's own size step (`icon` 32px, `icon-sm` 28px, `icon-lg`).
@@ -90,8 +91,8 @@ export function IconButton({ icon, label, tip = label, tipSide, size = 20, box =
   /** The tooltip's text when it says more or less than the name (the action a toggle will do, a short word for a long
    * name). `false` for no tooltip: a glyph that says it all (Close, Dismiss, a "..." menu), where a label would only cover the page. */
   tip?: string | false
-  /** `chrome` for the app's frame: the top bar and the sidebar header. `action` for the small actions under a message (with `box="icon-sm"`). `card` for a card's own menu button. `key` for a header's own actions (the side panel). `inverse` on the dark toast. */
-  variant?: 'ghost' | 'chrome' | 'action' | 'card' | 'key' | 'inverse'
+  /** `chrome` for the app's frame: the top bar and the sidebar header. `action` for the small actions under a message (with `box="icon-sm"`). `card` for a card's own menu button. `inverse` on the dark toast. */
+  variant?: 'ghost' | 'chrome' | 'action' | 'card' | 'inverse'
   /** The filled glyph (a picked rating). */
   filled?: boolean
   /** Where the tooltip opens (`right` in the collapsed sidebar). */
@@ -102,7 +103,7 @@ export function IconButton({ icon, label, tip = label, tipSide, size = 20, box =
   const phone = useUi(s => s.phone)
   const button = (
     <UiButton type="button" variant={variant === 'chrome' || variant === 'inverse' ? null : 'ghost'} size={box} aria-label={label} aria-keyshortcuts={shortcut?.aria}
-      className={cn(variant === 'chrome' && CHROME, variant === 'action' && ACTION, variant === 'card' && CARD, variant === 'key' && KEY, variant === 'inverse' && INVERSE, variant === 'action' && phone && TAP_Y, NO_DISABLED_FADE, className)} {...rest}>
+      className={cn(variant === 'chrome' && CHROME, variant === 'action' && ACTION, variant === 'card' && CARD, variant === 'inverse' && INVERSE, variant === 'action' && phone && TAP_Y, NO_DISABLED_FADE, className)} {...rest}>
       <Icon name={icon} size={size} fill={filled} />
     </UiButton>
   )
@@ -280,13 +281,13 @@ export function ChoiceChips<T extends string>({ value, options, onChange, label,
 
 /** Tool mark: official where public/logos/SOURCES.md says so, else a stand-in. Decorative: the name is always next to it. Only on a LogoTile. */
 function Logo({ k, size }: { k: string; size: number }) {
-  return <img src={logoSrc(k)} alt="" className="flex-none object-contain" style={{ width: size, height: size }} />
+  return <img src={logoSrc(k)} alt="" draggable={false} className="flex-none object-contain" style={{ width: size, height: size }} />
 }
 
 const logoTileVariants = cva('flex flex-none items-center justify-center border', {
   variants: {
-    /** xs 18px (a logo in a line of text), sm 22px (a menu row, a card's label line), md 32px (a setup row), lg 46px (a tool row), xl 64px (a tool page). */
-    size: { xs: 'size-4.5 rounded-xs', sm: 'size-5.5 rounded-sm', md: 'size-8 rounded-md', lg: 'size-11.5 rounded-xl', xl: 'size-16 rounded-2xl' },
+    /** meta 16px (an approval card's meta line, a run report's drafted approval), xs 18px (a logo in a line of text), sm 22px (a menu row, a card's label line), pick 22px with a 13px mark (New Task's idea cards), stack 24px (the opening composer's stack of tools), row 26px (Today's checking card), md 32px (a setup row), source 36px (a Today card's back), lg 46px (a tool row), xl 64px (a tool page). */
+    size: { meta: 'size-4 rounded-xs', xs: 'size-4.5 rounded-xs', sm: 'size-5.5 rounded-sm', pick: 'size-5.5 rounded-sm', stack: 'size-6 rounded-sm', row: 'size-6.5 rounded-scene-tile', md: 'size-8 rounded-md', source: 'size-9 rounded-lg', lg: 'size-11.5 rounded-xl', xl: 'size-16 rounded-2xl' },
     /** A round tile (the composer's stack of tools). */
     round: { true: 'rounded-full', false: '' },
     /** `logo` holds a mark; `count` is the "+N" after a stack of them (the composer's tools), at the same size. */
@@ -294,7 +295,7 @@ const logoTileVariants = cva('flex flex-none items-center justify-center border'
   },
   defaultVariants: { size: 'lg', round: false, tone: 'logo' },
 })
-const LOGO_SIZE = { xs: 12, sm: 14, md: 16, lg: 22, xl: 30 } as const
+const LOGO_SIZE = { meta: 12, xs: 12, sm: 14, pick: 13, stack: 16, row: 16, md: 16, source: 20, lg: 22, xl: 30 } as const
 
 /**
  * Light tile holding a logo. Every logo sits on one, at any size (an 18px chip in a line of text up to the 64px tile),
@@ -312,6 +313,25 @@ export function LogoTile({ k, size, round, className }: { k: string; className?:
 /** "+N" more logos after a stack of round `LogoTile`s, on a round tile of the same `size`. Decorative: the stack's label says it. */
 export function LogoCount({ n, size, className, ...rest }: Omit<ComponentProps<'span'>, 'children'> & { n: number; size: VariantProps<typeof logoTileVariants>['size'] }) {
   return <span aria-hidden="true" {...rest} className={cn(logoTileVariants({ size, round: true, tone: 'count' }), className)}>+{n}</span>
+}
+
+const cardFaceVariants = cva('bg-card text-card-foreground', {
+  variants: {
+    /** `today-slab`: Today's ring cards and New Task's cards, a lit top edge fading into the card colour over a deep shadow. */
+    variant: { 'today-slab': 'bg-slab' },
+    /** Lifted off the page (a card under the pointer or being dragged): a deeper shadow and a brighter edge. */
+    lifted: { false: 'shadow-slab', true: 'shadow-slab-lift' },
+  },
+  defaultVariants: { variant: 'today-slab', lifted: false },
+})
+
+/**
+ * A card's face: its fill and shadow only. The card sets its own size, radius, padding and layout. `asChild` puts the face
+ * on the one child (a card that is itself a button), so its shadow sits on the element that clips the card's corners.
+ */
+export function CardFace({ variant, lifted, asChild = false, className, ...rest }: ComponentProps<'div'> & VariantProps<typeof cardFaceVariants> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : 'div'
+  return <Comp data-card-face={variant ?? 'today-slab'} className={cn(cardFaceVariants({ variant, lifted }), className)} {...rest} />
 }
 
 /** A small round dot. Color it with a token class (`className="bg-warning"`). */
@@ -367,12 +387,14 @@ export function GooDefs() {
   )
 }
 
-/** The Inhouse mark: it signs the agent's work. `className` recolors it (`text-current` takes its parent's color). */
-export function InhouseMark({ size = 18, className }: { size?: number; className?: string }) {
+/**
+ * The Inhouse mark: it signs the agent's work. `className` recolors it (`text-current` takes its parent's color).
+ * `landing` marks the sidebar's own, where the startup logo lands (shell/Handoff.tsx).
+ */
+export function InhouseMark({ size = 18, className, landing }: { size?: number; className?: string; landing?: boolean }) {
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" className={cn('flex-none text-foreground', className)}>
-      <path d="M4 4H11V21H28V28H4Z" fill="currentColor" />
-      <path d="M14 4H28V18H21V11H14Z" fill="currentColor" />
+    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true" data-mark-landing={landing} className={cn('flex-none text-foreground', className)}>
+      <path d={RELAY.head + RELAY.arm + RELAY.foot} fill="currentColor" />
     </svg>
   )
 }
@@ -394,7 +416,8 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
     /**
      * sm 420px (a question, a short notice, set lower on the screen), connect 460px (connecting a tool), md 600px (Help),
      * lg 960px (the file viewer), steps 960 by 620px (the connect window's steps), wide 960px set lower for a short window
-     * (the review window), xl 1120px (the trace).
+     * (the review window), xl 1120px (the trace), fill the whole screen with no frame of its own (the media viewer, which
+     * draws its own ground).
      */
     size: {
       sm: 'top-window-sm max-h-window-max w-window-sm',
@@ -404,13 +427,15 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
       steps: 'top-window-lg h-window-steps max-h-window-max-lg w-window-lg',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',
+      fill: 'inset-0 translate-x-0 rounded-none border-0 bg-transparent shadow-none',
     },
-    /** Where it stacks: `window` for most, `trace` over a window, `confirm` over every window and sheet. */
-    layer: { window: 'z-window', trace: 'z-trace', confirm: 'z-confirm' },
+    /** Where it stacks (the one order in index.css): `window` for most, `trace` over a window, `viewer` over the
+     * sheet or window the media viewer was enlarged from, `confirm` over everything it can be opened from. */
+    layer: { window: 'z-window', trace: 'z-trace', viewer: 'z-viewer', confirm: 'z-confirm' },
   },
   defaultVariants: { size: 'md', layer: 'window' },
 })
-const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', confirm: 'z-confirm-scrim' } as const
+const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', viewer: 'z-viewer-scrim', confirm: 'z-confirm-scrim' } as const
 
 /**
  * Centered window with scrim (trace, team, files), on the shadcn Dialog: focus stays inside, Escape and a click on the

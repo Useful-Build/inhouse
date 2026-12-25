@@ -1,33 +1,8 @@
 {
-  "fieldGuide": {
-    "sev": "dot color: #b23c22 = urgent (red), #b97a14 = soon (amber)",
-    "cost": "money figure shown on the card",
-    "costNote": "label for the figure",
-    "next": "suggested next step",
-    "found": "the finding as [text, sourceNumber] pairs; sourceNumber links to sources[].n",
-    "draftedAt": "when the agent made the problem's draft or finding, like \"0d 06:08\": what Approvals sorts by",
-    "draft": "the change the agent asks you to approve (a finding has none: its suggestion is `next`)",
-    "draft.money / draft.customer": "sensitive: card shows Review, never one-tap Approve",
-    "draft.rev": "reversible: a change that can be put back later",
-    "draft.cta": "label of the approve button",
-    "draft.approver / draft.ask": "usual approver note and the ask-them action",
-    "draft.memory": "team-memory note shown on the draft",
-    "done": "Run: what your Inhouse agent did by itself (present = handled in Run), as { text, times }: each {key:time} or {key:weekday} in text is times[key], a sample time like \"0d 06:04\"; times.at is when it did it",
-    "wait": "what waits for a person",
-    "partial": "Run: your Inhouse agent did part (done) and the rest waits (wait)",
-    "draft.runTitle / runLines / doneNote": "Run version of a partial draft (doneNote as { text, times }, like done)",
-    "doneText": "confirmation text after approval",
-    "runDoneText": "confirmation text in Run for a partial draft",
-    "facts": "up to 3 facts for the review panel's strip: label, value, note, source (a sources[].n), tone \"bad\" for the bad news; shortLabel and shortNote are the phone's wording",
-    "draft.kind / summary": "what the draft is (\"Slack post\") and one sentence for the Today card's draft sheet",
-    "draft.amount": "the money approving it moves: { money, direction: spend | claim }, shown as \"Spends $9,600\" or \"Claims $1,240\"",
-    "draft.destination / to": "a short name for where it goes (the panel's progress line), and who the document goes to (its From and To)",
-    "draft.items": "a draft with several lines, as { name, qty, each }: the panel draws them as a table"
-  },
   "problems": [
     {
       "id": "oversell",
-      "draftedAt": "0d 06:07",
+      "draftedAt": "0d 07:31",
       "sev": "#b23c22",
       "area": "Orders",
       "title": "Trail Shell Jacket (M, Olive) is oversold by 5",
@@ -38,7 +13,12 @@
       ],
       "cost": { "minor": 119000, "currency": "USD" },
       "costNote": "in orders at risk",
-      "next": "pause the Olive M variant on Shopify, then tell the 5 customers about the delay",
+      "headline": { "figure": "5", "words": "units short" },
+      "leaveOut": {"kind": "oversold", "skus": ["TSJ-M-OLV"]},
+      "rule": "any variant with more open orders than stock to ship them.",
+      "due": "Started 2 days ago",
+      "next": "Stop overselling the Olive M variant, then tag the 5 orders that can't ship",
+      "question": "How did the Olive M Trail Shell Jacket oversell, and what do I tell the 5 customers?",
       "review": "Customers involved",
       "doneText": "Nothing done yet",
       "found": [
@@ -60,13 +40,13 @@
           "n": "1",
           "logo": "shopify",
           "name": "Shopify",
-          "text": "Open orders, read 6:00 AM"
+          "text": "Open orders, read 7:30 AM"
         },
         {
           "n": "2",
           "logo": "shipbob",
           "name": "ShipBob",
-          "text": "Inventory by warehouse, read 6:00 AM"
+          "text": "Inventory by warehouse, read 7:30 AM"
         }
       ],
       "facts": [
@@ -91,24 +71,30 @@
         }
       ],
       "draft": {
-        "title": "Pause the Olive M variant on Shopify, then tell the 5 customers about the delay",
+        "title": "Stop overselling the Olive M variant, then tag the 5 orders that can't ship",
         "lines": [],
         "cta": "Approve"
       }
     },
     {
       "id": "stock",
-      "draftedAt": "0d 06:08",
+      "draftedAt": "0d 07:32",
       "sev": "#b97a14",
       "area": "Stock",
       "title": "Ridge 30L Pack runs out in 9 days",
       "sub": "190 left, selling 21 a day. Kestrel needs 14 days to deliver.",
       "logos": [
-        "shopify"
+        "shopify",
+        "shipbob"
       ],
       "cost": { "minor": 840000, "currency": "USD" },
       "costNote": "in sales at risk",
-      "next": "reorder 600 from Kestrel Supply today",
+      "headline": { "figure": "9", "words": "days of stock left" },
+      "leaveOut": {"kind": "low-stock", "skus": ["RP-30"]},
+      "rule": "a variant with 14 days of stock or less at the last 14 days' pace.",
+      "due": "Started 3 days ago",
+      "next": "Reorder 600 from Kestrel Supply today",
+      "question": "How many Ridge 30L Packs should I reorder to cover the wait?",
       "doneText": "Nothing done yet",
       "found": [
         [
@@ -137,9 +123,9 @@
         },
         {
           "n": "2",
-          "icon": "table_view",
-          "name": "PO sheet",
-          "text": "Kestrel lead time, from 6 past orders"
+          "logo": "shipbob",
+          "name": "ShipBob",
+          "text": "Receiving log, last 6 Kestrel orders"
         },
         {
           "n": "3",
@@ -182,6 +168,7 @@
     },
     {
       "id": "payout",
+      "foundBy": "Amazon payout check",
       "draftedAt": "0d 06:06",
       "sev": "#b23c22",
       "area": "Money",
@@ -193,7 +180,10 @@
       ],
       "cost": { "minor": 124000, "currency": "USD" },
       "costNote": "missing from the payout",
-      "next": "ask Dana to open a reimbursement case for 18 orders",
+      "rule": "a marketplace payout more than 2% under what its orders add up to.",
+      "due": "Started 1 day ago",
+      "next": "Ask Dana to open a reimbursement case for 18 orders",
+      "question": "Why did Amazon pay out $1,240 less than expected?",
       "review": "18 orders to check",
       "doneText": "Posted to #ops-alerts for Dana",
       "found": [
@@ -270,15 +260,21 @@
     },
     {
       "id": "po",
-      "draftedAt": "0d 06:07",
+      "draftedAt": "0d 07:31",
       "sev": "#b97a14",
       "area": "Stock",
       "title": "PO-1187 from Kestrel is 6 days late",
       "sub": "420 Summit Fleece, promised for Nov 10.",
-      "logos": [],
+      "logos": [
+        "shipbob",
+        "shopify"
+      ],
       "cost": { "minor": 510000, "currency": "USD" },
       "costNote": "of stock on order",
-      "next": "ask Kestrel for a new ship date",
+      "rule": "a purchase order past the delivery date the supplier promised.",
+      "due": "Waiting 6 days",
+      "next": "Ask Kestrel for a new ship date",
+      "question": "What should I ask Kestrel about PO-1187, and which orders does it hold up?",
       "doneText": "Nothing done yet",
       "found": [
         [
@@ -286,7 +282,7 @@
           "1"
         ],
         [
-          ". Kestrel hasn't sent a shipping notice since Nov 3",
+          ". ShipBob has received none of it, and the order was last updated on Nov 3",
           "2"
         ],
         [
@@ -301,21 +297,21 @@
       "sources": [
         {
           "n": "1",
-          "icon": "table_view",
-          "name": "PO sheet",
-          "text": "PO-1187, row 22"
+          "logo": "shipbob",
+          "name": "ShipBob",
+          "text": "Receiving order for PO-1187, due Nov 10"
         },
         {
           "n": "2",
-          "icon": "mail",
-          "name": "Email",
-          "text": "Last Kestrel email, Nov 3"
+          "logo": "shipbob",
+          "name": "ShipBob",
+          "text": "Receiving log, last update Nov 3"
         },
         {
           "n": "3",
           "logo": "shopify",
           "name": "Shopify",
-          "text": "Inventory, read 6:00 AM"
+          "text": "Inventory, read 7:30 AM"
         }
       ],
       "facts": [
@@ -326,10 +322,9 @@
           "source": "1"
         },
         {
-          "label": "Last word",
+          "label": "Last update",
           "value": "Nov 3",
-          "note": "no shipping notice since",
-          "shortNote": "no notice since",
+          "note": "nothing received yet",
           "source": "2"
         },
         {
@@ -359,7 +354,11 @@
       ],
       "cost": { "minor": 103000, "currency": "USD" },
       "costNote": "of stock you can't sell",
-      "next": "restock the 11 units on Shopify",
+      "headline": { "figure": "11", "words": "items to restock" },
+      "leaveOut": {"kind": "returns-not-restocked", "skus": []},
+      "rule": "returns received and closed whose items weren't restocked within 2 days.",
+      "due": "Waiting 5 days",
+      "next": "Restock the 11 units on Shopify",
       "isDraft": true,
       "done": { "text": "Restocked 11 units at {at:time}", "times": { "at": "0d 06:10" } },
       "doneText": "11 units restocked on Shopify",
@@ -428,7 +427,10 @@
       ],
       "cost": { "minor": 31200, "currency": "USD" },
       "costNote": "order value",
-      "next": "ask the team to chase ShipBob",
+      "leaveOut": {"kind": "late-orders", "skus": []},
+      "rule": "paid, not shipped, not cancelled and placed more than 3 days ago.",
+      "due": "Waiting 4 days",
+      "next": "Ask the team to chase ShipBob",
       "isDraft": true,
       "doneText": "Posted to #ops-alerts about #4821",
       "found": [

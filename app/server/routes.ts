@@ -23,7 +23,7 @@ import { getFile, getFilePreview, listChatFiles, uploadAttachment } from './api/
 import { transcribeDictation } from './api/dictation.ts'
 import { getUsage } from './usage/api.ts'
 import { forgetBrandMemory, forgetPersonalMemory, listMemory } from './api/memory.ts'
-import { approveBrandMemory, listWaitingMemory } from './api/memory-approvals.ts'
+import { approveBrandMemory, listWaitingMemory, readProposal } from './api/memory-approvals.ts'
 import { drainState, startDrain, undrain } from './ops/drain.ts'
 // P4 W2 (p4-w2.md section 9): the Routines page's routes.
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from './api/skills.ts'
@@ -36,7 +36,9 @@ import { reviveTask } from './ops/revive.ts'
 import { listActivity } from './api/activity.ts'
 import { listNotifications, markNotificationsRead } from './api/bell.ts'
 // P4 W3: Today (rows 57 and 58).
-import { getToday, putAside } from './api/today.ts'
+import { getResults } from './api/results.ts'
+import { getToday, putAside, startFix } from './api/today.ts'
+import { addCheckRule, listCheckRules, removeCheckRule } from './api/check-rules.ts'
 // P4 W5: the Library (rows 62 to 66).
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './api/library.ts'
 // P8a F2: Shopify's privacy webhooks (rows 91 to 93, `webhookRoutes`) and the runbook's close (row 94).
@@ -71,6 +73,9 @@ import { toolsAccounts } from './api/tools-accounts.ts'
 import { storesOf } from './db/handler-kit.ts'
 // P5 (p5-w4 section 10): the notice channel list.
 import { availableNotifyChannels, listNotifyChannels, putNotifyChannels } from './notify-slack/routes.ts'
+// Inhouse in Slack (rows 182 to 187), and Slack's own signed requests (rows 180 and 181, `webhookRoutes`).
+import { finishSlackLink, getSlack, listSlackChannels, putSlack, removeSlackLink, startSlackLink } from './slack/routes.ts'
+import { slackActions, slackEvents } from './slack/webhooks.ts'
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
@@ -200,7 +205,7 @@ export const routes: readonly Route[] = [
   /* 42 */ { method: 'GET', pattern: '/api/usage', handler: getUsage },
   /* 43 */ { method: 'GET', pattern: '/api/memory', handler: listMemory },
   /* 44 */ { method: 'PUT', pattern: '/api/memory/personal/:id/forgotten', handler: forgetPersonalMemory, changes: ['memory'] },
-  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory'] },
+  /* 45 */ { method: 'PUT', pattern: '/api/memory/brand/:id/forgotten', handler: forgetBrandMemory, changes: ['memory', 'notifications'] },
   /* 46 */ { method: 'POST', pattern: '/api/ops/drain', handler: startDrain, changes: [] },
   /* 47 */ { method: 'GET', pattern: '/api/ops/drain', handler: drainState },
   /* 50 */ { method: 'DELETE', pattern: '/api/ops/drain', handler: undrain, changes: [] }, // the test build's undrain (404 elsewhere), after 47 so the sweep's DELETE follows its POST
@@ -216,6 +221,14 @@ export const routes: readonly Route[] = [
   // P4 W3 (p4-w3.md section 5): Today.
   /* 57 */ { method: 'GET', pattern: '/api/today', handler: getToday },
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', handler: putAside, changes: ['problems'] },
+  // Row 179: a fix of a card's problem, in a task of the caller's own.
+  /* 179 */ { method: 'POST', pattern: '/api/today/:id/fix', handler: startFix, changes: ['problems', 'chat'] },
+  // Row 190: what was found, approved, done and held, counted from the records.
+  /* 190 */ { method: 'GET', pattern: '/api/results', handler: getResults },
+  // Rows 191 to 193: the team's rules for the store check.
+  /* 191 */ { method: 'GET', pattern: '/api/today/rules', handler: listCheckRules },
+  /* 192 */ { method: 'POST', pattern: '/api/today/rules', handler: addCheckRule, changes: ['activity'] },
+  /* 193 */ { method: 'DELETE', pattern: '/api/today/rules/:id', handler: removeCheckRule, changes: ['activity'] },
   // P4 W5 (p4-w5.md section 3): the Library.
   /* 62 */ { method: 'GET', pattern: '/api/library', handler: listLibrary },
   /* 63 */ { method: 'POST', pattern: '/api/library/uploads', handler: uploadLibraryFile, changes: ['library', 'activity'] },
@@ -245,12 +258,21 @@ export const routes: readonly Route[] = [
   /* 73 */ { method: 'GET', pattern: '/api/notify/channels', handler: listNotifyChannels },
   /* 74 */ { method: 'GET', pattern: '/api/notify/channels/available', handler: availableNotifyChannels },
   /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', handler: putNotifyChannels, changes: ['channels', 'permissions'] },
+  // Inhouse in Slack: its state, an Admin's choice, the channels to pick from, and a person linking their own Slack account.
+  /* 182 */ { method: 'GET', pattern: '/api/slack', handler: getSlack },
+  /* 183 */ { method: 'PUT', pattern: '/api/slack', handler: putSlack, changes: ['tools'] },
+  /* 184 */ { method: 'GET', pattern: '/api/slack/channels', handler: listSlackChannels },
+  /* 185 */ { method: 'POST', pattern: '/api/slack/link', handler: startSlackLink, changes: [] },
+  /* 186 */ { method: 'GET', pattern: '/api/slack/link/callback', handler: finishSlackLink },
+  /* 187 */ { method: 'DELETE', pattern: '/api/slack/link', handler: removeSlackLink, changes: [] },
   // P5 W5: the test build's test-fakes hook (404 elsewhere), for the connector API specs.
   /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', handler: testFakes, changes: [] },
   // P6a: rows 77 to 85 (rows 68 to 76 are P5's; P6a holds 77 to 85 and 87 to 89; 86 is main's routine runs). W2's 77 and 78 (wired): the waiting team facts and
   // their approve or reject.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', handler: listWaitingMemory },
-  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory'] },
+  /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', handler: approveBrandMemory, changes: ['memory', 'notifications'] },
+  // How one proposal stands, for its card in the chat that made it.
+  /* 188 */ { method: 'GET', pattern: '/api/memory/brand/:id/proposals/:rev', handler: readProposal },
   // W3: the skills list.
   /* 79 */ { method: 'GET', pattern: '/api/skills', handler: listSkills },
   // Brand skills (master plan standing decision 6): a skill's instructions, and deleting a brand skill.
@@ -314,23 +336,25 @@ export const routes: readonly Route[] = [
 export interface WebhookRoute { readonly method: 'POST'; readonly pattern: string; readonly handler: WebhookHandler }
 
 /**
- * The closed list of routes outside sign-in (P2 plan, "Routes"): Shopify's privacy webhooks (P8a F2), authenticated by
- * Shopify's HMAC. Each has a `webhook` row in access-matrix.ts, which `checkAccess` refuses to every principal, so
+ * The closed list of routes outside sign-in: Shopify's privacy webhooks, authenticated by Shopify's HMAC, and Slack's
+ * events and clicks, authenticated by Slack's signature and its age (slack/signature.ts). Each has a `webhook` row in access-matrix.ts, which `checkAccess` refuses to every principal, so
  * api.ts never serves one.
  */
 export const webhookRoutes: readonly WebhookRoute[] = [
   /* 91 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', handler: customersDataRequest },
   /* 92 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', handler: customersRedact },
   /* 93 */ { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', handler: shopRedact },
+  /* 180 */ { method: 'POST', pattern: '/api/webhooks/slack/events', handler: slackEvents },
+  /* 181 */ { method: 'POST', pattern: '/api/webhooks/slack/actions', handler: slackActions },
 ]
 
 /** A route outside sign-in that isn't a webhook (route 170): served by server/index.ts before sign-in, from static config only. */
 export interface PublicRoute { readonly method: 'GET'; readonly pattern: string; readonly handler: (c: PublicContext) => Promise<Response> }
 
 /**
- * Stage 1 M4-O1b: the public Client ID Metadata Document (N40), the one route outside sign-in besides Shopify's webhooks.
+ * Stage 1 M4-O1b: the public Client ID Metadata Document (N40), the one route outside sign-in besides the webhooks.
  * Its row is a `webhook`-class row (access-matrix.ts: refused to every principal, so api.ts never serves it); it isn't
- * under /api/*, so the Worker config's `assets.run_worker_first` reaches it through its dotted-path pattern.
+ * under /api/*, and reaches the Worker as a path no static file has.
  */
 export const publicRoutes: readonly PublicRoute[] = [
   /* 170 */ { method: 'GET', pattern: '/oauth/client.json', handler: getClientId },

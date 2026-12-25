@@ -4,7 +4,7 @@ import { InstantSchema } from './common.ts'
 
 /**
  * A remembered line and where it came from: `source` ("Sam told your Inhouse agent in a chat"), `at` when, `used` how
- * often ("used 7 times") and `lastUsed` when last. Shown as "Sam told your Inhouse agent in a chat, Nov 4 · used 7 times".
+ * often and `lastUsed` when last (an older server's; no page shows them). Shown as "Sam told your Inhouse agent in a chat, Nov 4".
  */
 export const MemoryLineSchema = z.object({
   key: z.string(),
@@ -20,10 +20,14 @@ export const MemoryLineSchema = z.object({
   /** True once forgotten (a write's answer, or a conflict's `current`); a list never holds a forgotten line. */
   forgotten: z.boolean().optional(),
   /**
-   * True while a team line waits for an admin's OK (the waiting list, or a write's answer or `current`), so a
-   * client can tell an approved line from one that still waits. Route 43's lists never hold a waiting line.
+   * True while an admin's OK is waited for (the waiting list, or a write's answer or `current`), so a client can tell
+   * a decided line from one that still waits. Route 43's lists never say it.
    */
   waiting: z.literal(true).optional(),
+  /** What waits on an approved line, on the waiting list and in a decision's answer only: `text` is what counts until then. The new words proposed. */
+  proposed: z.string().optional(),
+  /** As `proposed`: the proposal is to retire the line. */
+  retiring: z.literal(true).optional(),
 })
 export type MemoryLine = z.infer<typeof MemoryLineSchema>
 

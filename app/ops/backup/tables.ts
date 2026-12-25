@@ -67,6 +67,13 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'notify_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },
   { name: 'notify_channel_list', orderBy: ['id'], mode: 'snapshot' },
   { name: 'notify_sends', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
+  { name: 'slack_settings', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
+  { name: 'slack_channels', orderBy: ['channel_id'], mode: 'snapshot', after: ['members'] },
+  { name: 'slack_links', orderBy: ['member_id'], mode: 'snapshot', after: ['members'] },
+  { name: 'slack_link_starts', orderBy: ['nonce'], mode: 'snapshot', after: ['members'] },
+  { name: 'slack_threads', orderBy: ['chat_id'], mode: 'snapshot', after: ['chats'] },
+  { name: 'slack_posts', orderBy: ['key'], mode: 'snapshot', after: ['slack_threads'] },
+  { name: 'slack_inbox', orderBy: ['key'], mode: 'paged', createdColumn: 'received_at_ms' },
   { name: 'team_requests', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['members'] },
   { name: 'brand_skills', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
   { name: 'memories', orderBy: ['n'], mode: 'snapshot', after: ['members'] },
@@ -76,9 +83,22 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'routine_alerts', orderBy: ['code'], mode: 'snapshot' },
   { name: 'today_items', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', pageRows: 500, after: ['routine_slots'] },
   { name: 'today_aside', orderBy: ['item_id'], mode: 'snapshot', after: ['members'] },
+  // 0942: at most 40 open rows and the removed ones, updated once when removed.
+  { name: 'check_rules', orderBy: ['id'], mode: 'snapshot', after: ['members'] },
+  // 0920: a row per fix started from Today, updated when it's started again or closes. After the items: an open fix's card is one.
+  { name: 'today_fixes', orderBy: ['id'], mode: 'snapshot', after: ['members', 'today_items'] },
   // Today build 2, PR 3 (0901): at most a row per day each, upserted by the figures task.
   { name: 'today_figure_days', orderBy: ['local_date'], mode: 'snapshot' },
   { name: 'today_summaries', orderBy: ['local_date'], mode: 'snapshot' },
+  // 0941: at most a row per fact, day and variant, upserted.
+  { name: 'product_supply', orderBy: ['variant_id', 'fact'], mode: 'snapshot', after: ['members'] },
+  { name: 'stock_sales_days', orderBy: ['local_date'], mode: 'snapshot' },
+  { name: 'stock_levels', orderBy: ['variant_id'], mode: 'snapshot' },
+  // 0944: an order is updated when it closes, and its lines' stock when an earlier order of the same product comes in.
+  { name: 'purchase_orders', orderBy: ['number'], mode: 'snapshot', after: ['members'] },
+  { name: 'purchase_order_lines', orderBy: ['order_number', 'variant_id'], mode: 'snapshot', after: ['purchase_orders'] },
+  // 0912: a row per valid run of the check (up to four a day), never updated.
+  { name: 'today_picks', orderBy: ['slot_key'], mode: 'insert_only', createdColumn: 'created_at_ms' },
   // `activity_no_update` refuses every UPDATE (0230).
   { name: 'activity_lines', orderBy: ['n'], mode: 'append_only', createdColumn: 'at_ms', after: ['members'] },
   { name: 'notices', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms', pageRows: 500, after: ['members'] },
@@ -128,6 +148,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'tool_connections', orderBy: ['account_id'], mode: 'snapshot' },
   { name: 'tool_connection_tools', orderBy: ['account_id', 'name'], mode: 'snapshot', after: ['tool_connections'] },
   { name: 'connection_tokens', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
+  // The tool-link digests grow with every answer that holds a link, and `seen_at_ms` moves on a repeat: paged, as above.
+  { name: 'chat_tool_links', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
 ]
 
 /** A name that goes into SQL as a quoted identifier: letters, digits and `_` only. */

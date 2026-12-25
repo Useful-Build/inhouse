@@ -1,5 +1,6 @@
 // Test helpers for the egress (never imported by the Worker): deps over W1's fake BrandAgentRpc, a recording upstream,
 // captured timers and `waitUntil` promises, and a request with a run token.
+import { env } from 'cloudflare:workers'
 import { hashRunToken } from '../../do/brand-agent/tokens.ts'
 import type { RunGrant, RunTokens } from '../../do/brand-agent/tokens.ts'
 import { FakeBrandAgentRpc } from '../../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -39,7 +40,7 @@ export interface UpstreamCall {
 export const TOKEN = 'run-token-for-tests-0123456789abcdef'
 export const GRANT: RunGrant = {
   turnId: 't_turn1', runId: 'r_run1', chatId: 'chat-a', memberId: 'm_alice', sessionId: '00000000-0000-4000-8000-00000000000a',
-  model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
+  model: 'claude-sonnet-5-6', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000,
 }
 
 export interface Harness {
@@ -81,10 +82,14 @@ export async function harness(over: Partial<EgressDeps> = {}, grant: RunGrant = 
     },
     settings: async (): Promise<SettingsView> => ({ ...h.settings }),
     bucket: undefined as unknown as EgressDeps['bucket'],
-    db: undefined as unknown as D1Database,
+    db: env.DB,
     // No address carries a tracked token: a test of the answer-side link check passes its own (answer-links.test.ts).
     answerUrlLeaks: async () => false,
     typedLinks: async () => [],
+    // No tool link is recorded: a test of them passes its own store (tool-links.test.ts).
+    toolLinks: { record: async () => ({ recorded: 0, refused: 0 }), recorded: async () => new Set<string>() },
+    // No approved fact holds an address: a test of them passes the memory store's own read (approved-links.test.ts).
+    approvedFacts: async () => [],
     files: undefined as unknown as EgressDeps['files'],
     newFileId: () => `f_${String(++n).padStart(22, '0')}`,
     mcp,

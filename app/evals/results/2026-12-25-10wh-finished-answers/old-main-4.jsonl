@@ -1,0 +1,4 @@
+{"turns":25,"what":"open","react":1176.5,"thread":1,"rows":50,"texts":25,"parses":25,"html":"64a2c8512d00"}
+{"turns":25,"what":"keystroke","thread":0,"rows":0,"texts":0,"parses":0,"react":7,"worst":10.4,"cpu":7.1}
+{"turns":25,"what":"redraw","thread":1,"rows":50,"texts":25,"parses":25,"react":510.4,"worst":3295.4,"cpu":286.4,"html":"64a2c8512d00"}
+{"turns":25,"what":"answer","thread":14,"rows":624,"texts":350,"parses":350,"react":21854.9,"cpu":4009.2,"worst50":12398.7,"over50":11,"everyFrame":"a55d5e5dd0dd","html":"229a4d7e7660"}

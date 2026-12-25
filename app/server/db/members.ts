@@ -76,8 +76,8 @@ const memberGuard = (id: string, stamp: string): Guard => ({ table: 'members', w
 const changedBy = (id: string, stamp: string) => ({ sql: 'SELECT 1 FROM members WHERE id = ? AND req_id = ?', params: [id, stamp] })
 
 /**
- * A demotion hands the demoted person's own waiting cards for a connected tool's write that
- * the mark "members can approve" doesn't cover to the admins (`REROUTE_TO_ADMINS_SQL`, read after the role changed), each
+ * A demotion hands the demoted person's own waiting cards that only an Admin may approve (a
+ * refund, a connected tool's write the mark "members can approve" doesn't cover) to the admins (`REROUTE_TO_ADMINS_SQL`, read after the role changed), each
  * with its `action.handed_over` line, in the demotion's batch and only where it applied. Without it, a card they asked as
  * an Admin (or under a mark since removed, while an Admin) would wait with an Approve nobody may give.
  */
@@ -326,6 +326,8 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.removed', memberId: input.id }, target: { kind: 'member', id: input.id }, requestId: at.requestId }, memberGuard(input.id, stamp)),
         // A removed member's grants end with the removal. A re-invite keeps the id, never the grants.
         ...revokeMemberGrantsStmts(input.id, 'member_removed', at, changedBy(input.id, stamp)),
+        // Nor their Slack account: back on the team, they link it again themselves.
+        stmt(`DELETE FROM slack_links WHERE member_id = ? AND EXISTS (${changedBy(input.id, stamp).sql})`, input.id, ...changedBy(input.id, stamp).params),
       ])
       const r = await person(input.id)
       if (change.meta.changes > 0 && r) return { ok: memberRecord(r) }

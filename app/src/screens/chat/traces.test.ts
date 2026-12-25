@@ -13,8 +13,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 async function load() {
   vi.resetModules()
   const { agent } = await import('../../agent')
-  const { loadTrace, traceOf, traceFailed, retryTrace } = await import('./traces')
-  return { agent, loadTrace, traceOf, traceFailed, retryTrace }
+  const { loadTrace, traceOf, traceFailed, retryTrace, RUNNING_REREAD_MS } = await import('./traces')
+  return { agent, loadTrace, traceOf, traceFailed, retryTrace, RUNNING_REREAD_MS }
 }
 
 describe('traceOf', () => {
@@ -62,5 +62,47 @@ describe('traceOf', () => {
     expect(ask).toHaveBeenCalledTimes(2)
     await loadTrace(id)
     expect(ask).toHaveBeenCalledTimes(2)
+  })
+  it('a trace read mid-run is read again when next asked for, and only then while no page shows one', async () => {
+    const { agent, traceOf, RUNNING_REREAD_MS } = await load()
+    const id = 't_RRRRRRRRRRRRRRRRRRRRRR'
+    const at = (durationMs: number) => ({ id, title: '', durationMs, cost: { minor: 0, currency: 'USD' as const }, tokens: '', steps: [] })
+    vi.useFakeTimers()
+    try {
+      const ask = vi.spyOn(agent, 'getTrace').mockResolvedValueOnce({ ...at(1), running: true }).mockResolvedValue(at(2))
+      traceOf(id)
+      await vi.advanceTimersByTimeAsync(3 * RUNNING_REREAD_MS)
+      expect(ask).toHaveBeenCalledTimes(1)
+      expect(traceOf(id)).toMatchObject({ durationMs: 1 })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(traceOf(id)).toMatchObject({ durationMs: 2 })
+      expect(ask).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+  it('a running trace whose reads fail is read again after a longer wait each time, up to a minute, never given up, and at the usual pace once one works', async () => {
+    const { agent, traceOf, RUNNING_REREAD_MS } = await load()
+    const id = 't_SSSSSSSSSSSSSSSSSSSSSS'
+    const running = { id, title: '', durationMs: 1, cost: { minor: 0, currency: 'USD' as const }, tokens: '', steps: [], running: true as const }
+    vi.useFakeTimers()
+    try {
+      const ask = vi.spyOn(agent, 'getTrace').mockResolvedValueOnce(running).mockRejectedValue(new Error('offline'))
+      // How long after the last read the next one goes out, asked as an open sheet asks: every time it draws.
+      const wait = async () => {
+        const n = ask.mock.calls.length
+        let ms = 0
+        while (ask.mock.calls.length === n && ms < 120_000) { await vi.advanceTimersByTimeAsync(1000); ms += 1000; traceOf(id) }
+        await vi.advanceTimersByTimeAsync(0)
+        return ms
+      }
+      traceOf(id)
+      await vi.advanceTimersByTimeAsync(0)
+      const waits: number[] = []
+      for (let i = 0; i < 6; i++) waits.push(await wait())
+      expect(waits).toEqual([RUNNING_REREAD_MS, 10_000, 20_000, 40_000, 60_000, 60_000])
+      expect(traceOf(id)).toMatchObject({ running: true })
+      ask.mockResolvedValue(running)
+      await wait()
+      expect(await wait()).toBe(RUNNING_REREAD_MS)
+    } finally { vi.useRealTimers() }
   })
 })

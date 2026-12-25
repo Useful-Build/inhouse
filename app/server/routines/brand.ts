@@ -51,6 +51,14 @@ export async function brandFacts(db: D1Database): Promise<BrandFacts> {
   return { tz }
 }
 
+/** The origin of the routine whose run this chat is, or undefined for any other chat. */
+export async function routineOriginOfChat(db: D1Database, chatId: string): Promise<'system' | 'team' | undefined> {
+  const origin = await db.prepare(
+    'SELECT r.origin FROM routine_slots s JOIN routines r ON r.id = s.routine_id WHERE s.chat_id = ? ORDER BY s.claimed_at_ms DESC LIMIT 1',
+  ).bind(chatId).first<'system' | 'team'>('origin')
+  return origin ?? undefined
+}
+
 /** What a routine's turn is submitted with, besides its text: stored once on the slot (`submit_json`) and re-sent as is. */
 export type SubmitSettings = ResolvedTurn
 
@@ -64,9 +72,10 @@ export const SYSTEM_ROUTINE_FLOOR = 'sonnet'
 /**
  * The model a routine runs on: the Settings page's default model (`g:mode`, by its label) when it's usable, else the
  * picker's default (`opus`), else the first usable one; then route 29's resolution for the rest. A system routine
- * (`origin` `system`) whose pick is weaker than `SYSTEM_ROUTINE_FLOOR` runs on the floor instead while the floor is
- * usable (switched on); a team routine, and any other caller, keeps the pick. A refusal (every model off) comes back
- * as it is: the tick then decides nothing and the routines signal goes red on the lag.
+ * (`origin` `system`) whose pick is weaker than `SYSTEM_ROUTINE_FLOOR` runs on the weakest usable model at or above the
+ * floor instead (the floor, else Opus, else Max); only with none of them switched on does it keep the pick. A team
+ * routine, and any other caller, keeps the pick. A refusal (every model off) comes back as it is: the tick then decides
+ * nothing and the routines signal goes red on the lag.
  */
 export async function submitSettings(db: D1Database, origin?: 'system' | 'team'): Promise<SubmitSettings | { refused: { code: string; reason?: string } }> {
   // The brand and technical rows (the web switches are brand settings), each listed under its own scope as the
@@ -93,7 +102,8 @@ export async function submitSettings(db: D1Database, origin?: 'system' | 'team')
   // CATALOG is strongest first: a later index is a weaker model.
   const rank = (id: string) => CATALOG.findIndex(m => m.id === id)
   const belowFloor = origin === 'system' && rank(picked) > rank(SYSTEM_ROUTINE_FLOOR)
-  const pickerId = belowFloor && !('refused' in resolveModel(SYSTEM_ROUTINE_FLOOR, view)) ? SYSTEM_ROUTINE_FLOOR : picked
+  const atOrAboveFloor = CATALOG.slice(0, rank(SYSTEM_ROUTINE_FLOOR) + 1).map(m => m.id).reverse()
+  const pickerId = belowFloor ? atOrAboveFloor.find(id => !('refused' in resolveModel(id, view))) ?? picked : picked
   const resolved = await resolveTurnSettings({ list: async (_owner, scope) => ofScope(scope) }, pickerId)
   if ('refused' in resolved) return { refused: resolved.refused }
   return resolved

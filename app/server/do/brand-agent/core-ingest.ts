@@ -6,9 +6,9 @@ import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { HELPER_TOOLS, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
-import { activeRuns, chatSteps, runsHealth, traceOf } from './runs-read.ts'
+import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
@@ -16,20 +16,27 @@ import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallW
 import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
-import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
+import { answerOff } from './called-off.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
+import type { StartWithoutToken } from './run-start.ts'
 import { AgentCoreStart } from './core-start.ts'
+import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
 import { setShortTitle } from '../../db/chats.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
+
+const GRACE_EVENTS: ReadonlySet<RunEvent['type']> = new Set(['checkpoint', 'mirror_error', 'released', 'file_refused', 'file_refused_more'])
 
 export class AgentCoreIngest extends AgentCoreStart {
   /** The live frames waiting on the stored lane (live-order.ts). */
   private readonly liveOrder = new LiveOrder()
 
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
+  addPersonMessageHook(h: (chatId: string) => void): void { this.personMessageHooks.push(h) }
+  addSessionResetHook(h: (chatId: string) => void): void { this.sessionResetHooks.push(h) }
 
   // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
   // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never
@@ -57,12 +64,14 @@ export class AgentCoreIngest extends AgentCoreStart {
   protected endTurn(t: TurnRow, noCheckpointMeansDamage: boolean) {
     const now = this.d.now()
     if (noCheckpointMeansDamage && t.query_ran === 1 && t.saw_checkpoint === 0 && t.mirror_error === 0) {
-      // N4, the spike's variant A: a job turn killed after its checkpoint-to-be keeps the chat `resumable` at the
-      // checkpoint it started from (the store as it is; the next continuation resumes with the same `expect`). Every
-      // route of the attempt closes first, in this same step; anything else is `damaged`, as before.
+      // N4, the spike's variant A: a turn killed after its checkpoint-to-be keeps the chat `resumable` at the checkpoint
+      // it started from (the store as it is; the chat's next turn resumes with the same `expect`). Every route of the
+      // attempt closes first, in this same step; anything else is `damaged`.
       this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
       if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
-      else this.damage(t)
+      // A person ended this turn before it took an answer in: the checkpoint it began from is as good as after a crash.
+      // `storeFinal` drops the session, or keeps it for the long job that lives in the chat.
+      else if (t.person_stop !== 1 || t.parts_n + t.steps_n > 0 || !this.answerCalledOff(t.chat_id)) this.damage(t)
     }
     if (t.outcome === null) {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
@@ -104,6 +113,37 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.emit(t.run_id, null, { type: 'notice', code: 'session_damaged' })
   }
 
+  /** The session still ends in an answered call, and the task of that answer was ended. */
+  private answerCalledOff(chatId: string): boolean {
+    const answer = this.answeredCall(chatId)
+    return answer !== null && answerOff(this.sql, answer)
+  }
+
+  /**
+   * Whether the answer of this turn's chat to `questionId` may still act: the person hasn't stopped the calling turn, nor
+   * ended the answer's task since they answered (`answerOff`): they may answer a card that outlived an earlier Stop. Asked
+   * by each tool a question comes from, as its call runs again with the answer: whichever turn runs it (a long job's next
+   * step on a session kept for the job, a message already running), an interrupt leaves the turn's tools reachable, and a
+   * call already past its token check goes on after a Stop.
+   */
+  answerStands(turnId: string, questionId: string): boolean {
+    const t = this.turn(turnId)
+    if (t === null || t.person_stop === 1) return false
+    const answer = this.byKey(t.chat_id, resumeKeyOf(questionId))
+    return answer !== null && !answerOff(this.sql, answer) && !this.stoppedPast(answer)
+  }
+
+  /**
+   * A turn had worked on past the answered call and crashed, so a Stop on a later turn didn't end the answer's task. The call
+   * was that later turn's to run, should the store have lost the work, so the Stop holds for the call. Not for the answer of a
+   * long job's task: the job goes on whatever the person stopped beside it.
+   */
+  private stoppedPast(answer: TurnRow): boolean {
+    return answer.job_id === null && !this.jobs.holdsLiveJob(answer) && this.gotPast(answer.chat_id) && this.sql.exec(
+      `SELECT 1 FROM turns WHERE chat_id = ? AND person_stop = 1 AND claimed_at_ms IS NOT NULL
+        AND rowid > (SELECT rowid FROM turns WHERE turn_id = ?) LIMIT 1`, answer.chat_id, answer.turn_id).toArray().length > 0
+  }
+
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */
   leaseTask(turnId: string): Promise<TaskResult> {
     return this.gate.leaseTask(turnId)
@@ -112,7 +152,8 @@ export class AgentCoreIngest extends AgentCoreStart {
   // ---------- reads (routes 32, 33; the runs signal; runs-read.ts) ----------
 
   activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
-  readTrace(id: string, scope: RunScope): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets) }
+  failedTools(turnId: string): string[] { return failedTools(this.sql, turnId) }
+  readTrace(id: string, scope: RunScope, asked: readonly number[] = []): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets, asked) }
   /** Route 24's steps summaries (`chatSteps`), beside its runs. */
   chatSteps(chatId: string, scope: RunScope, before: number | null, rows: number): Record<string, StepsSummary> {
     return chatSteps(this.sql, chatId, scope, before, rows, this.d.now())
@@ -138,6 +179,10 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
   renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): LeaseAnswer {
     return this.gate.renew(turnId, callId, usage)
+  }
+  /** The egress's renew: the lease renewed now, answered once the call's money is held (a ride's extend answered, gate.ts). */
+  renewModelCallHeld(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
+    return this.gate.renewHeld(turnId, callId, usage)
   }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     if (end.timing !== undefined) this.timings.call(turnId, end.timing)
@@ -216,8 +261,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (ev.type === 'finished' && ev.structuredOutput !== undefined) {
       this.sql.exec('UPDATE turns SET structured_output_json = ? WHERE turn_id = ? AND structured_output_json IS NULL', JSON.stringify(ev.structuredOutput), t.turn_id)
     }
-    // A fenced turn's grace keeps only what the session state needs (4.2.7).
-    if (t.fenced === 1 && ev.type !== 'checkpoint' && ev.type !== 'mirror_error' && ev.type !== 'released') return false
+    // A fenced turn's grace keeps only what the session state needs (4.2.7), and the files its runner then couldn't save
+    // (the fence closed their route), so the chat and the next turn are told of them.
+    if (t.fenced === 1 && !GRACE_EVENTS.has(ev.type)) return false
     switch (ev.type) {
       case 'started': progress(); return false
       case 'heartbeat': return false
@@ -291,6 +337,8 @@ export class AgentCoreIngest extends AgentCoreStart {
           if (ev.queryRan) this.sql.exec('UPDATE turns SET query_ran = 1 WHERE turn_id = ?', t.turn_id)
           this.endUnlessRerun(this.turn(t.turn_id)!)
         }
+        // The chat's session is as the turn left it now (its checkpoint taken, the turn ended).
+        this.rollover(this.turn(t.turn_id)!)
         return true
       }
     }
@@ -307,18 +355,20 @@ export class AgentCoreIngest extends AgentCoreStart {
     const at = { iso: new Date(now).toISOString(), ms: now }
     for (const b of blocks) {
       if (b.kind === 'text') {
-        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}) }, model: t.picker_id, at })
+        this.emit(t.run_id, t.turn_id, { type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${parts}`, part: { type: 'text', text: b.text, ...(b.linksChecked === true ? { linksChecked: true as const } : {}), ...(b.toolLinks !== undefined ? { toolLinks: b.toolLinks } : {}) }, model: t.picker_id, at })
         parts++
       } else {
+        const stepId = `${t.turn_id}.s${steps}`
+        const label = b.label === GENERIC_LABEL && this.d.asksToRead?.(b.tool) === true ? ASK_READ_LABEL : b.label
         this.emit(t.run_id, t.turn_id, {
-          type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool,
+          type: 'step', turnId: t.turn_id, stepId, label, tool: b.tool,
           ...(b.app !== undefined ? { app: b.app } : {}), ...(b.helperId !== undefined ? { helper: b.helperId } : {}),
         })
         // The helper the step started, after the step: the chat's helper rows (its name is the main agent's words).
         if (b.startsHelper !== undefined) this.emit(t.run_id, t.turn_id, { type: 'helper.started', turnId: t.turn_id, ...b.startsHelper })
         // The helper's name and kind are kept with its step, so a reopened task draws its helper rows (runs-read.ts).
         this.trace(t.turn_id, now, {
-          step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
+          step: label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
           ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
         })
         steps++
@@ -339,17 +389,19 @@ export class AgentCoreIngest extends AgentCoreStart {
       const parked = this.turn(parkedTurnIdOf(resume.questionId))
       if (resume.toolUseId === result.toolUseId && parked?.chat_id === t.chat_id) turnId = parked.turn_id
     }
-    const row = this.sql.exec<{ tool: string | null; parent: string | null; helper: string | null }>(
-      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent, json_extract(json, '$.helperName') AS helper FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
+    const row = this.sql.exec<{ tool: string | null; parent: string | null; helper: string | null; step_id: string | null }>(
+      "SELECT json_extract(json, '$.tool') AS tool, json_extract(json, '$.parent') AS parent, json_extract(json, '$.helperName') AS helper, json_extract(json, '$.stepId') AS step_id FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
     // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
       const outcome = result.isError ? 'failed' : 'done'
-      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome })
-      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended and how long it took.
-      if (row.helper !== null) this.trace(t.turn_id, now, { helperEnded: result.toolUseId, outcome })
+      // A result over the runner's cap arrives cut, with no text: it has no finding to keep.
+      const summary = outcome === 'done' && result.text !== '' && !result.cut ? helperSummary(result.text, this.d.knownSecrets) : null
+      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome, ...(summary === null ? {} : { summary }) })
+      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended, how long it took and its finding.
+      if (row.helper !== null) this.trace(t.turn_id, now, { helperEnded: result.toolUseId, outcome, ...(summary === null ? {} : { summary }) })
     }
     const o = toolOutcome(result, row.tool, this.d.knownSecrets)
     if (o === null) return
@@ -357,6 +409,12 @@ export class AgentCoreIngest extends AgentCoreStart {
       "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
       o.outcome, o.errorText ?? null, turnId, result.toolUseId,
     )
+    if (o.ran === true) {
+      this.sql.exec("UPDATE turn_trace SET json = json_set(json, '$.ran', json('true')) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?", turnId, result.toolUseId)
+    }
+    // The tabs that saw the step hear it failed, or that its change went out (a parked turn's step keeps its own turn).
+    const heard = o.outcome === 'error' ? 'step.failed' as const : o.ran === true ? 'step.ran' as const : null
+    if (heard !== null && row.step_id !== null) this.emit(t.run_id, turnId, { type: heard, turnId, stepId: row.step_id })
   }
 
   protected trace(turnId: string, now: number, record: Record<string, string>) {
@@ -369,6 +427,10 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.sql.exec('UPDATE turns SET saw_checkpoint = 1 WHERE turn_id = ?', t.turn_id)
     const fresh = this.turn(t.turn_id)!
     if (fresh.mirror_error === 1) return
+    // A run that ended during start-up saves the session it resumed from: only a message past that holds what this start said.
+    const from = fresh.start_json === null ? null : (JSON.parse(fresh.start_json) as Pick<StartWithoutToken, 'expect'>).expect
+    const moved = cp.lastUuid !== null && cp.mainEntries > (from?.mainEntries ?? 0) && cp.lastUuid !== from?.lastUuid
+    if (moved) this.sql.exec('UPDATE turns SET held_prompt = 1 WHERE turn_id = ?', t.turn_id)
     // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
     if (fresh.abandoned !== null) return
     if (cp.mainEntries === 0) {
@@ -384,15 +446,17 @@ export class AgentCoreIngest extends AgentCoreStart {
     const waitingJson = waiting
       ? JSON.stringify({ questionId, turnId: t.turn_id, ...(JSON.parse(fresh.deferred_json!) as Omit<Waiting, 'questionId' | 'turnId'>) } satisfies Waiting)
       : null
+    // The saved notes too: a session that didn't move holds what it held before, and one that began with this turn, none.
+    const notesStamp = moved ? fresh.notes_stamp : from ? before?.notes_stamp ?? null : null
     this.sql.exec(
       `UPDATE chat_state SET session = ?, session_id = ?, checkpoint_main_entries = ?, checkpoint_last_uuid = ?,
-        checkpoint_last_uuid_index = ?, waiting_json = ? WHERE chat_id = ?`,
+        checkpoint_last_uuid_index = ?, waiting_json = ?, notes_stamp = ? WHERE chat_id = ?`,
       waiting ? 'waiting' : 'resumable', fresh.session_id, cp.mainEntries, cp.lastUuid, cp.lastUuidIndex,
-      waitingJson, t.chat_id)
+      waitingJson, notesStamp, t.chat_id)
     // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
     // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
     // same wait (the event, then `released`) schedules nothing.
-    if (waiting && !(before?.session === 'waiting' && before.waiting_json === waitingJson)) {
+    if (waiting && !(before?.session === 'waiting' && this.waitingOf(before)?.questionId === questionId)) {
       const w = JSON.parse(waitingJson!) as Waiting
       const q: DeferredQuestion = {
         questionId, chatId: t.chat_id, turnId: t.turn_id, runId: t.run_id, ownerId: t.owner_id, toolUseId: w.toolUseId,
@@ -438,7 +502,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.gate.stopWaiters(t.turn_id)
     if (!hold) {
       this.toolTimes(t.turn_id, ev.timing)
-      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing)))
+      // It asked a question, not answered already: what's queued behind it waits with the chat (`advance`), and an open tab says so.
+      const waits = t.deferred_json !== null && this.byKey(t.chat_id, resumeKeyOf(questionIdOf(t.turn_id))) === null
+      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing), waits))
     }
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
   }
@@ -498,6 +564,23 @@ export class AgentCoreIngest extends AgentCoreStart {
       },
       err => console.error({ event: 'chat_title_save_failed', turnId: t.turn_id, error: safeError(err) }),
     )
+  }
+
+  /**
+   * A file the server itself saved for a turn (a connected tool's picture or video, egress/media.ts), its bytes
+   * already in R2 and its row complete: queued as the runner's own `file_saved` is, so its confirm, its `file` event and
+   * the Library's change go the one way and the run doesn't end before them. The runner counts its events up from 0;
+   * these count up from far below it, so the two never share a key and files waiting together are shown in the order
+   * they were saved. False when the turn isn't open any more or was stopped (the runner's own save is dropped then too,
+   * `ingestOne`): nothing is queued, and the caller drops the file.
+   */
+  emitTurnFile(turnId: string, path: string, sha256: string): boolean {
+    const t = this.turn(turnId)
+    if (!t || t.fenced === 1 || !['starting', 'live', 'ending'].includes(t.state)) return false
+    const seq = this.sql.exec<{ seq: number }>('SELECT COALESCE(MAX(seq) + 1, ?) AS seq FROM turn_effects WHERE turn_id = ? AND seq < 0', SERVER_EFFECT_SEQ_FROM, turnId).one().seq
+    this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?)', turnId, seq, 'confirm', JSON.stringify({ path, sha256 }))
+    void this.drainEffects(turnId)
+    return true
   }
 
   async drainEffects(turnId: string): Promise<void> {

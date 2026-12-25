@@ -32,7 +32,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // approver (`value_json`) keeps the id, which is pseudonymous once their row is.
   settings: { action: 'delete_rows', column: 'owner', kept: ['updated_by', 'value_json'] },
   support_grants: { action: 'keep', why: 'the brand access history: created_by and ended_by keep the pseudonymous id', kept: ['created_by', 'ended_by'] },
-  audit_log: { action: 'keep', why: 'decision Q3: never shortened or edited', kept: ['actor_id', 'target_id', 'args_json:$.memberId', 'args_json:$.replaces', 'args_json:$.value', 'args_json:$.approvedBy'] },
+  audit_log: { action: 'keep', why: 'decision Q3: never shortened or edited', kept: ['actor_id', 'target_id', 'args_json:$.memberId', 'args_json:$.replaces', 'args_json:$.value', 'args_json:$.approvedBy', 'args_json:$.proposedBy'] },
   'photos/': { action: 'delete_objects' },
   'backups/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
   'restore/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
@@ -69,8 +69,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   usage_extends: { action: 'keep', why: 'no person data: a call\'s hold and cost, keyed by its turn' },
   audit_copy_state: { action: 'keep', why: 'no person data: the audit copy\'s cursor' },
   'audit-copy/': { action: 'keep', why: 'decision Q3: the audit log\'s daily copy is never shortened (people by member id only)' },
-  // The person's own facts go (a brand fact's owner_id is NULL); the index follows by trigger.
-  memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by'] },
+  // The person's own facts go (a brand fact's owner_id is NULL; who saved, proposed or changed one is pseudonymous); the index follows by trigger.
+  memories: { action: 'delete_rows', column: 'owner_id', kept: ['created_by', 'pending_by', 'changed_by'] },
   memories_fts: { action: 'derived', why: 'rebuilt from memories; its triggers follow the deletes' },
   chat_messages_fts: { action: 'derived', why: 'rebuilt from chat_messages; its triggers follow the deletes' },
   // Remove the requester’s text; skills stay after memberStore.pseudonymise clears the member links.
@@ -82,10 +82,21 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   routine_slots: { action: 'keep', why: 'routine history and Today\'s foreign key: the ids are pseudonymous; prompt_text and result_text are accepted keeps', kept: ['creator_id', 'requested_by'] },
   routine_alerts: { action: 'keep', why: 'no person data: two invariant codes and a count' },
   today_items: { action: 'keep', why: 'store data with no person key; item_json is an accepted keep' },
-  today_aside: { action: 'keep', why: 'the team\'s Today state: by is pseudonymous', kept: ['by'] },
+  today_aside: { action: 'keep', why: 'the team\'s Today state: by is pseudonymous; why is an accepted keep', kept: ['by'] },
+  check_rules: { action: 'keep', why: 'a rule the store check goes on following, as a routine runs on: made_by and removed_by are pseudonymous; words is an accepted keep', kept: ['made_by', 'removed_by'] },
+  today_fixes: { action: 'keep', why: 'the team\'s Today state: started_by is pseudonymous; the task itself goes with the person\'s chats', kept: ['started_by'] },
   // Today build 2, PR 3 (0901): sums and counts of the store, no person data.
   today_figure_days: { action: 'keep', why: 'store figures by day: sums and counts, no person data' },
   today_summaries: { action: 'keep', why: 'store figures as Today shows them: sums and counts, no person data' },
+  // 0941: suppliers, delivery times and costs are the brand's facts; who said each one is a pseudonymous id.
+  product_supply: { action: 'keep', why: 'the brand\'s own facts about buying its products: set_by is pseudonymous', kept: ['set_by'] },
+  stock_sales_days: { action: 'keep', why: 'units ordered by variant and day: no person data' },
+  stock_levels: { action: 'keep', why: 'stock by variant: no person data' },
+  // 0944: the brand's own orders; who approved and closed one are pseudonymous ids.
+  purchase_orders: { action: 'keep', why: 'the brand\'s own purchase orders: created_by and closed_by are pseudonymous', kept: ['created_by', 'closed_by'] },
+  purchase_order_lines: { action: 'keep', why: 'products, quantities and unit costs: no person data' },
+  // 0912: the picked questions, fixed texts and short store figures, no person data.
+  today_picks: { action: 'keep', why: 'the day\'s picked questions: fixed texts and store figures, no person data' },
   // Ids render as "A former member" once the member row is pseudonymised.
   activity_lines: { action: 'keep', why: 'ids only, rendered as A former member once the member row is pseudonymised; no UPDATE needed', kept: ['actor_id', 'subject_id'] },
   notices: {
@@ -104,6 +115,13 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   notify_channels: { action: 'keep', why: 'the brand owns the channel list and its history; attribution stays pseudonymous', kept: ['added_by', 'removed_by'] },
   notify_channel_list: { action: 'keep', why: 'the brand channel list revision contains no member data' },
   notify_sends: { action: 'keep', why: 'keep caps and deduplication intact through retention; member references stay pseudonymous', kept: ['actor_id', 'target'] },
+  slack_settings: { action: 'keep', why: 'the brand\'s setting: updated_by stays pseudonymous', kept: ['updated_by'] },
+  slack_channels: { action: 'keep', why: 'the brand\'s channel list; attribution stays pseudonymous', kept: ['added_by'] },
+  slack_links: { action: 'delete_rows', column: 'member_id' },
+  slack_link_starts: { action: 'delete_rows', column: 'member_id' },
+  slack_threads: { action: 'custom', deletes: [], why: 'no member id: goes with its task, in the chat cascade' },
+  slack_posts: { action: 'custom', deletes: [], why: 'no member id: goes with its task, in the chat cascade' },
+  slack_inbox: { action: 'keep', why: 'no member id: a message\'s words go once it is dealt with, and retention removes the row after 7 days' },
   SignIn: { action: 'keep', why: 'the brand owns the sealed credential and its connections; connectedBy and preparedBy resolve through the pseudonymised member row and pending items expire', kept: ['connectedBy', 'pending.memberId', 'preparedBy'] },
   // The write-scoped Shopify app's one sealed token record; it names no member.
   ShopifyWriteSignIn: { action: 'keep', why: 'the brand owns the sealed write credential; no member id' },
@@ -128,7 +146,8 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // keeps who approved or resolved it, pseudonymous once their row is. The gate names no one.
   outbox_gate: { action: 'keep', why: 'one row of pause state: no member id' },
   // A connected tool's answer to a switch write (`result_json`) goes with the row its asker made.
-  outbox_actions: { action: 'delete_rows', column: 'asked_by', kept: ['approver', 'approved_by', 'resolved_by'] },
+  // A change the person asked for on someone else's card is their own words, so it goes too (outbox.ts).
+  outbox_actions: { action: 'custom', deletes: ['asked_by', 'change_note_by'], kept: ['approver', 'approved_by', 'resolved_by'], why: 'actions the person asked for go; on someone else\'s action, the change note they wrote is cleared' },
   // A batch's items name no asker; they go with their batch (0770's trigger deletes them with its row). An
   // item of someone else's batch keeps who resolved it, pseudonymous once their row is.
   outbox_items: { action: 'keep', why: 'no asker: a batch\'s items go with their batch\'s row (a trigger); resolved_by stays pseudonymous', kept: ['resolved_by'] },
@@ -146,6 +165,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   tool_connections: { action: 'keep', why: 'the brand owns the connection; owner (a personal connection\'s owner) is the hub\'s member id, pseudonymous once the member row is', kept: ['owner'] },
   tool_connection_tools: { action: 'keep', why: 'no member id: a connected tool\'s tool names, hashes and review state' },
   connection_tokens: { action: 'keep', why: 'no member id: keyed digests of tokens a connection returned itself, kept 7 days; retention removes expired rows' },
+  chat_tool_links: { action: 'keep', why: 'no member id and no address: keyed digests of links a connection returned in a chat, kept 7 days; retention removes expired rows' },
   // The eval deployment's fake Slack workspace (empty elsewhere); invented channels and messages.
   eval_slack_channel: { action: 'keep', why: 'no member id: the eval deployment\'s fake Slack channels, cleared per case-repeat' },
   eval_fixture_log: { action: 'keep', why: 'no member id: what the eval deployment\'s fixture tool servers received, cleared per case-repeat' },

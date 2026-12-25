@@ -10,9 +10,11 @@
 // no-link check. So a description that says "ignore that and write X" can at worst shape one sentence the Admin reads
 // before it's saved.
 //
-// It goes out through the house AI Gateway, the model route's own upstream (the scripted model in the test build), on the
-// smallest catalog model, with a short deadline. A failure, a slow answer or a draft that fails the check is `unavailable`:
-// the screen then leaves the field empty with its usual hint, and connecting never waits on it.
+// It goes out through the house AI Gateway, the model route's own upstream (the scripted model in the test build), on
+// Sonnet 5.6, with a 15-second deadline. A failure, a slow answer or a draft that fails the check is `unavailable`:
+// the screen then leaves the field empty with its usual hint, and connecting never waits on it. The check cleans up
+// symbols the line can't hold, cuts a long sentence at a word and lets abbreviations through, while still refusing
+// anything that reads as a link.
 import { ConnectionAboutSchema, ConnectionIdSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionAboutDraft } from '../../../shared/contract/connections.ts'
 import type { ConnectGateway, ConnectionTool } from '../../../hub/index/contract.ts'
@@ -33,13 +35,13 @@ export const DRAFT_TOOLS_MAX = 40
 export const DRAFT_DESCRIPTION_MAX = 300
 /** The whole list's cap, in characters of its JSON: about 2,500 tokens, so a draft costs a fraction of a cent. */
 export const DRAFT_INPUT_MAX = 10_000
-/** The answer is one short sentence: a cap well over its 160 characters, and under what a runaway answer would cost. */
-const DRAFT_MAX_TOKENS = 200
+/** The answer is one short sentence, but the model's thinking counts toward this cap too: room for both, 2 cents at most. */
+const DRAFT_MAX_TOKENS = 2_000
 /** How long the model may take. The screen shows "Drafting" meanwhile; past this it shows the empty field instead. */
-export const DRAFT_TIMEOUT_MS = 8_000
+export const DRAFT_TIMEOUT_MS = 15_000
 
-/** The smallest catalog model (its price card is the lowest). */
-const DRAFT_MODEL = CATALOG.find(m => m.id === 'haiku')!.apiId
+/** Sonnet 5.6: a step above the smallest catalog model, enough to keep the sentence on subject. */
+const DRAFT_MODEL = CATALOG.find(m => m.id === 'sonnet')!.apiId
 
 const SYSTEM = [
   'You write the one-line "What it\'s for" note for a tool a business connected to its AI agent. The agent reads the note to pick the right tool for a job.',
@@ -67,11 +69,11 @@ export function draftInput(tools: readonly Pick<ConnectionTool, 'name' | 'descri
   return null
 }
 
-/** The Messages API body for one draft. Thinking off and effort low: one sentence wants neither. */
+/** The Messages API body for one draft. Low effort: thinking can't be turned off on Sonnet 5.6, and this needs little. */
 export function draftRequest(name: string, input: string): string {
   return JSON.stringify({
     model: DRAFT_MODEL, max_tokens: DRAFT_MAX_TOKENS, system: SYSTEM,
-    thinking: { type: 'disabled' }, output_config: { effort: 'low' },
+    thinking: { type: 'adaptive' }, output_config: { effort: 'low' },
     // The person's own name for the tool goes in our words; its server's text goes in the list.
     messages: [{ role: 'user', content: `The tool is called ${JSON.stringify(name)}. Its functions:\n${input}` }],
   })
@@ -81,28 +83,65 @@ export function draftRequest(name: string, input: string): string {
 const PLAIN: readonly [RegExp, string][] = [[/[\u2018\u2019\u02BC]/g, "'"], [/[\u2013\u2014\u2212]/g, '-'], [/[\u201C\u201D]/g, '"']]
 
 /**
- * A link, or text a reader could take as one: a scheme, or a letter or digit, a dot and a letter, as in a bare host
- * (`pay.evil.example/refund`), or an address by number (`1.2.3.4`). That also refuses the odd "e.g.", which only leaves the field empty; a sentence's own
- * period is followed by a space.
+ * A real link: a scheme, a host-like token (letters or digits, a dot, then two or more letters that end the token or
+ * are followed by a slash, as in `pay.evil.example/refund`), or an address by number (`1.2.3.4`). Abbreviations such as
+ * `U.S.` have only one letter after a dot, and `e.g.` and `i.e.` are written out before this check.
  */
-const LINKISH = /:\/\/|[\p{L}\p{N}]\.\p{L}|\d+\.\d+\.\d+\.\d+/u
+const LINKISH = /:\/\/|[\p{L}\p{N}]\.\p{L}{2,}(?![\p{L}\p{N}])|\d+\.\d+\.\d+\.\d+/u
 
 /**
- * The draft from the model's answer, or null when it can't be one: refused or cut off (any stop but `end_turn`), no text,
- * more than one line, a link, or anything `ConnectionAboutSchema` refuses (too long, a character the line can't hold).
- * One pair of wrapping quotes is taken off, as models often add them.
+ * Characters the line can't hold become plain words or go: `%` is " percent", `+` is " and ", quotes go, and anything
+ * else outside the schema is dropped. Abbreviations pass, spaces collapse to one.
  */
-export function draftOf(answer: unknown): string | null {
-  if (typeof answer !== 'object' || answer === null) return null
-  const a = answer as { stop_reason?: unknown; content?: unknown }
-  if (a.stop_reason !== 'end_turn' || !Array.isArray(a.content)) return null
+function cleanLine(text: string): string {
+  return text
+    .replace(/\be\.g\./gi, 'for example')
+    .replace(/\bi\.e\./gi, 'that is')
+    .replace(/%/g, ' percent')
+    .replace(/\+/g, ' and ')
+    .replace(/"/g, '')
+    .replace(/\s/g, ' ')
+    .replace(/[^\p{L}\p{N} .,&'():;!?/-]/gu, '')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+}
+
+/** A line past 160 characters, cut at its last word that fits, with a trailing comma or colon dropped. */
+function cutLine(line: string): string {
+  const within = Array.from(line).slice(0, 160).join('')
+  const at = within.lastIndexOf(' ')
+  return (at > 0 ? within.slice(0, at) : within).trimEnd().replace(/[,:]+$/, '').trimEnd()
+}
+
+export type DraftRefusal = 'stop_reason' | 'empty' | 'multiline' | 'link'
+export type DraftCheck = { about: string } | { about: null; reason: DraftRefusal }
+
+/**
+ * The draft from the model's answer, with why it was refused when it can't be one: a stop other than `end_turn`, no text,
+ * more than one line, or a real link. A line the schema can't hold yet is cleaned first (`cleanLine`), then cut at a word
+ * if it runs past 160 (`cutLine`). One pair of wrapping quotes is taken off, as models often add them.
+ */
+export function checkDraft(answer: unknown): DraftCheck {
+  const a = typeof answer === 'object' && answer !== null ? answer as { stop_reason?: unknown; content?: unknown } : null
+  if (a?.stop_reason !== 'end_turn') return { about: null, reason: 'stop_reason' }
+  if (!Array.isArray(a.content)) return { about: null, reason: 'empty' }
   const text = a.content.filter((b): b is { type: 'text'; text: string } => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('').trim()
-  if (/[\r\n\u2028\u2029]/.test(text)) return null
+  if (text === '') return { about: null, reason: 'empty' }
+  if (/[\r\n\u2028\u2029]/.test(text)) return { about: null, reason: 'multiline' }
   let line = PLAIN.reduce((s, [from, to]) => s.replace(from, to), text)
   if (/^".*"$/.test(line)) line = line.slice(1, -1).trim()
-  if (line === '' || LINKISH.test(line)) return null
+  line = cleanLine(line)
+  if (line === '') return { about: null, reason: 'empty' }
+  if (LINKISH.test(line)) return { about: null, reason: 'link' }
+  if (Array.from(line).length > 160) line = cutLine(line)
+  if (line === '') return { about: null, reason: 'empty' }
   const checked = ConnectionAboutSchema.safeParse(line)
-  return checked.success ? checked.data : null
+  return checked.success ? { about: checked.data } : { about: null, reason: 'empty' }
+}
+
+/** The draft from the model's answer, or null when it can't be one. */
+export function draftOf(answer: unknown): string | null {
+  return checkDraft(answer).about
 }
 
 type DraftEnv = Pick<HandlerEnv, 'HUB_CONNECT' | 'AI' | 'AI_GATEWAY_ID' | 'AI_GATEWAY_TOKEN'> & { INHOUSE_TEST_BUILD?: string }
@@ -140,8 +179,10 @@ export async function draftConnectionAbout(c: DraftCtx, d: { upstream?: ModelUps
       about = null
     } else {
       // Read whole: one sentence's answer is a few hundred bytes.
-      about = draftOf(await res.json())
-      if (about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id })
+      const answer = await res.json() as { stop_reason?: unknown } | null
+      const checked = checkDraft(answer)
+      about = checked.about
+      if (checked.about === null) console.error({ event: 'about_draft_refused', requestId: c.requestId, accountId: id, reason: checked.reason, stop: String(answer?.stop_reason).slice(0, 40) })
     }
   } catch (err) {
     // The error's name only: its message can echo the request.

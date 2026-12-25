@@ -158,7 +158,10 @@ export function queryCost(fields: Field[], variables: Record<string, unknown>): 
     if (f.selections === null || f.name === 'pageInfo') continue
     const first = argValue(f, 'first', variables)
     const names = argValue(f, 'names', variables)
-    if (typeof first === 'number') {
+    const ids = argValue(f, 'ids', variables)
+    if (Array.isArray(ids)) {
+      total += ids.length * (1 + queryCost(f.selections, variables))
+    } else if (typeof first === 'number') {
       const nodes = f.selections.find(s => s.name === 'nodes')
       const child = 1 + queryCost(nodes?.selections ?? f.selections, variables)
       total += 2 + first * child
@@ -229,6 +232,9 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
           else if (c.value === 'closed') hit = (o.closedAt ?? null) !== null
           else hit = o.cancelledAt !== null
           break
+        case 'id':
+          hit = numberOf(o.id) === c.value
+          break
       }
       return c.negate ? !hit : hit
     }
@@ -250,6 +256,7 @@ function productMatches(p: ProductNode, c: Clause): boolean {
       return false
     }
     case 'eq':
+      if (c.field === 'id') return !c.negate && p.id.slice(p.id.lastIndexOf('/') + 1) === c.value
       if (c.field !== 'status') throw new GqlError(`products can't filter on ${c.field}`, 'INVALID_SEARCH')
       return c.negate ? lower(p.status) !== c.value : lower(p.status) === c.value
     case 'below':
@@ -259,7 +266,7 @@ function productMatches(p: ProductNode, c: Clause): boolean {
   }
 }
 
-type VariantRow = ProductNode['variants']['nodes'][number] & { product: { title: string } }
+type VariantRow = ProductNode['variants']['nodes'][number] & { product: { id: string; title: string; status: string } }
 
 function variantMatches(v: VariantRow, c: Clause): boolean {
   if (c.kind !== 'eq' || c.field !== 'sku' || c.negate) throw new GqlError('productVariants filter on sku only', 'INVALID_SEARCH')
@@ -303,9 +310,9 @@ function checkClauses(root: string, clauses: Clause[]): void {
       if (c.kind !== 'eq') return false
       if (c.field === 'fulfillment_status') return Object.hasOwn(FULFILLMENT, c.value)
       if (c.field === 'status') return ORDER_STATUSES.includes(c.value)
-      return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'status'
+      return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'id'
     }
-    if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && c.field === 'status')
+    if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && (c.field === 'status' || c.field === 'id'))
     return c.kind === 'eq' && c.field === 'sku' && !c.negate
   }
   for (const c of clauses) if (!ok(c)) throw new GqlError(`${root} can't filter on ${c.kind === 'eq' || c.kind === 'range' || c.kind === 'below' ? c.field : c.kind}`, 'INVALID_SEARCH')
@@ -331,7 +338,7 @@ function resolveRoot(d: Dataset, f: Field, variables: Record<string, unknown>) {
   if (f.name === 'orders') rows = d.orders.filter(o => parsed.clauses.every(c => orderMatches(o, c))) as unknown as Row[]
   else if (f.name === 'products') rows = d.products.filter(p => parsed.clauses.every(c => productMatches(p, c))) as unknown as Row[]
   else {
-    const all: VariantRow[] = d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: { title: p.title } })))
+    const all: VariantRow[] = d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: { id: p.id, title: p.title, status: p.status } })))
     rows = all.filter(v => parsed.clauses.every(c => variantMatches(v, c))) as unknown as Row[]
   }
   rows = [...rows].sort((a, b) => {
@@ -385,7 +392,12 @@ function project(value: unknown, fields: Field[], variables: Record<string, unkn
       out[f.name] = project(v.slice(0, first), f.selections, variables, `${path}.${f.name}`)
     } else if (typeof first === 'number' && typeof v === 'object' && v !== null && Array.isArray((v as { nodes?: unknown }).nodes)) {
       const all = (v as { nodes: unknown[] }).nodes
-      const conn = { nodes: all.slice(0, first), pageInfo: { hasNextPage: all.length > first, endCursor: null } }
+      // A nested cursor is the offset into this one list.
+      const after = argValue(f, 'after', variables)
+      const from = after === undefined || after === null ? 0 : Number(unb64url(String(after)))
+      if (!Number.isInteger(from) || from < 0) throw new GqlError('invalid cursor', 'BAD_REQUEST')
+      const end = Math.min(from + first, all.length)
+      const conn = { nodes: all.slice(from, end), pageInfo: { hasNextPage: all.length > end, endCursor: end > from ? b64url(String(end)) : null } }
       out[f.name] = project(conn, f.selections, variables, `${path}.${f.name}`)
     } else if (Array.isArray(names) && Array.isArray(v)) {
       const picked = names.map(n => (v as { name: string }[]).find(q => q.name === n)).filter(q => q !== undefined)
@@ -401,7 +413,12 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
   const data: Record<string, unknown> = {}
   for (const f of fields) {
     if (f.selections === null) throw new GqlError(`unknown root ${f.name}`, 'BAD_REQUEST')
-    if (f.name === 'shop') data.shop = project({ currencyCode: d.currency }, f.selections, variables, 'shop')
+    if (f.name === 'shop') data.shop = project({ name: 'Example Shop', currencyCode: d.currency }, f.selections, variables, 'shop')
+    else if (f.name === 'nodes') {
+      // As Shopify answers: in the order asked, null for an id nothing has. Only variants are recorded.
+      const ids = argValue(f, 'ids', variables) as string[]
+      data.nodes = project(ids.map(id => d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: p }))).find(v => v.id === id) ?? null), f.selections, variables, f.name)
+    }
     else if (f.name === 'currentAppInstallation') {
       data[f.name] = project({ accessScopes: granted.map(handle => ({ handle })) }, f.selections, variables, f.name)
     } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants') {
@@ -420,8 +437,95 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const gqlError = (message: string, code: string, version: string) =>
   json({ errors: [{ message, extensions: { code } }] }, 200, { 'X-Shopify-API-Version': version })
 
+/**
+ * Documents that only gained fields since the live recording was made: [its hash then, the document's hash now]. Such a
+ * recording still answers (withLaterFields fills what it lacks). Any further change to a document fails loud again.
+ */
+const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> = {
+  OrdersSearch: ['bb1a2fa3', '6f60fd01'],
+  OrderGet: ['52bc7aee', '9aba8e39'],
+  RefundsSearch: ['97532501', 'e8d2d6fd'],
+  ProductsSearch: ['3c181229', 'c08b0d0c'],
+  InventoryLevelsGet: ['11073517', '0de5e126'],
+  RecordOrders: ['149abf6b', '5d2904b4'],
+  RecordProducts: ['b73d1953', 'ad06a3c2'],
+}
+
+/**
+ * Documents written after the live recording, by the hash they had when added: such a recording has no hash of them and
+ * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
+ */
+const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { StockSalesPage: '69400938', StockLevelsPage: '01bf84d5' }
+
+const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
+  const recorded = d.documentHashes[op]
+  const now = documentHash(text)
+  const grew = GREW_SINCE_RECORDING[op]
+  return recorded === now || (recorded === undefined && ADDED_SINCE_RECORDING[op] === now) || (grew !== undefined && recorded === grew[0] && now === grew[1])
+}
+
+const numberOf = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
+
+/**
+ * The fields a dataset may leave out, as a plain store would have them: a line numbered after its order and sold with no discount, nothing shipped on record, selling stops at zero,
+ * the sellable quantity is the sum of `available`, the inventory item's number is its variant's and a location's is its
+ * name's hash. No cost is saved, and the vendor is the shop itself, as Shopify fills it in for a store that never set one.
+ */
+function withLaterFields(d: Dataset): Dataset {
+  return {
+    ...d,
+    orders: d.orders.map(o => ({
+      ...o, fulfillments: o.fulfillments ?? [],
+      lineItems: { nodes: o.lineItems.nodes.map((l, i) => ({
+        ...l, id: l.id ?? `gid://shopify/LineItem/${numberOf(o.id)}${String(i + 1).padStart(2, '0')}`,
+        discountedUnitPriceAfterAllDiscountsSet: l.discountedUnitPriceAfterAllDiscountsSet ?? l.originalUnitPriceSet,
+      })) },
+    })),
+    products: d.products.map(p => ({
+      ...p,
+      vendor: p.vendor ?? 'Example Shop',
+      variants: {
+        nodes: p.variants.nodes.map(v => {
+          const levels = v.inventoryItem.inventoryLevels.nodes.map(l => ({
+            ...l,
+            location: { ...l.location, id: l.location.id ?? `gid://shopify/Location/${parseInt(documentHash(l.location.name), 16)}` },
+          }))
+          return {
+            ...v,
+            inventoryPolicy: v.inventoryPolicy ?? 'DENY',
+            inventoryQuantity: v.inventoryQuantity ?? levels.reduce((n, l) => n + l.quantities.reduce((m, q) => m + (q.name === 'available' ? q.quantity : 0), 0), 0),
+            inventoryItem: { ...v.inventoryItem, unitCost: v.inventoryItem.unitCost ?? null, id: v.inventoryItem.id ?? `gid://shopify/InventoryItem/${numberOf(v.id)}`, inventoryLevels: { nodes: levels } },
+          }
+        }),
+      },
+    })),
+  }
+}
+
+/**
+ * The order reads of a dataset that marks no test order: every order in it is a real one. Not in withLaterFields: the
+ * figure reads still fail loud on such a dataset.
+ */
+const TEST_MARK_READS: readonly string[] = ['OrdersSearch', 'OrderGet', 'RefundsSearch']
+const withTestMarks = (d: Dataset): Dataset => ({ ...d, orders: d.orders.map(o => ({ ...o, test: o.test ?? false })) })
+
+/** What the stock reads ask an order for that a dataset may leave out: no test order, and a line's variant is the one with its SKU. */
+function withStockFields(d: Dataset): Dataset {
+  const bySku = new Map(d.products.flatMap(p => p.variants.nodes.flatMap(v => (v.sku === null ? [] : [[v.sku, v.id] as const]))))
+  const variantOf = (sku: string | null) => { const id = sku === null ? undefined : bySku.get(sku); return id === undefined ? null : { id } }
+  return {
+    ...d,
+    orders: d.orders.map(o => ({
+      ...o, test: o.test ?? false,
+      lineItems: { nodes: o.lineItems.nodes.map(l => ({ ...l, quantity: l.quantity ?? l.currentQuantity, variant: l.variant === undefined ? variantOf(l.sku) : l.variant })) },
+    })),
+  }
+}
+
 export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUpstreamOptions = {}): (req: Request) => Promise<Response> {
-  const d = checkDataset(datasetValue)
+  const d = withLaterFields(checkDataset(datasetValue))
+  const stock = withStockFields(d)
+  const marked = withTestMarks(d)
   const faults = new Set(options.faults ?? [])
   const granted = [...(options.scope ?? SHOPIFY_READ_SCOPES)]
   const creds = options.credentials ?? { clientId: TEST_CLIENT_ID, clientSecret: TEST_CLIENT_SECRET }
@@ -478,7 +582,7 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
     if (kind !== 'query' || !Object.hasOwn(OPERATIONS, op)) {
       return gqlError(`Access denied: operation not recorded (${SHOPIFY_UPSTREAM_CANARY})`, 'ACCESS_DENIED', d.apiVersion)
     }
-    if (d.documentHashes[op] !== documentHash(text)) {
+    if (!stillAnswers(d, op, text)) {
       return gqlError(`${op} changed since the recording: re-record the dataset`, 'RE_RECORD_NEEDED', d.apiVersion)
     }
     try {
@@ -494,7 +598,7 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
           { 'X-Shopify-API-Version': d.apiVersion },
         )
       }
-      const data = execute(d, granted, fields, variables)
+      const data = execute(op === 'StockSalesPage' ? stock : TEST_MARK_READS.includes(op) ? marked : d, granted, fields, variables)
       return json(
         {
           data,

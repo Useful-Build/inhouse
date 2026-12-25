@@ -3,7 +3,7 @@
 // with its running usage) and closed exactly once from a `finally` that also runs when the caller goes away.
 // `POST /model/v1/messages/count_tokens` (the CLI's own counts) passes unpriced, at most 50 per turn.
 import { webSearchOn } from '../../shared/contract/settings-table.ts'
-import { CATALOG, resolveModel } from '../model/catalog.ts'
+import { modelByApiId, resolveModel } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
 import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
 import type { InputRate, PriceModifiers, TokenUsage } from '../model/pricing.ts'
@@ -21,7 +21,7 @@ import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { createOutputCollector, generationSpan, inputOfRequest, outputOfMessage } from '../trace/generation.ts'
 import { PreSendError } from './gateway.ts'
 import type { CallMeta } from './gateway.ts'
-import { mapUpstreamError, messagesError, modelRequestHeaders, parseJson, readCapped, responseHeaders } from './http.ts'
+import { mapUpstreamError, messagesError, modelRequestHeaders, ownLimitError, parseJson, readCapped, responseHeaders } from './http.ts'
 
 /** The largest request body the model route takes (8.2). */
 export const MODEL_BODY_MAX_BYTES = 32 * 1024 * 1024
@@ -67,7 +67,7 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
     return messagesError(403, 'permission_error', 'This turn may not use that model.')
   }
   // The switched-off model (item 13): W1's resolveModel decides, from the brand's settings as they are now.
-  const entry = CATALOG.find(m => m.apiId === model)
+  const entry = modelByApiId(model)
   const settingsSince = d.now()
   const settings = await d.settings()
   const settingsMs = Math.max(0, d.now() - settingsSince)
@@ -92,35 +92,39 @@ async function cliCount(body: object, headers: Headers, grant: RunGrant, d: Egre
   } catch {
     return messagesError(503, 'api_error', 'The model service did not answer.')
   }
-  return passBack(res)
+  return passBack(res, d)
 }
 
 /** An upstream answer that carries no usage (a count): its JSON whole, or its error mapped. */
-async function passBack(res: Response): Promise<Response> {
+async function passBack(res: Response, d: EgressDeps): Promise<Response> {
   const h = responseHeaders(res.headers)
   if (res.status >= 300 && res.status < 400) return messagesError(502, 'api_error', 'The model service redirected.')
-  if (!res.ok) return (await mapUpstreamError(res, h)).response
+  if (!res.ok) {
+    const mapped = await mapUpstreamError(res, h)
+    d.log({ event: 'egress_model_refused', route: 'model', call: 'cli_count', status: res.status, account: mapped.account, ...mapped.foreign })
+    return mapped.response
+  }
   return new Response(await res.arrayBuffer(), { status: res.status, headers: h })
 }
 
 /**
- * The gate's own count of the projection: the tokens, or `fallback` (a 4xx: keep the byte bound), or `unavailable`.
- * `busyIsUnavailable` (the one check): a 429 is the count not answered now, never a refusal of the request.
+ * The 4xx the API says to send again (its errors page, "Retries", read 2026-12-21): the count not answered now. Not a
+ * spend limit, a 429 that no second try gets past.
  */
-async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps, busyIsUnavailable = false): Promise<number | 'fallback' | 'unavailable'> {
+const COUNT_AGAIN: ReadonlySet<number> = new Set([408, 409, 429])
+
+/**
+ * The gate's own count of the projection: the tokens; or the model service's refusal of the request (any other 4xx), as
+ * the answer to give when nothing else bounds the call; or `unavailable` (no answer now, which the CLI sends again).
+ */
+async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<number | Response | 'unavailable'> {
   try {
     const res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(projection), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS), meta })
-    if (busyIsUnavailable && res.status === 429) {
-      await res.body?.cancel()
-      return 'unavailable'
-    }
-    if (res.status >= 400 && res.status < 500) {
-      await res.body?.cancel()
-      return 'fallback'
-    }
     if (!res.ok) {
-      await res.body?.cancel()
-      return 'unavailable'
+      const mapped = await mapUpstreamError(res, responseHeaders(res.headers))
+      d.log({ event: 'egress_model_refused', route: 'model', call: 'count', status: res.status, account: mapped.account, ...mapped.foreign })
+      if (mapped.spendLimit) return mapped.response
+      return res.status < 400 || res.status >= 500 || COUNT_AGAIN.has(res.status) ? 'unavailable' : mapped.response
     }
     const n = ((await res.json()) as { input_tokens?: unknown }).input_tokens
     return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : 'unavailable'
@@ -128,6 +132,9 @@ async function countProjection(projection: object, headers: Headers, meta: CallM
     return 'unavailable'
   }
 }
+
+/** Whether the byte bound alone can hold a call: a true bound on its input (no guessed PDF pages), within the most one may carry. */
+const bytesHold = (insp: Inspected) => !insp.mustCount && insp.byteBound <= INPUT_BOUND
 
 /** A call's worst case with `input` tokens of input (the byte bound or the counted one), the search allowance added. */
 function worstAt(insp: Inspected, model: string, price: Price, input: number): ModelCallWorst {
@@ -138,20 +145,22 @@ function worstAt(insp: Inspected, model: string, price: Price, input: number): M
   return { model, inputTokens: input + search, maxTokens: insp.maxTokens, modifiers, micro }
 }
 
-const overInputBound = () => messagesError(400, 'invalid_request_error', `The input is over the gate's ${INPUT_BOUND}-token bound.`)
-const countUnanswered = () => messagesError(503, 'api_error', 'The model service did not answer the token count.')
+// A person can read these as the task's last words, but for `budget_wait`, which the CLI sends again.
+const overInputBound = () => ownLimitError(400, 'input_too_long', 'This task is too long for the model to read. Start a new task to carry on.')
+const budgetWait = () => ownLimitError(503, 'budget_wait', 'budget_wait')
+const countUnanswered = () => messagesError(503, 'api_error', "The model service didn't answer. Try again in a moment.")
 
 /** The worst case of a call (8.2 steps 1-4), or the answer that refuses it before admission. */
 export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<{ worst: ModelCallWorst; bound: Bound } | Response> {
   let input = insp.byteBound
   let bound: Bound = 'bytes'
-  if (insp.mustCount || worstAt(insp, model, price, input).micro > START_HOLD_MICRO) {
+  if (!bytesHold(insp) || worstAt(insp, model, price, input).micro > START_HOLD_MICRO) {
     const counted = await countProjection(insp.projection, headers, meta, d)
     if (counted === 'unavailable') return countUnanswered()
-    if (counted !== 'fallback') {
+    if (typeof counted === 'number') {
       input = countedInput(counted)
       bound = 'counted'
-    }
+    } else if (!bytesHold(insp)) return counted
   }
   if (input > INPUT_BOUND) return overInputBound()
   return { worst: worstAt(insp, model, price, input), bound }
@@ -185,7 +194,7 @@ async function messages(request: Request, body: object, model: string, headers: 
   // Cancelled while waiting in the gate: no confirm, so an unconfirmed grant is freed at zero (revision 6, M2).
   if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
   if ('refused' in admitted) return messagesError(400, 'invalid_request_error', admitted.refused)
-  if ('busy' in admitted) return messagesError(503, 'api_error', 'budget_wait')
+  if ('busy' in admitted) return budgetWait()
   const confirmed = await d.rpc.renewModelCall(turnId, callId, { ...ZERO, micro: 0 })
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
   const timing: ModelCallTiming = {
@@ -226,8 +235,8 @@ type Bound = 'bytes' | 'counted'
 /**
  * The model route with `ADMIT_ONE_CALL`: one BrandAgent call (`admitModel`) before a model call is sent, instead of the
  * token check, the settings read, the room, the admission and the confirm. The upstream count runs only when the byte
- * bound can't be held: first when the request must be counted (`mustCount`) or its byte bound is over `INPUT_BOUND`
- * (the token and the turn's switches are checked before the count goes upstream), or when the gate answers `count`
+ * bound can't be held: first when the request must be counted (`mustCount`), its byte bound is over `INPUT_BOUND` or it
+ * may search (the token and the turn's switches are checked before the count goes upstream), or when the gate answers `count`
  * (refused on the byte bound, or over a quarter of the room). Nothing waits, clamps, refuses or fences on the byte bound:
  * only the counted worst case may. A request refused before the one call has its token checked first, so a caller
  * without a good token is always told 401, and the turn's model 403, before anything else. The CLI's own count isn't a
@@ -254,7 +263,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   const body = parseJson(bytes)
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return early(messagesError(400, 'invalid_request_error', 'The body is not a JSON object.'))
   model = (body as { model?: unknown }).model
-  const entry = CATALOG.find(m => m.apiId === model)
+  const entry = modelByApiId(model)
   if (typeof model !== 'string' || !entry) return early(notThisModel())
   const headers = modelRequestHeaders(request.headers)
   if (!(headers instanceof Headers)) return early(messagesError(400, 'invalid_request_error', `anthropic-beta ${headers.refusedBeta.slice(0, 80)} is not allowed`))
@@ -272,23 +281,33 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
     since = d.now()
     return { callId, a }
   }
-  const countFirst = insp.mustCount || insp.byteBound > INPUT_BOUND
+  // A call that may search is counted first: on the loose byte bound it could ride (granted beside its extend, gate.ts),
+  // and a ride runs unheld until the ledger answers, so a search near the cap could go out and bill past it.
+  const countFirst = !bytesHold(insp) || insp.searchUses > 0
   let bound: Bound = 'bytes'
   let { callId, a } = await ask(countFirst ? { kind: 'check' } : { kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) })
   if ('count' in a) {
-    const counted = await countProjection(insp.projection, headers, metaOf(a.grant), d, true)
+    const counted = await countProjection(insp.projection, headers, metaOf(a.grant), d)
     countMs = Math.max(0, d.now() - since)
     since = d.now()
     if (counted === 'unavailable') return countUnanswered()
     if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
-    if (counted === 'fallback') {
-      // The count refused the request (a 4xx): the byte bound is all there is, held loose, so a refusal on it is this
-      // call's 503 (the turn goes on), never a refused or fenced turn. A request that must be counted (its byte bound
-      // can't stand for it) is never held on that bound: the count unanswered, nothing held.
-      if (insp.mustCount) return countUnanswered()
-      if (insp.byteBound > INPUT_BOUND) return overInputBound()
-      ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
-      if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
+    if (typeof counted !== 'number') {
+      // The count refused the request (a 4xx). When its bytes can't hold it either, that refusal is the answer: nothing
+      // measured its input, so it's never called too long. Else the byte bound is all there is, held loose: a gate that
+      // still wants a count has no room for it on its bytes, so the refusal is the answer then too (sending the same
+      // call again would only be refused again), never a refused or fenced turn.
+      if (!bytesHold(insp)) return counted
+      if (insp.searchUses > 0) {
+        // A call that may search never rides: the byte bound (a true upper bound on its prompt) is held firm, as a
+        // count would be, so it waits, is refused or fences the turn on the cap like any counted call, and still goes
+        // out when the count alone fails.
+        ;({ callId, a } = await ask({ kind: 'counted', worst: worstAt(insp, model, price, insp.byteBound), clamp: null }))
+        if ('count' in a) throw new Error('the gate answered count for a firm call')
+      } else {
+        ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
+        if ('count' in a) return counted
+      }
     } else {
       const input = countedInput(counted)
       if (input > INPUT_BOUND) return overInputBound()
@@ -302,7 +321,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   if ('wrongModel' in a) return notThisModel()
   if ('searchOff' in a) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
   if ('refused' in a) return messagesError(400, 'invalid_request_error', a.refused)
-  if ('busy' in a) return messagesError(503, 'api_error', 'budget_wait')
+  if ('busy' in a) return budgetWait()
   if ('gone' in a) return messagesError(503, 'api_error', 'The call was closed before it started.')
   if (!('granted' in a)) throw new Error('the one check answered count after the count')
 
@@ -316,7 +335,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   const sent = clamped ? { ...insp.body, max_tokens: worst.maxTokens } : insp.body
   const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent, bound }
   // Confirmed in the one call: a caller gone by now is released `unsent` by the lease's run, at zero.
-  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses })
+  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses }, a.unheld === true)
   return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers, bound }, d)
 }
 
@@ -327,8 +346,9 @@ const notThisModel = () => messagesError(403, 'permission_error', 'This turn may
  * to `MIN_CLAMPED_OUTPUT_TOKENS`, and priced at the clamped value, so its hold is still its real worst case (output can't
  * pass `max_tokens`; the catalogue's models think adaptively, so there is no `budget_tokens` that must stay under it).
  * Unclamped when it fits, isn't alone, or can't fit even at the floor: admission then decides as before. Never clamped
- * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is an estimate of what the results add, not a ceiling, so a
- * clamped hold could fall under the bill; such a call keeps its full worst case and admission's refusal.
+ * when it can run web search: `SEARCH_INPUT_ALLOWANCE` is a stated allowance for what the results add, not an upstream
+ * limit, so such a call keeps its full worst case and is refused (`cap_reached`) when that doesn't fit, rather than
+ * going out with less room under the cap than its searches may bill.
  */
 async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price, turnId: string, d: EgressDeps): Promise<{ worst: ModelCallWorst; body: Record<string, unknown> }> {
   const asIs = { worst, body: insp.body }
@@ -353,10 +373,11 @@ async function clampToRoom(insp: Inspected, worst: ModelCallWorst, price: Price,
 
 /**
  * How a call closes. `unsent`: no upstream request went out (a connect failure, the caller gone before the send), so
- * nothing was billed: zero, not cut. `refused`: the model service answered with its own error, which bills nothing: zero,
- * marked `refused` for the trace. `tally`: the answer is whole and carried its usage: priced from it. `cut`: anything
- * else after the send (aborted, cancelled, timed out, lease gone, no final event, no usage): priced at the larger of its
- * admitted worst case (8.3) and its running tally (search results past the allowance can pass the worst case).
+ * nothing was billed: zero, not cut. `refused`: the model service or the gateway refused it before a generation, which
+ * bills nothing (`mapUpstreamError`): zero, marked `refused` for the trace. `tally`: the answer is whole and carried its
+ * usage: priced from it. `cut`: anything else after the send (aborted, cancelled, timed out, lease gone, no final event,
+ * no usage): priced at the larger of its admitted worst case (8.3) and its running tally (search results past the
+ * allowance can pass the worst case).
  */
 type CloseKind = 'unsent' | 'refused' | 'tally' | 'cut'
 
@@ -404,8 +425,13 @@ class CallLease {
   private readonly bound: { kind: Bound; rate: InputRate; searchUses: number } | undefined
   /** True once the answer told the call's real input (a stream's `message_start`). */
   private inputKnown: () => boolean = () => false
+  /**
+   * Granted beside its extend (`unheld`): the first renew goes out beside the request and says whether it's held. True
+   * until a renew answers `ok`: till then a renew that fails stops the call (its money may never be held).
+   */
+  private unheld: boolean
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound }, bound?: { kind: Bound; rate: InputRate; searchUses: number }) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown>; bound: Bound }, bound?: { kind: Bound; rate: InputRate; searchUses: number }, unheld = false) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -417,6 +443,7 @@ class CallLease {
     this.d = d
     this.trace = trace
     this.bound = bound
+    this.unheld = unheld
     this.done = new Promise(r => (this.resolveDone = r))
     // The close outlives the response (`waitUntil`), and runs when the caller drops its request.
     d.waitUntil(this.done)
@@ -433,8 +460,11 @@ class CallLease {
       const a = await this.d.rpc.renewModelCall(this.turnId, this.callId, this.priced(this.usage()))
       // The lease closed the call: stop the upstream at once. The close still goes out (answered `gone`, priced once).
       if ('gone' in a) await this.close('cut')
+      else this.unheld = false
     } catch (e) {
       this.d.log({ event: 'egress_renew_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
+      // No word that its money is held: stopped, never left to run unheld until the next renew.
+      if (this.unheld) await this.close('cut')
     }
   }
 
@@ -530,6 +560,9 @@ class CallLease {
     let res: Response
     const sentAt = this.d.now()
     this.sentAtMs = sentAt
+    // Its extend still out: a renew sent beside the request is answered once the ledger holds the call's money, `gone`
+    // when it refused (the gate cut the call), and the close then stops the request wherever it is.
+    if (this.unheld) void this.renew()
     try {
       res = await this.d.upstream('/v1/messages', { body: JSON.stringify(body), headers, signal: this.upstreamAbort.signal, meta })
       this.upstreamStatus = res.status
@@ -554,10 +587,12 @@ class CallLease {
       return messagesError(502, 'api_error', 'The model service redirected.')
     }
     if (!res.ok) {
-      // The API's own error answer bills nothing: closed at zero, marked refused. Any other error body (a gateway 5xx or
-      // 524 after forwarding) may follow a generation the model billed: cut.
+      // A refusal before any generation bills nothing: closed at zero, marked refused. Any other error (a gateway 5xx or
+      // 524 after forwarding) may follow a generation the model billed: cut, and logged by its status and body's shape.
       const mapped = await mapUpstreamError(res, h)
-      await this.close(mapped.anthropic ? 'refused' : 'cut')
+      this.d.log({ event: 'egress_model_refused', route: 'model', call: 'message', status: res.status, account: mapped.account, ...mapped.foreign })
+      if (!mapped.refused) this.d.log({ event: 'egress_model_error_cut', route: 'model', status: res.status, shape: mapped.shape })
+      await this.close(mapped.refused ? 'refused' : 'cut')
       return mapped.response
     }
     const streamed = (res.headers.get('content-type') ?? '').includes('text/event-stream')

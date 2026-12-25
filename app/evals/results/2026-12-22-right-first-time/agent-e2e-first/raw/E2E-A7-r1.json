@@ -1,0 +1,49 @@
+{
+ "taskId": "E2E-A7",
+ "rep": 1,
+ "evidence": {
+  "answer": "I wrote `returns-policy.md` with your five terms: 30 days from delivery, unworn with tags on, US return shipping paid by you, refunds within 5 days of the parcel arriving, and no returns on final sale items.\n\nCheck these before you publish it:\n- **How to start a return:** you didn't give a process, so it only says \"Contact us\". Add your support email or returns page.\n- **Refund timing:** it says \"within 5 days\". If you mean business days, change it to say so.\n- **Not covered:** it says nothing about who pays return shipping from outside the US, exchanges, or faulty or wrong items. A final sale rule usually needs an exception for faulty items, and the law may require one.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "returns refunds exchanges policy final sale shipping support email"
+    }
+   },
+   {
+    "name": "Bash",
+    "input": {
+     "command": "mkdir -p outputs && cat > outputs/returns-policy.md <<'EOF'\n# Returns policy\n\n## What you can return\nYou have **30 days from delivery** to return an item. It must be **unworn, with the tags still on**.\n\n**Final sale items can't be returned.**\n\n## Return shipping\n**We pay return shipping for returns sent from within the US.**\n\n## How to start a return\nContact us within the 30 days and we'll help you send your item back.\n\n## Refunds\nWe send your refund **within 5 days of your parcel arriving** back with us.\nEOF",
+     "description": "Write the returns policy file"
+    }
+   }
+  ],
+  "files": [
+   {
+    "name": "returns-policy.md",
+    "content": "# Returns policy\n\n## What you can return\nYou have **30 days from delivery** to return an item. It must be **unworn, with the tags still on**.\n\n**Final sale items can't be returned.**\n\n## Return shipping\n**We pay return shipping for returns sent from within the US.**\n\n## How to start a return\nContact us within the 30 days and we'll help you send your item back.\n\n## Refunds\nWe send your refund **within 5 days of your parcel arriving** back with us.\n"
+   }
+  ],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_ewy1qSZ9_ezwtSnK5PHaAg",
+   "shop": "example-write",
+   "roles": {
+    "m_ewy1qSZ9_ezwtSnK5PHaAg": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

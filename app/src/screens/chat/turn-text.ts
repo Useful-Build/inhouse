@@ -2,7 +2,7 @@
 // notices that show without a run are in notes.ts. House voice: contractions, no dashes, plain.
 import type { TurnFailure } from '../../../shared/contract/runs'
 import type { FileRefusalReason } from '../../../shared/contract/attachments'
-import type { StoredMessage } from '../../../shared/contract/chats'
+import type { StoredMessage } from '../../agent/types'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { SEND_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
@@ -16,8 +16,8 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.sessionCrashed]: RUN_FAILED,
   [FAIL.protocol]: RUN_FAILED,
   [FAIL.store]: RUN_FAILED,
-  [FAIL.files]: "Your Inhouse agent couldn't save a file it made, so it stopped. Nothing was changed.",
-  [FAIL.timeout]: 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.',
+  [FAIL.files]: "Your Inhouse agent couldn't save a file it made, so it stopped.",
+  [FAIL.timeout]: 'This answer took too long, so your Inhouse agent stopped it.',
   [FAIL.sdkError]: RUN_FAILED,
   // U-20: the step limit is an admin's setting (`t:max_turns`).
   [FAIL.maxTurns]: 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.',
@@ -78,7 +78,7 @@ export function filesLeftOutText(leftOut: readonly string[]): string {
   return `Some of this task's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: ${list}.`
 }
 
-/** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it). */
+/** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it, or the turn they stopped says it). */
 export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string | null> = {
   [CANCEL.paused]: 'Your Inhouse agent was paused, so this question was not asked.',
   [CANCEL.removed]: null,
@@ -88,6 +88,7 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   [CANCEL.sessionUnusable]: "This task's memory couldn't be saved, so this question was not asked.",
   // Only a job's turn is cancelled for its job budget (Stage 1, N5); the job's own end says why. Jobs are off until M1-P.
   [CANCEL.jobBudget]: null,
+  [CANCEL.stopped]: null,
 }
 
 /**
@@ -135,6 +136,7 @@ export function sendFailureText(e: { code: string; reason?: string }): string {
     case REASON.paused: return NOTICE_TEXT[NOTICE.paused]
     case REASON.modelOff: return MODEL_OFF_REFUSED
     case REASON.sessionDamaged: return NOTICE_TEXT[NOTICE.sessionDamaged]
+    case REASON.inSlack: return 'This task is from Slack. Reply in its thread there, or start a new task.'
     case REASON.waitingAnswer: return 'This task is waiting for an answer from you first.'
     case REASON.providerChanged: return "This task was started with a different AI provider, so it can't go on here. Start a new task to keep asking."
     case REASON.queueFull: return 'Too many messages are waiting in this task. Ask again when some have been answered.'

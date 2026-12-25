@@ -8,6 +8,9 @@
 // the hub may send is a loud test failure: it's recorded in `violations` (every test asserts it stays empty) and
 // answered with HTTP 500, so the hub reports it too.
 import { isIssuedToken } from '../mcp/server'
+import { base, WEB_CHANNELS, type FakeChannel } from './channels'
+
+export { WEB_CHANNELS, type FakeChannel }
 
 /** Found in the hub's test bundle only (the bundle scan looks for this exact value). */
 export const SLACK_UPSTREAM_CANARY = 'INHOUSE_SLACK_UPSTREAM_CANARY_5e1a'
@@ -17,33 +20,6 @@ export const SLACK_WEB_PATHS = ['/api/conversations.list', '/api/conversations.i
 
 /** The only parameters `chat.postMessage` may carry, sorted. */
 export const POST_PARAMS = ['channel', 'text', 'unfurl_links', 'unfurl_media'] as const
-
-export type FakeChannel = {
-  id: string
-  name: string
-  is_channel: boolean
-  is_private: boolean
-  is_archived: boolean
-  is_member: boolean
-  is_shared: boolean
-  is_ext_shared: boolean
-  is_org_shared: boolean
-  is_pending_ext_shared: boolean
-}
-
-const base = { is_channel: true, is_private: false, is_archived: false, is_member: true, is_shared: false, is_ext_shared: false, is_org_shared: false, is_pending_ext_shared: false }
-
-/** The invented workspace's channels. */
-export const WEB_CHANNELS: readonly FakeChannel[] = [
-  { ...base, id: 'C0TEST0001', name: 'ops-alerts' },
-  { ...base, id: 'C0TEST0002', name: 'general' },
-  { ...base, id: 'C0TEST0003', name: 'partner-shared', is_shared: true, is_ext_shared: true },
-  { ...base, id: 'C0TEST0004', name: 'old-launch', is_archived: true },
-  { ...base, id: 'C0TEST0005', name: 'design', is_member: false },
-  { ...base, id: 'C0TEST0006', name: 'leadership', is_private: true },
-  // Slack Connect seen from our side only: `is_ext_shared` alone, without `is_shared`.
-  { ...base, id: 'C0TEST0008', name: 'vendor-connect', is_ext_shared: true },
-]
 
 export type WebRequest = { path: string; method: string; params: Record<string, string>; authorized: boolean }
 

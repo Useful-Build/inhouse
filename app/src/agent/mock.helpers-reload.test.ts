@@ -44,7 +44,10 @@ describe("a reopened task keeps its helpers", () => {
     // The chat read as a tab that didn't see the turn reads it (route 24): the steps summary counts the helpers.
     const answer = (await first.getChat('help-reload')).messages.find(m => m.role === 'agent' && m.part.type === 'text' && m.part.text.startsWith('Refunds are up'))
     if (answer?.role !== 'agent') throw new Error('the answer is missing')
-    expect(answer.steps?.helpers).toEqual({ count: 3, failed: 1 })
+    expect(answer.steps?.helpers).toEqual({
+      count: 3, failed: 1,
+      crew: [{ tool: 'mcp__apps__orders_search', end: 'done' }, { tool: 'mcp__apps__klaviyo_get_flows', end: 'failed' }, { tool: 'Bash', end: 'done' }],
+    })
     // The demo keeps a run's steps across a reload (its chat lives in memory only): the trace still names its helpers.
     const again = await load()
     const trace = (await again.getTrace(answer.trace))!
@@ -54,10 +57,36 @@ describe("a reopened task keeps its helpers", () => {
       ['Pull Klaviyo flows', 'reading', 'failed'],
       ['Compare last 4 weeks', 'files', 'done'],
     ])
+    expect(helpers.map(h => h.ended?.summary ?? null)).toEqual([
+      'Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.', null, null,
+    ])
+    expect(helpers.map(h => trace.steps.filter(s => s.by === h.id).map(s => s.detail))).toEqual([
+      ['mcp__apps__orders_search', 'mcp__inhouse__history_search'], ['mcp__apps__klaviyo_get_flows'], ['Bash', 'Read', 'Write'],
+    ])
     for (const s of trace.steps) {
       if (s.helper?.ended === undefined) continue
       expect(s.helper.ended.ms).toBeGreaterThanOrEqual(s.startMs)
       expect(s.helper.ended.ms).toBeLessThanOrEqual(trace.durationMs)
     }
+  })
+
+  test('a stopped helper turn reopens as stopped, with its helpers', async () => {
+    const first = await load()
+    await first.createChat({ id: 'help-stop', title: 'Refunds' })
+    const sent = await first.send('help-stop', { clientTurnKey: 'help-stop-key-01', text: 'Use helpers to find why refunds are up', model: 'sonnet' })
+    await vi.advanceTimersByTimeAsync(4_000)
+    await first.stop(sent.turnId)
+    await vi.advanceTimersByTimeAsync(100)
+
+    const page = await first.getChat('help-stop')
+    const answer = page.messages.find(m => m.role === 'agent')
+    if (answer?.role !== 'agent') throw new Error('the note is missing')
+    expect(answer.steps?.outcome).toBe('stopped')
+    expect(answer.steps?.helpers?.count).toBeGreaterThan(0)
+
+    const again = await load()
+    const trace = (await again.getTrace(answer.trace))!
+    expect(trace.outcome).toBe('stopped')
+    expect(trace.steps.some(s => s.helper !== undefined)).toBe(true)
   })
 })

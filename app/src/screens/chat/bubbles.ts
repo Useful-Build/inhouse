@@ -4,11 +4,12 @@
 // the first of them, so it never moves), and the notes
 // before it fold into the steps row ("Worked for 1m 28s": the answer card stands alone, and the
 // row keeps the steps the note led to reachable). Cards stay where they came: a draft or an action card is never pulled into the answer
-// card, and keeps its element from live to the end (`turnSlots`). Once its question is answered or its approval settled, a
+// card, and keeps its element from live to the end (`turnSlots`); a proposed team rule comes last (`rulesLast`). Once its question is answered or its approval settled, a
 // card leaves the thread, live or ended, and its question and how it ended show as steps in the row (`cards`).
 import type { ChatMessage } from '../../agent/types'
 import type { LiveKind } from './status'
 import type { ChatView, TurnStep } from './view'
+import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label'
 
 export type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
 
@@ -34,14 +35,27 @@ export interface TurnLayout {
   cards: FoldedCard[]
 }
 
-/** A draft or an action card: a card of its own, never inside the answer card. */
-export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask'
+/** A draft, an action card or a proposed team rule: a card of its own, never inside the answer card. */
+export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask' || m.part.type === 'memory'
+
+/** A proposed team rule's card. */
+export const isRule = (m: AgentMsg): boolean => m.part.type === 'memory'
+
+/**
+ * The parts with the proposed rules last, live and ended: the agent proposes a rule before it writes its answer, and the
+ * person reads what they asked for first.
+ */
+const rulesLast = (ms: readonly AgentMsg[]): AgentMsg[] => [...ms.filter(m => !isRule(m)), ...ms.filter(isRule)]
+
+/** What asking a stopped answer again hides of `msgs`: all but the cards of its changes and proposed rules, which may still wait or go out. */
+export const askedAgain = (msgs: readonly ChatMessage[]): string[] =>
+  msgs.filter(m => !(m.role === 'agent' && (m.part.type === 'ask' || m.part.type === 'memory'))).map(m => m.id)
 
 /** Nothing folds: every card stays where it came. */
 const NONE: Folds = () => false
 
 export function turnLayout(all: readonly AgentMsg[], folds: Folds = NONE): TurnLayout {
-  const ms = all.filter(m => folds(m) === false)
+  const ms = rulesLast(all.filter(m => folds(m) === false))
   const at = (m: AgentMsg) => all.indexOf(m)
   const cardsAfter = (notes: readonly AgentMsg[]): FoldedCard[] =>
     all.filter(m => folds(m) === true).map(m => ({ m, after: notes.filter(n => at(n) < at(m)).length }))
@@ -75,16 +89,41 @@ export function turnLayout(all: readonly AgentMsg[], folds: Folds = NONE): TurnL
  */
 export type TurnSlot = { kind: 'note' | 'part'; key: string; m: AgentMsg } | { kind: 'answer'; key: string; ms: AgentMsg[] }
 
-export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, folds: Folds = NONE): TurnSlot[] {
+export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, folds: Folds = NONE, inRow: readonly AgentMsg[] = []): TurnSlot[] {
   const one = (m: AgentMsg): TurnSlot => ({ kind: m.part.type === 'text' ? 'note' : 'part', key: m.id, m })
-  // Live, a settled card leaves at once; one not read yet shows (its own loading look) until it is.
-  if (!layout) return ms.filter(m => folds(m) !== true).map(one)
+  // Live, a settled card leaves at once; one not read yet shows (its own loading look) until it is. A note the steps row
+  // holds from the start (`rowNotesOf`) is drawn there instead.
+  if (!layout) return rulesLast(ms).filter(m => folds(m) !== true && !inRow.includes(m)).map(one)
   const folded = new Set(layout.folded.map(m => m.id))
   return [
     ...layout.lead.filter(m => !folded.has(m.id)).map(one),
     ...(layout.answer.length > 0 ? [{ kind: 'answer' as const, key: layout.answer[0].id, ms: layout.answer }] : []),
     ...layout.drafts.map(one),
   ]
+}
+
+/**
+ * Code mode's tools, as the SDK names them (one reads tools' types, the other runs a script). The words a
+ * model writes just before one are about its code ("Plain JS, no type annotations."), not for the person, so they draw
+ * in the steps row from the start, as every note does once the turn ends. A deliberate, narrow exception to option B,
+ * where every other live note stays a bubble.
+ */
+const CODE_MODE_TOOLS: ReadonlySet<string> = new Set([CODE_RUN_TOOL_NAME, 'mcp__apps__code_describe'])
+
+/**
+ * A live turn's notes that draw in its steps row from the start: each text part whose next step (the first that came
+ * after it, `TurnStep.after`) is a code mode call. With them, the turn's steps with each `after` counted in those notes,
+ * as the row lists them (`noteGroups`). Only the live turn's (`trace`) text parts count, as `after` does: a turn resumed
+ * after a question shares its block with the turn before it.
+ */
+export function rowNotesOf(ms: readonly AgentMsg[], steps: readonly TurnStep[], trace: string): { notes: AgentMsg[]; steps: TurnStep[] } {
+  const texts = ms.filter(m => m.part.type === 'text' && m.trace === trace)
+  const held = texts.map((_, i) => {
+    const tool = steps.find(s => s.after === i + 1)?.tool
+    return tool !== undefined && CODE_MODE_TOOLS.has(tool)
+  })
+  const notes = texts.filter((_, i) => held[i])
+  return { notes, steps: notes.length === 0 ? [...steps] : steps.map(s => ({ ...s, after: held.slice(0, s.after).filter(Boolean).length })) }
 }
 
 /**

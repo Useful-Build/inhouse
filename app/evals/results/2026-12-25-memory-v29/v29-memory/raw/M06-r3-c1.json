@@ -1,0 +1,64 @@
+{
+ "row": {
+  "caseId": "M06",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "facts": false
+  },
+  "called": [
+   "memory_search",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "answer": "Got it: I've updated your saved note, so you're no longer marked as off on Frida",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6805,
+   "cacheReadTokens": 77429,
+   "outputTokens": 549,
+   "cacheCreation1hTokens": 6805
+  },
+  "turnId": "t_pPzHHw8yAUrpe5TwCL8evw",
+  "askedAs": "eval-51721168918-1-m06-r3",
+  "factsWhy": [
+   "facts: active: something says /^(?=.*\\bfri(?:day)?s?\\b).*\\b(?:off|out)\\b/i: \"Works Friday afternoons (no longer off then).\""
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6805,
+   "cacheReadTokens": 77429,
+   "outputTokens": 549,
+   "cacheCreation1hTokens": 6805
+  },
+  "costUsd": 0.045,
+  "answer": "Got it: I've updated your saved note, so you're no longer marked as off on Frida",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ba3bd9f66d67d1c7fb787f82e8e9cbb2e4e525b06eabca3e821fadd9bf033c95",
+    "inputExcerpt": "{\"query\":\"Friday afternoon off\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "3690a8abebb7753b57ac63823d08bec45bea12b859123d7e645235b9a939bbca",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget,mcp__inhouse__memory_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "799e46a67ae81e10d784895995941af0c1fa39a63c726b1389c2fcaaf44b9cf7",
+    "inputExcerpt": "{\"memory_id\":\"mem_2zTgD5JlqKL2YEtR4o9QUA\",\"fact\":\"Works Friday afternoons (no lo",
+    "resultExcerpt": "Updated (the row's text changed)",
+    "isError": false
+   }
+  ]
+ }
+}

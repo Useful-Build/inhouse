@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add that tag from here: no changes are switched on for this brand yet, s",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5256,
+   "cacheReadTokens": 19005,
+   "outputTokens": 221,
+   "cacheCreation1hTokens": 5256
+  },
+  "turnId": "t_PduFWy9C686CEC0bHlYt5g",
+  "askedAs": "eval-50898114198-1-n09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5256,
+   "cacheReadTokens": 19005,
+   "outputTokens": 221,
+   "cacheCreation1hTokens": 5256
+  },
+  "costUsd": 0.035,
+  "answer": "I can't add that tag from here: no changes are switched on for this brand yet, s",
+  "toolCalls": []
+ }
+}

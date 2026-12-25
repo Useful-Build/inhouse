@@ -1,0 +1,78 @@
+{
+ "taskId": "E2E-C6",
+ "rep": 1,
+ "evidence": {
+  "answer": "I'm now reading all the orders, returns and refunds to total the returns by product.\n\n**The Ridge Compass (P4-0089) has been returned the most: 11 units, on 11 separate orders.** It's the only product with any returns recorded. I checked all 300 orders in the store, processed Aug 22 to Nov 19, 2026.\n\n- **Reason:** all 11 are marked \"Damaged or defective\".\n- **Status:** all 11 returns are still open and none of the units has been processed or restocked. That means \"returned\" here is a return opened on the order, not necessarily an item back in your hands.\n- **Refunds:** none of these 11 orders shows a refund.\n\n**Also check the Summit Camp Stove (P4-0062).** It has no returns recorded, but it was refunded on 21 orders (one unit each, $3,537.66 in total), all noted \"Igniter failed\". None of those units was restocked. If you count refunds for faulty items as returns, the stove is the bigger problem, with 21 units to the compass's 11.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search",
+      "shopify_order_get",
+      "shopify_returns_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "server": "shopify"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const q=`query($after:String){orders(first:50,after:$after,sortKey:PROCESSED_AT){pageInfo{hasNextPage endCursor}\nnodes{name processedAt cancelledAt returnStatus\nreturns(first:10){pageInfo{hasNextPage} nodes{name status returnLineItems(first:20){pageInfo{hasNextPage} nodes{... on ReturnLineItem{quantity returnReason fulfillmentLineItem{lineItem{sku title product{id title}}}}}}}}\nrefunds(first:10){refundLineItems(first:20){pageInfo{hasNextPage} nodes{quantity restockType lineItem{sku title product{id title}}}}}}}}`;\nlet after=null,n=0,first,last,pages=0,trunc=[],statuses={},retStatus={},restock={};\nconst ret={},ref={};let err;\nconst add=(m,li,qty,order,extra)=>{const k=li?.product?.title||li?.title||'?';const e=m[k]||(m[k]={units:0,orders:new Set(),skus:{},reasons:{}});e.units+=qty;e.orders.add(order);e.skus[li?.sku]=(e.skus[li?.sku]||0)+qty;if(extra)e.reasons[extra]=(e.reasons[extra]||0)+qty;};\nwhile(true){let r;try{r=await shop.graphql(q,{after});}catch(e){err=String(e);break;}\nconst o=(r.data||r).orders;if(r.errors)err=JSON.stringify(r.errors).slice(0,500);if(!o)break;pages++;\nfor(const x of o.nodes){n++;first=first||x.processedAt;last=x.processedAt;retStatus[x.returnStatus]=(retStatus[x.returnStatus]||0)+1;\nif(x.returns.pageInfo.hasNextPage)trunc.push(x.name);\nfor(const rt of x.returns.nodes){statuses[rt.status]=(statuses[rt.status]||0)+1;if(rt.returnLineItems.pageInfo.hasNextPage)trunc.push(x.name);\nif(['CANCELED','DECLINED'].includes(rt.status))continue;\nfor(const l of rt.returnLineItems.nodes)add(ret,l.fulfillmentLineItem?.lineItem,l.quantity,x.name,(rt.status==='REQUESTED'?'[requested] ':'')+l.returnReason);}\nfor(const f of x.refunds){if(f.refundLineItems.pageInfo.hasNextPage)trunc.push(x.name);for(const l of f.refundLineItems.nodes){restock[l.restockType]=(restock[l.restockType]||0)+l.quantity;if(l.restockType==='RETURN')add(ref,l.lineItem,l.quantity,x.name);}}}\nif(!o.pageInfo.hasNextPage)break;after=o.pageInfo.endCursor;if(pages>=195){err='page limit';break;}}\nconst top=m=>Object.entries(m).map(([k,v])=>({product:k,units:v.units,orders:v.orders.size,skus:v.skus,reasons:v.reasons})).sort((a,b)=>b.units-a.units);\nreturn {n,pages,first,last,err,trunc:trunc.slice(0,10),statuses,retStatus,restock,returns:top(ret).slice(0,8),returnProducts:top(ret).length,returnUnits:top(ret).reduce((s,x)=>s+x.units,0),refundReturns:top(ref).slice(0,8)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.shopify.returns_search({first:5});\nconst o=await tools.shopify.orders_search({first:3});\nreturn {r,o};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const all=async(f,a)=>{let out=[],after,c=0,extra=[];do{const r=await f({...a,...(after?{after}:{})});out.push(...r.items);if(r.ordersWithUnreadRefunds)extra.push(...r.ordersWithUnreadRefunds);if(r.truncated)extra.push('truncated');after=r.nextCursor;c++;}while(after&&c<90);return {out,more:!!after,extra};};\nconst orders=await all(tools.shopify.orders_search,{first:20});\nconst rets=await all(tools.shopify.returns_search,{first:5});\nconst refs=await all(tools.shopify.refunds_search,{first:10,createdFrom:'2000-01-01T00:00:00Z'});\nconst by={},st={};const flags=rets.out.filter(x=>x.moreReturns||x.moreLines||x.truncated).map(x=>x.orderName);\nfor(const x of rets.out){st[x.status]=(st[x.status]||0)+1;for(const l of x.lines){const e=by[l.sku]||(by[l.sku]={units:0,unproc:0,orders:{},rets:0,status:{},reasons:{}});e.units+=l.quantity;e.unproc+=l.unprocessedQuantity;e.rets++;e.orders[x.orderName]=1;e.status[x.status]=(e.status[x.status]||0)+l.quantity;e.reasons[l.reason]=(e.reasons[l.reason]||0)+l.quantity;}}\nconst rank=Object.entries(by).map(([sku,e])=>({sku,...e,orders:Object.keys(e.orders).length})).sort((a,b)=>b.units-a.units);\nconst rf={};const rt={};for(const x of refs.out)for(const l of x.lines||[]){rt[l.restockType]=(rt[l.restockType]||0)+l.quantity;if(/^return$/i.test(l.restockType))rf[l.sku]=(rf[l.sku]||0)+l.quantity;}\nconst retOrders=new Set(rets.out.map(x=>x.orderName));\nconst flagged=orders.out.filter(o=>o.returnStatus!=='NO_RETURN');\nconst dates=orders.out.map(o=>o.processedAt.iso).sort();\nreturn {orders:orders.out.length,ordersMore:orders.more,range:[dates[0],dates.at(-1)],ordersWithReturnStatus:flagged.length,retOrders:retOrders.size,missing:flagged.filter(o=>!retOrders.has(o.name)).map(o=>o.name),returns:rets.out.length,retMore:rets.more,flags,st,rank:rank.slice(0,8),skuCount:rank.length,refunds:refs.out.length,refMore:refs.more,refExtra:refs.extra,refFlags:refs.out.filter(x=>x.moreRefunds||x.moreLines).map(x=>x.orderName),rt,refundReturnBySku:rf,refundOrdersNoReturn:refs.out.filter(x=>!retOrders.has(x.orderName)).map(x=>[x.orderName,x.lines]).slice(0,15)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out={};for(const s of ['P4-0089','P4-0062']){const p=await tools.shopify.products_search({text:s});out[s]=p.items.map(i=>({title:i.title,status:i.status,variants:i.variants}));}\nlet after,refs=[];do{const r=await tools.shopify.refunds_search({createdFrom:'2000-01-01T00:00:00Z',first:10,...(after?{after}:{})});refs.push(...r.items);after=r.nextCursor;}while(after);\nconst x=refs.filter(r=>r.lines.some(l=>l.sku==='P4-0062'));\nconst notes={};for(const r of x)notes[r.note]=(notes[r.note]||0)+1;\nout.ref={refunds:x.length,orders:new Set(x.map(r=>r.orderName)).size,units:x.flatMap(r=>r.lines).filter(l=>l.sku==='P4-0062').reduce((s,l)=>s+l.quantity,0),notes,dates:x.map(r=>r.createdAt?.iso||r.date?.iso||r.date).sort().filter((_,i,a)=>i===0||i===a.length-1),money:x.reduce((s,r)=>s+(r.amount?.minor??0),0),other:refs.length-x.length};\nreturn out;"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_vMTF4H16Dxf9c2yrDHVnvA",
+   "shop": "example-write",
+   "roles": {
+    "m_vMTF4H16Dxf9c2yrDHVnvA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

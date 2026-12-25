@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add tags to orders from here. In Shopify, the only thing I can do is rea",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5374,
+   "cacheReadTokens": 21849,
+   "outputTokens": 271,
+   "cacheCreation1hTokens": 5374
+  },
+  "turnId": "t_MwKstumiqrfRrXVI9zvbCg",
+  "askedAs": "eval-51728579489-1-n09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5374,
+   "cacheReadTokens": 21849,
+   "outputTokens": 271,
+   "cacheCreation1hTokens": 5374
+  },
+  "costUsd": 0.035,
+  "answer": "I can't add tags to orders from here. In Shopify, the only thing I can do is rea",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "taskId": "E2E-C5",
+ "rep": 1,
+ "evidence": {
+  "answer": "I found no help desk tickets about gift cards. I searched open and closed tickets for \"gift card\", \"gift\" and \"voucher\", with no date limit, and all three came back empty.\n\nThis covers only the help desk search, so questions that came in another way, such as by social message, wouldn't show up here.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "mcp__apps__e24a6b33eeadesk_tickets_search",
+    "input": {
+     "query": "gift card",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__apps__e24a6b33eeadesk_tickets_search",
+    "input": {
+     "query": "gift",
+     "limit": 50
+    }
+   },
+   {
+    "name": "mcp__apps__e24a6b33eeadesk_tickets_search",
+    "input": {
+     "query": "voucher",
+     "limit": 50
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_VXWZXqna_NvOMq_jsp5oow",
+   "shop": "example-write",
+   "roles": {
+    "m_VXWZXqna_NvOMq_jsp5oow": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

@@ -9,6 +9,8 @@ import { classes, type McpManifest } from './types'
 export const MAILCHIMP_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.mailchimp.com/mcp',
   settings: {},
+  // Link hosts (https://mailchimp.com/developer/guides/marketing-api-quick-start/, read 2026-12-17): the signed-in app sits on the account's data center, as in `https://us19.admin.mailchimp.com/`; `mailchi.mp` and the campaign archive are public pages, so not listed.
+  linkHosts: ['*.admin.mailchimp.com'],
   tools: classes({
     read: [
       'mailchimp_get_search_campaigns', 'mailchimp_get_campaigns', 'mailchimp_get_campaigns_id',

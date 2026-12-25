@@ -3,6 +3,7 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { askFromToday as askAndOpen } from './support/today-ask.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -21,8 +22,7 @@ const askInChat = async (page: Page, q: string) => {
   await expect(main(page).locator('[data-chat-msg]').getByText(q, { exact: true })).toBeVisible()
 }
 const askFromToday = async (page: Page, q: string) => {
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(q)
-  await page.keyboard.press('Enter')
+  await askAndOpen(page, q)
   await expect(main(page).locator('[data-chat-msg]').getByText(q, { exact: true })).toBeVisible()
 }
 
@@ -137,7 +137,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await page.getByRole('option', { name: '90%' }).click()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $300')).toBeVisible()
-  await expect(page.getByText('Admins get an email at 90%')).toBeVisible()
+  await expect(page.getByText('Admins get a notification at 90%')).toBeVisible()
 
   // A low cap: this month's spend is already above it, so it shows the capped state.
   await page.goto('/?demo#/settings/team-spend')
@@ -290,8 +290,9 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
 })
 
 test('Library: sample data with an unknown place stops the app with a message', async ({ page }) => {
-  // Break one file's place in the built bundle, as bad JSON would.
-  await page.route('**/assets/*.js', async route => {
+  // Break one file's place in the built bundle, as bad JSON would. Only the chunk that holds the files is read: the error
+  // can come while the page still loads other scripts, and one read here then would outlive the test.
+  await page.route(/\/assets\/mock-library-[^/]*\.js(\?.*)?$/, async route => {
     const res = await route.fetch()
     const body = await res.text()
     await route.fulfill({ response: res, body: body.replace(/(place["']?\s*:\s*)([`"'])approvals\2/, '$1$2nowhere$2') })
@@ -307,6 +308,8 @@ test('Demo switcher: no page puts a control under it at 1440', async ({ page }) 
   for (const hash of ['#/library', '#/settings/you-general', '#/today', '#/chats/refunds', '#/usage', '#/approvals']) {
     await page.goto('/?demo' + hash)
     await expect(page.getByRole('button', { name: /^Demo switches/ })).toBeVisible()
+    // Monday's line lands after its own read, and it's the page's nearest control to that corner.
+    if (hash === '#/today') await expect(page.locator('[data-last-week]')).toBeVisible()
     await nothingUnderSwitcher(page)
   }
   await page.goto('/?demo#/library')

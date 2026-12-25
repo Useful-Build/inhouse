@@ -15,7 +15,7 @@ type Check = NonNullable<ScriptedTurn['expect']>
  * marker (egress/gateway.ts `scenarioStart`), so without it the helper would play the default `hello`.
  */
 export const HELPER_MARKER = 'scenario:helper-research'
-/** The helper's one model call's usage: 100,000 input tokens on Sonnet 5.5 is $0.20 (20 cents) on the ledger. */
+/** The helper's one model call's usage: 100,000 input tokens on Sonnet 5.6 is $0.20 (20 cents) on the ledger. */
 export const HELPER_USAGE = { input_tokens: 100_000, output_tokens: 7 }
 export const HELPER_REPORT = 'Researcher report: Norda ships in 5 days; nothing else found.'
 export const HELPER_ANSWER = 'From the researcher: Norda ships in 5 days.'

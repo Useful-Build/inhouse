@@ -14,6 +14,10 @@ export type JobState = z.infer<typeof JobStateSchema>
 export const JobOutcomeSchema = z.enum(['done', 'failed', 'budget', 'cancelled', 'time', 'stuck', 'taken_over'])
 export type JobOutcome = z.infer<typeof JobOutcomeSchema>
 
+/** Why a job ended `budget` when its own budget had room: the brand's monthly spending limit. */
+export const JobEndCauseSchema = z.enum(['month_cap'])
+export type JobEndCause = z.infer<typeof JobEndCauseSchema>
+
 /** The job's last progress line: a server label and how many helpers are running. */
 export const JobProgressSchema = z.object({ label: z.string(), helpers: z.number().int().min(0) })
 export type JobProgress = z.infer<typeof JobProgressSchema>
@@ -26,6 +30,7 @@ export const JobSchema = z.object({
   state: JobStateSchema,
   /** Set once `ended`. */
   outcome: JobOutcomeSchema.nullable(),
+  cause: JobEndCauseSchema.optional(),
   startedAt: InstantSchema,
   deadlineAt: InstantSchema,
   endedAt: InstantSchema.nullable(),

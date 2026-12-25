@@ -1,6 +1,7 @@
 // Demo switches. Dev builds, or any build opened with ?demo. The panel loads when its button first opens it (App.tsx), not
 // with Today: a person never sees it. Its button is DemoButton.tsx.
-import { demo } from '../agent'
+import { useSyncExternalStore } from 'react'
+import { agent, demo } from '../agent'
 import type { Ambient } from '../state/store'
 import { useUi } from '../state/store'
 import { Button, Icon, IconButton, Segmented, Switch } from '../ui'
@@ -12,6 +13,7 @@ export function DevSwitcher() {
   const ambient = useUi(s => s.ambient)
   const animateMark = useUi(s => s.animateMark)
   const viewAs = useUi(s => s.viewAs)
+  const offline = useSyncExternalStore(agent.subscribe, agent.offline)
   const { setDemo, resetDemo, showToast, patch } = useUi.getState()
   if (!demoEnabled() || !open) return null
   const label = 'mt-2.5 mb-1 text-2xs font-strong text-muted-foreground'
@@ -36,8 +38,12 @@ export function DevSwitcher() {
         <span className="flex-1">Animate the agent's mark</span>
         <Switch small on={animateMark} label="Animate the agent's mark" onChange={() => setDemo({ animateMark: !animateMark })} />
       </div>
+      <div className="mt-2.5 flex items-center gap-2.5 text-sm">
+        <span className="flex-1">Offline</span>
+        <Switch small on={offline} label="Offline" onChange={() => demo?.setOffline(!offline)} />
+      </div>
       <Button variant="secondary" className="mt-3 w-full"
-        onClick={() => { resetDemo(); showToast('Demo reset. Every change is cleared.', { ms: 4000 }) }}>
+        onClick={() => { resetDemo(); showToast('Demo reset. Every change is cleared.') }}>
         <Icon name="restart_alt" size={16} />Reset demo
       </Button>
     </div>

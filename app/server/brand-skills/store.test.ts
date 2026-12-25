@@ -24,7 +24,7 @@ import { openStores } from '../db/stores.ts'
 import { ctx, lastLineId, personPrincipal, reqId } from '../db/test-support.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import type { ToolResult, ToolScope } from '../mcp/server/tool.ts'
-import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
+import { NAME_TAKEN_TEXT, NEEDS_PERSON_TEXT, SHARED_BY_OTHER_TEXT, SHARED_TEXT } from '../mcp/tools/skills/index.ts'
 import { BRAND_SKILL_NO_OWNER_TEXT } from '../../shared/contract/skill.ts'
 import { SKILL_BODY_TOO_LONG_TEXT } from '../../shared/protocol/skill-caps.ts'
 import { BRAND_PRIVATE_SKILLS_MAX, BRAND_SKILL_BODY_MAX, BRAND_SKILLS_BYTES_MAX, BRAND_SKILLS_RUN_MAX, BRAND_TEAM_SKILLS_MAX, BrandSkillFile, BrandSkillFiles, brandSkillBodyProblem } from '../../shared/protocol/brand-skills.ts'
@@ -98,7 +98,7 @@ describe('saving (the store)', () => {
   it('nobody changes a team skill through the agent, its maker and an admin included, and the refusal changes nothing', async () => {
     const s = await shared(await made(DANA))
     const before = await auditLines()
-    for (const who of [DANA, LEO, ADMIN]) expect(await saveSkill(db, skill('weekly-report', { body: `${who} was here.` }), at(who)), who).toEqual({ refused: 'shared' })
+    for (const who of [DANA, LEO, ADMIN]) expect(await saveSkill(db, skill('weekly-report', { body: `${who} was here.` }), at(who)), who).toEqual({ refused: 'shared', mine: who === DANA })
     expect(await readRow('weekly-report')).toEqual({ created_by: DANA, updated_by: DANA, rev: s.rev })
     expect(await auditLines()).toEqual(before)
   })
@@ -113,7 +113,7 @@ describe('saving (the store)', () => {
       },
     }
     expect(await saveSkill(racingDb, skill('weekly-report', { body: 'Raced.' }), at(DANA))).toEqual({ refused: 'conflict' })
-    expect(await saveSkill(db, skill('weekly-report', { body: 'Again.' }), at(DANA))).toEqual({ refused: 'shared' })
+    expect(await saveSkill(db, skill('weekly-report', { body: 'Again.' }), at(DANA))).toEqual({ refused: 'shared', mine: true })
     expect((await stores.brandSkills.get('weekly-report', ALL))!.body).toBe(`Read the orders.\n\n${SECRET}`)
   })
 
@@ -364,12 +364,15 @@ describe('skill_save (the tool)', () => {
   })
   it('a team skill is refused in words the agent passes on, for its maker and an admin too', async () => {
     await shared(await made(DANA))
-    for (const who of [DANA, ADMIN]) {
+    for (const [who, words] of [[DANA, SHARED_TEXT], [ADMIN, SHARED_BY_OTHER_TEXT], [LEO, SHARED_BY_OTHER_TEXT]] as const) {
       const r = await call(skill('weekly-report', { body: 'Changed.' }), scope(who))
       expect(r, who).toMatchObject({ isError: true, structuredContent: { error: 'forbidden' } })
-      expect(r.content[0]!.text).toBe(SHARED_TEXT)
+      expect(r.content[0]!.text).toBe(words)
     }
     for (const words of ['Not saved', '"Only you"', 'Skills page', 'new name']) expect(SHARED_TEXT).toContain(words)
+    // Switched back it would be its maker's alone, so nobody else is sent to do that to change it.
+    for (const words of ['Not saved', 'only the person who made it', 'new name']) expect(SHARED_BY_OTHER_TEXT).toContain(words)
+    expect(SHARED_BY_OTHER_TEXT).not.toContain('"Only you"')
   })
   it("a routine's run is refused: a skill needs a person", async () => {
     const r = await call(skill('weekly-report'), scope('m_system'))
@@ -613,8 +616,8 @@ describe('person deletion (members.pseudonymise)', () => {
     expect(asAdmin.find(s => s.n === 'admin-then-former')).toMatchObject({ madeByMe: true, makerLeft: false })
 
     // Nobody changes it in a chat; only admins can share or delete a skill whose maker's data was deleted.
-    expect(await saveSkill(db, skill('former-only', { body: 'Member edit.' }), at(LEO))).toEqual({ refused: 'shared' })
-    expect(await saveSkill(db, skill('former-only', { body: 'Admin edit.' }), at(ADMIN))).toEqual({ refused: 'shared' })
+    expect(await saveSkill(db, skill('former-only', { body: 'Member edit.' }), at(LEO))).toEqual({ refused: 'shared', mine: false })
+    expect(await saveSkill(db, skill('former-only', { body: 'Admin edit.' }), at(ADMIN))).toEqual({ refused: 'shared', mine: false })
     expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(LEO))).toEqual({ refused: 'not_owner' })
     expect(await deleteSkill(db, { id: madeByFormer.id, ifRev: 2 }, at(FORMER))).toEqual({ refused: 'not_owner' })
     expect(await setSkillVisibility(db, { id: madeByFormer.id, visibility: 'private', ifRev: 2 }, at(LEO))).toEqual({ refused: 'not_owner' })

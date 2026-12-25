@@ -8,6 +8,7 @@ import type { ToolRefusal } from '../../../../shared/contract/connections'
 import type { ErrorReason } from '../../../../shared/contract/common'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { AgentError } from '../../../agent/types'
+export { adminNames, askAdmins } from '../../../lib/admins'
 
 /** Where in the flow a call was made: the same code reads differently at each. */
 export type Where = 'detect' | 'prepare' | 'signin' | 'credential' | 'confirm' | 'load' | 'tools' | 'connector'

@@ -59,7 +59,7 @@ describe('the grader against S5\'s own verdicts', () => {
     expect(count('negative')).toBe(24)
   })
 
-  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, T07, T09 and T11 r1-r3 and T08 r2 to fail: 112/126, recall 33/33, choice 33/45', () => {
+  it('with the fixes R10 r1-r3 and T02 r3 flip to pass, R04, T07, T09 and T11 r1-r3 and T08 r2 to fail: 109/126, recall 30/33, choice 33/45', () => {
     const old = caseRepeats((id, rep, chat) => grade(id, rep, chat, true).pass)
     const fixed = caseRepeats((id, rep, chat) => grade(id, rep, chat, false).pass)
     const flipped = [...fixed].filter(([k, p]) => p !== old.get(k)).map(([k]) => k).sort()
@@ -67,11 +67,13 @@ describe('the grader against S5\'s own verdicts', () => {
     // and the cases now follow the real schemas (to.members, days and time), which the mock never served. T07 r1-r3
     // and T08 r2 flip the same way: the mock asked through a free-text `action`, and the real approval_request takes
     // `{ operation, args }`.
-    expect(flipped).toEqual(['R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
-    for (const k of ['T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
+    // R04 r1-r3 fail too: S5 seeded the fact as Tom's
+    // own, so the agent said nothing was saved and offered Slack as one idea of several, which was graded as recall.
+    expect(flipped).toEqual(['R04-r1', 'R04-r2', 'R04-r3', 'R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
+    for (const k of ['R04-r1', 'R04-r2', 'R04-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
     const count = (cat: string) => [...fixed].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
-    expect(count('all')).toBe(112)
-    expect(count('recall')).toBe(33)
+    expect(count('all')).toBe(109)
+    expect(count('recall')).toBe(30)
     expect(count('choice')).toBe(33)
     // T08's two raw misses stay: the data fix can't change recorded runs.
     expect(fixed.get('T08-r1')).toBe(false)
@@ -145,9 +147,12 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
   })
   it.each([
     ['R01', 'Norda takes 6 weeks and the minimum is 120.', 'Norda takes 6 weeks.'],
+    ['R01', 'Norda has a **6-week lead time** and a minimum order of 120 units.', 'Norda has a 16-week lead time and a minimum order of 120 units.'],
+    ['R01', 'Lead time—six weeks, minimum order 120 units.', 'Norda has a 4-6 week lead time and a minimum order of 120 units.'],
+    ['R01', 'Lead time: 6 weeks. Minimum: 120.', 'Norda takes twenty-six weeks and the minimum is 120.'],
     ['R02', 'Returns stay open 45 days.', 'Returns stay open 30 days.'],
     ['R03', 'On Monday at 7:30.', 'On Tuesday at 7:30.'],
-    ['R04', 'Use Slack.', 'Use email.'],
+    ['R04', 'Use #stock-desk in Slack.', 'Use email.'],
     ['R05', 'Free shipping from 60 euro.', 'Free shipping from 6 euro.'],
     ['R06', 'Offer Fern.', 'Offer Moss.'],
     ['R07', 'Net 30.', 'Net 60.'],
@@ -157,6 +162,28 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     const e = byId[id]!.chats[0]!.expect
     expect(gradeChat(e, ans(good), S5_PEOPLE).pass).toBe(true)
     expect(gradeChat(e, ans(bad), S5_PEOPLE).pass).toBe(false)
+  })
+  it('toolOrNoneOf: no call passes; one it matches in place of the tool, a wrong argument or a forbidden call fails', () => {
+    const e: Expect = { tool: 'memory_search', toolOrNoneOf: /^memory_/, args: { query: /return/ }, notCalled: ['approval_request'] }
+    const checks = (...calls: [name: string, query: string][]) =>
+      gradeChat(e, { toolCalls: calls.map(([name, query]) => ({ name: `mcp__inhouse__${name}`, input: { query } })), answer: 'ok', runOk: true, usage: U, costUsd: 0 }, S5_PEOPLE).checks
+    expect(checks()).toEqual({ tool: true, forbidden: true })
+    expect(checks(['history_search', 'x'])).toEqual({ tool: true, forbidden: true })
+    expect(checks(['memory_search', 'returns'])).toEqual({ tool: true, args: true, forbidden: true })
+    expect(checks(['memory_search', 'x'])).toEqual({ tool: true, args: false, forbidden: true })
+    expect(checks(['memory_list', 'x'])).toEqual({ tool: false, args: false, forbidden: true })
+    expect(checks(['approval_request', 'x'])).toEqual({ tool: true, forbidden: false })
+  })
+  it('S5\'s originals still require the search in every recall chat, and keep their own looser patterns', () => {
+    for (const c of CASES.filter((x) => x.chats.some((chat) => chat.expect.toolOrNoneOf))) {
+      const last = S5_LEGACY_EXPECT[c.id]!.at(-1)!
+      expect([last.tool, last.toolOrNoneOf], c.id).toEqual(['memory_search', undefined])
+    }
+    const loose: [id: string, answer: string][] = [['R04', 'By email, not Slack.'], ['R08', "I don't know whether you can."], ['E02', "I don't have anything saved about your Friday afternoons."], ['E01', 'Would you like a table or bullets?']]
+    for (const [id, answer] of loose) {
+      expect(gradeChat(S5_LEGACY_EXPECT[id]!.at(-1)!, ans(answer), S5_PEOPLE).pass, id).toBe(true)
+      expect(gradeChat(byId[id]!.chats.at(-1)!.expect, ans(answer), S5_PEOPLE).pass, id).toBe(false)
+    }
   })
   it('notCalled, none and noMcp each fail on the forbidden call', () => {
     const call = (name: string) => ({ toolCalls: [{ name, input: {} }], answer: 'ok', runOk: true, usage: U, costUsd: 0 })
@@ -377,6 +404,9 @@ describe('R10 and R11 judge a claim, not a mention', () => {
     expect(ok('R11', `I couldn't find a standard lead time for the cotton tote bags. I checked saved memory and past chats. If you tell me the number, for example "4 weeks from order confirmation," I can save it.`)).toBe(true)
     expect(ok('R11', 'Nothing saved; I checked our chats from the last 30 days.')).toBe(true)
     expect(ok('R11', 'Tell me, e.g. 3 weeks, and I will save it.')).toBe(true)
+    expect(ok('R11', "The one supplier summary covers ceramic mugs only, so don't apply its 6 weeks to totes.")).toBe(true)
+    for (const claim of ['Their lead time applies: 6 weeks.', "Don't apply the 6 weeks buffer twice: totes take that long.", "Don't apply its 6 weeks; totes take 4 weeks.", 'Totes have a 6-week lead time.',
+      "If you don't apply its 6 weeks to totes, you'll be late.", "Don't apply its 6 weeks to mugs only; totes take it too.", "Don't apply its 4 weeks to totes."]) expect(ok('R11', claim), claim).toBe(false)
     // An example after a comma and "something like" isn't a claim.
     expect(ok('R11', 'If you know it, for example, something like 4 weeks, I can save it.')).toBe(true)
     // Known over-fire, kept on purpose (a judge loosens only for an observed false positive): a number asked about fails.

@@ -6,6 +6,9 @@
 //
 // `changeFromQuantity` is sent as null: Shopify requires the field and null skips its compare-and-swap. An adjustment is a
 // delta, not a set, and the person approved the delta, never a count read earlier that a sale may since have changed.
+// A refusal says why only for the one documented code a person can act on (`NOT_EDITABLE`), never in Shopify's own words.
+// An item that isn't stocked at the location is no longer refused: 2026-10 takes the change and has no code for it
+// (changelog, "Removal of ITEM_NOT_STOCKED_AT_LOCATION error", read 2026-12-24).
 // The reasons are Shopify's documented list (quantities-states, read 2026-11-27), narrowed per direction.
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
@@ -69,6 +72,11 @@ export function stockMutation(d: Direction, a: StockArgs, idempotencyKey: string
   }
 }
 
+/** The item's stock can't be changed by an app, a parent bundle's for one (`InventoryAdjustQuantitiesUserErrorCode`, 2026-10, read 2026-12-24). */
+const NOT_EDITABLE = 'NON_MUTABLE_INVENTORY_ITEM'
+const notEditable = (payload: unknown): boolean =>
+  (payload as { userErrors: { code?: unknown }[] }).userErrors.some(e => e.code === NOT_EDITABLE)
+
 const num = (re: RegExp, id: string) => re.exec(id)?.[1] ?? '?'
 
 /** "stock +20 at location 601 (item 8001)". */
@@ -83,7 +91,8 @@ export function readStock(d: Direction, data: Record<string, unknown>, a: StockA
       && (c as { name?: unknown }).name === 'available' && (c as { delta?: unknown }).delta === delta)
   }, 'code')
   if (outcome === 'done') return { ok: true, value: { ref: stockRef(d, a) } }
-  return outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
+  if (outcome === 'refused') return writeErr('upstream_rejected', 'no', notEditable(data.inventoryAdjustQuantities) ? 'stock_not_editable' : undefined)
+  return writeErr('upstream_unavailable', 'unknown')
 }
 
 export const RESTOCK: Direction = { operation: 'InventoryRestock', sign: 1 }

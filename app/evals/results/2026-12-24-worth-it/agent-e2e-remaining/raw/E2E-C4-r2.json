@@ -1,0 +1,62 @@
+{
+ "taskId": "E2E-C4",
+ "rep": 2,
+ "evidence": {
+  "answer": "I couldn't find out which warehouse serves the EU region from Team notes.\n\n- **Note search:** searching \"warehouse EU\", \"EU\" and \"warehouse\" returned no notes.\n- **Region lookup:** Team notes has a separate lookup for this, but it failed because the tool's approval or connection changed while I was calling it. I didn't retry it, so this doesn't mean there's no answer there.\n\nAn admin can check the Team notes connection and the region lookup's approval in Tools. Once that's sorted, ask me again and I'll run the lookup.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__ebb4532d270notes_region_lookup,mcp__apps__ebb4532d270notes_notes_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__ebb4532d270notes_notes_search",
+    "input": {
+     "query": "warehouse EU"
+    }
+   },
+   {
+    "name": "mcp__apps__ebb4532d270notes_region_lookup",
+    "input": {
+     "region": "EU"
+    }
+   },
+   {
+    "name": "mcp__apps__ebb4532d270notes_notes_search",
+    "input": {
+     "query": "EU"
+    }
+   },
+   {
+    "name": "mcp__apps__ebb4532d270notes_notes_search",
+    "input": {
+     "query": "warehouse"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_5pIRoBif9ZGHg7o03pcTgA",
+   "shop": "example-write",
+   "roles": {
+    "m_5pIRoBif9ZGHg7o03pcTgA": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

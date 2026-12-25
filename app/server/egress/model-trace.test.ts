@@ -7,9 +7,10 @@ import { createOutputCollector, MAX_OUTPUT_CHARS } from '../trace/generation.ts'
 import { handleEgress } from './index.ts'
 import { egressRequest, GRANT, harness, sseFeed, TOKEN, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
+import { SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 
 const MSG = '/model/v1/messages'
-const body = { model: 'claude-sonnet-5-5', max_tokens: 1000, system: 'You are Inhouse.', messages: [{ role: 'user', content: 'How many orders?' }], tools: [{ name: 'orders', input_schema: { type: 'object' } }] }
+const body = { model: 'claude-sonnet-5-6', max_tokens: 1000, system: 'You are Inhouse.', messages: [{ role: 'user', content: 'How many orders?' }], tools: [{ name: 'orders', input_schema: { type: 'object' } }] }
 const call = (h: Harness, b: unknown = body, signal?: AbortSignal) => handleEgress(egressRequest(MSG, { body: b, ...(signal ? { signal } : {}) }), h.deps, NO_CAPTURE)
 const settle = (h: Harness) => Promise.all(h.waits)
 
@@ -29,7 +30,7 @@ describe('the generation of a whole answer', () => {
     const g = sunk[0]!
     const released = h.rpc.callsOf('releaseModelCall')[0]!.args as [string, string, { usage: { micro: number } }]
     expect(g).toMatchObject({
-      turnId: GRANT.turnId, key: `gen:${released[1]}`, type: 'generation', name: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', status: 'ok',
+      turnId: GRANT.turnId, key: `gen:${released[1]}`, type: 'generation', name: 'claude-sonnet-5-6', model: 'claude-sonnet-5-6', status: 'ok',
       chatId: GRANT.chatId, memberId: GRANT.memberId,
       input: { system: 'You are Inhouse.', messages: body.messages, tools: body.tools },
       output: { role: 'assistant', content: [{ type: 'text', text: 'Twelve.' }] },
@@ -47,6 +48,19 @@ describe('the generation of a whole answer', () => {
     await call(h)
     await settle(h)
     expect(sunk[0]).toMatchObject({ status: 'error', statusMessage: 'refused', costUsd: 0, attributes: { 'inhouse.close': 'refused' } })
+  })
+
+  it("a rate limit in the gateway's own body is a refused generation at zero cost; its 524 is a cut one at the worst case", async () => {
+    for (const [status, close] of [[429, 'refused'], [524, 'cut']] as const) {
+      const { h, sunk } = await traced()
+      h.answer = async () => Response.json({ success: false, error: [{ code: 2003, message: 'Rate limited' }] }, { status })
+      await call(h)
+      await settle(h)
+      expect(sunk[0]).toMatchObject({ status: 'error', statusMessage: close, attributes: { 'inhouse.close': close, 'http.response.status_code': status } })
+      const { costUsd } = sunk[0] as { costUsd: number }
+      if (close === 'refused') expect(costUsd).toBe(0)
+      else expect(costUsd).toBeGreaterThan(0)
+    }
   })
 
   it('no sink: nothing is built, and the answer is the same', async () => {
@@ -71,11 +85,12 @@ describe('the generation of a call that searched', () => {
     await settle(h)
     expect(h.upstreamCalls.some(c => c.path === '/v1/messages/count_tokens')).toBe(bound === 'counted')
     const admitted = h.rpc.callsOf('admitModelCall')[0]!.args[2] as { inputTokens: number }
-    expect(admitted.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+    expect(admitted.inputTokens).toBeGreaterThanOrEqual(SEARCH_INPUT_ALLOWANCE)
     expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': admitted.inputTokens, 'inhouse.held_bound': bound })
   })
 
-  it.each(['bytes', 'counted'] as const)('on the one-call route too, with the %s bound its lease holds', async bound => {
+  // Never on the bytes bound there: a call that may search is counted first, so it can't ride unheld (model.ts).
+  it.each(['counted'] as const)('on the one-call route too, with the %s bound its lease holds', async bound => {
     const sunk: TraceSpan[] = []
     const h = await harness({ admitOneCall: true, traceSink: spans => void (async () => sunk.push(...((await spans) ?? [])))() }, { ...GRANT, requestId: 'req-g' })
     h.settings['t:websearch'] = true
@@ -88,7 +103,7 @@ describe('the generation of a call that searched', () => {
     expect(h.upstreamCalls.some(c => c.path === '/v1/messages/count_tokens')).toBe(bound === 'counted')
     const held = (h.rpc.callsOf('admitModel').at(-1)!.args[0] as { call: { kind: string; worst: { inputTokens: number } } }).call
     expect(held.kind).toBe(bound)
-    expect(held.worst.inputTokens).toBeGreaterThanOrEqual(2 * 10_000)
+    expect(held.worst.inputTokens).toBeGreaterThanOrEqual(SEARCH_INPUT_ALLOWANCE)
     expect(sunk[0]?.attributes).toMatchObject({ 'inhouse.web_searches': 2, 'inhouse.held_input_tokens': held.worst.inputTokens, 'inhouse.held_bound': bound })
   })
 })

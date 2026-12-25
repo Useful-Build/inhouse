@@ -1,15 +1,21 @@
 // One hub call and what its answer means (N11), shared by a single action's send (dispatch.ts) and a batch item's
 // (batch/send.ts). Only the dispatcher's modules import this; the binding itself is read in dispatch.ts alone.
 import { z } from 'zod'
-import type { WriteGateway, WriteRequest } from '../../hub/index/contract.ts'
+import type { WriteRequest } from '../../hub/index/contract.ts'
 import { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
 import type { NeedsCheckWhySchema } from '../../shared/contract/audit.ts'
+import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { safeError } from '../safe-error.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
+import { missingScopeOf } from '../../shared/missing-scope.ts'
+import { orderPartOf } from '../../shared/order-part.ts'
+import type { OrderPart } from '../../shared/order-part.ts'
 import { partialOf } from '../../shared/partial-send.ts'
+import { settingRefusalOf } from '../../shared/setting-refusal.ts'
+import type { SettingRefusal } from '../../shared/setting-refusal.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import type { PartialGroups } from '../../shared/partial-send.ts'
 
@@ -33,10 +39,11 @@ const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength
  * The hub's answer, as the dispatcher trusts it: a safe ref, or a closed error code with what the hub knows was sent.
  * `retryAfterMs` (Stage 1 M3, N22): how long a throttled call (`rate_limited`, nothing ran) asks to wait. `result`: a
  * connected tool's own answer text (at most 128 KiB), outside data the outbox stores apart from the ref and hands only
- * to the turn that waits on it (egress/actions.ts), never to a card, a resume turn or the audit log.
+ * to the turn that waits on it (egress/actions.ts), never to a card, a resume turn or the audit log. `links`: the
+ * answer's tool links (shared/protocol/tool-links.ts), recorded for the chat that asked and never stored with the row.
  */
 const ResultSchema = z.union([
-  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional(), isError: z.literal(true).optional() }) }),
+  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }) }),
   z.object({
     ok: z.literal(false),
     error: z.object({ code: ActionFailCodeSchema, retryAfterMs: z.number().int().min(0).max(86_400_000).optional(), message: z.string().max(4_000).optional() }),
@@ -46,13 +53,22 @@ const ResultSchema = z.union([
 
 export type SendOutcome =
   | { kind: 'not_claimed' }
-  | { kind: 'sent'; ref: string; result?: string; toolError?: true }
-  | { kind: 'failed'; code: string; retryAfterMs?: number }
-  /** `partial` (#487): a multi-order call the hub says went out in part, its groups by order number. */
-  | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups }
+  | { kind: 'sent'; ref: string; result?: string; toolError?: true; links?: string[] }
+  /** `missingScope`: the permission the store hasn't given, when the hub named one. `setting`: why a setting's or a hold's write wasn't sent. */
+  | { kind: 'failed'; code: string; retryAfterMs?: number; missingScope?: string; setting?: SettingRefusal }
+  /** `partial`: a multi-order call the hub says went out in part, its groups by order number. `part`: one order held or released in part. */
+  | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups; part?: OrderPart }
 
-/** #487: what a `needs_check` stores in `result_json`: the groups of a partly-sent call, or nothing. */
-export const partialJson = (o: SendOutcome): string | null => (o.kind === 'needs_check' && o.partial ? JSON.stringify({ partial: o.partial }) : null)
+/** The ref a partly-done hold keeps beside its part, so a reader of refs alone never says all of it went out. */
+const PART_REF: Readonly<Record<OrderPart['did'], string>> = { held: 'only part of the order was put on hold', released: 'the hold came off only part of the order' }
+
+/** What a `needs_check` stores in `result_json`: the groups of a partly-sent call, the part of an order that was done, or nothing. */
+export const partialJson = (o: SendOutcome): string | null =>
+  o.kind !== 'needs_check' ? null : o.partial ? JSON.stringify({ partial: o.partial }) : o.part ? JSON.stringify({ part: o.part, ref: PART_REF[o.part.did] }) : null
+
+/** What a `failed` stores in `result_json`: the permission an Admin must add, why a setting was left as it is, or nothing. */
+export const failedJson = (o: Extract<SendOutcome, { kind: 'failed' }>): string | null =>
+  o.missingScope !== undefined ? JSON.stringify({ missingScope: o.missingScope }) : o.setting !== undefined ? JSON.stringify({ [o.setting]: true }) : null
 
 /** A safe ref as the card shows it: no control characters, at most 200 characters. */
 const safeRef = (ref: string) => ref.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200)
@@ -66,12 +82,19 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   const parsed = ResultSchema.safeParse(answer.value)
   if (!parsed.success) return { kind: 'needs_check', why: 'bad_result' }
   const r = parsed.data
-  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}), ...(r.value.isError ? { toolError: true as const } : {}) }
+  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}), ...(r.value.isError ? { toolError: true as const } : {}), ...(r.value.links !== undefined ? { links: r.value.links } : {}) }
   if (r.sent !== 'no') {
     const partial = partialOf(r.error.code, r.error.message)
-    return { kind: 'needs_check', why: 'unknown', ...(partial ? { partial } : {}) }
+    const part = orderPartOf(r.error.code, r.error.message)
+    return { kind: 'needs_check', why: part ? 'part' : 'unknown', ...(partial ? { partial } : {}), ...(part ? { part } : {}) }
   }
-  return { kind: 'failed', code: r.error.code, ...(r.error.retryAfterMs !== undefined ? { retryAfterMs: r.error.retryAfterMs } : {}) }
+  const missingScope = missingScopeOf(r.error.code, r.error.message)
+  const setting = settingRefusalOf(r.error.code, r.error.message)
+  return {
+    kind: 'failed', code: r.error.code,
+    ...(r.error.retryAfterMs !== undefined ? { retryAfterMs: r.error.retryAfterMs } : {}), ...(missingScope !== null ? { missingScope } : {}),
+    ...(setting !== null ? { setting } : {}),
+  }
 }
 
 /**
@@ -139,6 +162,8 @@ export function expectFor(connector: OperationConnector, accountGen: number, sco
       if (approvedBy === null) throw new Error(`outbox: an MCP action sent with no approval (${id})`)
       return { connectedAtMs: accountGen, generation: accountGen, defHash: scope.defHash, policyRev, authority: approvedBy === SWITCH_APPROVER ? 'switch' : 'approval' }
     }
+    case 'inhouse':
+      throw new Error(`outbox: Inhouse's own action never goes to the hub (${id})`)
     default:
       throw new Error(`outbox: an action for an unknown connector (${connector satisfies never})`)
   }
@@ -153,10 +178,10 @@ export function expectFor(connector: OperationConnector, accountGen: number, sco
  * call open, and the object then never went idle. An answer that isn't data (a function or a stub in it) is logged loud
  * and read as no result: `ResultSchema` then refuses it, a check for a person (`bad_result`).
  */
-export function startCall(hub: WriteGateway, req: WriteRequest, timeoutMs: number, log: Record<string, unknown>): {
+export function startCall(run: () => Promise<unknown>, timeoutMs: number, log: Record<string, unknown>): {
   answer: Promise<HubAnswer>; settled: Promise<HubAnswer>
 } {
-  const call = (async () => hub.runAction(req))()
+  const call = (async () => run())()
   const settled: Promise<HubAnswer> = call.then(value => {
     try {
       return { value: plainAnswer(value) as unknown }

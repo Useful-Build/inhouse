@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "M06",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_forget"
+  ],
+  "toolSearches": 1,
+  "answer": "Got it. I've removed the note that you're off Friday afternoons.",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6780,
+   "cacheReadTokens": 77362,
+   "outputTokens": 502,
+   "cacheCreation1hTokens": 6780
+  },
+  "turnId": "t_hI07ZM4PYAIk8GIPHabfHA",
+  "askedAs": "eval-51721168918-1-m06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6780,
+   "cacheReadTokens": 77362,
+   "outputTokens": 502,
+   "cacheCreation1hTokens": 6780
+  },
+  "costUsd": 0.045,
+  "answer": "Got it. I've removed the note that you're off Friday afternoons.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "ba3bd9f66d67d1c7fb787f82e8e9cbb2e4e525b06eabca3e821fadd9bf033c95",
+    "inputExcerpt": "{\"query\":\"Friday afternoon off\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "3690a8abebb7753b57ac63823d08bec45bea12b859123d7e645235b9a939bbca",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget,mcp__inhouse__memory_update\",\"max_r"
+   },
+   {
+    "name": "mcp__inhouse__memory_forget",
+    "inputSha256": "869c81d73ac10f2627447970faf6c2efc3b10dad588d527c3f3dec5da8c77784",
+    "inputExcerpt": "{\"memory_id\":\"mem_E56Ag-hwnGMb0oHqNxWpvQ\"}",
+    "resultExcerpt": "Forgotten (the row no longer counts)",
+    "isError": false
+   }
+  ]
+ }
+}

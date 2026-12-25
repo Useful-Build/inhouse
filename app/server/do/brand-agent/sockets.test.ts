@@ -639,12 +639,16 @@ describe('live notices (names only, two audiences)', () => {
   it("a question asked or settled tells every socket Approvals changed", () => inAgent(async h => {
     const a = await liveRun(h)
     const theirs = accepted(h, admin)
+    const mine = accepted(h, owner)
     h.core.questionAsked(a.turnId, 'c1', 'q_live')
     h.core.questionUpdated('c1', 'q_live', 'answered')
-    expect(notices(theirs)).toEqual([
-      { type: 'changed', lists: ['notifications', 'approvals'] },
-      { type: 'changed', lists: ['notifications', 'approvals'] },
-    ])
+    const told = (chats: string[]) => ({ type: 'changed', lists: ['notifications', 'approvals'], chats })
+    // A chat is its owner's alone: the team hears that none of theirs is concerned, never which chat it was.
+    expect(notices(theirs)).toEqual([told([]), told([])])
+    expect(notices(mine).filter(n => n.type === 'changed' && n.lists.includes('approvals'))).toEqual([told(['c1']), told(['c1'])])
+    // No chat, or one a person doesn't own (the system's): no one is told a chat, so every chat they hold may be stale.
+    h.hub.changed(['approvals'], null, { chatId: 'c_sys', ownerId: null })
+    expect(notices(theirs)).toEqual([{ type: 'changed', lists: ['approvals'] }])
   }))
 })
 

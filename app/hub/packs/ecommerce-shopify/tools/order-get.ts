@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS, LIMITS, ORDER_GET } from '../documents'
 import { buildQuery } from '../search'
-import { cap, capNullable, enumValue, fail, instant, money, nullableInstant, runQuery, within, zHasNext, zInt, zMoneyBag, type Cut } from '../shape'
+import { cap, capNullable, enumValue, fail, instant, money, nullableInstant, runQuery, within, zHasNext, zId, zInt, zMoneyBag, type Cut } from '../shape'
 import { mapOrderCore, orderCore } from './orders-search'
 
 const L = LIMITS.orderGet
@@ -47,7 +47,7 @@ const parser = z.object({
           ...orderCore,
           lineItems: z.object({
             nodes: z.array(
-              z.object({ sku: z.string().nullable(), title: z.string(), currentQuantity: zInt, unfulfilledQuantity: zInt, originalUnitPriceSet: zMoneyBag }),
+              z.object({ id: zId, sku: z.string().nullable(), title: z.string(), currentQuantity: zInt, unfulfilledQuantity: zInt, originalUnitPriceSet: zMoneyBag, discountedUnitPriceAfterAllDiscountsSet: zMoneyBag }),
             ),
             pageInfo: zHasNext,
           }),
@@ -87,11 +87,16 @@ function map(d: Data, name: string) {
     order: {
       ...mapOrderCore(o, cut),
       lines: within(o.lineItems.nodes, L.lines).map(l => ({
+        // What a refund names its items by.
+        id: l.id,
         sku: capNullable(cut, l.sku, CAPS.sku),
         title: cap(cut, l.title, CAPS.title),
         quantity: l.currentQuantity,
         unfulfilledQuantity: l.unfulfilledQuantity,
+        // Before discounts, so the lines of a discounted order come to more than its total; `unitPricePaid` is after all of them
+        // (LineItem, Admin API 2026-10, read 2026-12-24: Shopify calls it approximate, as a discount is shared over the units).
         unitPrice: money(l.originalUnitPriceSet.shopMoney.amount, l.originalUnitPriceSet.shopMoney.currencyCode),
+        unitPricePaid: money(l.discountedUnitPriceAfterAllDiscountsSet.shopMoney.amount, l.discountedUnitPriceAfterAllDiscountsSet.shopMoney.currencyCode),
       })),
       moreLines: o.lineItems.pageInfo.hasNextPage,
       refunds: refunds.slice(0, L.refunds).map(r => ({
@@ -120,11 +125,11 @@ export const variablesFor = (i: Input): Record<string, unknown> => ({ query: bui
 export const orderGet: ToolDef<Input> = {
   name: 'order_get',
   description:
-    `Get one order by its name as shown in results (for example #1001): up to ${L.lines} lines (sku, title, current and ` +
-    `unfulfilled quantity, unit price), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
+    `Get one order by its name as shown in results (for example #1001): id, statuses, processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to ${L.lines} lines (sku, title, current and ` +
+    `unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
     `and restock type) and up to ${L.returns} returns (name, status, date, up to ${L.returnLines} lines with sku, quantity, unprocessed ` +
     'quantity and reason). moreRefunds: true means the order has refunds these tools can\'t show. Returns order: null ' +
-    'when no order has that name. Customer names, emails, phones and addresses are never available.',
+    'when no order from the last 60 days has that name: an older order can\'t be read, so never say it doesn\'t exist. Customer names, emails, phones and addresses are never available.',
   mode: 'read',
   input,
   run: (ctx, i) => runQuery(ctx, ORDER_GET, variablesFor(i), parser, d => map(d, i.name)),

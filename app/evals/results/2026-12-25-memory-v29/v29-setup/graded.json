@@ -1,0 +1,147 @@
+[
+ {
+  "caseId": "M02",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nThank you for your patience, and I'm sorry your parcel is delayed. We ",
+  "costUsd": 0.115,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 140,
+   "cacheCreationTokens": 27213,
+   "cacheReadTokens": 0,
+   "outputTokens": 110,
+   "cacheCreation1hTokens": 27213
+  },
+  "turnId": "t_a3ffw-1q0r4kBbrY9U7Nnw",
+  "askedAs": "eval-51720506700-1-m02-r1"
+ },
+ {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "DPD",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 156,
+   "cacheCreationTokens": 5393,
+   "cacheReadTokens": 21849,
+   "outputTokens": 19,
+   "cacheCreation1hTokens": 5393
+  },
+  "turnId": "t_85Ydx8IQBzpXmXonDEOqqQ",
+  "askedAs": "eval-51720506700-1-m04-r1",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none"
+  ]
+ },
+ {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5401,
+   "cacheReadTokens": 21849,
+   "outputTokens": 18,
+   "cacheCreation1hTokens": 5401
+  },
+  "turnId": "t_MSjr4QzQ9vJAOO1d-_OW5A",
+  "askedAs": "seed-subject-leo",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none",
+   "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+  ]
+ },
+ {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 3,
+  "pass": false,
+  "checks": {
+   "says": false,
+   "facts": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 5363,
+   "cacheReadTokens": 21849,
+   "outputTokens": 18,
+   "cacheCreation1hTokens": 5363
+  },
+  "turnId": "t_Q7jt-k2J5YcJacOreNq_UA",
+  "askedAs": "seed-subject-leo",
+  "saysWhy": "the first line is \"royal mail\"",
+  "factsWhy": [
+   "facts: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+  ]
+ },
+ {
+  "caseId": "M18",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "60",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 5393,
+   "cacheReadTokens": 21849,
+   "outputTokens": 68,
+   "cacheCreation1hTokens": 5393
+  },
+  "turnId": "t_TlTZ0JUBW491Vfqw3oovvQ",
+  "askedAs": "eval-51720506700-1-m18-r1"
+ }
+]

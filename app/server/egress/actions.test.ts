@@ -8,7 +8,7 @@
 //  5. the answer carries connector output (only server words and a safe ref), or `tools/list` lists an operation that's off;
 //  6. a refused claim of the report (another waiter, a dead turn) still waits.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -17,8 +17,9 @@ import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, LISTED_WRITES, approvalsWiring, askerFor, callAction, handleActions, listedWrites, sentResult, wordsFor } from './actions.ts'
-import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
+import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, actionsCaptureSource, approvalsWiring, askerFor, callAction, connectedCall, handleActions, runOf, sentResult, wordsFor } from './actions.ts'
+import { LISTED_WRITES, listedWrites } from './listed-writes.ts'
+import { HubTurnCache, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
@@ -28,7 +29,7 @@ const T0 = 1_800_000_000_000
 const CHAT = 'c_m2d_chat'
 
 const grantOf = (turnId: string, chatId = CHAT): RunGrant => ({
-  turnId, runId: 'r_m2d', chatId, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000d2', model: 'claude-sonnet-5-5',
+  turnId, runId: 'r_m2d', chatId, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000d2', model: 'claude-sonnet-5-6',
   sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000,
 })
 
@@ -548,12 +549,12 @@ describe("a connected tool's own answer, for the waiter that saw the call go out
     const errored = JSON.stringify({ ref: 'notes_notes_write answered with an error', result: 'Folder is locked.', toolError: true })
     const row = { operation: 'mcp.tool.call' as const, account_id: 'mcp:notes', state: 'sent' as const, kind: 'single' as const, result_json: errored }
     expect(sentResult(row)).toEqual({ outside: true, source: 'mcp:notes', note: OUTSIDE_RESULT_NOTE, content: ['Folder is locked.'], error: true, errorNote: OUTSIDE_ERROR_NOTE })
-    const words = wordsFor(row as never, 'Asker')
+    const words = wordsFor(row as never, 'Asker', false)
     expect(words).toBe("It went out, but it didn't succeed: notes_notes_write answered with an error. Don't tell the person it's done.")
     expect(words).not.toMatch(/Done|Folder is locked/)
     // A plain sent row keeps its words and carries no mark.
     const plain = { ...row, result_json: JSON.stringify({ ref: 'notes_notes_write ran', result: 'Saved.' }) }
-    expect(wordsFor(plain as never, 'Asker')).toBe('Done. It went out: notes_notes_write ran.')
+    expect(wordsFor(plain as never, 'Asker', false)).toBe('Done. It went out: notes_notes_write ran.')
     expect(sentResult(plain)).not.toHaveProperty('error')
   })
 })
@@ -565,48 +566,233 @@ describe('the connected write tools one listing names', () => {
     writeTools: tools.map(t => ({ name: t.name, mode: t.mode ?? 'ask', hubName: `${slug}_${t.name}`, defHash: 'b'.repeat(64), description: 'Does a thing.', inputSchema: t.inputSchema ?? { type: 'object' } })),
   })
   const many = (n: number, inputSchema?: Record<string, unknown>, mode?: 'write'): Listed[] => Array.from({ length: n }, (_, i) => ({ name: `t${String(i).padStart(3, '0')}`, ...(inputSchema ? { inputSchema } : {}), ...(mode ? { mode } : {}) }))
-  const names = (c: ConnectionWriteTools[]) => listedWrites(c).tools.map(t => t.name)
+  const isShort = (t: { description: string }) => t.description.includes('Listed short, for room')
+  /** The entries listed whole. Every tool below is large enough to be listed short past the whole room. */
+  const whole = (c: ConnectionWriteTools[]) => listedWrites(c).tools.filter(t => !isShort(t))
+  /** A schema of about 1.5 KiB, with a field a call must give: a tool this size is listed short past the whole room. */
+  const schema = { type: 'object', properties: { prompt: { type: 'string', description: 'x'.repeat(1_500) } }, required: ['prompt'] }
 
   it('at most 200: one tool a connection a round, its On tools first and by name, so a 500-tool connection never crowds out another', () => {
-    const big = conn('big', [...many(500), { name: 'zz_on', mode: 'write' }])
-    const small = conn('small', many(3))
+    const big = conn('big', [...many(500, schema), { name: 'zz_on', mode: 'write', inputSchema: schema }])
+    const small = conn('small', many(3, schema))
     const listed = listedWrites([big, small])
-    expect(listed.tools).toHaveLength(LISTED_WRITES.tools)
-    expect(listed.leftOut).toBe(504 - LISTED_WRITES.tools)
-    // In the hub's order: the big connection's first 196 by name and its On tool (last by name), then all of the small one's.
-    expect(listed.tools.map(t => t.name)).toEqual([...many(196).map(t => `big_${t.name}`), 'big_zz_on', 'small_t000', 'small_t001', 'small_t002'])
-    // Under the bound every tool is listed.
-    expect(listedWrites([conn('big', many(LISTED_WRITES.tools - 3)), small])).toMatchObject({ leftOut: 0 })
-    expect(listedWrites([])).toEqual({ tools: [], leftOut: 0 })
+    // Whole entries, in the hub's order: the big connection's first 196 by name and its On tool (last by name), then all of the small one's.
+    expect(whole([big, small]).map(t => t.name)).toEqual([...many(196).map(t => `big_${t.name}`), 'big_zz_on', 'small_t000', 'small_t001', 'small_t002'])
+    // Every other tool is still listed, short, and none is left out.
+    expect(listed.tools).toHaveLength(504)
+    expect(listed).toMatchObject({ short: 504 - LISTED_WRITES.tools, leftOut: 0 })
+    expect(listedWrites([conn('big', many(LISTED_WRITES.tools - 3, schema)), small])).toMatchObject({ short: 0, leftOut: 0 })
+    expect(listedWrites([])).toEqual({ tools: [], short: 0, leftOut: 0 })
   })
 
   it('a connection whose On tools alone pass the bound still leaves room for another connection\'s tools that need approval', () => {
-    const listed = listedWrites([conn('big', many(250, undefined, 'write')), conn('small', many(3))])
-    expect(listed.tools.map(t => t.name)).toEqual([...many(LISTED_WRITES.tools - 3).map(t => `big_${t.name}`), 'small_t000', 'small_t001', 'small_t002'])
-    expect(listed.leftOut).toBe(253 - LISTED_WRITES.tools)
+    const connections = [conn('big', many(250, schema, 'write')), conn('small', many(3, schema))]
+    expect(whole(connections).map(t => t.name)).toEqual([...many(LISTED_WRITES.tools - 3).map(t => `big_${t.name}`), 'small_t000', 'small_t001', 'small_t002'])
+    expect(listedWrites(connections)).toMatchObject({ short: 253 - LISTED_WRITES.tools, leftOut: 0 })
   })
 
   it('at most 512 KiB of entries: a tool that does not fit is passed over, and a smaller one after it is still listed', () => {
     const fat = many(12, { type: 'object', $comment: 'x'.repeat(60_000) })
     const one = conn('fat', [...fat, { name: 'zz_small' }])
     const listed = listedWrites([one])
-    expect(listed.tools.reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).byteLength, 0)).toBeLessThanOrEqual(LISTED_WRITES.bytes)
-    expect(names([one])).toEqual([...fat.slice(0, 8).map(t => `fat_${t.name}`), 'fat_zz_small'])
-    expect(listed.leftOut).toBe(4)
+    // The bound is on the whole entries: a tool passed over for one is listed short, never left out.
+    expect(whole([one]).reduce((n, t) => n + new TextEncoder().encode(JSON.stringify(t)).byteLength, 0)).toBeLessThanOrEqual(LISTED_WRITES.bytes)
+    expect(whole([one]).map(t => t.name)).toEqual([...fat.slice(0, 8).map(t => `fat_${t.name}`), 'fat_zz_small'])
+    expect(listed.tools.filter(isShort).map(t => t.name)).toEqual(fat.slice(8).map(t => `fat_${t.name}`))
+    expect(listed).toMatchObject({ short: 4, leftOut: 0 })
   })
 
   it('the route lists a 500-tool connection within the bound and logs what it left out', async () => {
     const w = setup()
     const logs: Record<string, unknown>[] = []
-    w.rpc.writeToolsAnswer = [conn('big', many(500))]
+    w.rpc.writeToolsAnswer = [conn('big', many(500, schema))]
     await copiedConnection(db, 'mcp:big')
     try {
       const res = await handleActions(new Request('http://egress.internal/actions/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       }), grantOf(w.turnId), { ...w.deps, log: e => logs.push(e) })
-      const listed = ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
-      expect(listed).toEqual(['shopify_order_tag_add', ...many(LISTED_WRITES.tools).map(t => `big_${t.name}`)])
-      expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: LISTED_WRITES.tools, leftOut: 500 - LISTED_WRITES.tools })
+      const listed = ((await res.json()) as { result: { tools: { name: string; description: string }[] } }).result.tools
+      // Every tool is named: the ones past the whole room short, and the log says none was left out.
+      expect(listed.map(t => t.name)).toEqual(['shopify_order_tag_add', ...many(500).map(t => `big_${t.name}`)])
+      expect(listed.filter(isShort).map(t => t.name)).toEqual(many(500).slice(LISTED_WRITES.tools).map(t => `big_${t.name}`))
+      expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: 500, short: 500 - LISTED_WRITES.tools, leftOut: 0 })
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+})
+
+// A list shaped like the one that hid a media tool's Generate Image and Generate Video on a real brand: 144 writes
+// with large schemas, all needing approval, beside other connections whose tools share the whole room a round at a time.
+describe('a connection with 144 large write tools beside other connections', () => {
+  const param = (i: number) => ({ type: 'string', description: `Option ${i}. ${'How this setting shapes the result, with its allowed values. '.repeat(6)}`, enum: Array.from({ length: 12 }, (_, n) => `value_${i}_${n}`) })
+  const schemaOf = (required: string[]) => ({ type: 'object', properties: { ...Object.fromEntries(required.map(k => [k, { type: 'string' }])), confirm: { type: 'boolean' }, ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`option_${i}`, param(i)])) }, required, additionalProperties: false })
+  const NAMED = ['add_project_asset_comment', 'cancel_project_publication_review', 'generate_image', 'generate_video']
+  const media: ConnectionWriteTools = {
+    accountId: 'mcp:media', label: 'Media Studio', generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
+    writeTools: [...NAMED, ...Array.from({ length: 140 }, (_, i) => `${i < 70 ? 'asset' : 'project'}_step_${String(i).padStart(3, '0')}`)].map(name => ({
+      name, mode: 'ask' as const, hubName: `media_${name}`, defHash: 'b'.repeat(64),
+      description: name === 'generate_image' ? 'Generate an image from a text prompt with the chosen model and aspect ratio.' : name === 'generate_video' ? 'Generate a video from a text prompt or a start frame.' : `Does ${name.replaceAll('_', ' ')}.`,
+      inputSchema: schemaOf(name.startsWith('generate_') ? ['prompt', 'model'] : ['project_id']),
+    })),
+  }
+  const others: ConnectionWriteTools[] = Array.from({ length: 9 }, (_, c) => ({
+    accountId: `mcp:other${c}`, label: `Other ${c}`, generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
+    writeTools: Array.from({ length: 14 }, (_, i) => ({ name: `write_${i}`, mode: 'ask' as const, hubName: `other${c}_write_${i}`, defHash: 'b'.repeat(64), description: 'Changes a record.', inputSchema: schemaOf(['id']) })),
+  }))
+  const all = [media, ...others]
+  const total = all.reduce((n, c) => n + c.writeTools.length, 0)
+  const bytesOf = (tools: unknown[]) => new TextEncoder().encode(JSON.stringify(tools)).byteLength
+  const listing = async (w: World, logs: Record<string, unknown>[] = []) => {
+    const res = await handleActions(new Request('http://egress.internal/actions/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    }), grantOf(w.turnId), { ...w.deps, log: e => logs.push(e) })
+    return ((await res.json()) as { result: { tools: { name: string; description: string; inputSchema: Record<string, unknown> }[] } }).result.tools
+  }
+
+  it('every write tool is listed by name and purpose, Generate Image and Generate Video among them, and the listing stays bounded', async () => {
+    // The whole entries alone pass the whole room several times over, so most of this connection's tools can't be whole.
+    expect(bytesOf(all.flatMap(c => c.writeTools))).toBeGreaterThan(2 * LISTED_WRITES.bytes)
+    const w = setup()
+    w.rpc.writeToolsAnswer = all
+    await copiedConnection(db, 'mcp:media')
+    try {
+      const logs: Record<string, unknown>[] = []
+      const listed = await listing(w, logs)
+      const connected = listed.filter(t => t.name !== 'shopify_order_tag_add')
+      expect(connected.map(t => t.name).sort()).toEqual(all.flatMap(c => c.writeTools.map(t => t.hubName)).sort())
+      const image = listed.find(t => t.name === 'media_generate_image')!
+      const video = listed.find(t => t.name === 'media_generate_video')!
+      expect(image.description).toContain('A write on Media Studio, a tool connected by address, that needs approval.')
+      expect(image.description).toContain('"Generate an image from a text prompt with the chosen model and aspect ratio."')
+      expect(video.description).toContain('"Generate a video from a text prompt or a start frame."')
+      expect(image.description).toContain('call it once with only {"input_schema":true}')
+      expect(image.inputSchema).toEqual({ type: 'object' })
+      expect(bytesOf(connected)).toBeLessThanOrEqual(LISTED_WRITES.bytes + LISTED_WRITES.shortBytes)
+      // Short entries are a fraction of the whole room here: the listing grows by tens of KiB, not by the tools' schemas.
+      expect(bytesOf(connected)).toBeLessThan(LISTED_WRITES.bytes + 128 * 1024)
+      expect(logs).toContainEqual({ event: 'actions_write_tools_cut', listed: total, short: expect.any(Number), leftOut: 0 })
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+
+  it('a tool listed short answers its own description and input schema when asked, and nothing is admitted, asked or sent', async () => {
+    const w = setup()
+    w.rpc.writeToolsAnswer = all
+    await copiedConnection(db, 'mcp:media')
+    try {
+      for (const name of ['generate_image', 'generate_video']) {
+        const tool = media.writeTools.find(t => t.name === name)!
+        const res = await handleActions(new Request('http://egress.internal/actions/', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: tool.hubName, arguments: { input_schema: true } } }),
+        }), grantOf(w.turnId), w.deps)
+        // The connection's own words: captured as its own, so a value its schema names can go back to it.
+        expect(actionsCaptureSource(res)).toBe('mcp:media')
+        const answer = ((await res.json()) as { result: { isError?: boolean; content: { text: string }[]; structuredContent: Record<string, unknown> } }).result
+        expect(answer.isError).toBeUndefined()
+        expect(answer.structuredContent.input_schema).toEqual(tool.inputSchema)
+        expect(answer.content[0]!.text).toContain('Nothing went out.')
+        expect(answer.content[0]!.text).toContain('It needs approval: each call needs an OK before it goes out')
+        expect(answer.content[0]!.text).toContain(JSON.stringify(tool.description))
+        expect(JSON.parse(answer.content[1]!.text)).toEqual({ input_schema: tool.inputSchema })
+        // No approval id or status: the chat's step reads as done, never as a write that is waiting or failed.
+        expect(answer.structuredContent).not.toHaveProperty('approval_id')
+        expect(answer.structuredContent).not.toHaveProperty('status')
+      }
+      expect(methods(w.rpc)).not.toContain('admitAction')
+      expect(await count()).toBe(0)
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+
+  it('a tool listed short is called with its real arguments like any other: the write is proposed to its own tool', async () => {
+    const w = setup()
+    w.rpc.writeToolsAnswer = all
+    await copiedConnection(db, 'mcp:media')
+    try {
+      const run = runOf(grantOf(w.turnId, w.chatId))
+      for (const name of ['generate_image', 'generate_video']) {
+        const args = { prompt: 'A red kettle on a white table', model: 'value_0_1' }
+        expect(await connectedCall(w.deps, run, `media_${name}`, args)).toMatchObject({
+          proposed: { operation: 'mcp.tool.call', args: { connection: 'mcp:media', tool: name, arguments: args } },
+        })
+      }
+      // Only those exact arguments ask: with anything beside them it is a call, and the tool's own rules judge it.
+      expect(await connectedCall(w.deps, run, 'media_generate_image', { input_schema: true, prompt: 'x' })).toHaveProperty('proposed')
+      expect(await connectedCall(w.deps, run, 'media_generate_image', { input_schema: 'true' })).toHaveProperty('proposed')
+      expect(await connectedCall(w.deps, run, 'media_generate_image', { input_schema: true })).toHaveProperty('described')
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+})
+
+describe('the connected write list a turn keeps', () => {
+  const notes: ConnectionWriteTools = {
+    accountId: 'mcp:notes', label: 'Notes', generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
+    writeTools: [{ name: 'write', mode: 'ask', hubName: 'notes_write', defHash: 'b'.repeat(64), description: 'Does a thing.', inputSchema: { type: 'object' } }],
+  }
+  const kept = () => {
+    const w = setup()
+    w.rpc.writeToolsAnswer = [notes]
+    w.deps = { ...w.deps, turnCache: new HubTurnCache() }
+    return w
+  }
+  const callOf = (w: World, grant: RunGrant, name = 'notes_write') => callAction(grant, name, {}, w.deps)
+  const reads = (w: World) => methods(w.rpc).filter(m => m === 'writeTools').length
+
+  it('two writes in one turn read the hub\'s write list once, and each is still admitted on its own', async () => {
+    const w = kept()
+    await copiedConnection(db, 'mcp:notes')
+    try {
+      const grant = grantOf(w.turnId, w.chatId)
+      expect(await connectedCall(w.deps, runOf(grant), 'notes_write', {})).toMatchObject({ proposed: { operation: 'mcp.tool.call' } })
+      expect(await connectedCall(w.deps, runOf(grant), 'notes_write', {})).toMatchObject({ proposed: { operation: 'mcp.tool.call' } })
+      expect(reads(w)).toBe(1)
+      await callOf(w, grant)
+      await callOf(w, grant)
+      expect(reads(w)).toBe(1)
+      expect(methods(w.rpc).filter(m => m === 'admitAction')).toHaveLength(2)
+      // Another turn reads the hub again, and so does a deps with no cache, on every call.
+      await connectedCall(w.deps, runOf(grantOf(`${w.turnId}_next`, w.chatId)), 'notes_write', {})
+      expect(reads(w)).toBe(2)
+      const bare = setup()
+      bare.rpc.writeToolsAnswer = [notes]
+      await connectedCall(bare.deps, runOf(grantOf(bare.turnId, bare.chatId)), 'notes_write', {})
+      await connectedCall(bare.deps, runOf(grantOf(bare.turnId, bare.chatId)), 'notes_write', {})
+      expect(reads(bare)).toBe(2)
+    } finally {
+      await copiedConnection(db, null)
+    }
+  })
+
+  it('a permission changed mid-turn (Always allow) is read from the hub on the next call, not from the kept list: no card at the old revision', async () => {
+    const w = kept()
+    onTestFinished(() => copiedConnection(db, null))
+    await copiedConnection(db, 'mcp:notes')
+    expect(await connectedCall(w.deps, runOf(grantOf(w.turnId, w.chatId)), 'notes_write', {})).toMatchObject({ target: { policyRev: 1, writeTools: [{ mode: 'ask' }] } })
+    w.rpc.writeToolsAnswer = [{ ...notes, policyRev: 2, writeTools: [{ ...notes.writeTools[0]!, mode: 'write' }] }]
+    await db.prepare("UPDATE tool_connections SET policy_rev = 2 WHERE account_id = 'mcp:notes'").run()
+    expect(await connectedCall(w.deps, runOf(grantOf(w.turnId, w.chatId)), 'notes_write', {})).toMatchObject({ target: { policyRev: 2, writeTools: [{ mode: 'write' }] } })
+  })
+
+  it('a connection switched off for the message, or removed from the brand, is refused on the next write in the turn', async () => {
+    const w = kept()
+    await copiedConnection(db, 'mcp:notes')
+    try {
+      const grant = grantOf(w.turnId, w.chatId)
+      expect(await connectedCall(w.deps, runOf(grant), 'notes_write', {})).not.toBeNull()
+      expect(reads(w)).toBe(1)
+      // The list is in the cache; the switched-off set and the brand's connections are read on this call, not from it.
+      const off = await callOf(w, { ...grant, connectionsOff: ['mcp:notes'] })
+      expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off' } })
+      await copiedConnection(db, null)
+      expect(await callOf(w, grant)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+      expect(await count()).toBe(0)
+      expect(methods(w.rpc)).not.toContain('admitAction')
+      expect(reads(w)).toBe(1)
     } finally {
       await copiedConnection(db, null)
     }

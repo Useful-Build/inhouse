@@ -4,29 +4,31 @@
 // schemas, so each is defined once. What stays here: the client interface, its inputs, the error class and constants.
 import type { Stage, StageIndex, Scenario, AgentErrorCode, Instant } from '../../shared/contract/common'
 import type { RoutineRun } from '../../shared/contract/routine'
-import type { RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
+import type { ResultsAnswer } from '../../shared/contract/results'
+import type { RoutineRunHistory } from '../../shared/contract/routines'
 import type { Trace } from '../../shared/contract/trace'
 import type { ModelMode } from '../../shared/contract/model'
 import type { LibraryFile } from '../../shared/contract/library'
 import type { ApproveResult, SetAsideReason, AgentState } from '../../shared/contract/state'
 import type { AgentNotice, AgentNotification } from '../../shared/contract/notice'
 import type { AgentData } from '../../shared/contract/data'
-import type { WaitingMemory } from '../../shared/contract/memory-approvals'
+import type { ProposalStanding, WaitingMemory } from '../../shared/contract/memory-approvals'
 import type { ErrorReason, ResourceKey } from '../../shared/contract/common'
 import type { LiveList } from '../../shared/contract/keys'
 import type { Me } from '../../shared/contract/me'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
+import type { PutSlackTeammate, SlackTeammate, TeammateChannelChoices } from '../../shared/contract/slack'
 import type { InviteInput, MemberRole } from '../../shared/contract/members'
 import type { CreateChatInput, SendPriority } from '../../shared/contract/requests'
 import type { ActiveRun, SendTurnResult } from '../../shared/contract/runs'
-import type { ChatList, ChatPage } from '../../shared/contract/chats'
+import type { ChatList } from '../../shared/contract/chats'
 import type { AttachmentRef } from '../../shared/contract/attachments'
-import type { RunFrame } from '../../shared/contract/run-event'
 import type { LiveFrame } from '../../shared/contract/runs'
 import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { ToolList } from '../../shared/contract/tools'
+import type { AddCheckRule, AddedCheckRule, CheckRule } from '../../shared/contract/check-rules'
 import type { Question } from '../../shared/contract/questions'
 import type { QuestionReply } from '../../shared/question-answers'
 import type { Job } from '../../shared/contract/jobs'
@@ -52,39 +54,43 @@ export interface LiveHandlers {
 }
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
+export type { PutSlackTeammate, SlackTeammate, TeammateChannelChoices } from '../../shared/contract/slack'
 export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
-export type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
+export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
 import type { BrandSkillVisibility } from '../../shared/contract/skill'
 export type { StepOutcome, StepsSummary, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
 export type { ModelMode } from '../../shared/contract/model'
 export type { MemoryLine, MemoryData } from '../../shared/contract/memory'
-export type { WaitingMemory } from '../../shared/contract/memory-approvals'
+export type { ProposalStanding, WaitingMemory } from '../../shared/contract/memory-approvals'
 export type { UsageRow, UsageData } from '../../shared/contract/usage'
 export type { PeopleData, ApprovalRule, Approver } from '../../shared/contract/people'
 export type { MemberRecord, MemberRole, MemberId, InviteInput } from '../../shared/contract/members'
 export type { Me, Role, Can, CanKey } from '../../shared/contract/me'
 export type { CreateChatInput, DemoContext, SendPriority } from '../../shared/contract/requests'
-export type { ChatEvent, ActiveRun, SendTurnResult, TurnFailure, PauseState } from '../../shared/contract/runs'
-export type { ChatSummary, ChatList, ChatPage, StoredMessage } from '../../shared/contract/chats'
+export type { ActiveRun, SendTurnResult, TurnFailure, PauseState } from '../../shared/contract/runs'
+export type { ChatSummary, ChatList } from '../../shared/contract/chats'
 export type { AttachmentRef } from '../../shared/contract/attachments'
 export type { ActivityLine } from '../../shared/contract/activity'
 export type { AuditEntry, AuditLine } from '../../shared/contract/audit'
-export type { Attachment, TablePart, RoutineCard, SkillCard, MessagePart, ChatMessage, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
-export type { RunEvent, RunFrame } from '../../shared/contract/run-event'
+export type { Attachment, TablePart, ProposedRule, RoutineCard, SkillCard, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
+export type { ChatEvent, ChatMessage, ChatPage, MessagePart, RoutineRunChat, RunEvent, RunFrame, StoredMessage } from './read-parts'
+import type { ChatPage, RoutineRunChat, RunFrame } from './read-parts'
 export type { LiveFrame } from '../../shared/contract/runs'
 export type { LibraryKind, LibraryPlace, DocPreview, LibraryLink, LibraryFile } from '../../shared/contract/library'
 export type { ApprovalRecord, ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
 export type { AgentData } from '../../shared/contract/data'
-export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState, AnswerFrom } from '../../shared/contract/actions'
+export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState, ActionStep, AnswerFrom } from '../../shared/contract/actions'
 
 /**
  * What a batch's answer covers: items 1 to `upTo` and their totals, exactly as the card that was
  * answered showed them. The server refuses it (a conflict: its totals changed) when they no longer match.
  */
 export interface BatchCovers { upTo: number; totals: ActionAnswerTotals }
+/** What an answer says the card showed: a batch's items, or how many steps a whole fix has. */
+export type AnswerCovers = BatchCovers | { steps: number }
 export type { Guardrail, Permission, PermissionHolder } from '../../shared/contract/permissions'
 export type { CeilingList, CeilingMeasure, CeilingRow, CeilingValues, UpdateCeilingInput } from '../../shared/contract/ceiling'
 export type { Question } from '../../shared/contract/questions'
@@ -96,6 +102,19 @@ export type {
 
 /** How route 168 is read: see `tools`. */
 export type ConnectionToolsView = { stored?: true; brief?: true }
+
+/**
+ * The team's rules for the store check, which a Member and an Admin list, add and remove alike. Each takes effect at the
+ * next check. No notices: the screen says a refusal.
+ */
+export interface CheckRulesClient {
+  /** Route 191: the open rules, newest first. */
+  list(): Promise<CheckRule[]>
+  /** Route 192: one more, or the same one already open. Rejects with RULES_FULL (error-codes.ts) at the most a check can follow. */
+  add(rule: AddCheckRule): Promise<AddedCheckRule>
+  /** Route 193. One already removed is no refusal. */
+  remove(id: string): Promise<void>
+}
 
 /**
  * Connecting a tool by address, for the Admins' Tools screens (routes 160 to 169). Plain calls: a
@@ -146,10 +165,35 @@ export interface ConnectionsClient {
   warm?(): Promise<void>
 }
 
+/**
+ * Inhouse in Slack, for Tools > Slack (routes 182 to 187). Plain calls: a refusal rejects with an `AgentError` and sends
+ * no notice; the page says it.
+ */
+export interface SlackClient {
+  /** Route 182: whether it's on, its channels, and this person's own link. */
+  read(): Promise<SlackTeammate>
+  /** Route 184: one page of the workspace's public channels. Admins only. */
+  channels(cursor?: string): Promise<TeammateChannelChoices>
+  /**
+   * Route 183: an Admin's whole choice, at the `rev` they saw. Rejects with `conflict`: with a reason for a channel Slack
+   * won't let it work in, or with the settings as they are now in `current` for a stale `ifRev`.
+   */
+  save(input: PutSlackTeammate): Promise<SlackTeammate>
+  /** Route 185: Slack's sign-in page, to send the browser to; null once linked with no page to open (the demo). */
+  link(): Promise<string | null>
+  /** Route 187: takes this person's own link away. */
+  unlink(): Promise<SlackTeammate>
+}
+
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
-export const SCENARIOS: Scenario[] = ['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached']
+export const SCENARIOS: Scenario[] = [
+  'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
+  'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
+]
 /** Day one, with the setup list shown or hidden (the person's own choice, which the Setup hidden scenario starts with). */
 export const isFirstDayScenario = (sc: Scenario): boolean => sc === 'First day' || sc === 'Setup hidden'
+/** The scenarios where the agent has read nothing yet: day one, a store whose first check hasn't run, and loading. */
+export const isNoData = (sc: Scenario): boolean => isFirstDayScenario(sc) || sc === 'First check due' || sc === 'Loading'
 export type LinkState = 'live' | 'held' | 'reload'
 
 /** One message into a chat. `clientTurnKey` (8 to 64 of A-Z a-z 0-9 _ -) is kept by the caller for retries of this send. */
@@ -221,7 +265,7 @@ export interface AgentClient {
    * ahead. Words of the person's never travel. True when it went; false when it couldn't (no open socket). Absent in the demo.
    */
   prepareChat?(chatId: string, model: string): boolean
-  /** One page of the person's chats, newest first (`deleted` lists the deleted ones). Each answer carries the `rev` the writes below send as `ifRev`. */
+  /** One page of the person's chats, newest first (`deleted` lists the deleted ones; the first live page may carry older `pinned` ones apart). Each answer carries the `rev` the writes below send as `ifRev`. */
   listChats(opts?: { cursor?: string; limit?: number; deleted?: boolean }): Promise<ChatList>
   /** A chat's history, newest first from `cursor`, and `runs`: the live run and any ended run whose turns aren't all stored yet (attach to each, from 0). Rejects with not found for a chat the person doesn't have. */
   getChat(id: string, cursor?: string): Promise<ChatPage>
@@ -245,6 +289,11 @@ export interface AgentClient {
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
   /**
+   * The page can't reach Inhouse and has said so for a moment (http/reach.ts); `subscribe` tells of a change. When it can
+   * again, `live` reads what was missed. In the demo only its own switch turns it on.
+   */
+  offline(): boolean
+  /**
    * Live updates: keeps the chat socket open while someone is signed in, whether or not a run is followed. A `changed`
    * notice reads its lists again (one read at a time per list); `run.started` goes to `on.runStarted`; after a reconnect
    * every list is read again and `on.caughtUp` runs. Returns the stop. The demo has no socket: nothing happens.
@@ -256,9 +305,11 @@ export interface AgentClient {
   onApprovalsChanged(listener: () => void): () => void
   /**
    * One of `lists` went stale (a live notice named it, or a catch-up after a gap): a page that keeps its own copy reads
-   * again. Called once per notice, however many of its lists were named. Returns the stop. The demo never calls it.
+   * again. Called once per notice, however many of its lists were named. Returns the stop. `chats`: the chats of this
+   * person's the notice concerns (an `approvals` notice for one chat's card), absent when it names none: every chat they
+   * hold may be stale (a notice from an older server, a catch-up after a gap).
    */
-  onChanged(lists: readonly LiveRead[], listener: () => void): () => void
+  onChanged(lists: readonly LiveRead[], listener: (chats?: readonly string[]) => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
   getTrace(id: string): Promise<Trace | null>
   /** The owner's recovery for a chat whose session is damaged: the history stays, the next message starts the session fresh. */
@@ -291,20 +342,27 @@ export interface AgentClient {
   setToolPaused(key: string, paused: boolean): Promise<void>
   /** An Admin connects (or reconnects) a tool: resolves to the address the page navigates to, to sign in at the tool. */
   connectTool(key: string): Promise<{ authorizeUrl: string }>
+  /** Whether `connectTool` can sign in a built-in tool. The real client can't: that login is the deployment's own setup, so no screen offers it. */
+  signsInBuiltIns(): boolean
   /** An Admin disconnects an OAuth tool. `revoked: false`: its access wasn't removed at the tool, so they remove the app there too. */
   disconnectTool(key: string): Promise<{ revoked: boolean }>
   forgetMemory(key: string, forgotten: boolean): Promise<void>
   /**
-   * The team facts waiting for an OK, newest first. Read when the Team memory page opens, for someone with
-   * `me().can.approveMemory` (an Admin); anyone else is refused. The demo has none.
+   * What waits on the team's facts, newest first: a new one, new words for one that counts, or a request to retire one. Read when the Team memory page opens, for someone with
+   * `me().can.approveMemory` (an Admin); anyone else is refused.
    */
   waitingMemory(): Promise<WaitingMemory[]>
   /**
-   * Approves (`true`) or rejects a waiting team fact, at the rev the last `waitingMemory()` read. Approved, it joins the
-   * team's memory; rejected, it's gone. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
+   * Approves (`true`) or rejects what waits on a team fact, at the `rev` its line was drawn with. Approved, a new
+   * fact joins the team's memory, a change takes its place there and a retired one leaves it; rejected, only what waited goes. A stale rev rejects with `conflict` carrying the fact as it is now (read the list
    * again). A conflict showing this same decision already landed (an earlier send's answer was lost) resolves as done.
    */
-  reviewMemory(key: string, approved: boolean): Promise<void>
+  reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
+  /**
+   * How the proposal a team fact held at `rev` stands (its card in the chat that made it). `now`, for someone with
+   * `me().can.approveMemory` only: what waits there now, which `reviewMemory` may then decide.
+   */
+  memoryProposal(key: string, rev: number): Promise<ProposalStanding>
   /** A settings dropdown or text field. Null puts it back to the default. Rejects with `invalid` for a key or value the settings registry (shared/contract/settings.ts) refuses. */
   setSetting(key: string, value: string | null): Promise<void>
   /** A member's photo as a data URL. Null removes it, so initials show; Reset demo brings the sample photo back. */
@@ -315,10 +373,19 @@ export interface AgentClient {
   markNoticesRead(ids: string[]): Promise<void>
 
   // library
-  /** Every file in the Library that wasn't deleted, newest first. Stable between changes. Follows the demo scenario. */
+  /** The Library's page is on screen until the returned function runs: only then is `listFiles` read, and kept fresh. The demo's files are always there. */
+  showLibrary(): () => void
+  /** Every file in the Library that wasn't deleted, newest first, as last read (`showLibrary`). Stable between changes. Follows the demo scenario. */
   listFiles(): LibraryFile[]
+  /**
+   * The deleted files, newest first, as last read (`loadDeletedFiles`) plus what this client deleted since. Stable between
+   * changes. The demo has its sample files it deleted.
+   */
+  listDeletedFiles(): LibraryFile[]
+  /** Reads the deleted files (route 62, `deleted=1`), each with the revision a restore sends. Rejects with the read's `AgentError`. */
+  loadDeletedFiles(): Promise<void>
   deleteFiles(ids: string[]): Promise<void>
-  /** Undo a delete. */
+  /** Brings deleted files back: an Undo, or any file `listDeletedFiles` lists, whoever deleted it. Ids it doesn't list are skipped. */
   restoreFiles(ids: string[]): Promise<void>
   /** Adds files to the Library and answers them. Rejects with an `AgentError` (the demo: `unavailable`, with a notice, since nothing is kept). */
   uploadFiles(files: File[]): Promise<LibraryFile[]>
@@ -330,10 +397,18 @@ export interface AgentClient {
    */
   filePreviewUrl(id: string): string | null
 
-  /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
-  setAside(id: string, reason: SetAsideReason | null): Promise<void>
+  /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. `why`: what the person said of a dismissal. */
+  setAside(id: string, reason: SetAsideReason | null, asked?: boolean, why?: string): Promise<void>
+  /**
+   * Starts the fix for a Today card's problem on a model (its picker id), or finds this person's own already running;
+   * resolves to its task. No notice: the card says a refusal. `conflict`: a teammate was first, and their fix is on the
+   * card (`todayFixes.open`). Not found: the card isn't Today's any more.
+   */
+  startFix(cardId: string, model: string): Promise<{ taskId: string }>
   /** Run a routine now, outside its schedule. `id` is the routine's own `id`. */
   runRoutine(id: string): Promise<RoutineRun>
+  /** Results for one month (`2026-12`) or one week (`week-<its Monday>`): what was found, approved, done and held. */
+  results(period: string): Promise<ResultsAnswer>
   /** A routine's own recent runs, newest first (at most `ROUTINE_RUNS_MAX`). Rejects (not found) for a routine it doesn't have. */
   routineRunHistory(id: string): Promise<RoutineRunHistory>
   /**
@@ -373,10 +448,15 @@ export interface AgentClient {
   setMemberRole(id: string, role: MemberRole): Promise<void>
   /** Rejects with `conflict` (reason: the last Admin) for the last Admin. */
   removeMember(id: string): Promise<void>
-  /** The next page of a list. Does nothing when `read().more` says there is none. */
-  loadMore(list: 'audit' | 'members'): Promise<void>
+  /**
+   * The next page of a list. Does nothing when `read().more` says there is none; a call while that page is on its way waits
+   * for it. A page of chats that fails sends no notice: the screen that asked says so where the tasks would be.
+   */
+  loadMore(list: 'audit' | 'members' | 'chats'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */
   retry(resource: ResourceKey): Promise<void>
+  /** Reads an earlier month's usage (one of `read().usage.months`) into `read().usageMonths`; at once when it's there. Rejects with the read's `AgentError`, no notice. The demo holds every month. */
+  loadUsageMonth(month: string): Promise<void>
   /** Reads the Memory pages' lines again, without the page showing as loading: a fact the agent saved since the last read shows. One read at a time (an open while one runs joins it). Nothing to read in the demo. */
   refreshMemory(): Promise<void>
   /** Reads a list the agent's work fills again, without the page showing as loading: what it made since the last read shows. One read at a time per list; nothing before the list's first read is in. Nothing to read in the demo. */
@@ -424,15 +504,17 @@ export interface AgentClient {
    * Route 122: answers a waiting card at the rev it was read at: `once` and `always` an ask card, `approve` an exact one,
    * `deny` either. Resolves to the card after the answer. A stale rev, or a card another answer moved first, rejects with
    * `conflict` and the card as it is now in `current`; one this person may not answer with `forbidden`. A batch's answer
-   * carries `covers`, the items and totals the card showed; a single card's never does. Items after `upTo`
+   * carries `covers`, the items and totals the card showed, a whole fix's how many steps; a single card's never does. Items after `upTo`
    * (added while it was open) move to a new card. `from`: where it was answered; an approval from the card in its chat
-   * holds 5 s, any other 10 s (server/outbox/timing.ts).
+   * holds 5 s, any other 10 s (server/outbox/timing.ts). `changeNote` goes with `deny` only, already clean
+   * (shared/question-answers.ts `ownWords`): nothing goes out, and the agent drafts it again as a new card.
    */
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard>
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: AnswerCovers, changeNote?: string): Promise<ActionCard>
   /** Route 123: takes an approved action back during its hold. Once it started going out: `conflict` with the card as it is now. */
   /**
    * Route 124: says whether a "Needs a check" action went out (`sent`) or not (`failed`). The approver or an admin only. A
-   * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none.
+   * batch's unclear items are settled one at a time: `item` is its position; a single card's takes none. A whole fix's step is settled on its own id and rev,
+   * and the answer is the whole fix's card.
    */
   resolveAction(id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard>
   /**
@@ -495,8 +577,13 @@ export interface AgentClient {
   cancelJob(jobId: string): Promise<Job>
 
   // ---------- Connecting a tool by address ----------
+  /** The team's rules for the store check (routes 191 to 193). */
+  readonly checkRules: CheckRulesClient
   /** The Admins' connect-by-address calls (routes 160 to 169). */
   readonly connections: ConnectionsClient
+
+  // ---------- Inhouse in Slack ----------
+  readonly slack: SlackClient
 }
 
 /** The longest chat title a person can set. Longer titles are cut. */

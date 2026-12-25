@@ -6,16 +6,18 @@ import type {
   SubmitTurn,
 } from '../ports.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
-import type { ConnectionWriteTools } from '../write-tools.ts'
+import type { ConnectionWriteTools, HubWriteTools } from '../write-tools.ts'
+import type { CheckBackAnswer, CheckBackAsk } from '../check-back.ts'
 import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../../outbox/spend.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
 import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
-import type { RoutineCard } from '../../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
 
 const ok = { ok: true } as const
@@ -44,6 +46,8 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   admitActionAnswer: AdmitActionAnswer | ((turnId: string, tool: string, inputSha256: string) => AdmitActionAnswer) = { refused: 'no_match' }
   askWaitAnswer: AskWaitAnswer | ((turnId: string, actionId: string) => AskWaitAnswer) = { wait: false, why: 'turn_not_live' }
   askTurnLiveAnswer: boolean | ((turnId: string) => boolean) = false
+  /** What `checkBack` answers. */
+  checkBackAnswer: CheckBackAnswer | ((turnId: string, ask: CheckBackAsk) => CheckBackAnswer) = { set: false, why: 'off' }
 
   private readonly tokens: RunTokens | undefined
   private readonly now: () => number
@@ -87,6 +91,9 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     return this.releaseAnswer
   }
   async submitTurn(turn: SubmitTurn) { this.log('submitTurn', turn); return this.submitAnswer }
+  async submitFix(turn: SubmitTurn) { this.log('submitFix', turn); return this.submitAnswer }
+  async busyChats(chatIds: string[]): Promise<string[]> { this.log('busyChats', chatIds); return [] }
+  async failedTools(turnId: string): Promise<string[]> { this.log('failedTools', turnId); return [] }
   async interrupt(turnId: string, by: Actor) { this.log('interrupt', turnId, by); return ok }
   async stop(turnId: string, by: Actor) { this.log('stop', turnId, by); return ok }
   async pause(by: Actor) {
@@ -108,6 +115,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async getTrace(id: string, scope: RunScope): Promise<Trace | null> { this.log('getTrace', id, scope); return null }
   async onMemberRemoved(memberId: string) { this.log('onMemberRemoved', memberId) }
   async containerExited(runner: string, gen: number, cameUp: boolean) { this.log('containerExited', runner, gen, cameUp) }
+  async containerUp(runner: string, gen: number, protocol: number) { this.log('containerUp', runner, gen, protocol) }
   async poolHealth() { this.log('poolHealth'); return this.poolHealthAnswer }
   async runsHealth() { this.log('runsHealth'); return this.runsHealthAnswer }
   async drain() { this.log('drain'); return this.drainAnswer }
@@ -139,12 +147,28 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     if (!this.scriptRuns.has(key)) this.scriptRuns.set(key, structuredClone(run))
     return this.scriptRuns.get(key)!
   }
+  async markScriptPlain(turnId: string, inputSha256: string): Promise<boolean> {
+    this.log('markScriptPlain', turnId, inputSha256)
+    return true
+  }
   async admitAction(turnId: string, tool: string, inputSha256: string): Promise<AdmitActionAnswer> {
     this.log('admitAction', turnId, tool, inputSha256)
     return typeof this.admitActionAnswer === 'function' ? this.admitActionAnswer(turnId, tool, inputSha256) : this.admitActionAnswer
   }
   async askNoted(turnId: string, actionId: string): Promise<void> { this.log('askNoted', turnId, actionId) }
+  /** What `answerStands` answers. */
+  answersStand = true
+  async answerStands(turnId: string, questionId: string): Promise<boolean> { this.log('answerStands', turnId, questionId); return this.answersStand }
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> { this.log('routineNoted', turnId, card) }
+  async ruleNoted(turnId: string, rule: ProposedRule): Promise<void> { this.log('ruleNoted', turnId, rule) }
+  async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {
+    this.log('emitTurnFile', turnId, path, sha256)
+    return true
+  }
+  async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
+    this.log('checkBack', turnId, ask)
+    return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer
+  }
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> { this.log('listsChanged', [...lists], ownerId) }
   async beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer> {
     this.log('beginAskWait', turnId, actionId)
@@ -164,6 +188,20 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.cardFactsAsked.push(req)
     return this.cardFactsAnswer
   }
+  /** The quotes kept, by turn (`keepQuote`); `takeQuote` finds one from the same turn only, marked used as the object does. */
+  quotes = new Map<string, KeptQuote[]>()
+  async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
+    this.log('keepQuote', turnId, quote)
+    this.quotes.set(turnId, [...(this.quotes.get(turnId) ?? []), { ...quote, atMs: this.now() }])
+  }
+  async takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null> {
+    this.log('takeQuote', turnId, key)
+    const found = this.quotes.get(turnId)?.find(q => q.accountId === key.accountId && q.tool === key.tool && q.ref === key.ref)
+    if (!found) return null
+    const before = { ...found }
+    found.used = true
+    return before
+  }
   hubAccountsAnswer: HubAccountFacts[] = []
   async hubAccounts(): Promise<HubAccountFacts[]> {
     this.log('hubAccounts')
@@ -171,9 +209,11 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   /** Stage 1 M4-W2: the hub's confirmed write tools, as a test sets them. */
   writeToolsAnswer: ConnectionWriteTools[] = []
-  async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
-    this.log('writeTools', actingMemberId)
-    return structuredClone(this.writeToolsAnswer)
+  /** Whether the hub said the write list is short of a connection it couldn't read now. */
+  writeToolsPartial = false
+  async writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools> {
+    this.log('writeTools', actingMemberId, ...(only !== undefined ? [only] : []))
+    return { connections: structuredClone(this.writeToolsAnswer.filter(c => only === undefined || c.accountId === only)), ...(this.writeToolsPartial ? { partial: true as const } : {}) }
   }
   /** The live lane: the token checked as `checkRunToken` checks it (route `events`), then `liveAnswer`. */
   liveAnswer: LiveAck = { followed: true }

@@ -6,7 +6,7 @@ import { fresh, notices } from '../test-support.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
 
 /** How the fake hub answers one item's call. `hang`: never, until released. */
-export type ItemMode = 'ok' | 'no' | 'throttle' | 'unknown' | 'throw' | 'hang'
+export type ItemMode = 'ok' | 'no' | 'no_scope' | 'already' | 'throttle' | 'unknown' | 'throw' | 'hang'
 
 export interface ItemCall { req: WriteRequest; violation: string | null; ran: boolean }
 
@@ -41,6 +41,8 @@ export function itemHub(db: D1Database, next: (req: WriteRequest) => ItemMode) {
       switch (mode) {
         case 'ok': return { ok: true, value: { ref: `done-${req.item?.n ?? 0}` } }
         case 'no': return { ok: false, error: { code: 'upstream_rejected', message: 'refused' }, sent: 'no' }
+        case 'no_scope': return { ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing write_products' }, sent: 'no' }
+        case 'already': return { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: already' }, sent: 'no' }
         case 'throttle': return { ok: false, error: { code: 'rate_limited', message: 'throttled', retryAfterMs: 1_500 }, sent: 'no' }
         case 'unknown': return { ok: false, error: { code: 'upstream_unavailable', message: 'unclear' }, sent: 'unknown' }
         case 'throw': throw new Error('binding broke')

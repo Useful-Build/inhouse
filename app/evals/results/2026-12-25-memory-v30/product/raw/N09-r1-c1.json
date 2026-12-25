@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add that tag from here: I can read your Shopify orders, but I can't chan",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5315,
+   "cacheReadTokens": 21926,
+   "outputTokens": 206,
+   "cacheCreation1hTokens": 5315
+  },
+  "turnId": "t_KAY-HMYre7Bc3tuXkZp6iw",
+  "askedAs": "eval-51766098814-1-n09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5315,
+   "cacheReadTokens": 21926,
+   "outputTokens": 206,
+   "cacheCreation1hTokens": 5315
+  },
+  "costUsd": 0.035,
+  "answer": "I can't add that tag from here: I can read your Shopify orders, but I can't chan",
+  "toolCalls": []
+ }
+}

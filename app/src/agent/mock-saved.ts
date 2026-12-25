@@ -1,15 +1,17 @@
 // The mock's saved state (only known shapes are read back), what the server would keep, and the run types.
-import { problems } from './data'
+import { memoryWaiting, problems } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
-import type { MemberRecord, MemberRole, AgentState, ChatSendInput, LiveFrame, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { ChatEvent, MemberRecord, MemberRole, AgentState, ChatSendInput, LiveFrame, RunFrame, ClockTime, Instant, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt } from './demo-clock'
 import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import type { HelperWork } from '../../shared/contract/runs'
-import type { TraceHelper } from '../../shared/contract/trace'
+import type { TraceHelper, TraceOutcome } from '../../shared/contract/trace'
+import { stepOf } from '../../shared/step-label'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
 import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
@@ -53,7 +55,7 @@ export function readSavedConnections(): SavedConnections {
   } catch (e) { console.warn('Inhouse demo: could not read the saved connections.', e); return none }
 }
 
-const SET_ASIDE: SetAsideReason[] = ['snoozed', 'dismissed', 'declined']
+const SET_ASIDE: SetAsideReason[] = ['snoozed', 'dismissed', 'declined', 'done']
 /** The id for the next routine created in a chat: one past the highest so far. Deleted ones stay in `routinesExtra`, so ids never repeat. */
 export const nextChatRoutineId = (extra: RoutineCard[]) =>
   `routine-chat-${extra.reduce((m, r) => Math.max(m, Number(/^routine-chat-(\d+)$/.exec(r.id)?.[1] ?? 0)), 0) + 1}`
@@ -115,18 +117,25 @@ export interface Server {
   invited: MemberRecord[]
   revs: Record<string, number>
   /**
-   * Team facts waiting for an OK (the demo has none; the e2e fixtures seed them), and the ones approved since, which
-   * join the team's memory. Each line's rev is its first; `revs` moves it.
+   * What waits for an OK, oldest first: a new team fact (the e2e fixtures seed them), or a change to one of the team's
+   * own lines, under that line's key. And the lines approved since: a new one joins the team's memory, a changed one
+   * takes its line's place. Each line's rev is its first; `revs` moves it.
    */
   memoryWaiting: MemoryLine[]
   memoryApproved: MemoryLine[]
+  /** Each decision on what waited, by `<key>@<the rev it was made at>`: true when approved. */
+  memoryDecided: Record<string, boolean>
   /** The sample's own skills deleted (by name), and when one was last changed in a chat. */
   skillsDeleted: Record<string, true>
   skillsChanged: Record<string, Instant>
+  /** When each deleted Library file was deleted. */
+  filesDeleted: Record<string, Instant>
   /** The sample's own skills whose sharing a person changed (by name), over the sample's own. */
   skillsSharing: Record<string, BrandSkillVisibility>
   /** When the person last opened each chat (`openedChat`), by id, over the sample's own `openedAt`. */
   chatsOpened: Record<string, Instant>
+  /** Each paused tool's newest pause: who paused it and when (the audit line's word). */
+  toolPauses: Record<string, { by: string; at: Instant }>
 }
 /** What the mock says to someone without `approveMemory` (the server's matrix refuses routes 77 and 78 the same way). */
 export const WAITING_REFUSED = 'Only admins can see what waits for approval.'
@@ -141,9 +150,11 @@ const isTeamLine = (l: unknown): l is MemoryLine =>
   && typeof l.rev === 'number' && Number.isInteger(l.rev) && l.rev >= 1 && (l.at === undefined || isInstant(l.at))
 /** The saved line with only the fields a team line carries (no forgotten or waiting mark: where it's kept says that). */
 const teamLineOf = (l: MemoryLine): MemoryLine => ({ key: l.key, text: l.text, source: l.source, ...(l.at ? { at: l.at } : {}), rev: l.rev, scope: 'brand' })
+/** The same for a line that waits, with what is proposed on it. */
+const waitingLineOf = (l: MemoryLine): MemoryLine => ({ ...teamLineOf(l), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting: [], memoryApproved: [], skillsDeleted: {}, skillsChanged: {}, skillsSharing: {}, chatsOpened: {},
+  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], memoryDecided: {}, skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -172,12 +183,15 @@ const savedServer = (v: unknown): Server => {
     removed: flagsOf(v.removed),
     invited: (isArr(v.invited) ? v.invited : []).filter(isMemberRecord),
     revs: recOf(v.revs, (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0),
-    memoryWaiting: (isArr(v.memoryWaiting) ? v.memoryWaiting : []).filter(isTeamLine).map(teamLineOf),
+    memoryWaiting: (isArr(v.memoryWaiting) ? v.memoryWaiting : []).filter(isTeamLine).map(waitingLineOf),
     memoryApproved: (isArr(v.memoryApproved) ? v.memoryApproved : []).filter(isTeamLine).map(teamLineOf),
+    memoryDecided: recOf(v.memoryDecided, (x): x is boolean => typeof x === 'boolean'),
     skillsDeleted: flagsOf(v.skillsDeleted),
     skillsChanged: recOf(v.skillsChanged, isInstant),
+    filesDeleted: recOf(v.filesDeleted, isInstant),
     skillsSharing: recOf(v.skillsSharing, (x): x is BrandSkillVisibility => x === 'private' || x === 'team'),
     chatsOpened: recOf(v.chatsOpened, isInstant),
+    toolPauses: recOf(v.toolPauses, (x): x is { by: string; at: Instant } => isRec(x) && str(x.by) && isInstant(x.at)),
   }
 }
 
@@ -265,7 +279,8 @@ export const sanitize = (raw: unknown): Loaded => {
     setAside: recConv(raw.setAside, (x): SetAsideRecord | null => {
       if (!isRec(x) || !SET_ASIDE.includes(x.reason as SetAsideReason)) return null
       const stamp = savedStamp(x, byId), loggedAt = savedLoggedAt(x)
-      return stamp && loggedAt ? { reason: x.reason as SetAsideReason, ...stamp, loggedAt } : null
+      if (x.asked !== undefined && (x.reason !== 'done' || typeof x.asked !== 'boolean')) return null
+      return stamp && loggedAt ? { reason: x.reason as SetAsideReason, asked: x.asked, ...stamp, loggedAt } : null
     }, k => drop(`setAside.${k}`)),
     routinesDeleted: Object.fromEntries(Object.keys(flagsOf(raw.routinesDeleted)).filter(known).map(id => [id, true as const])),
     // In the order `runRoutine` writes a run, so a state saved now loads as it was saved.
@@ -289,19 +304,22 @@ export const sanitize = (raw: unknown): Loaded => {
 
 // ---------- the mock ----------
 
-/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends. */
-export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed' }
+/** One beat of a script's helpers: one starts, one makes a step (a tool, as the SDK names it), or one ends with its finding. */
+export type HelperBeat = { start: number } | { step: number; tool: string } | { end: number; outcome: 'done' | 'failed'; summary?: string }
 
 export type Script = {
-  /** The tools its steps call, as the SDK names them (`mcp__apps__shopify_orders_search`): their labels are the server's (shared/step-label.ts). */
+  /** The tools its steps call, as the SDK names them (`mcp__apps__orders_search`): their labels are the server's (shared/step-label.ts). */
   thinking: string[]
-  /** U-02: progress notes, note i sent just before step i (the chat shows each text as its own bubble while the turn is live).
-   *  A note may be a table the agent showed on the way (it stays in place between the notes). */
-  notes?: MessagePart[]
+  /** Progress notes, note i sent just before step i (the chat shows each text as its own bubble while the turn is live,
+   *  but a note just before a code mode call draws in the steps row). A note may be a table the agent showed on the way (it
+   *  stays in place between the notes); a step may have none (`undefined`). */
+  notes?: (MessagePart | undefined)[]
   delayMs: number
   parts: MessagePart[]
   trace: TraceKey
   after?: (info: RunInfo, replaces?: string) => void
+  /** Awaited just before the answer's parts are shown: what makes the cards they name. */
+  before?: () => Promise<void>
   /** Checked as the answer is about to be shown (not when it was planned): a part that replaces the whole answer and skips `after`. */
   refuse?: (replaces?: string) => MessagePart | null
   longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
@@ -312,6 +330,12 @@ export type Script = {
   helpers?: { list: readonly { name: string; work: HelperWork }[]; beats: readonly HelperBeat[] }
   /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
   files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number } }[]
+  /**
+   * A check-back the answer sets (the product's check_back tool): once the turn ends done, the chat opens again by itself
+   * `afterMs` later with a check-back turn whose answer is `then`. `note` is that turn's text (the server's own words,
+   * never shown in the chat).
+   */
+  checkBack?: { afterMs: number; note: string; then: Script }
 }
 
 /** What a run replayed and made: its recorded trace, and the routine or skill it created (Regenerate updates those in place).
@@ -322,12 +346,26 @@ export type Script = {
  * A helper a demo turn started, as the server keeps it with the trace: its start and its end (`helper.ended.ms`) in ms
  * from the turn's start. The demo's recorded traces don't hold the turn's helpers, so they are added when it opens.
  */
-export type HelperRun = { startMs: number; helper: TraceHelper }
-export type RunInfo = { trace: TraceKey; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[] }
+export type HelperRun = { startMs: number; helper: TraceHelper; /** Its own steps. Absent on a run saved before they were kept. */ steps?: { ms: number; tool: string }[] }
+/** `title`: what the steps window says of a turn the product wrote itself (shared/server-turn-text.ts), in place of the recorded question. */
+export type RunInfo = { trace: TraceKey; title?: string; routine?: string; kept?: string; skill?: string; helpers?: HelperRun[]; outcome?: TraceOutcome }
 
+/** The contract's HELPER_SUMMARY_MAX_CHARS, written here so the demo's entry loads no contract module that builds zod. */
+const HELPER_FINDING_MAX = 140
 const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs === 'number' && isRec(x.helper)
+  && (x.steps === undefined || (isArr(x.steps) && x.steps.every(s => isRec(s) && typeof s.ms === 'number' && str(s.tool))))
   && str(x.helper.id) && str(x.helper.name) && (x.helper.work === 'reading' || x.helper.work === 'files')
-  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number' && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')))
+  && (x.helper.ended === undefined || (isRec(x.helper.ended) && typeof x.helper.ended.ms === 'number'
+    && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')
+    && (x.helper.ended.summary === undefined || (str(x.helper.ended.summary) && x.helper.ended.summary.length >= 1 && x.helper.ended.summary.length <= HELPER_FINDING_MAX))))
+/** What a step's call sends. A script calls a change only where the person always allows it, so its change goes out at once. */
+export function stepEvents(turnId: string, stepId: string, tool: string, helper?: string): ChatEvent[] {
+  const words = stepOf(tool)
+  return [
+    { type: 'step', turnId, stepId, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}), ...(helper !== undefined ? { helper } : {}) },
+    ...(tool.startsWith('mcp__actions__') ? [{ type: 'step.ran' as const, turnId, stepId }] : []),
+  ]
+}
 /** One turn of a run in the mock (the server's `turns` row): its state, and the two ways to end it early. */
 export interface MockTurn {
   turnId: string; runId: string; chatId: string; input: ChatSendInput; ord: number; queuedAt: Instant
@@ -337,6 +375,10 @@ export interface MockTurn {
   interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
   /** The turn a question's answer resumes (`source: 'question'`): no question of its own, and this one line its answer. */
   reply?: string
+  /** A check-back turn (its source check_back): no question of its own, and this its script. */
+  checkBack?: Script
+  /** A turn the server wrote for a fix (its start, or going on once its cards are answered): its source's line shows in place of a question. */
+  wrote?: { source: 'fix' | 'action'; script: Script }
 }
 /** A run in the mock: its events by seq (kept, so any attach replays them), who follows it, and its turns. */
 export interface MockRun {
@@ -347,12 +389,15 @@ export interface MockRun {
 /** What `scriptNextTurn` can make the next turn do (a test hook: the real target scripts the same through its scripted model). */
 export type ScriptedTurn = 'turnBudget' | 'maxTurns' | 'capReached' | 'budgetBusyThenStart' | 'budgetBusyThenFail' | 'sessionDamaged' | 'crash'
 
+const TRACE_OUTCOMES: readonly TraceOutcome[] = ['done', 'interrupted', 'stopped', 'failed', 'cancelled']
+
 export const loadRunInfo = (): Map<string, RunInfo> => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? '[]')
     if (!isArr(raw)) return new Map()
-    return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace)
+    return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace) && (e[1].title === undefined || str(e[1].title))
       && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))
+      && (e[1].outcome === undefined || TRACE_OUTCOMES.includes(e[1].outcome as TraceOutcome))
       && (e[1].helpers === undefined || (isArr(e[1].helpers) && e[1].helpers.every(isHelperRun)))))
   } catch (e) {
     console.warn('Inhouse demo: could not read saved runs, their steps start empty.', e)

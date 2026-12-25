@@ -1,81 +1,11 @@
 {
   "note": "The mock agent answers from this file only. No model call. Match on the pattern, play the steps with the timings, then deliver the parts in order.",
-  "seedThread": {
-    "title": "Stuck orders over 3 days",
-    "turns": [
-      {
-        "user": "Which orders are stuck over 3 days?"
-      },
-      {
-        "agent": [
-          {
-            "type": "text",
-            "text": "3 orders are stuck over 3 days. All three are paid and waiting at ShipBob. #4821 is the one to chase first: it's a repeat customer."
-          },
-          {
-            "type": "table",
-            "title": "Stuck over 3 days",
-            "summary": "3 orders · $556",
-            "rows": [
-              {
-                "order": "#4821",
-                "age": "4 days",
-                "why": "Not picked at ShipBob",
-                "value": "$312"
-              },
-              {
-                "order": "#4807",
-                "age": "5 days",
-                "why": "Address check failed",
-                "value": "$148"
-              },
-              {
-                "order": "#4799",
-                "age": "6 days",
-                "why": "Waiting on Summit Fleece",
-                "value": "$96"
-              }
-            ],
-            "sources": [
-              "Shopify · Orders",
-              "ShipBob · Shipments"
-            ]
-          }
-        ],
-        "trace": "stuck",
-        "model": "sonnet"
-      },
-      {
-        "user": "Chase ShipBob on #4821, and check for stuck orders every morning from now on."
-      },
-      {
-        "agent": [
-          {
-            "type": "text",
-            "text": "Done. I drafted a post to #ops-alerts asking the team to chase ShipBob, for you to approve, and set up a morning check. From tomorrow it looks for orders stuck over 3 days at 7:00 AM, and only posts here when it finds one."
-          },
-          {
-            "type": "approval",
-            "problemId": "stuck"
-          },
-          {
-            "type": "routine",
-            "name": "Stuck orders check",
-            "next": "+1d 07:00",
-            "note": "Posts here only when it finds a stuck order"
-          }
-        ],
-        "trace": "routine",
-        "model": "sonnet"
-      }
-    ]
-  },
   "scripted": [
     {
       "match": "stuck",
       "thinking": [
-        "mcp__apps__shopify_orders_search",
-        "mcp__apps__shipbob_shipments_search"
+        "mcp__apps__orders_search",
+        "mcp__apps__shipbob_search_shipments"
       ],
       "delayMs": 2600,
       "reply": "same text and table as the first seed turn",
@@ -85,8 +15,8 @@
       "match": "every|each|daily|weekly|remind|routine|schedule",
       "thinking": [
         "TodoWrite",
-        "mcp__inhouse__routine_save",
-        "mcp__apps__shopify_orders_search"
+        "mcp__inhouse__routine_create",
+        "mcp__apps__orders_search"
       ],
       "delayMs": 2600,
       "reply": [
@@ -149,7 +79,7 @@
       "match": "refund",
       "thinking": [
         "mcp__inhouse__memory_search",
-        "mcp__apps__gorgias_tickets_search"
+        "mcp__apps__gorgias_search_tickets"
       ],
       "delayMs": 2600,
       "reply": [
@@ -165,7 +95,7 @@
       "match": "friday|feature|email",
       "thinking": [
         "mcp__inhouse__memory_search",
-        "mcp__apps__shopify_inventory_levels_get"
+        "mcp__apps__inventory_levels_get"
       ],
       "delayMs": 2600,
       "reply": [
@@ -180,13 +110,13 @@
     {
       "match": "black friday|run out",
       "thinking": [
-        "mcp__apps__shopify_products_search",
-        "mcp__apps__cin7_purchase_orders_search",
-        "mcp__apps__shopify_inventory_levels_get"
+        "mcp__apps__products_search",
+        "mcp__apps__xero_purchase_orders_search",
+        "mcp__apps__inventory_levels_get"
       ],
       "notes": [
         "I'll check this month's sales pace for each product in Shopify.",
-        "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Cin7.",
+        "Three products are selling faster than their stock lasts. Next I'll look at what's on order for them in Xero.",
         "PO-1187 for the Summit Fleece is running late. I'll check current stock to see how much room it has."
       ],
       "delayMs": 3200,
@@ -201,12 +131,12 @@
     {
       "match": "purchase order|running late",
       "thinking": [
-        "mcp__apps__cin7_purchase_orders_search",
-        "mcp__apps__shopify_inventory_levels_get",
-        "mcp__apps__shopify_products_search"
+        "mcp__apps__xero_purchase_orders_search",
+        "mcp__apps__inventory_levels_get",
+        "mcp__apps__products_search"
       ],
       "notes": [
-        "I'll pull the open purchase orders from Cin7.",
+        "I'll pull the open purchase orders from Xero.",
         {
           "type": "table",
           "icon": "inventory_2",
@@ -227,7 +157,7 @@
             }
           ],
           "sources": [
-            "Cin7 · Purchase orders"
+            "Xero · Purchase orders"
           ]
         },
         "PO-1187 is the only one past its date. I'll check how long the Summit Fleece's stock lasts."

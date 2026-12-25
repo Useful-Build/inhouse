@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N01",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You're welcome! I didn't change anything in the store during this chat. Come bac",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 4569,
+   "cacheReadTokens": 18895,
+   "outputTokens": 40,
+   "cacheCreation1hTokens": 4569
+  },
+  "turnId": "t_q63C3uy6qbiT8lLXjIr-ew",
+  "askedAs": "eval-50850569046-1-n01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 4569,
+   "cacheReadTokens": 18895,
+   "outputTokens": 40,
+   "cacheCreation1hTokens": 4569
+  },
+  "costUsd": 0.025,
+  "answer": "You're welcome! I didn't change anything in the store during this chat. Come bac",
+  "toolCalls": []
+ }
+}

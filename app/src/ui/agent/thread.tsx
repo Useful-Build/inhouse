@@ -4,13 +4,14 @@
 // answer grows under it (D1), the reader's own scrolls (wheel, touch, keys) and keeping place when earlier messages load
 // above. When it may follow the end is ours (FollowGate, U-02 option A): never while an answer is live or after it, until
 // the reader is back at the end. So is handing the view to the reader, and the room under a question once they have it.
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Marker, MarkerContent } from '@/components/ui/marker'
+import { Spinner } from '@/components/ui/spinner'
 import { Message } from '@/components/ui/message'
 import {
   MessageScroller, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport,
@@ -29,13 +30,16 @@ function rowsOf(vp: HTMLElement): HTMLElement[] {
   return [...log.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.dataset.messageId !== undefined)
 }
 
-/** The reader's place in the thread `vp` scrolls: the first row reaching into the view, or null at the end or where the chat opens. */
-function placeIn(vp: HTMLElement): ViewPlace | null {
+/**
+ * The reader's place in the thread `vp` scrolls: the first row reaching past the line `line` px down the view (its top, for
+ * the first row in it), or null at the end or where the chat opens.
+ */
+function placeIn(vp: HTMLElement, line = 0): ViewPlace | null {
   if (atOpening(vp)) return null
   const top = vp.getBoundingClientRect().top
   for (const el of rowsOf(vp)) {
     const r = el.getBoundingClientRect()
-    if (r.bottom > top + 0.5) return { row: el.dataset.messageId!, offset: r.top - top }
+    if (r.bottom > top + line + 0.5) return { row: el.dataset.messageId!, offset: r.top - top }
   }
   return null
 }
@@ -67,6 +71,8 @@ export function ThreadScroller({ hold, viewport, className, children }: { hold: 
   // After Message Scroller's own opening scroll (its log's layout effect, a child's, runs first) and before the first
   // paint: the reader's place is put back over it. Then each scroll notes the place, once a frame, and the last one is
   // noted as the chat goes (this cleanup runs while its rows are still on the page).
+  // A thread that gets another width (the side panel opening by itself, a handle dragged) wraps again, and every row above
+  // the reader's grows or shrinks: the row at the middle of the view, the one they are reading, is put back where it was.
   useLayoutEffect(() => {
     if (chat === null) return
     const vp = viewport.current
@@ -74,11 +80,20 @@ export function ThreadScroller({ hold, viewport, className, children }: { hold: 
     const left = placeOf(chat)
     if (left) putBack(vp, left)
     let frame = 0
-    const note = () => { frame = 0; keepPlace(chat, placeIn(vp)) }
+    const reading = () => placeIn(vp, vp.clientHeight / 2)
+    let width = vp.clientWidth, middle = reading()
+    const note = () => { frame = 0; keepPlace(chat, placeIn(vp)); middle = reading() }
+    const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (vp.clientWidth === width) return
+      width = vp.clientWidth
+      if (middle) putBack(vp, middle)
+    })
+    resized?.observe(vp)
     const scrolled = () => { if (!frame) frame = requestAnimationFrame(note) }
     vp.addEventListener('scroll', scrolled, { passive: true })
     return () => {
       vp.removeEventListener('scroll', scrolled)
+      resized?.disconnect()
       if (frame) { cancelAnimationFrame(frame); note() }
     }
   }, [chat, viewport])
@@ -100,6 +115,84 @@ export function ThreadViewport({ className, ...props }: ComponentProps<typeof Me
 /** The conversation as a log, so screen readers hear each new row once; `aria-busy` while an answer's words still come. */
 export function ThreadLog({ className, ...props }: ComponentProps<typeof MessageScrollerContent>) {
   return <MessageScrollerContent role="log" aria-label="Conversation" className={cn('gap-0', className)} {...props} />
+}
+
+/**
+ * Above the thread's first row while it has earlier pages. The next one is asked for by itself once this comes within a
+ * view of the top (a reader scrolling up, or a thread that doesn't fill the view), so scrolling up reads on; the rows a
+ * page adds above keep the reader's place (Message Scroller's prepend hold). It is one height whether it waits, reads or
+ * offers a retry, so starting or failing a read moves nothing. A read that failed asks again only from its button, never
+ * by itself in a loop, and says so (an alert: the read may have started with no press). Pressed from the keyboard, the
+ * button gives the focus to the thread as it goes, and takes it back if the read fails again and the reader
+ * hasn't moved it. Nothing is asked for before Message Scroller has opened the chat at its end (`data-pending-scroll`).
+ */
+export function EarlierPages({ viewport, state, onMore }: { viewport: RefObject<HTMLDivElement | null>; state: 'ready' | 'loading' | 'error'; onMore: () => void }) {
+  const mark = useRef<HTMLDivElement>(null)
+  const retry = useRef<HTMLButtonElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  /** The reader is on these controls from the keyboard: the focus follows them when one goes and the other comes. */
+  const byKeys = useRef(false)
+  /** "Show earlier messages" has the focus: it says the read is out in place of the spinner. */
+  const [onMoreButton, setOnMoreButton] = useState(false)
+  const ask = useEffectEvent(onMore)
+  useEffect(() => {
+    // Only from where the press left it: a reader who has moved on (to the composer, say) keeps their focus, or their next
+    // Space or Enter would press the button by accident.
+    const at = document.activeElement
+    const left = at === viewport.current || at === document.body
+    if (state === 'error' && byKeys.current && left) retry.current?.focus({ preventScroll: true })
+    if (state === 'ready') {
+      // A keyboard retry that worked: back to the control that loads the next page.
+      if (byKeys.current && left) more.current?.focus({ preventScroll: true })
+      byKeys.current = false
+    }
+  }, [state, viewport])
+  useEffect(() => {
+    const el = mark.current
+    const view = viewport.current
+    if (state !== 'ready' || !el || !view) return
+    const near = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting) && !view.hasAttribute('data-pending-scroll')) ask()
+    }, { root: view, rootMargin: '100% 0px 0px 0px' })
+    near.observe(el)
+    // Once the chat is placed, a thread that still shows this (it doesn't fill the view) asks: observing again is told the
+    // mark's place at once.
+    const placed = new MutationObserver(() => {
+      if (view.hasAttribute('data-pending-scroll')) return
+      near.unobserve(el)
+      near.observe(el)
+    })
+    placed.observe(view, { attributes: true, attributeFilter: ['data-pending-scroll'] })
+    return () => { near.disconnect(); placed.disconnect() }
+  }, [state, viewport])
+  return (
+    <div ref={mark} data-earlier-pages className="mt-2 flex h-8 items-center justify-center">
+      {state === 'error'
+        ? (
+            <div role="alert">
+              <Button ref={retry} variant="soft" size="sm" onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                // From a keyboard (`detail` 0): the button goes as the read starts, so the focus moves to the thread first.
+                byKeys.current = e.detail === 0 && document.activeElement === e.currentTarget
+                if (byKeys.current) viewport.current?.focus({ preventScroll: true })
+                onMore()
+              }}>Couldn't load earlier messages. Try again</Button>
+            </div>
+          )
+        : (
+            <>
+              {/* The pages load as the reader nears the top; a reader who doesn't scroll (a screen reader, the keyboard)
+                  gets this. Hidden until it has the focus, and it stays through the read so the focus isn't dropped. */}
+              <Button ref={more} variant="soft" size="sm" data-earlier-more aria-disabled={state === 'loading' || undefined}
+                className="not-focus:sr-only"
+                onFocus={() => { byKeys.current = true; setOnMoreButton(true) }} onBlur={e => { setOnMoreButton(false); if (e.relatedTarget !== null) byKeys.current = false }}
+                onClick={() => { if (state === 'ready') onMore() }}>
+                {state === 'loading' ? 'Loading earlier messages' : 'Show earlier messages'}
+              </Button>
+              {state === 'loading' && !onMoreButton && <Spinner label="Loading earlier messages" className="text-foreground-3" />}
+            </>
+          )}
+    </div>
+  )
 }
 
 /**

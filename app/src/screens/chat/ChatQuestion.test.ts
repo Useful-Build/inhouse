@@ -10,7 +10,8 @@
 //  - a card read before in this tab (the chat opened again) shows "Loading the question." again instead of the card as
 //    last read, or isn't read again behind it; the open list and the settled read of one last read settled wait on each
 //    other; a question in the open list is read by its id too (a request per open card per mount); its answers can be
-//    pressed before that read lands (it may have settled meanwhile).
+//    pressed before that read lands (it may have settled meanwhile);
+//  - a new card flashes "Loading the question." before a read that lands at once.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -42,6 +43,7 @@ vi.mock('../../state/store', () => {
 const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { ChatQuestion } = await import('./ChatQuestion')
+const { SLOW_MS } = await import('./QuestionLoading')
 const { skip } = await import('./waiting-questions')
 const { ComposerAsksContext } = await import('./composer-asks')
 
@@ -207,6 +209,25 @@ describe('ChatQuestion', () => {
     // The open list and the settled read go out together: the settled read is out before the list answers.
     expect(fake.settledQuestion).toHaveBeenCalledWith(Q)
     await release()
+  })
+  test('one never read here says it is loading only once its read is slow; asked for again, at once', async () => {
+    vi.useFakeTimers()
+    try {
+      const release = held()
+      act(() => { root.render(createElement(ChatQuestion, { questionId: Q })) })
+      const line = () => host.querySelector<HTMLElement>('[data-question="loading"]')
+      expect(line()?.hidden).toBe(true)
+      act(() => { vi.advanceTimersByTime(SLOW_MS) })
+      expect(line()?.hidden).toBe(false)
+      fake.settledQuestion.mockRejectedValueOnce(new Error('offline'))
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
+      await release()
+      await flush()
+      const again = held()
+      await press('Try again')
+      expect(line()?.hidden).toBe(false)
+      await again()
+    } finally { vi.useRealTimers() }
   })
   test('a card drawn as last read holds its answers until it is read again', async () => {
     const id = 'q_HHHHHHHHHHHHHHHHHHHHHH'

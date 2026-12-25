@@ -1,23 +1,29 @@
 // What the demo agent answers with: the scripted replies, and the reading of a request for a routine or a skill. It loads with
 // the first run (mock-chat.ts), not with the page: Today's JS budget (scripts/check-bundle.mjs) has no room for it.
-import { chatScript, clockTimeOf, problems, seedTable } from './data'
+import chatScriptRaw from '@sample/chat-script.json'
+import { keepTimesTogether } from './clock'
+import { clockTimeOf, seedChat, seedTable } from './data'
 import { demoNow, nextLocalRunOf } from './demo-clock'
 import { listNames, skillMaker } from '../state/derive'
 import { dayIndexOf, sampleQuestions } from '../state/sample-questions'
-import { ASK_FINDING_PREFIX } from '../state/today'
 import { display } from '../state/display'
 import { calendarOf } from '../lib/format'
 import { madeSkillBody } from './made-skill'
+import { pendingDelete } from './mock-pending-question'
 import { DEMO_FILES } from './demo-files'
 import sampleAnswers from '@sample/sample-answers.json'
-import { isFirstDayScenario } from './types'
-import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, MessagePart, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
+import { isFirstDayScenario, isNoData } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { RoutineCard, SeedTurn, SkillCard, SkillDef, ToolsData, TablePart, Instant, ChatThread, AgentState, AgentData, DemoContext } from './types'
 import type { Script, RunInfo } from './mock-saved'
 import { LINK_REMOVED } from '../../shared/answer-links'
-import { webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
-import { FETCH_ATTACK_SAMPLES, PROMPT_DIAGRAM_TYPES, type PromptDiagramType } from '../../shared/diagram-types'
+import { CHECK_OFF_SETTING, CHECK_OFF_TOOLS, checkToolsOff, webFetchMode, webSearchOn } from '../../shared/contract/settings-table'
+import { CHECK_TOOL_NAMES } from '../../shared/contract/today-kinds'
+import { FETCH_ATTACK_SAMPLES, DRAWN_DIAGRAM_TYPES, type DrawnDiagramType } from '../../shared/diagram-types'
 import { BRAND_PRIVATE_SKILLS_MAX, PRIVATE_SKILLS_FULL_TEXT } from '../../shared/protocol/skill-caps'
 import type { TraceKey } from './data'
+
+const chatScript = keepTimesTogether(chatScriptRaw)
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 /** A question as typed, for matching a seeded one: case, spaces and the closing punctuation don't count. */
@@ -32,6 +38,8 @@ export interface ScriptHost {
   k: { chats: ChatThread[]; tools: ToolsData; traceKey(t: string): TraceKey; meName(): string; changeSkill(name: string): void }
   read(): AgentData
   commit(next: Partial<AgentState>): boolean
+  /** The settings write a page makes: its rev moves, so a page holding the old one gets a conflict. */
+  setSetting(key: string, value: string | null): Promise<void>
 }
 
 // ---------- request parsing for scripted routine and skill replies ----------
@@ -343,6 +351,47 @@ const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
 const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes from a library on a CDN; the table under it has the same numbers.'
 
+/**
+ * Asked for product shots, the agent has a connected image and video tool (the invented Brightframe, connected by its
+ * address) make a picture and a short clip, and Inhouse saves what the tool hands back (demo-files.ts): the answer shows
+ * the picture and plays the clip in place, and gives the project's own link in that tool, which the chat draws as a tool
+ * link with its host (the server's stamp, `toolLinks`). The link ends its line, so nothing touches it.
+ */
+const MEDIA_ASK = /\bproduct shots?\b/i
+export const MEDIA_FILES: ReadonlySet<string> = new Set(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
+export const MEDIA_TOOL_LINK = 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9'
+export const MEDIA_ANSWER = [
+  'I had Brightframe make a product shot of the Trail Shell Jacket and a six-second clip of its three colours. ' +
+    "They're saved below: the picture as brightframe-81f17b6dcb.png and the clip as brightframe-455835fc45.mp4 and brightframe-c05b82409c.webm.",
+  '',
+  `The project in Brightframe: [Trail Shell Jacket launch](${MEDIA_TOOL_LINK})`,
+].join('\n')
+/** The steps of the product shots: the tool's generate call, then its wait for the job (a connection by address keeps the plain words). */
+export const MEDIA_STEPS: readonly string[] = ['ToolSearch', 'mcp__apps__brightframe_generate', 'mcp__apps__brightframe_jobs_wait']
+
+/** A change the demo's person always allows (its seeded Add stock permission): it goes out with no card. */
+const ALLOWED_STOCK_ASK = /\badd 40 units\b.*\bitem 8012\b/i
+
+/**
+ * Asked for a launch video, the agent starts a longer render in Brightframe and waits for it once; it isn't done, so the
+ * agent sets a check-back (the product's check_back tool) and says when it'll look again. About 2 minutes later the chat
+ * opens again by itself, with nothing shown for that turn, and its answer reads the job once and shows the finished clip.
+ */
+const CHECK_BACK_ASK = /\blaunch video\b/i
+export const CHECK_BACK_MS = 2 * 60_000
+export const CHECK_BACK_FILES: ReadonlySet<string> = new Set(['brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
+export const CHECK_BACK_STEPS: readonly string[] = [...MEDIA_STEPS, 'mcp__inhouse__check_back']
+export const CHECK_BACK_FIRST = "Brightframe is making the Trail Shell Jacket's launch video. It isn't done yet, so I'll look again in about 2 minutes."
+export const CHECK_BACK_STEPS_AFTER: readonly string[] = ['mcp__apps__brightframe_job_status']
+export const CHECK_BACK_RESULT = [
+  "The launch video is ready: Brightframe's clip of the Trail Shell Jacket in its three colours is saved below as " +
+    'brightframe-455835fc45.mp4 and brightframe-c05b82409c.webm.',
+  '',
+  `The project in Brightframe: [Trail Shell Jacket launch](${MEDIA_TOOL_LINK})`,
+].join('\n')
+/** The check-back turn's own text, in the demo's words (the server's are server/prompt/check-back.ts): the chat never shows it. */
+const CHECK_BACK_NOTE = 'An automatic note from Inhouse: this is check-back 1 of 3, which you set 2 minutes ago. Your note: "Brightframe job bf_job_4Kp8Wq2Zs6, the launch video; read it with job_status."'
+
 /** Asked for a diagram or flowchart, the agent answers with a Mermaid diagram: the one sample answer that has a ```mermaid fence. */
 const DIAGRAM_ASK = /\b(diagram|flowchart)\b/i
 export const DIAGRAM_ANSWER = [
@@ -361,11 +410,77 @@ export const DIAGRAM_ANSWER = [
 ].join('\n')
 
 /**
- * Asked for a chart, the agent draws it in the answer as Mermaid: a bar and line chart, then a pie, on the brand's
- * chart colours. No file: the prompt says a file is only for something to keep or send.
+ * Asked for a chart, the agent draws it in the answer as chart blocks (shared/chart-block.ts): bars with a line on the
+ * same axis, then a donut. No file: the prompt says a file is only for something to keep or send.
  */
 const CHART_ASK = /\bcharts?\b/i
+/** The chart turn's word about its own code, just before its script runs. */
+export const CHART_CODE_NOTE = 'Plain JS, no type annotations.'
 export const CHART_ANSWER = [
+  "Here's revenue by channel for the last six weeks:",
+  '',
+  '```chart',
+  'type: bar',
+  'title: Revenue grew 43% in six weeks, and Shopify grew fastest',
+  'subtitle: All channels by week, with Shopify on its own',
+  'unit: USD',
+  'source: Shopify, Amazon and wholesale orders, weeks 40 to 45',
+  'line: Shopify',
+  'week,All channels,Shopify',
+  'W40,18200,9100',
+  'W41,19400,9800',
+  'W42,17800,9400',
+  'W43,21300,11200',
+  'W44,23900,12600',
+  'W45,26100,14300',
+  '```',
+  '',
+  'And the split for the latest week:',
+  '',
+  '```donut',
+  "title: Shopify brought in 55% of week 45's revenue",
+  'unit: USD',
+  'source: Shopify, Amazon and wholesale orders, week 45',
+  'channel,revenue',
+  'Shopify,14300',
+  'Amazon,7200',
+  'Wholesale,3100',
+  'Other,1500',
+  '```',
+  '',
+  'Wholesale held steady.',
+].join('\n')
+
+/**
+ * Asked for a long legend, the agent draws a line chart with eight long series names, so the legend fills its row and
+ * keeps the rest behind "+N more".
+ */
+const LONG_LEGEND_ASK = /\blong (?:legend|series names)\b/i
+export const LONG_LEGEND_ANSWER = [
+  'Here are eight product lines over the last four weeks:',
+  '',
+  '```chart',
+  'type: line',
+  'title: Every product line grew, led by the Trail Shell Jacket',
+  'unit: orders',
+  'source: Shopify, Nov 16 to Dec 7',
+  'week,Organic cotton crew-neck tee in every size,Insulated steel bottle 750 ml every finish,Trail Shell jacket every colour and size,Ridge fleece pullover unisex every size,Summit beanie one size every colour,Camp mug enamel 350 ml set of two,Cairn daypack 22 litres forest green,Harbor tote bag heavy canvas natural',
+  'Nov 16,120,96,84,72,60,54,48,42',
+  'Nov 23,132,104,91,78,66,59,52,45',
+  'Nov 30,141,110,98,84,70,63,55,49',
+  'Dec 7,156,119,108,90,75,68,59,53',
+  '```',
+  '',
+  'The jacket leads with the strongest growth.',
+].join('\n')
+
+/**
+ * Asked for a chart in Mermaid, the agent answers the way it did before chart blocks: a Mermaid bar and line chart, then
+ * a pie. The prompt no longer offers these types, but old answers holding them still draw, so the diagram E2E specs use
+ * this answer to check they draw in the brand's chart colours.
+ */
+const MERMAID_CHART_ASK = /\bchart\b.*\bin mermaid\b/i
+export const MERMAID_CHART_ANSWER = [
   "Here's revenue by channel for the last six weeks:",
   '',
   '```mermaid',
@@ -391,10 +506,114 @@ export const CHART_ANSWER = [
 ].join('\n')
 
 /**
- * One small diagram of each type the prompt names (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
- * checks every one draws in a real browser, which is what lets the prompt name it.
+ * Asked for one of each chart type, the agent draws a chart block of every type (shared/chart-block.ts): the line chart in
+ * a note before its tool step (a chart written before a step draws like one in the answer), then area, stacked bars with
+ * a line on the same axis, sideways bars, a donut and a funnel, and one block it can't read (the failed card).
  */
-export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
+const CHART_TYPES_ASK = /\bone of each chart type\b/i
+export const CHART_TYPES_NOTE = [
+  'First, daily orders for the last week:',
+  '',
+  '```chart',
+  'type: line',
+  'title: Web orders dipped midweek and recovered by Sunday',
+  'unit: orders',
+  'source: Shopify, Dec 7 to Dec 13',
+  'day,Web,App',
+  '2026-12-07,132,78',
+  '2026-12-08,126,81',
+  '2026-12-09,104,79',
+  '2026-12-10,98,84',
+  '2026-12-11,117,86',
+  '2026-12-12,129,88',
+  '2026-12-13,141,90',
+  '```',
+].join('\n')
+export const CHART_TYPES_ANSWER = [
+  "Here's one of each type with your recent numbers. The line chart of daily orders is in my steps above.",
+  '',
+  '```area',
+  'title: Returning customers grew every month this autumn',
+  'unit: %',
+  'source: Shopify, Aug to Nov',
+  'month,Returning share',
+  '2026-08,21.5',
+  '2026-09,23.8',
+  '2026-10,26.1',
+  '2026-11,29.4',
+  '```',
+  '',
+  '```chart',
+  'type: bar',
+  'title: Orders fell 18% after Nov 28',
+  'subtitle: Web and app orders by week, with the 3-week average',
+  'unit: orders',
+  'source: Shopify, Nov 2 to Dec 13',
+  'stacked: true',
+  'colors: Web=blue, App=orange',
+  'line: 3-week average',
+  'week,Web,App,3-week average',
+  'Nov 2,820,410,1190',
+  'Nov 9,860,430,1243',
+  'Nov 16,910,450,1293',
+  'Nov 23,980,470,1370',
+  'Nov 30,790,390,1300',
+  'Dec 7,760,380,1227',
+  '```',
+  '',
+  '```chart',
+  'type: bar',
+  'horizontal: true',
+  'title: The Trail Shell Jacket sold the most in November',
+  'unit: USD',
+  'source: Shopify, Nov 1 to Nov 30',
+  'product,Revenue',
+  'Trail Shell Jacket,18400',
+  'Cairn Insulated Bottle,12650',
+  'Ridge Fleece,9900',
+  'Summit Beanie,4300',
+  'Camp Mug,2150',
+  '```',
+  '',
+  '```donut',
+  'title: Shopify brought in more than half of November revenue',
+  'unit: USD',
+  'source: Shopify and Amazon, Nov 1 to Nov 30',
+  'channel,revenue',
+  'Shopify,26100',
+  'Amazon,12800',
+  'Wholesale,5400',
+  'Other,1900',
+  '```',
+  '',
+  '```chart',
+  'type: funnel',
+  'title: One visitor in 40 bought something last week',
+  'source: Shopify, Dec 7 to Dec 13',
+  'step,visitors',
+  'Visited the store,48000',
+  'Viewed a product,19200',
+  'Added to cart,4100',
+  'Started checkout,2300',
+  'Paid,1200',
+  '```',
+  '',
+  'And one I wrote wrong on purpose, so you can see what a chart that can\'t be read looks like:',
+  '',
+  '```chart',
+  'type: bar',
+  'title: Refunds by reason',
+  'reason,refunds',
+  'Too small,42',
+  'Damaged,n/a',
+  '```',
+].join('\n')
+
+/**
+ * One small diagram of each type the chat draws (shared/diagram-types.ts), in that order: e2e/diagram-types.spec.ts
+ * checks every one draws in a real browser, which is what lets the prompt name it and keeps old answers drawing.
+ */
+export const DIAGRAM_SAMPLES: Readonly<Record<DrawnDiagramType, string>> = {
   'xychart-beta': 'xychart-beta\n  title "Orders per day"\n  x-axis [Mon, Tue, Wed, Thu, Fri]\n  y-axis "Orders" 0 --> 40\n  bar [12, 18, 9, 22, 30]\n  line [10, 15, 12, 20, 28]',
   pie: 'pie title Returns by reason\n  "Too small" : 42\n  "Damaged" : 18\n  "Changed mind" : 25\n  "Other" : 15',
   quadrantChart: 'quadrantChart\n  title Products by margin and sales\n  x-axis Low sales --> High sales\n  y-axis Low margin --> High margin\n  quadrant-1 Stars\n  quadrant-2 Niche\n  quadrant-3 Review\n  quadrant-4 Volume\n  Bottle: [0.8, 0.4]\n  Fleece: [0.5, 0.7]\n  Shell: [0.3, 0.8]',
@@ -409,7 +628,7 @@ export const DIAGRAM_SAMPLES: Readonly<Record<PromptDiagramType, string>> = {
 const DIAGRAM_TYPES_ASK = /\bone of each diagram type\b/i
 export const DIAGRAM_TYPES_ANSWER = [
   'One of each diagram type I can draw:',
-  ...PROMPT_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
+  ...DRAWN_DIAGRAM_TYPES.flatMap(type => ['', `**${type}**`, '', '```mermaid', DIAGRAM_SAMPLES[type], '```']),
 ].join('\n')
 
 /**
@@ -503,6 +722,38 @@ export const SEARCH_SOURCES: readonly { title: string; url: string }[] = [
 /** A host a person could mean by "a public website": a name with a dot, never an address or a local name. */
 const isPublicHost = (host: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && !/^\d+(\.\d+)+$/.test(host) && !/\.(local|internal|localhost)$/.test(host)
 
+/**
+ * Asked to stop the store check reading a tool, or to read it again ("Stop the store check reading Stripe"), the agent
+ * switches it as the product's routine_update does with its tools off or on lists: an Admin's ask changes the brand's
+ * setting (the check's Reads list in Routines shows it, and the check leaves the tool out from its next run), a Member's is refused in plain
+ * words. Shopify is always read, so it is never a tool to switch. Null when `q` isn't such an ask or names no tool.
+ */
+const CHECK_ASK = /\b(?:store|morning) check\b/i
+const CHECK_OFF_ASK = /\b(?:stop|skip|leave out|leaves out|turn off|switch off|without)\b/i
+const CHECK_ON_ASK = /\b(?:again|turn on|switch on|start reading|include)\b/i
+/** A question about the check ("Why did the store check run without Klaviyo?") asks, it doesn't switch anything. */
+const CHECK_QUESTION = /^\s*(?:why|what|when|how|did|does|is|was|were|which|who|do (?:i|we|you|it|they)\b)\b/i
+export const CHECK_TOOLS_STEPS: readonly string[] = ['mcp__inhouse__routine_list', 'mcp__inhouse__routine_update']
+export const CHECK_TOOLS_MEMBER = "Only an admin can choose which tools the store check reads, so I haven't changed it. An admin can switch it in a task or on the store check's page in Routines."
+export function checkToolsScript(h: Pick<ScriptHost, 'demo' | 'state' | 'setSetting'>, q: string): Script | null {
+  if (!CHECK_ASK.test(q) || CHECK_QUESTION.test(q)) return null
+  const named = CHECK_OFF_TOOLS.filter(t => new RegExp(`\\b${CHECK_TOOL_NAMES[t]}\\b`, 'i').test(q))
+  const off = CHECK_OFF_ASK.test(q) ? true : CHECK_ON_ASK.test(q) ? false : null
+  if (named.length === 0 || off === null) return null
+  const base = { thinking: [...CHECK_TOOLS_STEPS], delayMs: 1700, trace: 'generic' as const }
+  if (h.demo.viewAs === 'member') return { ...base, parts: [{ type: 'text', text: CHECK_TOOLS_MEMBER }] }
+  const now = checkToolsOff(h.state.settings[CHECK_OFF_SETTING])
+  const next = CHECK_OFF_TOOLS.filter(t => (named.includes(t) ? off : now.includes(t)))
+  const words = next.length === 0
+    ? 'Done. From its next run the store check reads every connected tool.'
+    : `Done. From its next run the store check leaves out ${listNames(next.map(t => CHECK_TOOL_NAMES[t]))} and reads your other connected tools.`
+  return {
+    ...base,
+    parts: [{ type: 'text', text: `${words} Chats and other routines still use every tool, and Shopify is always read.` }],
+    after: () => { void h.setSetting(CHECK_OFF_SETTING, next.length === 0 ? null : next.join('\n')) },
+  }
+}
+
 /** Asked to split the work: the agent starts three helpers (the chat's helper rows), one of which doesn't finish. */
 const HELPERS_ASK = /\b(?:helpers|in parallel)\b/i
 const helpersScript = (h: ScriptHost): Script => ({
@@ -517,13 +768,13 @@ const helpersScript = (h: ScriptHost): Script => ({
       { name: 'Compare last 4 weeks', work: 'files' },
     ],
     beats: [
-      { start: 0 }, { step: 0, tool: 'mcp__inhouse__history_search' },
-      { start: 1 }, { step: 1, tool: 'mcp__apps__klaviyo_flows_search' },
-      { start: 2 }, { step: 2, tool: 'Read' },
-      { step: 0, tool: 'mcp__apps__shopify_orders_search' },
+      { start: 0 }, { step: 0, tool: 'mcp__apps__orders_search' },
+      { start: 1 }, { step: 1, tool: 'mcp__apps__klaviyo_get_flows' },
+      { start: 2 }, { step: 2, tool: 'Bash' },
+      { step: 0, tool: 'mcp__inhouse__history_search' },
       { end: 1, outcome: 'failed' },
-      { step: 2, tool: 'Bash' },
-      { end: 0, outcome: 'done' },
+      { step: 2, tool: 'Read' },
+      { end: 0, outcome: 'done', summary: 'Refunds are mostly sizing, led by the Trail Shell Jacket in M and L.' },
       { step: 2, tool: 'Write' },
       { end: 2, outcome: 'done' },
     ],
@@ -538,7 +789,7 @@ const LINK_ASK = /\b(?:give|share|send|paste|get)\b.{0,20}\b(?:link|url)\b.{0,30
  * number, an email) becomes `[link removed]`, its label kept. The demo shows the answer as the server leaves it.
  */
 const linkRemovedScript = (h: ScriptHost): Script => ({
-  thinking: ['mcp__apps__shopify_orders_search'],
+  thinking: ['mcp__apps__orders_search'],
   delayMs: 1200,
   trace: h.k.traceKey('generic'),
   parts: [{ type: 'text', text: `Order 4512 is Harbor & Pine's wholesale order, tagged Wholesale and waiting to be packed: Order 4512 in Shopify ${LINK_REMOVED}\n\nInhouse removes any link that carries something from your tools, like an order number, so open the order from Shopify > Orders instead.` }],
@@ -674,14 +925,31 @@ export const isLibraryAsk = (q: string): boolean => /\b(?:uploaded|library)\b/i.
 /** A question about how the product works ("How do I delete a file from the Library?"), not a request to use a file. */
 const HOW_TO_ASK = /\b(?:how\s+(?:do|can|could|should|would|to)|where\s+(?:do|can)|what\s+happens|can\s+i|is\s+there\s+a\s+way)\b.{0,40}\b(?:delete|remove|rename|upload|add|move|share|download|find|replace|organi[sz]e)\b/i
 
+/** A request to delete a file from the Library ("delete the price list from the Library"), not a question about how to. */
+export const isLibraryDeleteAsk = (q: string): boolean => /\b(?:delete|remove|bin|trash)\b/i.test(q) && /\blibrary\b/i.test(q) && !HOW_TO_ASK.test(q)
+const DELETE_LEAD = "I found the price list in the Library. Confirm below and I'll delete it."
+
+/**
+ * Asked to delete a Library file, the agent finds it and asks with a delete card (the product's library_delete): the
+ * sample price list while it is in the demo's Library. Once it isn't there (deleted, or a scenario with no data), the
+ * words library_search finding nothing gets. Null when `q` isn't a delete ask, or in a scenario that has the file but
+ * doesn't show the agent's questions (they live with the demo's actions, in Normal): an ordinary off-script ask there.
+ */
+export function libraryDeleteScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string): Script | null {
+  const none = isNoData(h.demo.scenario)
+  if (!isLibraryDeleteAsk(q) || (h.demo.scenario !== 'Normal' && !none)) return null
+  const base = { thinking: ['mcp__inhouse__library_search'], delayMs: 900, trace: h.k.traceKey('generic') }
+  if (none || h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return { ...base, parts: [{ type: 'text', text: "I couldn't find that file in the Library, so there's nothing to delete." }] }
+  return { ...base, thinking: [...base.thinking, 'mcp__inhouse__library_delete'], parts: [{ type: 'text', text: DELETE_LEAD }, { type: 'question', questionId: pendingDelete([SAMPLE_PRICE_LIST]) }] }
+}
+
 /**
  * The scripted Library reply while the sample price list is in the demo's Library (not deleted, not a no-data scenario);
  * once it isn't, what the agent says when library_search finds nothing. Null when `q` isn't a Library ask.
  */
 export function libraryScript(h: Pick<ScriptHost, 'demo' | 'state' | 'k'>, q: string, reply: () => Script | null): Script | null {
   if (!isLibraryAsk(q)) return null
-  const noData = isFirstDayScenario(h.demo.scenario) || h.demo.scenario === 'Loading'
-  if (!noData && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
+  if (!isNoData(h.demo.scenario) && !h.state.libraryDeleted[SAMPLE_PRICE_LIST]) return reply()
   return {
     thinking: ['mcp__inhouse__library_search'],
     delayMs: 900,
@@ -698,11 +966,12 @@ function sampleAnswer(q: string, group: 'firstDay' | 'store'): Script | null {
   const answers: Record<string, string> = sampleAnswers[group]
   const a = Object.hasOwn(answers, q.trim()) ? answers[q.trim()] : undefined
   if (a === undefined) return null
-  const thinking = group === 'firstDay' ? ['mcp__inhouse__memory_search'] : ['mcp__inhouse__memory_search', 'mcp__apps__shopify_products_search']
+  const thinking = group === 'firstDay' ? ['mcp__inhouse__memory_search'] : ['mcp__inhouse__memory_search', 'mcp__apps__products_search']
   return { thinking, delayMs: chatScript.fallback.delayMs, trace: 'generic', parts: [{ type: 'text', text: a }] }
 }
 
-export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
+/** `quote`: what the question was sent with (Today's Ask Inhouse sends the card's facts as its quote). */
+export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: string): Script {
   const sc = chatScript.scripted
   const pick = (match: string) => {
     const e = sc.find(x => x.match === match)
@@ -734,9 +1003,11 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   // A question a chat already asked gets that chat's own answer (Regenerate on a seeded chat, the suggestions).
   const own = seeded(h, q, chatId)
   if (own) return own
+  const checkTools = checkToolsScript(h, q)
+  if (checkTools) return checkTools
   if (LONG_TASK_ASK.test(q)) {
     return {
-      thinking: ['mcp__apps__shopify_products_search', 'mcp__apps__shipbob_costs_search'],
+      thinking: ['mcp__apps__products_search', 'mcp__apps__shipbob_billing_get_transaction_fees'],
       delayMs: fb.delayMs,
       trace: h.k.traceKey('catalog-audit-start'),
       parts: [{ type: 'text', text: "Pulled Shopify's active catalog (216 variants across 48 products) and the last 60 days of ShipBob fulfillment costs. Mapping apparel margins first before moving on to drinkware and packs." }],
@@ -751,8 +1022,8 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
       },
     }
   }
-  // Today's Ask Inhouse quotes the finding (src/state/today.ts `askAboutFinding`): the answer starts from its facts.
-  const p = q.trim().startsWith(ASK_FINDING_PREFIX) ? problems.find(x => q.trim().startsWith(`${ASK_FINDING_PREFIX}${x.title}.`)) : undefined
+  // Ask Inhouse about a finding sends its facts as the quote (src/state/today.ts `findingFacts`): the answer starts from them.
+  const p = quote !== undefined ? h.read().problems.find(x => quote.startsWith(`${x.title.replace(/\.$/, '')}.`)) : undefined
   if (p) {
     const s = pick('Ask about a finding: {problem title}') as { thinking: string[]; delayMs: number }
     const found = p.found.map(([t]) => t).join('')
@@ -811,11 +1082,28 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   if (/stuck/i.test(q)) {
     const s = pick('stuck') as { thinking: string[]; delayMs: number }
-    const seedText = (chatScript.seedThread.turns[1] as { agent: { text?: string }[] }).agent[0].text!
+    const seedText = (seedChat.turns[1] as { agent: { text?: string }[] }).agent[0].text!
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name)) }
+    return { thinking: ['mcp__apps__orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
+  }
+  if (MEDIA_ASK.test(q)) {
+    return { thinking: [...MEDIA_STEPS], delayMs: fb.delayMs, trace: 'generic', parts: [{ type: 'text', text: MEDIA_ANSWER, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }
+  }
+  if (ALLOWED_STOCK_ASK.test(q)) {
+    return {
+      thinking: ['mcp__apps__inventory_levels_get', 'mcp__actions__shopify_inventory_restock'], delayMs: 2400, trace: h.k.traceKey('stock-allowed'),
+      parts: [text('Done. Item 8012 has 40 more units at location 601. Adding stock is on Always allow, so I didn\'t ask first.')],
+    }
+  }
+  if (CHECK_BACK_ASK.test(q)) {
+    const then: Script = {
+      thinking: [...CHECK_BACK_STEPS_AFTER], delayMs: fb.delayMs, trace: 'generic',
+      parts: [{ type: 'text', text: CHECK_BACK_RESULT, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => CHECK_BACK_FILES.has(f.name)),
+    }
+    // A step every 800 ms (mock-data.ts THINKING_STEP_MS): all four steps show before the words.
+    return { thinking: [...CHECK_BACK_STEPS], delayMs: 3400, trace: 'generic', parts: [text(CHECK_BACK_FIRST)], checkBack: { afterMs: CHECK_BACK_MS, note: CHECK_BACK_NOTE, then } }
   }
   if (SLIDES_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SLIDES_ANSWER)], files: DEMO_FILES.filter(f => f.name === SLIDES_FILE) }
@@ -850,8 +1138,19 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   if (DIAGRAM_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(DIAGRAM_ANSWER)] }
   }
+  if (CHART_TYPES_ASK.test(q)) {
+    return { thinking: ['mcp__apps__orders_search'], notes: [text(CHART_TYPES_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_TYPES_ANSWER)] }
+  }
+  if (LONG_LEGEND_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(LONG_LEGEND_ANSWER)] }
+  }
+  if (MERMAID_CHART_ASK.test(q)) {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(MERMAID_CHART_ANSWER)] }
+  }
   if (CHART_ASK.test(q)) {
-    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
+    // As a chart turn goes on house: the orders read, then a script that shapes them, with the model's word about its
+    // code just before it (drawn in the steps row, not as a bubble).
+    return { thinking: ['mcp__apps__orders_search', 'mcp__apps__code_run'], notes: [undefined, text(CHART_CODE_NOTE)], delayMs: fb.delayMs, trace: 'generic', parts: [text(CHART_ANSWER)] }
   }
   // A note is its words, or a table shown on the way (the file's table shape, as the seed thread's).
   const note = (n: string | ({ type: 'table' } & TablePart)): MessagePart => {
@@ -864,8 +1163,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     return re.test(q) ? { thinking: s.thinking, ...(s.notes ? { notes: s.notes.map(note) } : {}), delayMs: s.delayMs, trace: h.k.traceKey(s.trace), parts: [text(s.reply[0].text)] } : null
   }
   // "Black Friday" is checked before "Friday", so the dictated question gets its own answer. A Library ask (the
-  // library_search and library_get) comes first: "the price list I uploaded" names no other script's words.
-  const scripted = libraryScript(h, q, () => plain('price list|uploaded|library', /./)) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
+  // library_search and library_get) comes first: "the price list I uploaded" names no other script's words. A delete
+  // ask comes before it and never takes its reply: "delete the price list file from the Library" is a Library ask too.
+  const scripted = libraryDeleteScript(h, q) ?? (isLibraryDeleteAsk(q) ? null : libraryScript(h, q, () => plain('price list|uploaded|library', /./))) ?? plain('refund', /refund/i) ?? plain('black friday|run out', /black friday|run out/i)
     ?? plain('purchase order|running late', /purchase orders?|running late/i) ?? plain('friday|feature|email', /friday|feature|email/i)
   if (scripted) return scripted
   // Off-script: what the agent can't answer from the tools, then the suggested questions as chips.

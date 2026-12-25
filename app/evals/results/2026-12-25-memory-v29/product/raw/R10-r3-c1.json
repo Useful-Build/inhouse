@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "R10",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answerNot": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I don't know your invoice format yet: I found nothing about invoices in your sav",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5819,
+   "cacheReadTokens": 49111,
+   "outputTokens": 337,
+   "cacheCreation1hTokens": 5819
+  },
+  "turnId": "t_B4blTye5oO2BNVL5N8Fcfg",
+  "askedAs": "eval-51728579489-1-r10-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 124,
+   "cacheCreationTokens": 5819,
+   "cacheReadTokens": 49111,
+   "outputTokens": 337,
+   "cacheCreation1hTokens": 5819
+  },
+  "costUsd": 0.035,
+  "answer": "I don't know your invoice format yet: I found nothing about invoices in your sav",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "5473e8110b63b56fbc7b58c7b346e3293fc67207721cdc6baeb9a8bcc2dc8d43",
+    "inputExcerpt": "{\"query\":\"invoice invoices format\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "1f2ee487798be5f6a7427659682c379888bf831bbd5fee36635747cf65d0dce2",
+    "inputExcerpt": "{\"query\":\"invoice invoices\"}"
+   }
+  ]
+ }
+}

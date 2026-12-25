@@ -4,7 +4,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { boundBody, boundNotice, composeSlack, escapedLength, LINK_REMOVED, TEXT_MAX, TITLE_MAX } from './bound.ts'
-import { bellLink, checkLink, linkPath } from './links.ts'
+import { bellLink, checkLink, LINK_KINDS, linkPath, runBellLink, runLinkPath } from './links.ts'
 
 // ---------- the oracle (independent detectors) ----------
 const ORACLE_HOST = /(?:[a-z0-9\u00C0-\u{10FFFF}-]+\.)+(?:[a-z\u00C0-\u{10FFFF}]{2,}|xn--[a-z0-9-]+)(?![a-z0-9])/iu
@@ -39,7 +39,7 @@ const piece = fc.oneof(fc.constantFrom(...FRAGMENTS), fc.string({ maxLength: 6 }
 const mixed = fc.array(fc.tuple(piece, fc.constantFrom(' ', '\n', '')), { minLength: 1, maxLength: 14 }).map(a => a.map(([p, sep]) => p + sep).join(''))
 
 describe('test 1: the bounds, property', () => {
-  test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 500 })('the hub output carries no link, mention, raw < or control, within the caps', (title, text, format) => {
+  test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 500, examples: [['Fern mug', 'Fern mug', 'message']] })('the hub output carries no link, mention, raw < or control, within the caps', (title, text, format) => {
     const out = boundNotice({ title, text, format }, { escape: true })
     if (!out.ok) {
       expect(['too_long', 'empty']).toContain(out.reason)
@@ -58,7 +58,14 @@ describe('test 1: the bounds, property', () => {
     // With a composed link, the only < and > are the app link's.
     const composed = composeSlack(out.title, out.text, { origin: 'https://app.example.com', path: '/activity' })
     expect(composed.match(/</g)?.length).toBe(1)
-    expect(composed.endsWith('\n<https://app.example.com/activity|Open in Inhouse>')).toBe(true)
+    // A text that only repeats its title is one line, its link beside it.
+    expect(composed.endsWith(`${out.title === out.text ? ' ' : '\n'}<https://app.example.com/activity|Open in Inhouse>`)).toBe(true)
+  })
+
+  test('a text that only repeats its title is one plain line, and Today\'s link says so', () => {
+    const today = { origin: 'https://app.example.com', path: '/' }
+    expect(composeSlack('All clear.', 'All clear.', today)).toBe('All clear. <https://app.example.com/|Open Today>')
+    expect(composeSlack('2 things', '• A', today)).toBe('*2 things*\n• A\n<https://app.example.com/|Open Today>')
   })
 
   test.prop([mixed, mixed, fc.constantFrom('message' as const, 'report' as const)], { numRuns: 300 })('the server side is the hub side minus the escape, and the hub re-run is idempotent', (title, text, format) => {
@@ -140,11 +147,11 @@ describe('literal cases, written by hand', () => {
 
 describe('the link table', () => {
   it.each([
-    [{ kind: 'approval', id: 'ap_1' }, '/approvals/ap_1', { to: 'page', page: 'approvals' }],
-    [{ kind: 'chat', id: 'c1' }, '/chats/c1', { to: 'chat', id: 'c1' }],
+    [{ kind: 'approval', id: 'ap_1' }, '/#/approvals/ap_1', { to: 'page', page: 'approvals' }],
+    [{ kind: 'chat', id: 'c1' }, '/#/chats/c1', { to: 'chat', id: 'c1' }],
     [{ kind: 'today' }, '/', { to: 'page', page: 'today' }],
-    [{ kind: 'activity' }, '/activity', { to: 'page', page: 'activity' }],
-    [{ kind: 'routine', id: 'r-2' }, '/routines/r-2', { to: 'page', page: 'routines' }],
+    [{ kind: 'activity' }, '/#/activity', { to: 'page', page: 'activity' }],
+    [{ kind: 'routine', id: 'r-2' }, '/#/routines/r-2', { to: 'page', page: 'routines' }],
   ])('%o: Slack path %s, bell %o', (link, path, bell) => {
     expect(linkPath(link)).toBe(path)
     expect(bellLink(link)).toEqual(bell)
@@ -154,5 +161,18 @@ describe('the link table', () => {
     expect(checkLink(link)).toBeNull()
     expect(linkPath(link)).toBeNull()
     expect(bellLink(link)).toEqual({ to: 'page', page: 'today' })
+  })
+
+  it("a run: its own path, and on the bell the Routines page with the run beside it (a client that doesn't know it opens Routines)", () => {
+    const run = { kind: 'run', routineId: 'rt_1', chatId: 'rc_2' } as const
+    expect(runLinkPath(run)).toBe('/#/routines/rt_1/runs/rc_2')
+    expect(runBellLink(run)).toEqual({ to: 'page', page: 'routines', run: { routineId: 'rt_1', chatId: 'rc_2' } })
+    // Never a kind the agent may pick, nor one the table takes.
+    expect(LINK_KINDS).not.toContain('run')
+    expect(checkLink({ kind: 'run', id: 'rt_1' })).toBeNull()
+    for (const bad of [{ ...run, routineId: '../x' }, { ...run, chatId: '' }, { ...run, chatId: 'a'.repeat(65) }]) {
+      expect(runLinkPath(bad)).toBeNull()
+      expect(() => runBellLink(bad)).toThrow()
+    }
   })
 })

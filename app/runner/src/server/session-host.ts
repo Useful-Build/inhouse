@@ -21,7 +21,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type ResumeExpect, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -108,7 +108,7 @@ export type SessionRun = {
    * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in, or without
    * its timing below `SPEED_VERSION`.
    */
-  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>; toolsRemoved?: KeptFreshWhy; spareWhy?: SpareWhy; launchDiffers?: string; boot?: RunBoot }
+  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>; toolsRemoved?: KeptFreshWhy; spareWhy?: SpareWhy; coldWhy?: string; coldAsked?: boolean; launchDiffers?: string; boot?: RunBoot }
   /**
    * A kept process's later run (src/server/kept-tools.ts): each tool server's names as the root read them, and whether it
    * gained a tool. Sent with the run; absent on a run on a process of its own.
@@ -149,9 +149,10 @@ export const stopEndWithinMs = (stopGraceMs: number) => Math.max(1, stopGraceMs 
 /** A run whose calls ran but whose audit entries didn't all reach the Worker: it fails, whatever the session said. */
 export const AUDIT_LOST_MESSAGE = 'the audit record of a tool call could not be stored'
 
-/** The root's own notes on a run for its timing record (`RunTiming`): why no spare was taken, and how the container came up. */
+/** The root's own notes on a run for its timing record (`RunTiming`): why no spare or no waiting process was taken, and how the container came up. */
 const rootNotes = (t: SessionRun['timing'], spareTaken: boolean) => ({
   ...(t.spareWhy === undefined || spareTaken ? {} : { spare_why: t.spareWhy }),
+  ...(t.coldWhy === undefined || t.coldAsked !== true ? {} : { cold_why: t.coldWhy }),
   ...(t.launchDiffers === undefined ? {} : { launch_differs: t.launchDiffers }),
   ...(t.boot === undefined ? {} : { boot: t.boot }),
 })
@@ -171,6 +172,8 @@ export function hostSession(opts: SessionRun & {
    * whose timing says `spare`. The `SessionRun` given with it is a placeholder: its stream must have ended already.
    */
   spare?: Launch
+  /** A resumed spare's checkpoint, sent with its launch (src/protocol/local.ts `spare`). */
+  spareExpect?: ResumeExpect
   /** The container's memory, read when a session ends without a terminal event (`SessionExit`). Absent: not read. */
   memory?: () => { availableBytes: number | null; totalBytes: number | null }
   maxLineBytes?: number
@@ -327,7 +330,7 @@ export function hostSession(opts: SessionRun & {
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
       if (opts.spare !== undefined) {
-        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}) })
+        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}), ...(opts.spareExpect === undefined ? {} : { expect: opts.spareExpect }) })
         idle = true
         return endRun('idle')
       }
@@ -394,8 +397,8 @@ export function hostSession(opts: SessionRun & {
       const marks = { ...event.timing.marks, ...run.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
       // Whether a spare served the run is the root's word too.
       const { spare: _said, ...said } = event.timing
-      // So is whether the chat's kept process was ended for a tool removed from a list, and this run started fresh.
-      const { tools_removed: _removed, ...rest } = said
+      // So is why this run started fresh: the chat's kept process ended for a tool removed from a list, or anything else.
+      const { tools_removed: _removed, cold_why: _cold, ...rest } = said
       event = terminalForPeer({ ...event, timing: { ...rest, marks, ...(spareTaken ? { spare: true as const } : {}), ...(run.timing.toolsRemoved === undefined ? {} : { tools_removed: run.timing.toolsRemoved }), ...rootNotes(run.timing, spareTaken) } }, run.protocol)
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {

@@ -25,7 +25,9 @@ import { TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../test/upstreams/shopify
 import { dataset as fixture } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { FakeSlackWeb, WEB_CHANNELS } from '../../test/upstreams/slack/server'
+import { SHOPIFY_WRITE_API_VERSION, SHOPIFY_WRITE_HOST, SHOPIFY_WRITE_TEST_CLIENT_ID, SHOPIFY_WRITE_TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/write/server'
 import { connectSlackByAddress, SLACK_CONNECTION } from './slack-connection'
+import { movedName } from '../signin/move'
 
 const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-f' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-r' }
@@ -165,6 +167,22 @@ describe('set (failure 3)', () => {
     }
   })
 
+  it('withhold ends the write store\'s tokens, and the next grant lists what the store still gives; an empty list gives all back', async () => {
+    const token = async () => {
+      const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: SHOPIFY_WRITE_TEST_CLIENT_ID, client_secret: SHOPIFY_WRITE_TEST_CLIENT_SECRET })
+      return (await (await testUpstreamFetch(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/oauth/access_token`, { method: 'POST', body }))).json()) as { access_token: string; scope: string }
+    }
+    const status = async (t: string) => (await testUpstreamFetch(new Request(`https://${SHOPIFY_WRITE_HOST}/admin/api/${SHOPIFY_WRITE_API_VERSION}/graphql.json`, { method: 'POST', headers: { 'X-Shopify-Access-Token': t }, body: '{}' }))).status
+    const before = await token()
+    expect(await status(before.access_token)).not.toBe(401)
+    await value({ op: 'set', shopifyWrite: { withhold: ['write_products'] } })
+    expect(await status(before.access_token)).toBe(401)
+    expect((await token()).scope.split(',')).toEqual(before.scope.split(',').filter(s => s !== 'write_products'))
+    await value({ op: 'set', shopifyWrite: { withhold: [] } })
+    expect((await token()).scope).toBe(before.scope)
+    expect(await call({ op: 'set', shopifyWrite: { withhold: ['write_orders'] } })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
   it('web switches and a channel patch land on the fake Slack Web API', async () => {
     await value({ op: 'set', web: { rateLimitNextPost: true, failNextPost: 'channel_not_found', channels: [{ id: 'C0TEST0002', patch: { is_ext_shared: true, is_member: false } }] } })
     expect([slackWeb.rateLimitNextPost, slackWeb.failNextPost]).toEqual([true, 'channel_not_found'])
@@ -226,7 +244,7 @@ describe('alarm (failure 6)', () => {
     await connectSlackByAddress(gw.ConnectGateway, server)
     expect(await value({ op: 'alarm', accountId: SLACK_CONNECTION })).toEqual({ fired: true })
     // The control: the connection is as it was (an alarm changes no record).
-    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
+    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(movedName(SLACK_CONNECTION))).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
   })
 })
 

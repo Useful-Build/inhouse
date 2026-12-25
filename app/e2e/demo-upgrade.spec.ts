@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { frontCard, ringCards, turnTo } from './support/today-ring.js'
 
 type Stored = Record<string, string>
 const stored: Stored = JSON.parse(readFileSync(new URL('./support/fixtures/demo-storage-pre-seam.json', import.meta.url), 'utf8'))
@@ -72,9 +73,10 @@ test('A demo stored by the build before the seam opens with its chat, draft and 
   // The fixture approved the Ridge reorder, which is a finding now (issue 747): its approval is dropped on load, so the card
   // shows its suggestion, nothing is going out, and nothing goes out on the clock.
   await side(page).getByRole('button', { name: 'Today', exact: true }).click()
-  const ridge = page.getByRole('article', { name: problemTitle, exact: true })
-  await expect(ridge).toContainText('Suggested: reorder 600 from Kestrel Supply today')
-  await expect(page.getByRole('article').filter({ hasText: 'going out' })).toHaveCount(0)
+  await turnTo(page, problemTitle)
+  const ridge = frontCard(page)
+  await expect(ridge).toContainText('Reorder 600 from Kestrel Supply today')
+  await expect(ringCards(page).filter({ hasText: 'going out' })).toHaveCount(0)
   await page.clock.runFor(12_000)
   await expect(ridge).not.toContainText('Approved by')
   expect(Object.keys(((await fx.saved()).demo.sent as Record<string, unknown>) ?? {})).not.toContain(approvalId)

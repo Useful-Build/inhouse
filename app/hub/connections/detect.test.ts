@@ -378,6 +378,24 @@ describe('what a server\'s metadata may say', () => {
     expect(value(await detect(rig(world(prm(), doc())).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
   })
 
+  it('a known vendor\'s sign-in page is taken only with that vendor\'s own token address and issuer', async () => {
+    const page = 'https://mcp.notion.com/authorize'
+    // No resource metadata: the endpoint's own origin is its login server, and names itself.
+    const own = { issuer: 'https://res.example.com', authorization_endpoint: page, token_endpoint: 'https://res.example.com/token', registration_endpoint: 'https://res.example.com/register', code_challenge_methods_supported: ['S256'] }
+    const origin = (body: unknown): Upstream => async req => (req.method === 'POST' ? new Response(null, { status: 401 }) : new URL(req.url).pathname === '/.well-known/oauth-authorization-server' ? Response.json(body) : new Response(null, { status: 404 }))
+    expect(refusedWith(await detect(rig(origin(own)).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+    // The control: the same document with its own sign-in page.
+    expect(value(await detect(rig(origin({ ...own, authorization_endpoint: 'https://res.example.com/authorize' })).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
+    // With resource metadata too; and a vendor nobody has reviewed may split its hosts.
+    expect(refusedWith(await detect(rig(world(prm(), doc({ authorization_endpoint: page }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+    expect(value(await detect(rig(world(prm(), doc({ token_endpoint: 'https://tokens.example.net/token' }))).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
+  })
+
+  it('a vendor\'s sign-in page is taken only for a tool on that vendor\'s hosts; an account many tools take, for any', async () => {
+    const at = (issuer: string, page: string, token: string) => detect(rig(world(prm({ authorization_servers: [issuer] }), doc({ issuer, authorization_endpoint: page, token_endpoint: token }))).ctx, 'https://res.example.com/mcp')
+    expect(refusedWith(await at('https://mcp.notion.com', 'https://mcp.notion.com/authorize', 'https://mcp.notion.com/token'))).toBe('metadata_mismatch')
+    expect(value(await at('https://accounts.google.com', 'https://accounts.google.com/o/oauth2/v2/auth', 'https://oauth2.googleapis.com/token'))).toMatchObject({ outcome: 'signin' })
+  })
   it('PKCE S256 must be listed: plain alone, or no list, is refused; plain beside S256 (Canva) is a sign-in', async () => {
     const run = (over: Record<string, unknown>) => detect(rig(world(prm(), doc(over))).ctx, 'https://res.example.com/mcp')
     expect(refusedWith(await run({ code_challenge_methods_supported: ['plain'] }))).toBe('metadata_unreadable')
@@ -714,6 +732,10 @@ describe('a server that lists its tools to anyone but signs in for calls', () =>
     expect(value(await detect(rig(world({})).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
     expect(value(await detect(rig(world({ prm: prm({ authorization_servers: [] }) })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
     expect(value(await detect(rig(world({ prm: { resource: endpoint } })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
+  })
+
+  it('stays open when its resource metadata body is not a JSON object', async () => {
+    expect(value(await detect(rig(world({ prm: [1] })).ctx, endpoint))).toMatchObject({ outcome: 'open', era: 'legacy' })
   })
 })
 

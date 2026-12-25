@@ -1,6 +1,6 @@
 // A new chat's page says its id ahead (prestart.ts, the server's `SESSION_PRESTART`). Ways it fails, written first:
 // the id said isn't the one the chat's first question then uses (so the server's spare is never taken); it is said more
-// than once per `PREPARE_EVERY_MS` (30 s) from a tab, or not again after it; a send that didn't go still counts its
+// than once per `PREPARE_EVERY_MS` (30 s) for one chat from a tab, or not again after it, or another chat's holds it back; a send that didn't go still counts its
 // time; another model picked within it is said again; the demo (no `prepareChat`) throws; the id can be guessed (two
 // made in one millisecond are the same) or isn't one the server takes; a page opened before the models are read never says it
 // (the app shows after its first read, the models come after) until a key is typed.
@@ -16,11 +16,11 @@ async function load(answer: () => boolean = () => true) {
   const sent: Sent[] = []
   const prepared = vi.fn((chatId: string, model: string) => { sent.push({ chatId, model }); return answer() })
   Object.assign(agent, { prepareChat: prepared })
-  const { prepareNewChat, prepareOnOpen, PREPARE_EVERY_MS } = await import('./prestart')
+  const { prepareNewChat, prepareOnOpen, prepareChatAhead, PREPARE_EVERY_MS } = await import('./prestart')
   const { startedChat } = await import('./store-helpers')
   const { activeMode } = await import('./derive')
   const defaultModel = activeMode(agent.read(), agent.getSnapshot().settings, null)!.id
-  return { agent, sent, prepareNewChat, prepareOnOpen, startedChat, PREPARE_EVERY_MS, defaultModel }
+  return { agent, sent, prepareNewChat, prepareOnOpen, prepareChatAhead, startedChat, PREPARE_EVERY_MS, defaultModel }
 }
 
 beforeEach(() => { vi.restoreAllMocks() })
@@ -45,6 +45,15 @@ describe("a new chat's prepare", () => {
     t.prepareNewChat(null, 1_000 + t.PREPARE_EVERY_MS)
     // The same page's id still: no chat took it.
     expect(t.sent.map(s => s.chatId)).toEqual([t.sent[0]!.chatId, t.sent[0]!.chatId])
+  })
+
+  it('a clock that steps back does not hold the signal until it catches up', async () => {
+    const t = await load()
+    t.prepareNewChat(null, 10_000_000)
+    t.prepareNewChat(null, 5_000_000)
+    expect(t.sent).toHaveLength(2)
+    t.prepareNewChat(null, 5_000_001)
+    expect(t.sent).toHaveLength(2)
   })
 
   it("a prepare that didn't go (no open socket) doesn't count its time", async () => {
@@ -105,5 +114,17 @@ describe("a new chat's prepare", () => {
     vi.spyOn(t.agent, 'subscribe').mockImplementation(l => { listeners.add(l); return () => { listeners.delete(l) } })
     t.prepareOnOpen(() => null)()
     expect(listeners.size).toBe(0)
+  })
+
+  it("a started chat's page says its own id, on a 30 s limit of its own: a new chat opened right after says its own too", async () => {
+    const t = await load()
+    t.prepareOnOpen(() => null, 'chat-started-1')()
+    expect(t.sent).toEqual([{ chatId: 'chat-started-1', model: t.defaultModel }])
+    t.prepareChatAhead('chat-started-1', null, Date.now() + 1)
+    expect(t.sent).toHaveLength(1)
+    t.prepareNewChat(null, Date.now() + 2)
+    t.prepareNewChat(null, Date.now() + 3)
+    t.prepareChatAhead('chat-started-1', null, Date.now() + t.PREPARE_EVERY_MS + 1)
+    expect(t.sent.map(s => s.chatId)).toEqual(['chat-started-1', expect.stringMatching(/^chat-new-/), 'chat-started-1'])
   })
 })

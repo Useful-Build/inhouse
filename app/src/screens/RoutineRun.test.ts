@@ -1,25 +1,43 @@
 // @vitest-environment jsdom
 // A routine run opened from Last runs, rendered against a fake client. Ways it could break, written first:
-//  - the report shows upside down, or the routine's prompt shows as if someone asked it;
+//  - the report shows upside down, the routine's prompt shows as if someone asked it, or a working note shows as the report;
 //  - there's a box to type in (the run is the team's, read-only);
 //  - a failed read says nothing, or Try again doesn't read again;
 //  - "Show earlier" drops the page shown, or puts the older one after it;
 //  - Ask about this is offered for a run with no words, or hands over anything but the report;
-//  - a step line offers its steps to someone route 33 would refuse them to.
+//  - a step line offers its steps to someone route 33 would refuse them to;
+//  - a saved file offers no Open or Download, or Open doesn't ask for its preview; a saved video isn't a player; a drafted
+//    approval shows no status, or not in the card's own words (a teammate's card reads as the viewer's), or a card the
+//    report draws in full is listed again as a row;
+//  - the header's chips count anything but the run's own approvals and files, or its meta line drops how long it took.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { RoutineRunChat, StoredMessage } from '../agent/types'
 
-const fake = vi.hoisted(() => ({ routineRunChat: vi.fn() }))
-vi.mock('../agent', () => ({ agent: { routineRunChat: fake.routineRunChat } }))
+const fake = vi.hoisted(() => ({
+  routineRunChat: vi.fn(), go: vi.fn(),
+  filePreviewUrl: (id: string) => `/api/library/${id}/preview`,
+  fileDownloadUrl: (id: string) => `/api/library/${id}/download`,
+}))
+vi.mock('../agent', () => ({
+  agent: {
+    me: () => ({ memberId: 'm_Me' }),
+    routineRunChat: fake.routineRunChat,
+    filePreviewUrl: fake.filePreviewUrl,
+    fileDownloadUrl: fake.fileDownloadUrl,
+  },
+}))
 // The chat's part renderer is the chat's own (its tests are in chat/): here a part is its words.
 vi.mock('./chat/Parts', () => ({
   AgentPart: ({ part }: { part: { type: string; text?: string } }) => createElement('p', { 'data-part': part.type }, part.text ?? part.type),
 }))
-vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean }) => unknown) => pick({ phone: false }), useCtx: () => ({}) }))
-vi.mock('@/components/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
+const DATA = vi.hoisted(() => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }))
+vi.mock('../state/store', () => ({ useUi: (pick: (s: { phone: boolean; go: unknown }) => unknown) => pick({ phone: false, go: fake.go }), useCtx: () => ({ data: DATA }), useAgentData: () => DATA }))
+vi.mock('../state/store-hooks', () => ({ useChanged: () => 0 }))
+vi.mock('@/ui/sheet', () => ({ SheetTitle: (p: { children: unknown }) => createElement('h2', null, p.children as never) }))
 
 const { RoutineRun } = await import('./RoutineRun')
 
@@ -30,8 +48,10 @@ const at = { iso: new Date(0).toISOString(), ms: 0 }
 const where = (pos: number) => ({ turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos, at })
 const said = (pos: number, text: string): StoredMessage => ({ id: `a${pos}`, role: 'agent', part: { type: 'text', text }, trace: 'r_x', ...where(pos) })
 const prompt: StoredMessage = { id: 'u0', role: 'user', text: 'Compare each payout with Xero', ...where(0) }
+/** A row between two of the run's turns. */
+const between = (pos: number): StoredMessage => ({ id: `e${pos}`, role: 'event', text: '', ...where(pos) })
 const page = (messages: StoredMessage[], nextCursor: string | null = null): RoutineRunChat => ({ messages, files: [], nextCursor })
-const LINE = { key: 'k', when: 'Today, 6:00 AM', text: 'Found a gap', outcome: 'done' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
+const LINE = { key: 'k', when: 'Today, 6:00 AM', text: 'Found a gap', outcome: 'done' as const, kind: 'plain' as const, chatId: 'rc_AAAAAAAAAAAAAAAAAAAAAA' }
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -44,7 +64,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerH
 
 const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
 const show = async (line: typeof LINE & { trace?: string } = LINE) => {
-  act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', line, onBack: () => {}, onAsk: (q: string) => { asked.push(q) } })))
+  act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', chatId: line.chatId, line, heading: { current: null }, onBack: () => {}, onAsk: (q: string) => { asked.push(q) } })))
   await flush()
 }
 /** A button by its words (an icon's ligature name is in its text too, before them). */
@@ -53,12 +73,13 @@ const report = () => [...host.querySelectorAll('[data-run-report] [data-part]')]
 
 describe('RoutineRun', () => {
   test("the run's report, oldest first, under its time and outcome; no prompt and nowhere to type", async () => {
-    fake.routineRunChat.mockResolvedValue(page([said(2, 'It can be claimed back.'), said(1, 'The payout is $1,240 short.'), prompt]))
+    fake.routineRunChat.mockResolvedValue(page([said(4, 'It can be claimed back.'), between(3), said(2, 'The payout is $1,240 short.'), said(1, 'Plain JS needed.'), prompt]))
     await show()
     expect(fake.routineRunChat).toHaveBeenCalledWith('rt_a', LINE.chatId)
     expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM · Finished')
     expect(report()).toEqual(['The payout is $1,240 short.', 'It can be claimed back.'])
     expect(host.textContent).not.toContain('Compare each payout with Xero')
+    expect(host.textContent).not.toContain('Plain JS')
     expect(host.querySelector('textarea, input, [contenteditable]')).toBeNull()
 
     act(() => button('Ask about this')!.click())
@@ -85,7 +106,7 @@ describe('RoutineRun', () => {
   })
 
   test('Show earlier puts the older page before the one shown', async () => {
-    fake.routineRunChat.mockResolvedValueOnce(page([said(3, 'newer')], 'cur1')).mockResolvedValueOnce(page([said(1, 'older')]))
+    fake.routineRunChat.mockResolvedValueOnce(page([said(3, 'newer'), between(2)], 'cur1')).mockResolvedValueOnce(page([said(1, 'older')]))
     await show()
     expect(report()).toEqual(['newer'])
     act(() => button('Show earlier')!.click())
@@ -105,5 +126,122 @@ describe('RoutineRun', () => {
     act(() => root.unmount()); root = createRoot(host)
     await show({ ...LINE, trace: 'r_x' })
     expect(report()).toEqual(['Read 6 orders'])
+  })
+})
+
+describe('RoutineRun: files and approvals', () => {
+  const FILE = { turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'Reorder list.csv', bytes: 2048, contentType: 'text/csv' }
+  const CARD = {
+    id: 'ac_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, kind: 'exact', state: 'approved', title: 'Purchase order to Alder Textiles', lines: ['Summit Fleece in M and S'],
+    tool: { accountId: 'shopify:store', label: 'Shopify' }, records: 1, reachesCustomer: false, reversible: true, chatId: null, askedBy: 'm_A', askedAt: at, serverNow: at,
+    can: { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }, nudgeAlways: false, approverKind: 'person',
+  }
+
+  test('each saved file has Open and Download, Open asks for its preview; each drafted approval shows its status and opens Approvals', async () => {
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'I drafted one order.')]), files: [FILE], approvals: [CARD] })
+    const previews: unknown[] = []
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: { ...LINE, durationMs: 3 * 60_000 }, heading: { current: null },
+      preview: null, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    expect(host.querySelector('[data-run-meta]')?.textContent).toBe('Today, 6:00 AM · Finished · Took 3 min')
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Drafted 1 approval', 'Saved 1 file'])
+    const file = host.querySelector('[data-run-file]')!
+    expect([...file.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open Reorder list.csv', 'Download Reorder list.csv'])
+    act(() => file.querySelector<HTMLButtonElement>('button')!.click())
+    expect(previews).toEqual([FILE])
+    const approval = host.querySelector('[data-run-approval]')!
+    expect(approval.textContent).toContain('Purchase order to Alder Textiles')
+    expect(approval.textContent).toContain('Approved')
+    act(() => [...approval.querySelectorAll('button')].find(b => b.textContent?.includes('Open in Approvals'))!.click())
+    expect(fake.go).toHaveBeenCalledWith('approvals')
+  })
+
+  test("each drafted approval says where it got to in the card's words, and whose it is when it's a teammate's", async () => {
+    const sent = { ...CARD, id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', state: 'sent', title: 'Post to #buying in Slack', askedBy: 'm_Me', result: 'Sent.' }
+    const dana = { ...CARD, id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', state: 'waiting', title: 'Refund order 4838', askedBy: 'm_Dana' }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Drafted two.')]), approvals: [sent, dana] })
+    act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+    await flush()
+    expect([...host.querySelectorAll('[data-run-approval-kicker]')].map(k => k.textContent)).toEqual(['Done', 'Waiting for Dana Kim'])
+    expect(host.querySelector('[data-run-approval-kicker]')!.className).toContain('text-success')
+  })
+
+  test("a change that went out without a card is listed as a change, never as a drafted approval nothing was sent for", async () => {
+    const change = { ...CARD, id: 'ac_DDDDDDDDDDDDDDDDDDDDDD', state: 'sent', title: 'Tag order 1042', askedBy: 'm_Me', unasked: true }
+    const failed = { ...change, id: 'ac_EEEEEEEEEEEEEEEEEEEEEE', state: 'failed', title: 'Tag order 1043' }
+    const render = async (approvals: unknown[]) => {
+      fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Tagged the big orders.')]), approvals })
+      act(() => root.unmount()); root = createRoot(host)
+      act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Tag big orders', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+      await flush()
+    }
+    await render([change, failed])
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Made 1 change'])
+    expect(host.textContent).not.toContain('Nothing is sent until someone approves')
+    expect(host.querySelector('#run-approvals')).toBeNull()
+    expect([...host.querySelectorAll('section[aria-labelledby="run-changes"] [data-run-approval-kicker]')].map(k => k.textContent)).toEqual(['Done', "Didn't go out"])
+    await render([change, CARD])
+    expect([...host.querySelectorAll('[data-run-chips] > *')].map(c => c.textContent)).toEqual(['Drafted 1 approval', 'Made 1 change'])
+    expect(host.querySelector('section[aria-labelledby="run-approvals"]')?.textContent).toContain('Purchase order to Alder Textiles')
+    expect(host.querySelector('section[aria-labelledby="run-approvals"]')?.textContent).not.toContain('Tag order 1042')
+  })
+
+  test('a card the report draws in full is drawn once: no row for it under Drafted approvals', async () => {
+    const asked: StoredMessage = { id: 'a2', role: 'agent', part: { type: 'ask', actionId: CARD.id }, trace: 'r_x', ...where(2) }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'I need your approval for one order.'), asked]), approvals: [CARD] })
+    act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null }, onBack: () => {}, onAsk: () => {} })))
+    await flush()
+    expect(host.querySelectorAll('[data-part="ask"]')).toHaveLength(1)
+    expect(host.querySelector('[data-run-approval]')).toBeNull()
+    expect(host.querySelector('#run-approvals')).toBeNull()
+  })
+
+  test('a saved picture enlarges inline with no Open and no preview hint; Open stays for documents', async () => {
+    const SVG = { ...FILE, fileId: 'f_BBBBBBBBBBBBBBBBBBBBBB', name: 'refunds-by-product.svg', contentType: 'image/svg+xml', bytes: 2020 }
+    const PDF = { ...FILE, fileId: 'f_CCCCCCCCCCCCCCCCCCCCCC', name: 'weekly-summary.pdf', contentType: 'application/pdf', bytes: 2341 }
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the picture.')]), files: [SVG] })
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: () => {}, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    const picture = host.querySelector('[data-run-file]')!
+    expect([...picture.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge refunds-by-product.svg', 'Download refunds-by-product.svg'])
+    expect(host.textContent).not.toContain('Open one to preview it')
+
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved both.')]), files: [SVG, PDF] })
+    act(() => root.unmount()); root = createRoot(host)
+    const previews: unknown[] = []
+    act(() => root.render(createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: (f: unknown) => { previews.push(f) }, onBack: () => {}, onAsk: () => {},
+    })))
+    await flush()
+    const rows = [...host.querySelectorAll('[data-run-file]')]
+    expect([...rows[1]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Open weekly-summary.pdf', 'Download weekly-summary.pdf'])
+    expect(host.textContent).toContain('Open one to preview it')
+    act(() => rows[1]!.querySelector<HTMLButtonElement>('button')!.click())
+    expect(previews).toEqual([PDF])
+  })
+
+  test("a saved video is the chat's player, with Enlarge and Download and no Open", async () => {
+    const MP4 = { ...FILE, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', name: 'trail-shell-reel.mp4', contentType: 'video/mp4', bytes: 82_000 }
+    // jsdom has none: the player waits for its card to come near the screen before it loads.
+    let near: ((entries: { isIntersecting: boolean }[]) => void) | null = null
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: typeof near) { near = cb } observe() {} disconnect() {} })
+    fake.routineRunChat.mockResolvedValue({ ...page([said(1, 'Saved the video.')]), files: [MP4] })
+    act(() => root.render(createElement(TooltipProvider, null, createElement(RoutineRun, {
+      routineId: 'rt_a', name: 'Restock planner', chatId: LINE.chatId, line: LINE, heading: { current: null },
+      preview: null, onPreview: () => {}, onBack: () => {}, onAsk: () => {},
+    }))))
+    await flush()
+    const row = host.querySelector('[data-run-file]')!
+    expect(row.querySelector('[data-output-figure]')).not.toBeNull()
+    expect([...row.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge trail-shell-reel.mp4', 'Download trail-shell-reel.mp4'])
+    act(() => near!([{ isIntersecting: true }]))
+    expect(row.querySelector<HTMLVideoElement>('[data-output-video]')?.getAttribute('src')).toBe('/api/library/f_DDDDDDDDDDDDDDDDDDDDDD/download#t=0.001')
+    vi.unstubAllGlobals()
   })
 })

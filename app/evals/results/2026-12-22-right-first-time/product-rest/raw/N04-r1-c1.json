@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! Long supplier calls are draining, especially when they land this close to",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5231,
+   "cacheReadTokens": 20147,
+   "outputTokens": 123,
+   "cacheCreation1hTokens": 5231
+  },
+  "turnId": "t_wtZ_1Ljb-ppDMr-1SrTPlQ",
+  "askedAs": "eval-51037880937-1-n04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5231,
+   "cacheReadTokens": 20147,
+   "outputTokens": 123,
+   "cacheCreation1hTokens": 5231
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! Long supplier calls are draining, especially when they land this close to",
+  "toolCalls": []
+ }
+}

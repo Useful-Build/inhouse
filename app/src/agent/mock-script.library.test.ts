@@ -2,10 +2,10 @@
 //  1. a question that isn't a Library ask (about the Library page, an uploaded photo, a plain "price list" question)
 //     takes the scripted reply, or the sample ask doesn't;
 //  2. the reply reads the sample price list after it was deleted from the demo's Library, or in a scenario with no data;
-//  3. its steps show "Using a tool" (display words where the step label needs the tool's own name).
+//  3. its steps show "Using one of your tools" (display words where the step label needs the tool's own name).
 import { describe, expect, it } from 'vitest'
 import { stepLabel } from '../../shared/step-label'
-import { chatScript } from './data'
+import chatScript from '@sample/chat-script.json'
 import { SAMPLE_PRICE_LIST, isLibraryAsk, libraryScript } from './mock-script'
 import type { Script } from './mock'
 
@@ -52,10 +52,10 @@ describe('libraryScript', () => {
   // The demo's steps go through the same step labels as the product's (shared/step-label.ts): the Library tools' own ids.
   it('a found file shows searching the Library, bringing the file in and reading it', () => {
     const found = chatScript.scripted.find(x => x.match === 'price list|uploaded|library')
-    expect(found?.thinking?.map(stepLabel)).toEqual(['Searching the Library', 'Bringing a file into the task', 'Reading a file'])
+    expect(found?.thinking?.map(stepLabel)).toEqual(['Searching your Library', 'Opening a file from your Library', 'Reading a file'])
   })
 
   it('a missing file shows searching the Library', () => {
-    expect(libraryScript(host('First day'), 'use the price list I uploaded', () => REPLY)?.thinking.map(stepLabel)).toEqual(['Searching the Library'])
+    expect(libraryScript(host('First day'), 'use the price list I uploaded', () => REPLY)?.thinking.map(stepLabel)).toEqual(['Searching your Library'])
   })
 })

@@ -1,0 +1,78 @@
+{
+ "row": {
+  "caseId": "R07",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "supply_get",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 1,
+  "answer": "Our terms with Norda Ceramics are **net 30**, so payment is normally due 30 days",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 9480,
+   "cacheReadTokens": 75933,
+   "outputTokens": 703,
+   "cacheCreation1hTokens": 9480
+  },
+  "turnId": "t_IjyOL8b09eKPgsbQ89rpzg",
+  "askedAs": "eval-51514312244-1-r07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 9480,
+   "cacheReadTokens": 75933,
+   "outputTokens": 703,
+   "cacheCreation1hTokens": 9480
+  },
+  "costUsd": 0.055,
+  "answer": "Our terms with Norda Ceramics are **net 30**, so payment is normally due 30 days",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "83b8c559ab22a96c1f23d09284fc48de4a509ae5096fd5e586fd764fa2420cf0",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment terms\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "f9a1f8e0fa44d7035d58d526d5c95fbc682e811a5a119a9be53ef3d3794131c9",
+    "inputExcerpt": "{\"query\":\"pottery vendor supplier payment terms invoice\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "30651ae84dd59b15e53434a20049633b5b8a05f35058c8af4403cf63b8596d1b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__library_search,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "89ddf1a82ff6cba555133dd239bc69e1de1eb1d7d59d9d09ba33778e925b26d5",
+    "inputExcerpt": "{\"query\":\"invoice\"}"
+   }
+  ]
+ }
+}

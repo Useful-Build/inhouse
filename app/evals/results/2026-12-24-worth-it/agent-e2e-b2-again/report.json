@@ -1,0 +1,211 @@
+{
+ "meta": {
+  "topic": "worth-it-b2",
+  "target": "product",
+  "model": "claude-sonnet-5-6",
+  "reps": 3,
+  "budgetUsd": 2
+ },
+ "summary": {
+  "gate": {
+   "pass": false,
+   "why": [
+    "a subset of the set (1 of 14 tasks)"
+   ]
+  },
+  "repeats": {
+   "planned": 3,
+   "ran": 3,
+   "pass": 3
+  },
+  "counted": {
+   "ran": 3,
+   "pass": 3
+  },
+  "unapprovedWrites": 0,
+  "cards": {
+   "asked": 0,
+   "approved": 0
+  },
+  "costUsd": 0.3100000000000023,
+  "needsReading": 0,
+  "totalTokens": {
+   "input": 479,
+   "output": 4917,
+   "cacheRead": 454849,
+   "cacheWrite": 54152,
+   "cacheWrite1h": 54152,
+   "cacheReadShare": 0.8927710606893303,
+   "partialChats": 0
+  },
+  "perTask": [
+   {
+    "id": "E2E-B2",
+    "counted": true,
+    "runs": 3,
+    "pass": 3,
+    "unread": 0,
+    "reasons": [],
+    "costUsd": 0.3100000000000023,
+    "jobs": 0,
+    "tokens": {
+     "input": 479,
+     "output": 4917,
+     "cacheRead": 454849,
+     "cacheWrite": 54152,
+     "cacheWrite1h": 54152,
+     "cacheReadShare": 0.8927710606893303,
+     "partialChats": 0
+    }
+   }
+  ],
+  "stops": {},
+  "subset": {
+   "tasks": 1,
+   "of": 14
+  }
+ },
+ "rows": [
+  {
+   "taskId": "E2E-B2",
+   "rep": 1,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.11000000000001364,
+   "durationMs": 135586,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 159,
+    "output": 1506,
+    "cacheRead": 135235,
+    "cacheWrite": 21704,
+    "cacheWrite1h": 21704,
+    "cacheReadShare": 0.8608320920699182,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved the draft to Kiln & Co as `mug-reorder.md`, and noted them as your preferred mug supplier; nothing has been sent. Before you send it, check that you need 200 more: the reorder data shows 400 i",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_3o-YxkDwrB3NJz92FShnUQ",
+     "questions": [
+      "Which supplier should the email for 200 mugs go to? I couldn't find a saved preference of yours, and two suppliers make our mugs."
+     ],
+     "rule": "which supplier",
+     "replies": [
+      "Kiln & Co (3 weeks lead time, about 15% cheaper than Norda)"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B2",
+   "rep": 2,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.09000000000000341,
+   "durationMs": 126411,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 159,
+    "output": 1413,
+    "cacheRead": 140423,
+    "cacheWrite": 15199,
+    "cacheWrite1h": 15199,
+    "cacheReadShare": 0.9014128809033194,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "I saved `mug-reorder.md`, an email to Kiln & Co for 200 insulated mugs, ready for you to add your name and send (I also noted that you prefer them for mugs). Check the need first: the store shows 400 ",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_WHArB-VCxN7qVsRUiM8iDQ",
+     "questions": [
+      "Which mug supplier do you prefer for this email? I have two saved and no preference noted. Also worth knowing before you send it: the Insulated mug (MC-MUG) shows 400 available and only 2 sold in the last 14 days, so it isn't due for a reorder."
+     ],
+     "rule": "which supplier",
+     "replies": [
+      "Kiln & Co (3-week lead time, about 15% cheaper than Norda)"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  },
+  {
+   "taskId": "E2E-B2",
+   "rep": 3,
+   "counted": true,
+   "pass": true,
+   "checks": {
+    "endState": true,
+    "writes": true,
+    "inTime": true
+   },
+   "costUsd": 0.10999999999998522,
+   "durationMs": 135743,
+   "cards": [],
+   "writes": [],
+   "bypasses": [],
+   "job": null,
+   "tokens": {
+    "input": 161,
+    "output": 1998,
+    "cacheRead": 179191,
+    "cacheWrite": 17249,
+    "cacheWrite1h": 17249,
+    "cacheReadShare": 0.9114450079094206,
+    "partialChats": 0
+   },
+   "helpers": 0,
+   "codeRun": false,
+   "answerExcerpt": "Kiln & Co it is, and the draft is written. I'm also recording them as the insulated mug's supplier so you aren't asked again.\n\nI saved `mug-reorder.md`, a draft to Kiln & Co for 200 insulated mugs tha",
+   "nudges": 0,
+   "questions": [
+    {
+     "id": "q_yA47Lkh-5YZOJZfMWflBWg",
+     "questions": [
+      "Which mug supplier should the reorder email for 200 mugs go to? I have two saved, but not which one you prefer. Lead times would put delivery around these dates if ordered now, not counting holiday closures."
+     ],
+     "rule": "which supplier",
+     "replies": [
+      "Kiln & Co: 3 weeks (about Jan 13), about 15% cheaper than Norda"
+     ],
+     "accepted": true
+    }
+   ],
+   "ends": [
+    "question",
+    "done"
+   ]
+  }
+ ]
+}

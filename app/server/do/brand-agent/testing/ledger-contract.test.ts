@@ -23,22 +23,22 @@ type Step =
 
 /** A throw, by class: storage down (resent by the BrandAgent) or the ledger refusing for good (dropped). */
 const REFUSED = 'refused'
-const SONNET = 'claude-sonnet-5-5'
+const SONNET = 'claude-sonnet-5-6'
 const HAIKU = 'claude-haiku-5-5'
 
 /** The script. Month money after each step in the comments (reserved / spent), from W4's rules. */
 const SCRIPT: Step[] = [
   { op: 'cap', cap: '$1', micro: 1_000_000 },
-  { op: 'reserve', turn: 'tA', want: { reservedMicro: 250_000 } }, // 250k / 0
-  { op: 'reserve', turn: 'tB', model: HAIKU, want: { reservedMicro: 250_000 } }, // 500k
-  { op: 'reserve', turn: 'tC', want: { reservedMicro: 250_000 } }, // 750k
+  { op: 'reserve', turn: 'tA', want: { reservedMicro: 250_000, roomMicro: 750_000 } }, // 250k / 0 (the room it leaves: 1M − 250k)
+  { op: 'reserve', turn: 'tB', model: HAIKU, want: { reservedMicro: 250_000, roomMicro: 500_000 } }, // 500k
+  { op: 'reserve', turn: 'tC', want: { reservedMicro: 250_000, roomMicro: 250_000 } }, // 750k
   // Exactly the start hold left: it fits.
-  { op: 'reserve', turn: 'tD', want: { reservedMicro: 250_000 } }, // 1M
+  { op: 'reserve', turn: 'tD', want: { reservedMicro: 250_000, roomMicro: 0 } }, // 1M
   // Nothing left, but the cap minus spend fits one: others' holds block it.
   { op: 'reserve', turn: 'tE', want: { refused: 'budget_busy' } },
   // S-45: what extend would grant now. The month is full.
   { op: 'headroom', turn: 'tA', want: 0 },
-  { op: 'reserve', turn: 'tA', want: { reservedMicro: 250_000 } }, // idempotent
+  { op: 'reserve', turn: 'tA', want: { reservedMicro: 250_000, roomMicro: 0 } }, // idempotent, its room as it is now
   // 120k rounds up to 150k; the month is full: others' holds (`held`), the turn's own money would fit.
   { op: 'extend', turn: 'tA', call: 'a1', need: 120_000, want: { refused: 'held', ledgerHold: 250_000 } },
   { op: 'release', turn: 'tD', want: undefined }, // 750k / 0, tD booked 0
@@ -58,7 +58,7 @@ const SCRIPT: Step[] = [
   { op: 'extend', turn: 'tA', call: 'a4', need: 50_000, want: { refused: 'turn_budget', ledgerHold: 0 } },
   { op: 'settle', turn: 'tA', micro: 999, want: undefined }, // final: nothing
   { op: 'release', turn: 'tA', want: undefined }, // final: nothing
-  { op: 'reserve', turn: 'tE', want: { reservedMicro: 250_000 } }, // 750k / 120k
+  { op: 'reserve', turn: 'tE', want: { reservedMicro: 250_000, roomMicro: 100_000 } }, // 750k / 120k
   // 1M − 120k − 750k = 130k, rounded down to the unit.
   { op: 'headroom', turn: 'tC', want: 100_000 },
   // 380,001 rounds up to 400k; others' holds block it, its own money wouldn't (1M − 120k − 250k = 630k).

@@ -52,6 +52,27 @@ describe('loadHistory', () => {
     expect(read).toHaveBeenCalledTimes(1)
   })
 
+  test('a page with a helper turn shows once the helpers\' code is in, so its steps row draws the crew in its first frame', async () => {
+    const l = await load()
+    const { helpersReady } = await import('../screens/chat/helpers-part')
+    const id = l.mock.allChatIds()[0]
+    const at = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
+    const T = 't_AAAAAAAAAAAAAAAAAAAAAA'
+    const steps = { count: 3, durationMs: 27_000, helpers: { count: 2, failed: 0, crew: [{ end: 'done' as const }, { end: 'done' as const }] } }
+    vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce({
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false, openedAt: null },
+      messages: [
+        { id: `${T}.u`, role: 'user' as const, text: 'q', turnId: T, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: 0, at },
+        { id: `${T}.1`, role: 'agent' as const, part: { type: 'text' as const, text: 'a' }, trace: T, steps },
+      ],
+      files: [], nextCursor: null, runs: [],
+    } as never)
+    expect(helpersReady()).toBe(false)
+    l.ui().loadHistory(id)
+    await vi.waitFor(() => expect(l.ui().history[id]?.state).toBe('ready'))
+    expect(helpersReady()).toBe(true)
+  })
+
   test('an older page comes before what is shown; with no older page `more` reads nothing', async () => {
     const l = await load()
     const id = l.mock.allChatIds()[0]
@@ -161,6 +182,35 @@ describe('history around a chat just started', () => {
     expect(attach.mock.calls[0].slice(0, 1)).toEqual([R1])
     expect(attach.mock.calls[0][2]).toBe(0)
     expect(l.ui().runs[id]?.runId).toBe(R1)
+  })
+
+  test('a chat whose page names an ended run and then a live one: the live one is followed once the first has ended', async () => {
+    const l = await load()
+    const id = l.mock.allChatIds()[0]
+    const R1 = 'r_AAAAAAAAAAAAAAAAAAAAAA', R2 = 'r_BBBBBBBBBBBBBBBBBBBBBB'
+    const at = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
+    const attach = vi.spyOn(l.mock, 'attach').mockReturnValue(() => {})
+    vi.spyOn(l.mock, 'getChat').mockResolvedValue({
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: true, openedAt: null },
+      messages: [], files: [], nextCursor: null, runs: [{ runId: R1, chatId: id, lastSeq: 2, live: false }, { runId: R2, chatId: id, lastSeq: 1, live: true }],
+    })
+    l.ui().loadHistory(id)
+    await settle()
+    const frame = attach.mock.calls[0][1]
+    frame({ runId: R1, seq: 1, at, event: { type: 'run.started', runId: R1, chatId: id } })
+    frame({ runId: R1, seq: 2, at, event: { type: 'run.finished', runId: R1, turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } } })
+    await settle()
+    expect(attach.mock.calls.map(c => [c[0], c[2]])).toEqual([[R1, 0], [R2, 0]])
+    expect(l.ui().runs[id]?.runId).toBe(R2)
+    // Listed again while the live one is followed, the older run isn't kept for after it. The end leaves nothing to follow.
+    vi.spyOn(l.mock, 'activeRuns').mockResolvedValue([{ runId: R1, chatId: id, lastSeq: 2, live: false }, { runId: R2, chatId: id, lastSeq: 1, live: true }])
+    l.ui().followActiveRuns()
+    await settle()
+    attach.mock.calls[1][1]({ runId: R2, seq: 1, at, event: { type: 'run.started', runId: R2, chatId: id } })
+    attach.mock.calls[1][1]({ runId: R2, seq: 2, at, event: { type: 'run.finished', runId: R2, turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } } })
+    await settle()
+    expect(attach).toHaveBeenCalledTimes(2)
+    expect(l.ui().runs[id]).toBeUndefined()
   })
 
   test('one unknown-chat navigation raises one notice: the demo\'s getChat on an unknown id is itself a notice, so opening it must not ask for it', async () => {

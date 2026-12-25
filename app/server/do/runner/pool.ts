@@ -75,14 +75,15 @@ export const POOL_RETRY_TASK = 'pool-retry'
 
 /** What the pool asks of one Runner object (its RPC methods, index.ts). */
 export interface RunnerRpc {
-  admit(rs: RunStart): Promise<AdmitResult>
+  /** `person`: whose turn it is (`turns.owner_id`), so the runner shares its waiting places fairly between people. */
+  admit(rs: RunStart, person: string): Promise<AdmitResult>
   status(turnId: string): Promise<StatusResult>
   interrupt(turnId: string): Promise<void>
   stop(turnId: string): Promise<void>
   /** `newerThan`: the container generation at the drain; an older or equal one is replaced when idle. */
   warm(newerThan: number | null): Promise<WarmResult>
   /** A new chat's spare session on a container already running (runner.ts); absent on a fake that has none. */
-  prestart?(spare: SpareStart): Promise<PrestartAnswer>
+  prestart?(spare: SpareStart, token: string, stamp: string | undefined, person: string): Promise<PrestartAnswer>
 }
 
 /** The BrandAgent's parts (its SQLite, scheduler, clock and placement hooks), the pool size and the Runners. */
@@ -150,6 +151,7 @@ export class RunnerPool implements RunnerPoolPort {
       if (this.#pick(new Set()) !== null) this.#retrySoon()
       return { queued: true }
     }
+    const person = this.#d.sql.exec<{ owner_id: string }>('SELECT owner_id FROM turns WHERE turn_id = ?', turnId).one().owner_id
     const tried = new Set<string>()
     // A slow start already took this placement's boot deadline: only a runner that's up now is tried after it, never a
     // second start (two boots would outlast the turn's starting deadline).
@@ -170,7 +172,7 @@ export class RunnerPool implements RunnerPoolPort {
       let a: AdmitResult
       this.#placing.set(turnId, { runner: r.runner, atMs: this.#d.now(), waking: r.state === 'sleeping' || r.state === 'starting' })
       try {
-        a = await this.#d.runner(r.runner).admit(rs)
+        a = await this.#d.runner(r.runner).admit(rs, person)
       } catch {
         // The call to the Runner object failed: it may have sent the admission. Never another runner.
         a = { ambiguous: true, gen: -1 }
@@ -237,12 +239,12 @@ export class RunnerPool implements RunnerPoolPort {
    * A new chat's spare session (`SESSION_PRESTART`): on the runner a placement would pick now, only when it is up (never
    * one asleep, starting or cooling), with no drain and no turn waiting in the queue. Nothing is queued or retried.
    */
-  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+  async prestart(spare: SpareStart, token: string, stamp: string | undefined, person: string): Promise<PrestartAnswer> {
     if (this.#draining(this.#d.now()) || this.#queueHead() !== null) return { skipped: 'no_runner' }
     const r = this.#pick(new Set(), true)
     const rpc = r === null || r.state !== 'up' ? undefined : this.#d.runner(r.runner)
     if (r === null || rpc?.prestart === undefined) return { skipped: 'no_runner' }
-    return rpc.prestart(spare)
+    return rpc.prestart(spare, token, stamp, person)
   }
 
   #pick(tried: ReadonlySet<string>, upOnly = false): RunnerRow | null {
@@ -329,15 +331,20 @@ export class RunnerPool implements RunnerPoolPort {
    * then answers `draining` and the BrandAgent requeues it in its run). At most `RETRY_PASS_MAX` turns leave the queue in a pass
    * (placed, failed or expired); a turn that stays queued (a `409 chat_live`, no runner left) doesn't count and doesn't
    * hold the ones behind it. Reschedules itself at once only when the cap stopped the pass, else after the usual 5 s.
+   * One placement may wait out a whole container start, so a wait is judged as it stood when the pass began, and a turn
+   * queued during the pass is offered a runner in it: the start one turn waits for never uses up another's 60 s. The
+   * turns the cap left for the next pass are given this pass's time back, in their stored place in line.
    */
   async retryQueue(): Promise<void> {
-    const rows = this.#d.sql.exec<{ turn_id: string; queued_at_ms: number }>('SELECT turn_id, queued_at_ms FROM pool_queue ORDER BY queued_at_ms, rowid').toArray()
+    const startedAt = this.#d.now()
+    const seen = new Set<string>()
+    const nextRow = () => this.#d.sql.exec<{ turn_id: string; queued_at_ms: number }>('SELECT turn_id, queued_at_ms FROM pool_queue ORDER BY queued_at_ms, rowid').toArray().find(r => !seen.has(r.turn_id))
     let left = 0
     let capped = false
     let full = false
-    for (const row of rows) {
-      if (!this.#isQueued(row.turn_id)) continue
-      if (row.queued_at_ms + QUEUE_MAX_MS <= this.#d.now()) {
+    for (let row = nextRow(); row !== undefined; row = nextRow()) {
+      seen.add(row.turn_id)
+      if (row.queued_at_ms + QUEUE_MAX_MS <= startedAt) {
         await this.#d.hooks.placementExpired(row.turn_id)
         this.#d.sql.exec('DELETE FROM pool_queue WHERE turn_id = ?', row.turn_id)
         this.#mark('pool_full', this.#d.now())
@@ -356,6 +363,10 @@ export class RunnerPool implements RunnerPoolPort {
       }
       await this.#d.hooks.retryPlacement(row.turn_id)
       if (!this.#isQueued(row.turn_id)) left++
+    }
+    if (capped) {
+      const now = this.#d.now()
+      this.#d.sql.exec('UPDATE pool_queue SET queued_at_ms = MIN(?, queued_at_ms + ?)', now, now - startedAt)
     }
     const head = this.#queueHead()
     if (head !== null) {
@@ -418,6 +429,17 @@ export class RunnerPool implements RunnerPoolPort {
       .toArray()
       .map(t => t.turn_id)
       .filter(id => this.#placing.get(id)?.runner !== runner)
+  }
+
+  /**
+   * A keep-warm found or started this container: a row still saying it is asleep or starting is up, so a session can
+   * start ahead on it and the next turn goes to it. Any other state is an admission's word and stays. Not under a drain
+   * (its warm-up decides), nor for a generation that has exited or is older than the one placed on.
+   */
+  containerUp(runner: string, gen: number, protocol: number): void {
+    const row = this.#d.sql.exec<{ restarts_json: string }>("SELECT restarts_json FROM pool_runners WHERE runner = ? AND state IN ('sleeping', 'starting') AND COALESCE(container_gen, 0) <= ?", runner, gen).toArray()[0]
+    if (row === undefined || this.#draining(this.#d.now()) || gen <= (JSON.parse(row.restarts_json) as Restarts).lastExitGen) return
+    this.#d.sql.exec("UPDATE pool_runners SET state = 'up', protocol = ?, container_gen = ? WHERE runner = ?", protocol, gen, runner)
   }
 
   // ---------- drain and warm-up ----------

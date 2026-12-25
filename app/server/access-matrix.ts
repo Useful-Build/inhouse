@@ -69,6 +69,14 @@ export const accessMatrix: readonly AccessRow[] = [
   // P4 W3 (p4-w3.md section 5): Today is everyone's; setting an item aside is a person's write.
   /* 57 */ { method: 'GET', pattern: '/api/today', class: 'baseline', allow: ['member', 'admin'] },
   /* 58 */ { method: 'PUT', pattern: '/api/today/:id/aside', class: 'baseline', allow: ['member', 'admin'] },
+  // Row 179: starting a fix opens a task of the caller's own, so it's `personal`: the fix they get is always theirs.
+  /* 179 */ { method: 'POST', pattern: '/api/today/:id/fix', class: 'personal', allow: ['member', 'admin'] },
+  // Row 190: Results. The counts are the team's; the handler leaves out what the reader may not open.
+  /* 190 */ { method: 'GET', pattern: '/api/results', class: 'baseline', allow: ['member', 'admin'] },
+  // Rows 191 to 193: the store check's rules are the team's, as Today is; whoever may set a card aside may say why for good.
+  /* 191 */ { method: 'GET', pattern: '/api/today/rules', class: 'baseline', allow: ['member', 'admin'] },
+  /* 192 */ { method: 'POST', pattern: '/api/today/rules', class: 'baseline', allow: ['member', 'admin'] },
+  /* 193 */ { method: 'DELETE', pattern: '/api/today/rules/:id', class: 'baseline', allow: ['member', 'admin'] },
   // P4 W5 (p4-w5.md section 3, OC 4): the Library is everyone's; the upload is people only.
   /* 62 */ { method: 'GET', pattern: '/api/library', class: 'baseline', allow: ['member', 'admin'] },
   /* 63 */ { method: 'POST', pattern: '/api/library/uploads', class: 'baseline', allow: ['member', 'admin'] },
@@ -99,6 +107,14 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 73 */ { method: 'GET', pattern: '/api/notify/channels', class: 'baseline', allow: ['member', 'admin'] },
   /* 74 */ { method: 'GET', pattern: '/api/notify/channels/available', class: 'baseline', allow: ['admin'] },
   /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin'] },
+  // Inhouse in Slack. Everyone reads whether it's on; an Admin turns it on and picks its channels. A person's link to their own
+  // Slack account is theirs alone: no Admin makes, reads or removes another's.
+  /* 182 */ { method: 'GET', pattern: '/api/slack', class: 'baseline', allow: ['member', 'admin'] },
+  /* 183 */ { method: 'PUT', pattern: '/api/slack', class: 'baseline', allow: ['admin'] },
+  /* 184 */ { method: 'GET', pattern: '/api/slack/channels', class: 'baseline', allow: ['admin'] },
+  /* 185 */ { method: 'POST', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
+  /* 186 */ { method: 'GET', pattern: '/api/slack/link/callback', class: 'personal', allow: ['member', 'admin'] },
+  /* 187 */ { method: 'DELETE', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
   // P5 W5: the test build's test-fakes hook, release only like route 67 (its handler answers 404 outside the test build).
   // Close to auth: its ops call notification_send as a named member and the hub's ReadGateway as a run.
   /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
@@ -107,6 +123,8 @@ export const accessMatrix: readonly AccessRow[] = [
   // Team memory approval (W2): admins only. Members are refused here.
   /* 77 */ { method: 'GET', pattern: '/api/memory/waiting', class: 'baseline', allow: ['admin'] },
   /* 78 */ { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'baseline', allow: ['admin'] },
+  // How one proposal stands: a Member reads the state only (its handler gives the words that wait to an Admin alone).
+  /* 188 */ { method: 'GET', pattern: '/api/memory/brand/:id/proposals/:rev', class: 'baseline', allow: ['member', 'admin'] },
   // Skills (W3): everyone reads (names and short summaries aren't sensitive), a skill's full text (84) included; people
   // delete a brand skill (85), and who may (its maker or an admin, or admins only after the maker's data is deleted) is
   // the store's, in its statement.
@@ -128,6 +146,9 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 91 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
   /* 92 */ { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
   /* 93 */ { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
+  // Slack's events and clicks, the same closed exception: authenticated by Slack's signature and its age.
+  /* 180 */ { method: 'POST', pattern: '/api/webhooks/slack/events', class: 'webhook', allow: [] },
+  /* 181 */ { method: 'POST', pattern: '/api/webhooks/slack/actions', class: 'webhook', allow: [] },
   // P8a F2: the runbook closes a privacy request, release only like revive.
   /* 94 */ { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
   // P8a D: Data and access's "Export everything", the brand's whole export (ops/export, brand scope) as one download.

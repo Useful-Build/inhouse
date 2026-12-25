@@ -23,7 +23,7 @@ describe('a tool with a history here', () => {
     const ctx = ctxOf({ details: { slack: detail({ accountId: 'slack:workspace', revokeFailed: true, canDisconnect: false }) }, catalog: [{ k: 'slack', name: 'Slack', desc: 'd', accountId: 'slack:workspace' }] })
     expect(toolState(ctx, 'slack')).toBe('off')
     const v = toolView(ctx, 'slack')
-    expect(v).toMatchObject({ state: 'off', statusText: 'Not connected', listLine: 'Not connected', connectedRow: 'Not connected', lastRead: 'Not yet', examples: [] })
+    expect(v).toMatchObject({ state: 'off', statusText: 'Not connected', listLine: 'Not connected', connectedRow: 'Not connected', lastRead: null, examples: [] })
     expect(v.abilities[0]!.tag).toBe('Off')
     expect(ctx.data.tools.details.slack!.revokeFailed).toBe(true)
   })
@@ -40,7 +40,7 @@ describe('a tool with a history here', () => {
     expect(toolState(ctx, 'shopify')).toBe('off')
     const v = toolView(ctx, 'shopify')
     expect(v.statusText).toMatch(/^Disconnected · login expired at /)
-    expect(v).toMatchObject({ state: 'off', listLine: 'Needs reconnecting', connectedRow: 'Not connected', lastRead: 'Not yet', examples: [] })
+    expect(v).toMatchObject({ state: 'off', listLine: 'Needs reconnecting', connectedRow: 'Not connected', lastRead: null, examples: [] })
   })
 
   test('a tool being connected is still "connecting"; a connected one with a failed login is still "disconnected"', () => {
@@ -58,18 +58,19 @@ describe('a tool with a history here', () => {
   })
 
   test('unrecorded lastRead (epoch 0) reads "Connected" on lists and "Not yet" on the tool page', () => {
+    // The page leaves the row out for a null, rather than say "Not yet" of a store that is read every day.
     const connected = ctxOf({
       connected: ['shopify'],
       details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) },
     })
-    expect(toolView(connected, 'shopify')).toMatchObject({ state: 'connected', listLine: 'Connected', lastRead: 'Not yet' })
+    expect(toolView(connected, 'shopify')).toMatchObject({ state: 'connected', listLine: 'Connected', lastRead: null })
 
     const lost = ctxOf({
       connected: ['slack'],
       connection: { slack: { status: 'disconnected', since: at('2026-11-20T09:00:00.000Z') } },
       details: { slack: detail({ since: at('2026-11-01T09:00:00.000Z') }) },
     })
-    expect(toolView(lost, 'slack')).toMatchObject({ state: 'disconnected', listLine: 'Needs reconnecting', lastRead: 'Not yet' })
+    expect(toolView(lost, 'slack')).toMatchObject({ state: 'disconnected', listLine: 'Needs reconnecting', lastRead: null })
   })
 
   test('a read two days ago never says "Today" (U-16): the real day word', () => {
@@ -81,7 +82,10 @@ describe('a tool with a history here', () => {
       lastRead: { default: at(twoDaysAgo), shopify: at(twoDaysAgo) },
       details: { shopify: detail({ name: 'Shopify', since: at('2026-11-01T09:00:00.000Z') }) },
     })
-    expect(toolView(ctx, 'shopify').lastRead).not.toMatch(/^Today,/)
+    expect(toolView(ctx, 'shopify')).toMatchObject({ lastRead: expect.stringMatching(/^Tue, Dec 1, /), listLine: expect.stringMatching(/^Read Tue, Dec 1, /) })
+    // Signed out since: the row is the real time still, never one worked back from it.
+    const lost: Ctx = { ...ctx, data: { ...ctx.data, tools: { ...ctx.data.tools, connection: { shopify: { status: 'disconnected', since: at(new Date(now).toISOString()) } } } } }
+    expect(toolView(lost, 'shopify').lastRead).toBe(toolView(ctx, 'shopify').lastRead)
     const today = ctxOf({
       connected: ['shopify'],
       lastRead: { default: at(new Date(now).toISOString()), shopify: at(new Date(now).toISOString()) },

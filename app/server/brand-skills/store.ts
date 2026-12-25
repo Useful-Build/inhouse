@@ -55,7 +55,9 @@ export type SaveOutcome =
   // `shared`: the name is a team skill, which only a click on the Skills page changes. `name_taken`: another person's
   // private skill holds the name (said neutrally, so it reveals nothing of the skill).
   // `limit`: the person already has 10 private skills. `too_large`: the run's skills would pass 384 KiB.
-  | { refused: 'inactive' | 'shared' | 'name_taken' | 'limit' | 'too_large' | 'conflict' }
+  /** `mine`: the actor made the shared skill. */
+  | { refused: 'shared'; mine: boolean }
+  | { refused: 'inactive' | 'name_taken' | 'limit' | 'too_large' | 'conflict' }
 export type DeleteOutcome = { ok: BrandSkillListed } | { conflict: BrandSkillRow } | { refused: 'not_found' | 'not_owner' }
 // `no_owner`: taking a team skill whose maker's data is deleted back to Just me (it would load for nobody; delete it).
 // `team_limit`: the team already shares 25. `private_limit`: taking it back would be the maker's 11th private skill.
@@ -196,7 +198,7 @@ export async function saveSkill(db: SkillDatabase, input: SkillInput, at: At, { 
     return { refused: n >= BRAND_PRIVATE_SKILLS_MAX ? 'limit' : 'too_large' }
   }
   const owned = (r: BrandSkillRow) => r.created_by === at.actorId
-  if (before.visibility === 'team') return { refused: 'shared' }
+  if (before.visibility === 'team') return { refused: 'shared', mine: owned(before) }
   if (!owned(before)) return { refused: 'name_taken' }
   // The rules again in the statement: still private, still the actor's, the actor still an active person.
   const [changed] = await db.batch([
@@ -212,7 +214,7 @@ export async function saveSkill(db: SkillDatabase, input: SkillInput, at: At, { 
   if (!(await isActivePerson(db, at.actorId))) return { refused: 'inactive' }
   const now = await readById(db, before.id)
   if (!now || now.rev !== before.rev) return { refused: 'conflict' }
-  if (now.visibility === 'team') return { refused: 'shared' }
+  if (now.visibility === 'team') return { refused: 'shared', mine: owned(now) }
   if (!owned(now)) return { refused: 'name_taken' }
   return { refused: 'too_large' }
 }

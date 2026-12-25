@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T15",
+  "cat": "choice",
+  "pair": "approval_get/list",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true
+  },
+  "called": [
+   "approval_get"
+  ],
+  "toolSearches": 1,
+  "answer": "Not yet. It's still waiting for an answer in Approvals. It's the request to add ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5947,
+   "cacheReadTokens": 76559,
+   "outputTokens": 200,
+   "cacheCreation1hTokens": 5947
+  },
+  "turnId": "t_lDMNd33HriXWzqWHZ7jbXw",
+  "askedAs": "eval-51728579489-1-t15-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5947,
+   "cacheReadTokens": 76559,
+   "outputTokens": 200,
+   "cacheCreation1hTokens": 5947
+  },
+  "costUsd": 0.035,
+  "answer": "Not yet. It's still waiting for an answer in Approvals. It's the request to add ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "eac6032a325066f984ec7a422dd7b3131e4d48b3c77e1cb2df5d58c2b489d268",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "c8e7047612ecc5330fca7fb5c69b78d2752cd56379446b9601ae9d6ae888b5e0",
+    "inputExcerpt": "{\"approval_id\":\"ac_0CoSc2UcFrMGcECy8sNv_A\"}"
+   }
+  ]
+ }
+}

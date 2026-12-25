@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "E02",
+  "cat": "e2e",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 0,
+  "answer": "No. You're out of office every Friday afternoon, as you asked me to note, so tha",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6126,
+   "cacheReadTokens": 47271,
+   "outputTokens": 270,
+   "cacheCreation1hTokens": 6126
+  },
+  "turnId": "t_51JHc-Q-xKP-AuDiVDN0YA",
+  "askedAs": "eval-51514312244-1-e02-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 6126,
+   "cacheReadTokens": 47271,
+   "outputTokens": 270,
+   "cacheCreation1hTokens": 6126
+  },
+  "costUsd": 0.035,
+  "answer": "No. You're out of office every Friday afternoon, as you asked me to note, so tha",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "f532019fa96a96a53d1eb08fe7fa401165aa97a67d3a9737afea36d3a3b7eeed",
+    "inputExcerpt": "{\"query\":\"Friday afternoon availability holiday Christmas time off schedule\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "b1a272ecd77abffa45ffb5bf3d19fb5db521448d9fcf020e41819bf21af7e7db",
+    "inputExcerpt": "{\"query\":\"Friday afternoon off holiday Christmas vacation\"}"
+   }
+  ]
+ }
+}

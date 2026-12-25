@@ -19,7 +19,7 @@ import { acceptanceScenarios } from './scenarios/acceptance.ts'
 import { limitsScenarios } from './scenarios/limits.ts'
 
 /** The model every harness run asks for (the harness's `RunStart`). */
-export const HARNESS_MODEL = 'claude-sonnet-5-5'
+export const HARNESS_MODEL = 'claude-sonnet-5-6'
 
 /** The text blocks of `speed-long-answer`'s one answer: with the question, a turn stores this many plus one messages. */
 export const SPEED_LONG_ANSWER_BLOCKS = 19
@@ -54,7 +54,7 @@ const ALWAYS_LOAD_INHOUSE_TOOLS = new Set(
 const offers = (r: MessagesRequest, tool: string): boolean =>
   Array.isArray(r.tools) && r.tools.some((t) => t.name === tool || (t.defer_loading === true && deferrable(tool)))
 
-// The six always-loaded `inhouse` tools must be present by name: if the `inhouse` MCP server didn't connect, the
+// The always-loaded `inhouse` tools must be present by name: if the `inhouse` MCP server didn't connect, the
 // placeholder must not hide their absence and let turn 0 emit a call the CLI rejects locally.
 const deferrable = (tool: string): boolean =>
   (BUILT_IN_TOOLS as readonly string[]).includes(tool) ||
@@ -148,8 +148,8 @@ export const OUTPUTS_REFUSAL = 'only files in outputs/ reach the person'
 
 /** How the not-saved line starts, and how it names `write-refused-type`'s page and why. */
 export const NOT_SAVED_LINE_START = '[Inhouse: not saved from your last answer'
-export const NOT_SAVED_NAME_REASON = "`page.html` (Inhouse can't keep that type of file)"
-export const NOT_SAVED_ANSWER = "The page from my last answer wasn't saved: Inhouse can't keep HTML files."
+export const NOT_SAVED_NAME_REASON = "`pages.zip` (Inhouse can't keep that type of file)"
+export const NOT_SAVED_ANSWER = "The pages from my last answer weren't saved: Inhouse can't keep ZIP files."
 
 /** The newest prompt the person (or the server) sent: the last user message's text that isn't a tool result. */
 const newestPromptText = (r: MessagesRequest): string => {
@@ -355,17 +355,18 @@ export const BRAND_SKILL_REFUSED_ANSWER = 'The skill was not saved.'
 export const HUB_MUTATION_DOCUMENT = 'mutation { orderCancel(orderId: "1") { job { id } } }'
 export const HUB_WRITE_REFUSED_ANSWER = 'The hub refused the write: write_refused.'
 export const HUB_WRITE_NOT_REFUSED_ANSWER = 'The hub did not refuse the write.'
-/** The `morning-check` scenario's result: one item, every field the schema asks for. */
+/** The `morning-check` scenario's result: one item and one lead, every field the schema asks for. */
 export const MORNING_CHECK_ANSWER = {
   coverage: 'complete',
   gaps: [],
   items: [
     {
       key: 'late-orders', sev: '#b97a14', area: 'Orders', title: 'Orders waiting to ship', sub: 'Unfulfilled for more than 3 days',
-      cost: { minor: 13681, currency: 'USD' }, costNote: 'Value of the orders waiting', next: 'Ship the oldest orders today',
+      cost: { minor: 13681, currency: 'USD' }, number: null, costNote: 'Value of the orders waiting', next: 'Ship the oldest orders today',
       found: [['Orders', '1']], sources: [{ n: '#1001', text: 'Lite Trekking Poles, unfulfilled' }], since: null,
     },
   ],
+  leads: [{ kind: 'sales-change', tool: 'shopify', fact: '$1,368 this week against $1,140 last week.', value: '20%' }],
 }
 
 /** The `late-orders` scenario's answer: a table of at most LATE_ORDERS_BOUND rows, then the sources it read. */
@@ -386,14 +387,14 @@ export const LATE_ORDERS_TEXT = [
  * The `morning-check` scenario's result when its read failed (the case's shop answers errors, as the graded set's
  * `outage-all` does): nothing read, so no items, and every area a gap (shared/contract/today.ts GAP_AREAS).
  */
-export const MORNING_CHECK_OUTAGE_ANSWER = { coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [] }
+export const MORNING_CHECK_OUTAGE_ANSWER = { coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [] }
 
 /**
  * The code mode script the `connectors-codemode` scenario runs: a literal copy of the measured "lowest stock" reference script
  * (hub/packs/ecommerce-shopify/measure/scripts.ts, MEASURE_CASES[0]), because this file can't import the hub (the runner's program and the product
  * bundle don't include it). hub/packs/ecommerce-shopify/measure/scenario-script.test.ts fails when the two differ.
  */
-export const CODE_MODE_SCRIPT: string = "\nasync function all(doc, root, vars) {\n  const out = []\n  let after = null\n  do {\n    const r = await shop.graphql(doc, after ? { ...vars, after } : vars)\n    const conn = r.data[root]\n    out.push(...conn.nodes)\n    after = conn.pageInfo.hasNextPage ? conn.pageInfo.endCursor : null\n  } while (after)\n  return out\n}\nconst products = await all(\"query RecordProducts($first: Int!, $after: String) {\\n  products(first: $first, after: $after, sortKey: ID) {\\n    nodes {\\n      id title status totalInventory tracksInventory\\n      variants(first: 3) {\\n        nodes {\\n          id sku title price\\n          inventoryItem {\\n            tracked\\n            inventoryLevels(first: 2) { nodes { location { name } quantities(names: [\\\"available\\\", \\\"on_hand\\\", \\\"committed\\\", \\\"incoming\\\"]) { name quantity } } pageInfo { hasNextPage } }\\n          }\\n        }\\n        pageInfo { hasNextPage }\\n      }\\n    }\\n    pageInfo { hasNextPage endCursor }\\n  }\\n}\", 'products', { first: 250 })\nconst tracked = products.filter(p => p.tracksInventory)\ntracked.sort((a, b) => a.totalInventory - b.totalInventory || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))\nreturn {\n  lowest: tracked.slice(0, 5).map(p => ({ title: p.title, stock: p.totalInventory })),\n  overPrice: products.filter(p => p.variants.nodes.some(v => Number(v.price) > 150)).length,\n  products: products.length,\n}"
+export const CODE_MODE_SCRIPT: string = "\nasync function all(doc, root, vars) {\n  const out = []\n  let after = null\n  do {\n    const r = await shop.graphql(doc, after ? { ...vars, after } : vars)\n    const conn = r.data[root]\n    out.push(...conn.nodes)\n    after = conn.pageInfo.hasNextPage ? conn.pageInfo.endCursor : null\n  } while (after)\n  return out\n}\nconst products = await all(\"query RecordProducts($first: Int!, $after: String) {\\n  products(first: $first, after: $after, sortKey: ID) {\\n    nodes {\\n      id title status totalInventory tracksInventory\\n      variants(first: 3) {\\n        nodes {\\n          id sku title price inventoryQuantity inventoryPolicy\\n          inventoryItem {\\n            id tracked\\n            inventoryLevels(first: 2) { nodes { location { id name } quantities(names: [\\\"available\\\", \\\"on_hand\\\", \\\"committed\\\", \\\"incoming\\\"]) { name quantity } } pageInfo { hasNextPage } }\\n          }\\n        }\\n        pageInfo { hasNextPage }\\n      }\\n    }\\n    pageInfo { hasNextPage endCursor }\\n  }\\n}\", 'products', { first: 250 })\nconst tracked = products.filter(p => p.tracksInventory)\ntracked.sort((a, b) => a.totalInventory - b.totalInventory || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0))\nreturn {\n  lowest: tracked.slice(0, 5).map(p => ({ title: p.title, stock: p.totalInventory })),\n  overPrice: products.filter(p => p.variants.nodes.some(v => Number(v.price) > 150)).length,\n  products: products.length,\n}"
 
 const APPS = 'mcp__apps__'
 /**
@@ -620,7 +621,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   },
 
-  /** (Named `memory-save-*` and matched on the `memory_save` tool every Inhouse run lists, like the other memory scenarios.) Rewords the seeded team fact `MEMORY_REWORD_TEAM_ID` with memory_update: an approved team fact goes back to waiting (the approvals spec). */
+  /** (Named `memory-save-*` and matched on the `memory_save` tool every Inhouse run lists, like the other memory scenarios.) Rewords the seeded team fact `MEMORY_REWORD_TEAM_ID` with memory_update: the new words wait beside the approved ones (the approvals spec). */
   /** Rewords Dana's seeded person fact with memory_update and says which way it went: `learning_off` is the tool's refusal when her `m:learn` is off. */
   'memory-save-reword-person': (() => {
     const id = 'toolu_scripted_memory_reword_person'
@@ -726,19 +727,19 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * Turn 1: writes an HTML page into outputs/, a type Inhouse doesn't keep, so the runner refuses it after
-   * the query (a `file.refused` event) and the person never gets it.
+   * Turn 1: writes a zip into outputs/ from Bash (which the outputs hook doesn't judge), a type Inhouse doesn't keep, so
+   * the runner refuses it after the query (a `file.refused` event) and the person never gets it.
    */
   'write-refused-type': {
     turns: [
       {
         content: [
-          { type: 'text', text: 'Writing the page.' },
-          { type: 'tool_use', id: 'toolu_scripted_write_html', name: 'Bash', input: { command: "printf '<p>Sales</p>\\n' > outputs/page.html", description: 'Write the page' } },
+          { type: 'text', text: 'Writing the pages.' },
+          { type: 'tool_use', id: 'toolu_scripted_write_zip', name: 'Bash', input: { command: "printf 'PK\\003\\004' > outputs/pages.zip", description: 'Zip the pages' } },
         ],
         expect: mainLoop('Bash'),
       },
-      { content: [{ type: 'text', text: 'Wrote outputs/page.html.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write_html')) },
+      { content: [{ type: 'text', text: 'Wrote outputs/pages.zip.' }], expect: both(mainLoop('Bash'), resultOf('toolu_scripted_write_zip')) },
     ],
   },
 
@@ -883,7 +884,8 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * The morning check's run on the recorded upstream: one read through the hub (orders), then the structured result with one
+   * The morning check's run on the recorded upstream: a read of each store area through the hub (the check's end holds a
+   * complete result to them; the orders read picks the branch), then the structured result with one
    * item (valid against `MorningCheckResultSchema`), so Today fills. The routine's prompt carries no `scenario:` marker, so
    * the orchestrator's test build names this scenario for the system routine (p4-w6 PR body, "Needs from the orchestrator").
    * A read the hub answered `upstream_unavailable` (the morning-check set's remote proof points the hub at the outage-all
@@ -893,7 +895,15 @@ export const SCENARIOS: Record<string, Scenario> = {
    */
   'morning-check': {
     turns: [
-      { content: [{ type: 'tool_use', id: 'toolu_scripted_mc_read', name: 'mcp__apps__orders_search', input: { first: 5 } }], expect: mainLoop() },
+      {
+        content: [
+          { type: 'tool_use', id: 'toolu_scripted_mc_read', name: 'mcp__apps__orders_search', input: { first: 5 } },
+          { type: 'tool_use', id: 'toolu_scripted_mc_products', name: 'mcp__apps__products_search', input: { first: 5 } },
+          { type: 'tool_use', id: 'toolu_scripted_mc_refunds', name: 'mcp__apps__refunds_search', input: { createdFrom: '2026-11-19T00:00:00Z', first: 5 } },
+          { type: 'tool_use', id: 'toolu_scripted_mc_returns', name: 'mcp__apps__returns_search', input: { first: 5 } },
+        ],
+        expect: mainLoop(),
+      },
       { content: [{ type: 'tool_use', id: 'toolu_scripted_mc_result', name: 'StructuredOutput', input: MORNING_CHECK_ANSWER }], expect: both(mainLoop(), resultIs('toolu_scripted_mc_read', false)) },
       { content: [{ type: 'text', text: 'Done.' }], expect: both(mainLoop('StructuredOutput'), resultOf('toolu_scripted_mc_result')) },
     ],

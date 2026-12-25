@@ -35,7 +35,10 @@ const inTurn = turns(AT_ONCE, PANEL_READ_DEADLINE_MS)
 /** Drawn files, by id, revision and kind, for the visit. */
 const drawn = new Map<string, Drawn>()
 
-async function fetchFile(file: LibraryFile, signal: AbortSignal): Promise<Blob | null> {
+/** What drawing a card reads of its file: its id and size, nothing that changes when the Library list is read again. */
+type CardFile = Pick<LibraryFile, 'id' | 'size'>
+
+async function fetchFile(file: CardFile, signal: AbortSignal): Promise<Blob | null> {
   const url = agent.fileDownloadUrl(file.id)
   if (url === null) return null
   const res = await fetch(url, { credentials: 'same-origin', signal })
@@ -53,14 +56,14 @@ async function firstPage(blob: Blob): Promise<{ src: string; pages: number }> {
     canvas.width = Math.ceil(viewport.width)
     canvas.height = Math.ceil(viewport.height)
     await page.render({ canvas, viewport }).promise
-    const png = await new Promise<Blob>((done, fail) => canvas.toBlob(b => (b ? done(b) : fail(new Error('The page could not be drawn.'))), 'image/png'))
-    return { src: URL.createObjectURL(png), pages: doc.numPages }
+    // A data: picture is allowed by the app's img-src 'self' data: CSP; a blob: URL is blocked and leaves the card blank.
+    return { src: canvas.toDataURL('image/png'), pages: doc.numPages }
   } finally {
     void task.destroy()
   }
 }
 
-async function draw(file: LibraryFile, kind: RenderedKind, signal: AbortSignal): Promise<Drawn> {
+async function draw(file: CardFile, kind: RenderedKind, signal: AbortSignal): Promise<Drawn> {
   if (kind === 'slides') {
     // Only a deck a task saved has a preview; an uploaded one (or one the runner couldn't convert) is refused, as 404.
     const { blob } = await agent.downloadFile(file.id, { preview: true })
@@ -79,10 +82,13 @@ async function draw(file: LibraryFile, kind: RenderedKind, signal: AbortSignal):
 export default function RenderedFace({ file, kind }: { file: LibraryFile; kind: RenderedKind }) {
   const key = `${kind}:${file.id}:${file.rev}`
   const [got, setGot] = useState<{ key: string; face: Drawn } | null>(null)
+  // Each read of the Library list hands the card a new file object: the draw depends on what names the file (its id,
+  // revision and size), so a list read again never cuts a preview on its way and starts it over.
+  const { id, size } = file
   useEffect(() => {
     if (drawn.has(key)) return
     const ctl = new AbortController()
-    inTurn(() => draw(file, kind, ctl.signal), ctl.signal).then(
+    inTurn(() => draw({ id, size }, kind, ctl.signal), ctl.signal).then(
       face => { drawn.set(key, face); if (!ctl.signal.aborted) setGot({ key, face }) },
       (e: unknown) => {
         if (ctl.signal.aborted) return
@@ -95,7 +101,7 @@ export default function RenderedFace({ file, kind }: { file: LibraryFile; kind: 
       },
     )
     return () => ctl.abort()
-  }, [key, file, kind])
+  }, [key, id, size, kind])
   const face = got?.key === key ? got.face : drawn.get(key) ?? null
   if (face === null) return <BlankFace portrait={kind === 'pdf'} />
   if (face.kind === 'none') return <IconFace type={file.type} />

@@ -8,10 +8,11 @@ import { ActionApproverKindSchema, ActionChoiceSchema, ActionIdSchema, ActionRes
 import { CeilingValuesSchema, LIMIT_MAX } from './ceiling.ts'
 import { GuardrailSchema, PermissionIdSchema } from './permissions.ts'
 import { QuestionIdSchema } from './questions.ts'
-import type { WriteOperationKey } from '../../hub/index/contract.ts'
-import { WRITE_OPERATIONS } from '../packs/installed.ts'
+import { OWN_OPERATION, WRITE_OPERATIONS, type WriteOperationKey } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
+import { CheckRuleIdSchema } from './check-rules.ts'
+import { KIND_KEYS } from './today-kinds.ts'
 
 /** An audit row formatted for display, also used by the demo. */
 export const AuditEntrySchema = z.object({ at: InstantSchema, who: z.string(), what: z.string(), detail: z.string() })
@@ -40,6 +41,8 @@ export const AuditActionSchema = z.enum([
   'tools.pause', 'tools.disconnect',
   // A notice to one recipient (the agent's or the server's own), and a change to the listed Slack channels.
   'notify.send', 'notify.channels',
+  // An Admin turns Inhouse in Slack on or off or picks its channels; a person links or unlinks their own Slack account.
+  'slack.settings', 'slack.linked', 'slack.unlinked',
   // An admin confirmed a restore once its audit re-append and deletion-log replay were done (ops/backup/reconcile).
   'restore.confirmed',
   // The restore's audit re-append put back a pseudonymised member row for an actor added after the backup.
@@ -49,6 +52,8 @@ export const AuditActionSchema = z.enum([
   'privacy.requested', 'privacy.closed',
   // An admin approves or rejects a waiting team fact.
   'memory.approved', 'memory.rejected',
+  // A proposed change to a team fact was replaced by a newer one, or taken back.
+  'memory.proposal_ended',
   // Brand skills: a person's agent saves a brand skill (new or changed), and its
   // maker or an admin deletes it. Its maker or an admin shares it with the whole team or takes it back.
   'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared',
@@ -68,6 +73,8 @@ export const AuditActionSchema = z.enum([
   'connection.tool_changed', 'connection.tools_updated', 'connection.removed',
   // A member's card the mark "members can approve" no longer covers went to the admins.
   'action.handed_over',
+  // A rule for the store check, made or removed: what the check leaves off Today.
+  'today.rule_added', 'today.rule_removed',
 ])
 export type AuditAction = z.infer<typeof AuditActionSchema>
 
@@ -140,7 +147,7 @@ export const NotifySourceSchema = z.enum(['agent', 'approvals', 'questions', 'ro
 /** The server's own notice kinds; `question_asked` is stored as `question_waiting`. */
 export const SystemNoticeKindSchema = z.enum([
   'approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired',
-  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed',
+  'restore_reconciled', 'question_waiting', 'question_closed', 'routine_failed', 'spend_alert',
 ])
 /** A public Slack channel id (never `U…`, `D…` or `G…`). */
 export const SlackChannelIdSchema = z.string().regex(/^C[A-Z0-9]{8,}$/)
@@ -165,7 +172,7 @@ export const BrandSkillIdSchema = z.string().regex(new RegExp(`^bs_${RANDOM}$`))
 // ---------- Argument shapes for permissions, actions and questions: ids, closed codes and counts; never an argument, a card's words,
 // a question or an answer's text ----------
 /**
- * A write operation's key: the hub's `WRITE_OPERATIONS`, from its one source, shared/packs/installed.ts
+ * A write operation's key, from its one source, shared/packs/installed.ts
  * (pure data; the client bundle imports nothing from the hub).
  */
 export const WriteOperationArgSchema = z.enum(WRITE_OPERATIONS)
@@ -198,9 +205,13 @@ export const LapseReasonSchema = z.enum([
   'stale_approval',
   // The chat it was asked in was deleted, so its waiting and approved actions are withdrawn.
   'chat_deleted',
+  // The Today problem its fix was for was set aside, so what still waited is withdrawn.
+  'set_aside',
   // An Admin lowered the largest call allowed below this action's (checked at the answer and
   // the claim), so it needs a new OK within the new limit.
   'over_limit',
+  // A step of a whole fix on one card that never ran, because one before it didn't do what was approved.
+  'step_stopped',
 ])
 /** A failed send's code: the hub's closed error codes (app/hub/index/contract.ts `HubErrorCode`), never upstream text. */
 export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
@@ -208,10 +219,10 @@ export const ActionFailCodeSchema = ConnectOutcomeSchema.exclude(['ok'])
  * Why a send needs a person's check: no answer in time, the hub wasn't sure, the call threw, the answer didn't parse, the
  * sending row went stale, or a restore brought back an action the live brand may have sent after the backup.
  */
-export const NeedsCheckWhySchema = z.enum(['timeout', 'unknown', 'thrown', 'bad_result', 'stale', 'restore'])
+export const NeedsCheckWhySchema = z.enum(['timeout', 'unknown', 'thrown', 'bad_result', 'stale', 'restore', 'part'])
 const ACTION_RECORDS = z.number().int().min(1).max(1_000_000)
-/** An action's units, which for money are the shop's minor currency units (ceiling.ts `LIMIT_MAX`). */
-const ACTION_UNITS = z.number().int().min(1).max(LIMIT_MAX)
+/** An action's units, which for money are the shop's minor currency units: at most ceiling.ts `LIMIT_MAX`, but for a purchase order (below). */
+const ACTION_UNITS = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
 const ACTION_ATTEMPT = z.number().int().min(1).max(1000)
 
 const line = <A extends AuditAction, S extends z.ZodRawShape>(action: A, shape: S) => z.object({ action: z.literal(action), ...shape }).strict()
@@ -245,8 +256,8 @@ const otherLines = [
   line('photo.removed', {}),
   line('agent.paused', {}),
   line('agent.resumed', {}),
-  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. */
-  line('memory.forgotten', { memoryId: MemoryIdArgSchema }),
+  /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. `rev`: the revision it had until then (older lines have none). */
+  line('memory.forgotten', { memoryId: MemoryIdArgSchema, proposedBy: MemberIdSchema.optional(), rev: MemoryRevSchema.optional() }),
   line('memory.restored', { memoryId: MemoryIdArgSchema }),
   /**
    * Route 51: one due task revived (or found not quarantined, or not there). `by` names the service that asked: the
@@ -274,7 +285,10 @@ const otherLines = [
   line('library.deleted', { fileIds: FileIdsSchema }),
   line('library.restored', { fileIds: FileIdsSchema }),
   /** `reason: null`: the item was put back (a snooze or a dismissal undone). */
-  line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined']).nullable() }),
+  /** The kind it leaves records out of, never the rule's words: a person wrote them. */
+  line('today.rule_added', { ruleId: CheckRuleIdSchema, kind: z.enum(KIND_KEYS) }),
+  line('today.rule_removed', { ruleId: CheckRuleIdSchema, kind: z.enum(KIND_KEYS) }),
+  line('today.set_aside', { itemId: TodayItemIdSchema, reason: z.enum(['snoozed', 'dismissed', 'declined', 'done']).nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
   /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */
   line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema }),
@@ -314,10 +328,17 @@ const otherLines = [
     added: z.array(SlackChannelIdSchema).max(100),
     removed: z.array(SlackChannelIdSchema).max(100),
     alerts: SlackChannelIdSchema.nullable().optional(),
+    summary: SlackChannelIdSchema.nullable().optional(),
   }),
+  // Inhouse in Slack: its state after the change, and channel ids; then the Slack account's id, never its name.
+  line('slack.settings', { on: z.boolean(), added: z.array(SlackChannelIdSchema).max(100), removed: z.array(SlackChannelIdSchema).max(100) }),
+  line('slack.linked', { slackUserId: z.string().regex(/^[UW][A-Z0-9]{2,20}$/) }),
+  line('slack.unlinked', {}),
   // `rev`: the revision the admin decided (the one the fact had while it waited).
   line('memory.approved', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
   line('memory.rejected', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema }),
+  // `takenBack`: with nothing in its place (absent: a newer proposal replaced it).
+  line('memory.proposal_ended', { memoryId: MemoryIdArgSchema, rev: MemoryRevSchema, takenBack: z.literal(true).optional() }),
   line('brand_skill.created', { skillId: BrandSkillIdSchema }),
   line('brand_skill.changed', { skillId: BrandSkillIdSchema }),
   line('brand_skill.deleted', { skillId: BrandSkillIdSchema }),
@@ -345,7 +366,8 @@ const otherLines = [
     actionId: ActionIdSchema, operation: WriteOperationArgSchema, verdict: z.enum(['run', 'ask', 'exact']), guardrail: GuardrailSchema.optional(),
     origin: z.enum(['chat', 'job', 'routine']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
     authority: z.literal('switch').optional(),
-  }),
+    // A purchase order has no ceiling, and a currency with small units takes an ordinary one past the ceilings' top.
+  }).refine(a => a.operation === OWN_OPERATION || a.units <= LIMIT_MAX, { path: ['units'], message: 'More units than any limit allows' }),
   /** `permissionId`: the permission an "Always allow" made or found, whose use this action reserved. */
   /**
    * `approverKind`: who could answer it; `admins` when any admin could (the answering admin is the
@@ -377,7 +399,7 @@ const otherLines = [
    * A person said whether a "Needs a check" action went out. `released`: "it didn't" gave the use back. `item`:
    * the batch item's position, for a batch resolved item by item.
    */
-  line('action.resolved', { actionId: ActionIdSchema, outcome: ActionResolutionSchema, released: z.boolean(), item: z.number().int().min(1).max(500).optional() }),
+  line('action.resolved', { actionId: ActionIdSchema, outcome: ActionResolutionSchema, released: z.boolean(), item: z.number().int().min(1).max(500).optional(), part: z.literal(true).optional() }),
   /**
    * A member's card for a connected tool's write went to the admins, because the mark
    * "members can approve" no longer covers it (the mark changed, the asker was demoted, or it lapsed back to waiting

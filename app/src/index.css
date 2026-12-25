@@ -135,8 +135,9 @@
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
   --app-settings-nav: 274px;
   --app-library-nav: 236px;
-  --app-today-column: 720px;      /* Today's column and its composer */
-  --app-chat-column: 880px;       /* a chat and its composer */
+  --app-today-column: 720px;      /* Today's column */
+  --app-chat-column: 880px;       /* a chat's message column */
+  --app-composer-width: 720px;    /* the composer's column on every screen */
   --app-page-narrow: 800px;       /* a Settings page's column, beside its menu */
   --app-page-default: 1040px;     /* page width steps (Page): every list page shares this one content edge */
   --app-page-wide: 1000px;        /* Today, Usage, the top banner */
@@ -163,6 +164,7 @@
   --app-popover-notifications: min(380px, calc(100vw - 36px));
   --app-select-menu: min(320px, calc(100vw - 32px));
   --app-problem-panel: min(540px, calc(100vw - 40px));
+  --app-run-panel-wide: min(940px, calc(100vw - 40px)); /* a routine run's sheet with a file's preview beside it */
   --app-activity-panel: min(440px, calc(100vw - 40px)); /* an Activity line, opened */
 
   /* windows (Window sizes): the width, where the top sits and the tallest it gets. On desktop a window centers in the room
@@ -184,17 +186,21 @@
   --app-window-max-wide: 80vh;  /* under top-window-wide, so a long one still ends above the screen's foot */
   --app-window-steps-h: min(620px, 90vh);  /* the connect window's steps (rail and pane), as tall at every step */
 
-  /* stacking layers, lowest first. A window's scrim sits one below its window. Windows, sheets, menus and the toast
-   * stack portal to body, so z-toast floats over all of them. The demo switches render inside the app root (an isolated
-   * stacking context), so z-dev only orders inside it: a window's scrim covers them. */
+  /* stacking layers, lowest first. A window's scrim sits one below its window, spaced so no scrim lands on another
+   * layer. Each layer sits over exactly what it can be opened from, so nothing opened from a sheet or a window is
+   * covered by it. Windows, sheets, menus and the toast stack portal to body, so z-toast floats over all of them.
+   * The demo switches render inside the app root (an isolated stacking context), so z-dev only orders inside it:
+   * a window's scrim covers them. */
   --app-z-raised: 1;     /* a raised layer inside a surface, like a card's buttons over its stretched link */
   --app-z-sidebar: 2;
   --app-z-composer: 5;   /* the composer and the chat's bottom dock */
-  --app-z-panel: 6;      /* the chat's side panel at full screen: over the chat and its composer, under every window */
-  --app-z-window: 31;    /* Help, the team window, the file viewer */
-  --app-z-bar: 40;       /* a floating selection bar */
-  --app-z-trace: 41;     /* the trace, over a window */
-  --app-z-confirm: 51;   /* a question, over every window and sheet */
+  --app-z-panel: 6;      /* a page side panel at full screen: over the chat, its composer and the page, under every window and sheet */
+  --app-z-window: 31;    /* Help, the team window, the file viewer: a window opened from the page */
+  --app-z-bar: 40;       /* a floating selection bar, over the page it acts on */
+  --app-z-trace: 42;     /* the trace, over a window: it opens from a chat's steps, over what is behind it */
+  --app-z-sheet: 50;     /* a side sheet (a routine's run, an approval): over the page and any window, under a viewer opened from it */
+  --app-z-viewer: 53;    /* the media viewer: over the sheet or window it was enlarged from, under a question opened from it */
+  --app-z-confirm: 56;   /* a question (Delete, Replace): over everything it can be opened from, the viewer included */
   --app-z-toast: 60;
   --app-z-dev: 70;       /* the demo switches */
 
@@ -230,6 +236,26 @@
   --app-success: #1e6b45;                              /* healthy deltas and live status accents */
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
+  --app-toast-error: #db6e5a;                          /* the error glyph on the ink toast: the dark theme's terracotta, so it reads on the near-black */
+  /* The helper crew (src/screens/chat/HelperFace.tsx): a head colour per job, the same in light and dark, then the face and
+   * what it draws around itself. */
+  --app-crew-store: #ff879c;
+  --app-crew-money: #ffe16a;
+  --app-crew-talk: #8cc5ff;
+  --app-crew-ship: #ffba73;
+  --app-crew-read: #85e8a8;
+  --app-crew-web: #d5dde7;
+  --app-crew-math: #ffa6db;
+  --app-crew-home: #70e4d9;
+  --app-crew-ink: #141413;
+  --app-crew-edge: rgba(20, 20, 19, .1);
+  --app-crew-shine: #ffffff;
+  --app-crew-tongue: #ff8fa3;
+  --app-crew-sweat: #bfe4ff;
+  --app-crew-shadow: rgba(20, 20, 19, .12);
+  --app-crew-bubble: #ffffff;
+  --app-crew-bubble-edge: rgba(20, 20, 19, .14);
+  --app-crew-spark: #f2b300;
   /* Turrell Skyspace background relief (Option B Obsidian & Slate Ink) */
   --app-cove-wall: #f3f3f5;
   --app-cove-top: rgba(224, 229, 240, .68);
@@ -248,6 +274,8 @@
 
   /* one-off placements */
   --app-toast-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  --app-toast-right: 18px;            /* a computer's toast stack: the top bar's own right padding, so it lines up with the bar's controls */
+  --app-toast-max-w: 360px;           /* a toast hugs its words up to this, then wraps */
   --app-safe-bottom: env(safe-area-inset-bottom, 0px); /* the phone's home bar: the chat composer sits above it */
   --app-composer-input-pad-y: 6px; /* the composer field's padding above and below its text */
   /* the composer's field grows to 8 lines (15px text at the body's 1.45 line height) plus its padding, then scrolls */
@@ -256,11 +284,8 @@
   --app-playhead: 9px;                          /* the trace replay's playhead dot */
   --app-bar-tick: 3px;                          /* the Usage chart: a $0 day still draws a tick on the baseline */
   --app-today-top: clamp(14px, 4vh, 40px);
-  /* Today with no finding cards: the space kept under the group, so its centre sits near 40% of the window (the top bar is 66px of it) */
-  --app-today-rest: calc(20vh + 66px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
-  --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
   --app-preview-dim: 1;           /* a file preview's brightness: a white page or poster is dimmed in dark */
   --app-cite-raise: 2px;          /* a citation chip sits a little above the baseline */
 
@@ -348,12 +373,233 @@
   --app-success: #55b886;
   --app-success-tint: #15281f;
   --app-success-text: #9ad9b8;
+  --app-toast-error: #a83a26;         /* on the light toast: the light theme's terracotta */
+  --app-crew-shadow: rgba(0, 0, 0, .55);
+  --app-crew-bubble: #2a2a2f;
+  --app-crew-bubble-edge: rgba(255, 255, 255, .1);
+  --app-crew-spark: #ffd84d;
   --app-cove-wall: #0d0d0f;
   --app-cove-top: rgba(100, 128, 198, .20);
   --app-cove-mid: rgba(74, 94, 148, .10);
   --app-cove-lip: rgba(255, 255, 255, .072);
   --app-cove-hi: rgba(255, 255, 255, .042);
   --app-cove-shadow: rgba(0, 0, 0, .78);
+}
+
+/* Chart data colours (src/charts/palette.ts): categorical palettes in a fixed slot order that is never cycled, named
+ * colours chosen per series, a one-hue sequential ramp and a blue to red diverging triple. Every categorical slot sits
+ * in the mode's lightness band with chroma at or above the floor, adjacent slots stay far enough apart in OKLab for
+ * normal and colour-blind vision, and no two slots of one palette come close anywhere in the order, since a legend puts
+ * them side by side whatever their slots. `mono` is a one-hue ramp, judged as an ordinal ramp (monotone lightness,
+ * visible step gaps): six steps of one hue cannot also sit 15 apart inside the dark band. Named colours keep the hue
+ * their name promises, so the light ones (sky, lime, yellow, orange, pink) sit under 3:1 on white and lean on the
+ * chart's labels and table view, as the data palette's light slots do. The sequential ramp starts at the surface's end
+ * (light in light, dark in dark) so a small value recedes, and the diverging midpoint is a near-surface grey so zero
+ * reads as nothing. Chart chrome reuses existing tokens: the grid hairline is --border, an axis is --border-strong and
+ * secondary ink (tick labels) is --muted-foreground. */
+:root {
+  --app-chart-brand-1: #2d3bea;
+  --app-chart-brand-2: #f47230;
+  --app-chart-brand-3: #00b894;
+  --app-chart-brand-4: #f2a600;
+  --app-chart-brand-5: #ee7fac;
+  --app-chart-brand-6: #008a17;
+  --app-chart-brand-7: #0e9bd8;
+  --app-chart-brand-8: #ec4647;
+  --app-chart-vivid-1: #144efb;
+  --app-chart-vivid-2: #f87100;
+  --app-chart-vivid-3: #d005a7;
+  --app-chart-vivid-4: #dcb000;
+  --app-chart-vivid-5: #00c1f2;
+  --app-chart-vivid-6: #cd0542;
+  --app-chart-vivid-7: #7a16e0;
+  --app-chart-vivid-8: #03a23f;
+  --app-chart-soft-1: #308cc8;
+  --app-chart-soft-2: #d79f57;
+  --app-chart-soft-3: #418f4e;
+  --app-chart-soft-4: #e48096;
+  --app-chart-soft-5: #8868ba;
+  --app-chart-soft-6: #04b5b5;
+  --app-chart-warm-1: #c4042c;
+  --app-chart-warm-2: #e7a203;
+  --app-chart-warm-3: #c52091;
+  --app-chart-warm-4: #d06b07;
+  --app-chart-warm-5: #fe8eaa;
+  --app-chart-warm-6: #824704;
+  --app-chart-cool-1: #0371d5;
+  --app-chart-cool-2: #02b298;
+  --app-chart-cool-3: #943dd3;
+  --app-chart-cool-4: #1a9403;
+  --app-chart-cool-5: #3fc0fe;
+  --app-chart-cool-6: #442ac4;
+  --app-chart-mono-1: #8facf1;
+  --app-chart-mono-2: #7296ed;
+  --app-chart-mono-3: #567fea;
+  --app-chart-mono-4: #3b66e6;
+  --app-chart-mono-5: #2248e3;
+  --app-chart-mono-6: #152fcd;
+  --app-chart-blue: #066be3;
+  --app-chart-indigo: #4641b0;
+  --app-chart-sky: #3bb9ed;
+  --app-chart-teal: #009f8c;
+  --app-chart-green: #258826;
+  --app-chart-lime: #78c224;
+  --app-chart-yellow: #d7b302;
+  --app-chart-amber: #bd8205;
+  --app-chart-orange: #ff8640;
+  --app-chart-coral: #d16462;
+  --app-chart-red: #c9092e;
+  --app-chart-pink: #ea85bc;
+  --app-chart-magenta: #a734a9;
+  --app-chart-violet: #9d72dd;
+  --app-chart-brown: #7d4200;
+  --app-chart-grey: #7a7a7a;
+  --app-chart-seq-1: #9db7f1;
+  --app-chart-seq-2: #82a2ed;
+  --app-chart-seq-3: #678cea;
+  --app-chart-seq-4: #4c76e6;
+  --app-chart-seq-5: #335de2;
+  --app-chart-seq-6: #1d40de;
+  --app-chart-seq-7: #142ebf;
+  --app-chart-div-negative: #375ecf;
+  --app-chart-div-mid: #efefef;
+  --app-chart-div-positive: #bd1f3d;
+}
+.dark {
+  --app-chart-brand-1: #7880ff;
+  --app-chart-brand-2: #e76624;
+  --app-chart-brand-3: #00a888;
+  --app-chart-brand-4: #d28e05;
+  --app-chart-brand-5: #e24d8b;
+  --app-chart-brand-6: #0aac23;
+  --app-chart-brand-7: #3aa6e0;
+  --app-chart-brand-8: #eb6263;
+  --app-chart-vivid-1: #448cff;
+  --app-chart-vivid-2: #e66904;
+  --app-chart-vivid-3: #e015b4;
+  --app-chart-vivid-4: #b89006;
+  --app-chart-vivid-5: #019eb9;
+  --app-chart-vivid-6: #eb0534;
+  --app-chart-vivid-7: #8e37f6;
+  --app-chart-vivid-8: #09b75f;
+  --app-chart-soft-1: #4691d4;
+  --app-chart-soft-2: #cd8f38;
+  --app-chart-soft-3: #328959;
+  --app-chart-soft-4: #da7999;
+  --app-chart-soft-5: #8069bc;
+  --app-chart-soft-6: #03afa9;
+  --app-chart-warm-1: #df1e39;
+  --app-chart-warm-2: #c89306;
+  --app-chart-warm-3: #de43b1;
+  --app-chart-warm-4: #d06603;
+  --app-chart-warm-5: #ff5485;
+  --app-chart-warm-6: #925003;
+  --app-chart-cool-1: #347cff;
+  --app-chart-cool-2: #06a58d;
+  --app-chart-cool-3: #9b52ea;
+  --app-chart-cool-4: #22a900;
+  --app-chart-cool-5: #0caae6;
+  --app-chart-cool-6: #4d44db;
+  --app-chart-mono-1: #aec4f5;
+  --app-chart-mono-2: #8facf1;
+  --app-chart-mono-3: #7094ed;
+  --app-chart-mono-4: #527be9;
+  --app-chart-mono-5: #355fe6;
+  --app-chart-mono-6: #1d40de;
+  --app-chart-blue: #407dfc;
+  --app-chart-indigo: #5d58c9;
+  --app-chart-sky: #36a9e1;
+  --app-chart-teal: #008f7e;
+  --app-chart-green: #239944;
+  --app-chart-lime: #74b005;
+  --app-chart-yellow: #b39d03;
+  --app-chart-amber: #b67703;
+  --app-chart-orange: #ec6a16;
+  --app-chart-coral: #d45756;
+  --app-chart-red: #ca194c;
+  --app-chart-pink: #dd76a6;
+  --app-chart-magenta: #b343b8;
+  --app-chart-violet: #9275e2;
+  --app-chart-brown: #a25002;
+  --app-chart-grey: #8c8c8c;
+  --app-chart-seq-1: #1a3ad9;
+  --app-chart-seq-2: #2e58e1;
+  --app-chart-seq-3: #4972e5;
+  --app-chart-seq-4: #648ae9;
+  --app-chart-seq-5: #80a1ed;
+  --app-chart-seq-6: #9db7f1;
+  --app-chart-seq-7: #baccf5;
+  --app-chart-div-negative: #5078e5;
+  --app-chart-div-mid: #383838;
+  --app-chart-div-positive: #d64556;
+}
+@theme inline {
+  --color-chart-brand-1: var(--app-chart-brand-1);
+  --color-chart-brand-2: var(--app-chart-brand-2);
+  --color-chart-brand-3: var(--app-chart-brand-3);
+  --color-chart-brand-4: var(--app-chart-brand-4);
+  --color-chart-brand-5: var(--app-chart-brand-5);
+  --color-chart-brand-6: var(--app-chart-brand-6);
+  --color-chart-brand-7: var(--app-chart-brand-7);
+  --color-chart-brand-8: var(--app-chart-brand-8);
+  --color-chart-vivid-1: var(--app-chart-vivid-1);
+  --color-chart-vivid-2: var(--app-chart-vivid-2);
+  --color-chart-vivid-3: var(--app-chart-vivid-3);
+  --color-chart-vivid-4: var(--app-chart-vivid-4);
+  --color-chart-vivid-5: var(--app-chart-vivid-5);
+  --color-chart-vivid-6: var(--app-chart-vivid-6);
+  --color-chart-vivid-7: var(--app-chart-vivid-7);
+  --color-chart-vivid-8: var(--app-chart-vivid-8);
+  --color-chart-soft-1: var(--app-chart-soft-1);
+  --color-chart-soft-2: var(--app-chart-soft-2);
+  --color-chart-soft-3: var(--app-chart-soft-3);
+  --color-chart-soft-4: var(--app-chart-soft-4);
+  --color-chart-soft-5: var(--app-chart-soft-5);
+  --color-chart-soft-6: var(--app-chart-soft-6);
+  --color-chart-warm-1: var(--app-chart-warm-1);
+  --color-chart-warm-2: var(--app-chart-warm-2);
+  --color-chart-warm-3: var(--app-chart-warm-3);
+  --color-chart-warm-4: var(--app-chart-warm-4);
+  --color-chart-warm-5: var(--app-chart-warm-5);
+  --color-chart-warm-6: var(--app-chart-warm-6);
+  --color-chart-cool-1: var(--app-chart-cool-1);
+  --color-chart-cool-2: var(--app-chart-cool-2);
+  --color-chart-cool-3: var(--app-chart-cool-3);
+  --color-chart-cool-4: var(--app-chart-cool-4);
+  --color-chart-cool-5: var(--app-chart-cool-5);
+  --color-chart-cool-6: var(--app-chart-cool-6);
+  --color-chart-mono-1: var(--app-chart-mono-1);
+  --color-chart-mono-2: var(--app-chart-mono-2);
+  --color-chart-mono-3: var(--app-chart-mono-3);
+  --color-chart-mono-4: var(--app-chart-mono-4);
+  --color-chart-mono-5: var(--app-chart-mono-5);
+  --color-chart-mono-6: var(--app-chart-mono-6);
+  --color-chart-blue: var(--app-chart-blue);
+  --color-chart-indigo: var(--app-chart-indigo);
+  --color-chart-sky: var(--app-chart-sky);
+  --color-chart-teal: var(--app-chart-teal);
+  --color-chart-green: var(--app-chart-green);
+  --color-chart-lime: var(--app-chart-lime);
+  --color-chart-yellow: var(--app-chart-yellow);
+  --color-chart-amber: var(--app-chart-amber);
+  --color-chart-orange: var(--app-chart-orange);
+  --color-chart-coral: var(--app-chart-coral);
+  --color-chart-red: var(--app-chart-red);
+  --color-chart-pink: var(--app-chart-pink);
+  --color-chart-magenta: var(--app-chart-magenta);
+  --color-chart-violet: var(--app-chart-violet);
+  --color-chart-brown: var(--app-chart-brown);
+  --color-chart-grey: var(--app-chart-grey);
+  --color-chart-seq-1: var(--app-chart-seq-1);
+  --color-chart-seq-2: var(--app-chart-seq-2);
+  --color-chart-seq-3: var(--app-chart-seq-3);
+  --color-chart-seq-4: var(--app-chart-seq-4);
+  --color-chart-seq-5: var(--app-chart-seq-5);
+  --color-chart-seq-6: var(--app-chart-seq-6);
+  --color-chart-seq-7: var(--app-chart-seq-7);
+  --color-chart-div-negative: var(--app-chart-div-negative);
+  --color-chart-div-mid: var(--app-chart-div-mid);
+  --color-chart-div-positive: var(--app-chart-div-positive);
 }
 
 /* A menu or pop-up (the command palette too) is lifted in dark, so the soft fills inside it (icon tiles, chips, soft
@@ -368,6 +614,26 @@
 /* The desktop sidebar's room (the Sidebar sets data-side on <html>): its width, since it sits flush in the window. */
 :root[data-side="full"] { --app-side-offset: var(--app-sidebar); }
 :root[data-side="rail"] { --app-side-offset: var(--app-sidebar-rail); }
+
+/* The media viewer (screens/chat/ImageWindow.tsx): the lightbox library's own variables, set from the app's tokens so it
+ * follows the theme. It sits inside a window that is already on the confirm layer, so its own layer only orders within
+ * that window. Its buttons read as the app's ghost icon buttons, with the app's focus ring (the library draws none). */
+.media-viewer {
+  --yarl__portal_zindex: 0;
+  --yarl__color_backdrop: var(--background);
+  --yarl__color_button: var(--foreground-2);
+  --yarl__color_button_active: var(--foreground);
+  --yarl__color_button_disabled: var(--border-strong);
+  --yarl__button_filter: none;
+  --yarl__button_padding: 5px;
+  --yarl__icon_size: 22px;
+  --yarl__toolbar_padding: 10px;
+  --yarl__slide_icon_error_color: var(--destructive);
+}
+.media-viewer .yarl__toolbar { align-items: center; gap: 4px; }
+.media-viewer .yarl__button { border-radius: var(--radius-lg); }
+.media-viewer .yarl__button:hover:not(:disabled) { background-color: var(--fill-hover); }
+.media-viewer .yarl__button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* A window's and a side panel's ground (data-surface="window", with bg-window-surface): a hovered or picked row and an
  * inset well (bg-muted) each take a clear step off it. Menus portal out of it, so theirs are unchanged. */
@@ -411,6 +677,7 @@
   --container-library-nav: var(--app-library-nav);
   --container-today-column: var(--app-today-column);
   --container-chat-column: var(--app-chat-column);
+  --container-composer: var(--app-composer-width);
   --container-page-narrow: var(--app-page-narrow);
   --container-page-default: var(--app-page-default);
   --container-page-wide: var(--app-page-wide);
@@ -419,6 +686,7 @@
   --container-reading-measure: var(--app-reading-measure);
   --container-screen-gutter: var(--app-screen-gutter);
   --container-screen-gutter-sm: var(--app-screen-gutter-sm);
+  --container-toast: var(--app-toast-max-w);
   --container-menu-message: var(--app-menu-message);
   --container-menu-attach: var(--app-menu-attach);
   --container-menu-tools: var(--app-menu-tools);
@@ -428,6 +696,7 @@
   --container-popover-notifications: var(--app-popover-notifications);
   --container-select-menu: var(--app-select-menu);
   --container-problem-panel: var(--app-problem-panel);
+  --container-run-panel-wide: var(--app-run-panel-wide);
   --container-activity-panel: var(--app-activity-panel);
   --container-window-sm: var(--app-window-sm);
   --container-window-connect: var(--app-window-connect);
@@ -453,6 +722,10 @@
   --z-index-bar: var(--app-z-bar);
   --z-index-trace-scrim: calc(var(--app-z-trace) - 1);
   --z-index-trace: var(--app-z-trace);
+  --z-index-sheet-scrim: calc(var(--app-z-sheet) - 1);
+  --z-index-sheet: var(--app-z-sheet);
+  --z-index-viewer-scrim: calc(var(--app-z-viewer) - 1);
+  --z-index-viewer: var(--app-z-viewer);
   --z-index-confirm-scrim: calc(var(--app-z-confirm) - 1);
   --z-index-confirm: var(--app-z-confirm);
   --z-index-toast: var(--app-z-toast);
@@ -477,6 +750,7 @@
   --color-success: var(--app-success);
   --color-success-tint: var(--app-success-tint);
   --color-success-text: var(--app-success-text);
+  --color-toast-error: var(--app-toast-error);
   --color-tag-edge-strong: var(--app-tag-edge-strong);
   --spacing-select-height: min(288px, var(--radix-select-content-available-height));
   --spacing-notifications-height: min(560px, var(--radix-popover-content-available-height));
@@ -485,14 +759,13 @@
   --spacing-playhead-offset: calc(var(--app-playhead) / 2);
   --spacing-bar-tick: var(--app-bar-tick);
   --spacing-today-top: var(--app-today-top);
-  --spacing-today-rest: var(--app-today-rest);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
-  --spacing-image-window: var(--app-image-window);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
   --spacing-list-cap: var(--app-list-cap);
   --inset-toast: var(--app-toast-bottom);
+  --inset-toast-right: var(--app-toast-right);
   --inset-trace-label: var(--app-trace-label);
   --grid-template-columns-cards-sm: var(--app-grid-cards-sm);
   --grid-template-columns-cards: var(--app-grid-cards);
@@ -548,6 +821,406 @@
   --background-image-sheet-fade: var(--app-sheet-fade);
 }
 
+/* The approval card (screens/chat/AskCard.tsx, CardAnswers.tsx, the run report's Drafted approvals): the ink main answer,
+ * the tint that follows you between the quiet answers, the card's own type and its motion curves. Numbers from the
+ * approved boards (docs/history/2026-12-18-approval-card.md, sections 3, 4, 7 and 8). */
+:root {
+  --app-primary-hover: #2e2e33;               /* the main answer on hover, focus and press */
+  --app-answer-tint: rgba(0, 0, 0, .045);     /* a quiet answer's highlight, and Open's hover */
+  --app-shadow-answer: 0 1px 2px rgba(0, 0, 0, .12), inset 0 1px 0 rgba(255, 255, 255, .12); /* the main answer's lift */
+  --app-ease-drawer: cubic-bezier(.32, .72, 0, 1);       /* folds and collapses */
+  --app-ease-in-out-strong: cubic-bezier(.77, 0, .175, 1); /* the strike through a title */
+  /* the kicker's roll: a spring that overshoots a little and settles */
+  --app-spring: linear(0.000 0.0%, 0.045 2.9%, 0.154 5.9%, 0.296 8.8%, 0.446 11.8%, 0.589 14.7%, 0.716 17.6%, 0.821 20.6%,
+    0.904 23.5%, 0.966 26.5%, 1.008 29.4%, 1.035 32.4%, 1.049 35.3%, 1.054 38.2%, 1.053 41.2%, 1.048 44.1%, 1.040 47.1%,
+    1.032 50.0%, 1.024 52.9%, 1.017 55.9%, 1.011 58.8%, 1.006 61.8%, 1.003 64.7%, 1.000 67.6%, 0.998 70.6%, 0.997 73.5%,
+    0.997 76.5%, 0.997 79.4%, 0.997 82.4%, 0.998 85.3%, 0.998 88.2%, 0.999 91.2%, 0.999 94.1%, 0.999 97.1%, 1.000 100.0%);
+  --app-text-approval-title: 22px;            /* the ask, the largest thing on the card */
+  --app-text-approval-meta: 12.5px;           /* the meta line, the caption, the risk line, an input's label */
+  --app-text-approval-row: 13.5px;            /* a row, the couldn't-load words */
+  --app-text-approval-run-title: 14.5px;      /* a Drafted approvals row's title in a run report */
+  --app-text-approval-small: 11.5px;          /* the time, a table's head row */
+  --app-tracking-approval-title: -0.024em;
+  --app-radius-approval-open: 7px;            /* the card's Open */
+}
+.dark {
+  --app-primary-hover: #ffffff;
+  --app-answer-tint: rgba(255, 255, 255, .065);
+}
+@theme inline {
+  --color-primary-hover: var(--app-primary-hover);
+  --color-answer-tint: var(--app-answer-tint);
+  --shadow-answer: var(--app-shadow-answer);
+  --ease-drawer: var(--app-ease-drawer);
+  --ease-in-out-strong: var(--app-ease-in-out-strong);
+  --ease-spring: var(--app-spring);
+  --text-approval-title: var(--app-text-approval-title);
+  --text-approval-meta: var(--app-text-approval-meta);
+  --text-approval-row: var(--app-text-approval-row);
+  --text-approval-run-title: var(--app-text-approval-run-title);
+  --text-approval-small: var(--app-text-approval-small);
+  --tracking-approval-title: var(--app-tracking-approval-title);
+  --radius-approval-open: var(--app-radius-approval-open);
+}
+
+/* The approval card's answers (screens/chat/CardAnswers.tsx): their motion and the looks that follow where the pointer
+ * or the keyboard is. Numbers from the approved boards (reference/source/card.css). */
+[data-card-answer] {
+  transition: color .18s ease, opacity .3s ease, transform .16s var(--ease-out), background-color .18s ease;
+  &:active:not(:disabled) { transform: scale(.97); }
+  /* A quiet first answer lines its words up with the card's text. */
+  &:first-child:not([data-primary]) { margin-left: -14px; }
+  /* The quiet answer you're on darkens; the main answer keeps its own colour and turns --primary-hover. */
+  &[data-cur]:not([data-primary]) { color: var(--foreground); }
+  &[data-primary][data-cur] { background-color: var(--app-primary-hover); }
+}
+/* The tint marks the quiet answer you're on: it leaves toward where you went and arrives from where you came, 70ms later. */
+[data-card-answer-tint] {
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--app-answer-tint);
+  clip-path: inset(0 100% 0 0 round 10px); transition: clip-path .2s cubic-bezier(.5, 0, .75, 0);
+  [data-from-end] > & { clip-path: inset(0 0 0 100% round 10px); }
+  [data-cur] > & { clip-path: inset(0 0 0 0 round 10px); transition: clip-path .32s var(--ease-out) 70ms; }
+}
+/* The main answer's chevron grows a stem and leans 3px when you're on it, and stays so while it goes out. */
+[data-card-answer-arrow] { position: relative; width: 14px; height: 14px; flex: none; margin-right: -3px; }
+[data-card-answer-stem] {
+  position: absolute; left: 1px; top: 50%; width: 11px; height: 1.6px; margin-top: -.8px; border-radius: 1px; background: currentColor;
+  transform: scaleX(0); transform-origin: left; transition: transform .2s var(--ease-out);
+  [data-arrow] & { transform: scaleX(1); }
+}
+[data-card-answer-head] {
+  position: absolute; left: 1.5px; top: 50%; width: 6.5px; height: 6.5px; margin-top: -3.25px;
+  border-top: 1.6px solid currentColor; border-right: 1.6px solid currentColor; border-radius: 0 1.5px 0 0;
+  transform: rotate(45deg); transition: transform .2s var(--ease-out);
+  [data-arrow] & { transform: translateX(3px) rotate(45deg); }
+}
+/* Once pressed the pressed answer stays and the others step back; a card not read yet holds every answer at .5. */
+[data-answers][data-busy] [data-card-answer]:not([data-pressed]), [data-answers][data-going] [data-card-answer]:not([data-pressed]) { opacity: .3; }
+[data-answers][data-busy] [data-card-answer][data-pressed] { opacity: .6; }
+[data-answers][data-card-unread] [data-card-answer] { opacity: .5; }
+/* One sentence under the answers: the old one goes first and fast, the new one follows 60ms later, so two never overlap. */
+[data-card-answer-captions] {
+  max-height: 80px; overflow: hidden; transition: max-height .4s var(--app-ease-drawer), margin .4s var(--app-ease-drawer), opacity .2s ease;
+  /* While the card goes out the caption steps aside: the outcome line says what is happening. */
+  &[data-going] { max-height: 0; min-height: 0; margin-top: 0; opacity: 0; }
+}
+[data-caption-line] {
+  grid-area: 1 / 1; opacity: 0; filter: blur(3px); transform: translateY(2px); transition: opacity .1s ease, filter .12s ease, transform .12s ease;
+  &[data-on] { opacity: 1; filter: none; transform: none; transition: opacity .2s ease 60ms, filter .24s ease 60ms, transform .24s var(--ease-out) 60ms; }
+}
+/* The card itself (screens/chat/AskCard.tsx), keyed on `data-phase`, `data-out`, `data-struck` and `data-sent`: the hairline
+ * fills while the card goes out (slowing, never finishing by itself), completes and fades once it's done; the title of a
+ * No is struck through; what it asked steps back after the outcome; the answers fold away. */
+[data-card-line] > span {
+  position: absolute; inset: 0; background: var(--brand); transform: scaleX(0); transform-origin: left;
+  transition: transform .2s var(--ease-out), opacity .3s ease;
+  [data-phase='going'] & { transform: scaleX(.85); transition: transform 8s cubic-bezier(.1, .7, .2, 1); }
+  [data-phase='done'] & { transform: scaleX(1); opacity: 0; transition: transform .24s var(--ease-out), opacity .4s ease .5s; }
+  [data-sent] & { background: var(--app-success); }
+  [data-phase='gone'] & { opacity: 0; transition: none; }
+}
+[data-card-strike] {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0% 2px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-size .56s var(--app-ease-in-out-strong), color .3s ease;
+  [data-struck] & { background-size: 100% 2px; color: var(--muted-foreground); }
+}
+/* Stepping back is a colour, not a fade: muted-foreground is the floor every line keeps for contrast. */
+[data-action-card] :is([data-card-rows], [data-card-detail], [data-card-more], [data-card-risk], [data-card-says], [data-card-unreviewed], [data-card-routine]) {
+  &, & * { transition: color .3s ease, text-decoration-color .16s ease; }
+  /* A link still in the line (the routine, Show more) keeps answering the pointer on a card that went out. */
+  [data-out] &:not(:is(a, button):hover), [data-out] & *:not(:is(a, button):hover, :is(a, button):hover *) { color: var(--muted-foreground); }
+}
+[data-card-fold] {
+  grid-template-rows: 1fr; transition: grid-template-rows .5s var(--app-ease-drawer), opacity .24s ease;
+  &[data-card-fold='folded'] { grid-template-rows: 0fr; opacity: 0; }
+}
+/* The kicker rolls: the old words go up and out as the new come up from below, one of three by phase. The words waiting
+ * above and below are hidden by a clip path, not overflow: they paint nowhere and leave no overflow to scroll. */
+[data-kicker-roll] { display: inline-grid; grid-template-columns: minmax(0, 1fr); height: 18px; clip-path: inset(0); }
+[data-kicker-word] {
+  grid-area: 1 / 1; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateY(100%); opacity: 0;
+  transition: transform .42s var(--app-spring), opacity .2s ease, color .3s ease;
+  &[data-on] { transform: none; opacity: 1; }
+  &[data-past] { transform: translateY(-100%); opacity: 0; }
+}
+/* The outcome, word by word: each rises 6px out of a 4px blur, 22ms apart, 80ms in; the going line lifts away as the
+ * outcome's words arrive in its place. */
+[data-outcome-line] { grid-area: 1 / 1; }
+[data-word] {
+  --word: 0; display: inline-block; white-space: pre; transform: translateY(6px); opacity: 0; filter: blur(4px);
+  transition: transform .34s var(--ease-out), opacity .26s ease, filter .3s ease; transition-delay: calc(var(--word) * 22ms);
+  [data-outcome-line][data-on] > & { transform: none; opacity: 1; filter: none; transition-delay: calc(80ms + var(--word) * 22ms); }
+  [data-outcome-line][data-past] > & { transform: translateY(-6px); transition-delay: 0s; }
+}
+[data-word]:nth-child(2) { --word: 1; } [data-word]:nth-child(3) { --word: 2; } [data-word]:nth-child(4) { --word: 3; } [data-word]:nth-child(5) { --word: 4; }
+[data-word]:nth-child(6) { --word: 5; } [data-word]:nth-child(7) { --word: 6; } [data-word]:nth-child(8) { --word: 7; } [data-word]:nth-child(9) { --word: 8; }
+[data-word]:nth-child(10) { --word: 9; } [data-word]:nth-child(11) { --word: 10; } [data-word]:nth-child(12) { --word: 11; } [data-word]:nth-child(n + 13) { --word: 12; }
+/* A card before its first read: quiet bars that pulse where its words will come. */
+@utility card-skeleton { display: block; border-radius: var(--radius-sm); background: var(--fill); animation: card-skeleton 1.4s ease-in-out infinite; }
+@keyframes card-skeleton { 50% { opacity: .55; } }
+/* Reduced motion: every change is near instant and nothing pulses; the words carry every state. */
+@media (prefers-reduced-motion: reduce) {
+  :is([data-card-answer], [data-card-answer-tint], [data-card-answer-stem], [data-card-answer-head], [data-card-answer-captions], [data-caption-line],
+    [data-action-card], [data-action-card] *) {
+    transition-duration: 1ms !important; transition-delay: 0s !important; animation: none !important;
+  }
+}
+
+/* The opening composer (Today and a blank New Task on a computer, Composer.tsx `flex`) and the slab card face that Today's
+ * ring cards and New Task's cards share (src/ui `CardFace`). Numbers from the approved boards. */
+:root {
+  --app-composer-pill: 28px;        /* the composer at rest: a 56px pill */
+  --app-composer-open: 24px;        /* the composer open */
+  --app-composer-chip: 9px;         /* the attached card's chip ("About: ...") */
+  --app-composer-ease: cubic-bezier(.2, .8, .2, 1);
+  --app-composer-morph: .42s;       /* the box and its parts move to their open places together */
+  --app-text-chip: 12.5px;          /* the attached card's chip */
+  --app-text-stack-count: 10px;     /* the "+N" after the composer's stack of tool logos */
+  --app-shadow-composer-glow: 0 0 0 5px var(--brand-tint), var(--elevation-float); /* a card dragged over the composer */
+  --app-slab-top: #ffffff;          /* the slab's lit top edge, fading into the card colour */
+  --app-slab: linear-gradient(180deg, var(--app-slab-top), var(--card) 55%);
+  --app-shadow-slab: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .07), 0 40px 70px -40px rgba(17, 17, 40, .35);
+}
+.dark {
+  --app-slab-top: #232329;
+  --app-shadow-slab: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(255, 255, 255, .08), 0 40px 80px -36px rgba(0, 0, 0, .95);
+}
+@theme inline {
+  --radius-composer-pill: var(--app-composer-pill);
+  --radius-composer-open: var(--app-composer-open);
+  --radius-composer-chip: var(--app-composer-chip);
+  --shadow-composer-glow: var(--app-shadow-composer-glow);
+  --shadow-slab: var(--app-shadow-slab);
+  --background-image-slab: var(--app-slab);
+}
+/* The opening composer's box, and each part inside it: one bottom-anchored morph. Under reduced motion they jump. */
+@utility composer-morph-box {
+  transition: height var(--app-composer-morph) var(--app-composer-ease), padding-bottom var(--app-composer-morph) var(--app-composer-ease), border-radius var(--app-composer-morph) var(--app-composer-ease), box-shadow .3s, border-color .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility composer-morph {
+  transition: left var(--app-composer-morph) var(--app-composer-ease), right var(--app-composer-morph) var(--app-composer-ease),
+    bottom var(--app-composer-morph) var(--app-composer-ease), height var(--app-composer-morph) var(--app-composer-ease),
+    width var(--app-composer-morph) var(--app-composer-ease), opacity .25s, transform var(--app-composer-morph) var(--app-composer-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
+/* New Task's ideas on a computer (screens/chat/PickFan.tsx): the card fan's cards, their lifted shadow, tints and the
+ * soft floor under them, and the page's own type. Numbers from the approved board (NewTaskFinal). */
+:root {
+  --app-pick-radius: 22px;
+  --app-tracking-ask: -0.028em;     /* New Task's title on a computer */
+  --app-tracking-pick: -0.012em;    /* a card's question */
+  --app-leading-pick: 1.32;
+  --app-text-notice: 13.5px;        /* the notice over New Task's composer (paused, connection lost) */
+  --app-pick-floor: rgba(17, 17, 40, .11);
+  --app-shadow-slab-lift: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .08), 0 44px 76px -30px rgba(17, 17, 40, .42);
+}
+.dark {
+  --app-pick-floor: rgba(0, 0, 0, .5);
+  --app-shadow-slab-lift: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 0 1px rgba(255, 255, 255, .14), 0 46px 84px -30px rgba(0, 0, 0, 1);
+}
+@theme inline {
+  --radius-pick: var(--app-pick-radius);
+  --tracking-ask: var(--app-tracking-ask);
+  --tracking-pick: var(--app-tracking-pick);
+  --leading-pick: var(--app-leading-pick);
+  --text-notice: var(--app-text-notice);
+  --shadow-slab-lift: var(--app-shadow-slab-lift);
+  --background-image-pick-floor: radial-gradient(ellipse at center, var(--app-pick-floor), transparent 70%);
+  --background-image-pick-brand: linear-gradient(180deg, var(--brand-tint), transparent 52%);
+  --background-image-pick-warning: linear-gradient(180deg, var(--warning-tint), transparent 52%);
+}
+/* Today on a computer (screens/today/): the page frame, the 3D ring of finding cards on the slab face, its dock and the
+ * page lifting while the composer is open. Numbers from the approved board (Final). The page sets type on the font's own
+ * line height, as the board does; the few lines that differ set their own. */
+:root {
+  --app-text-today-display: 30px;   /* the greeting, and a card's amount */
+  --app-text-today-heading: 22px;   /* a card's title, and the money at stake */
+  --app-text-today-lead: 14.5px;    /* a card's detail */
+  --app-text-note: 12.5px;          /* a card's clock note and buttons, the note under the money */
+  --app-text-caps: 11.5px;          /* the card back's "How I found this" */
+  --app-tracking-today: -0.025em;   /* the greeting */
+  --app-tracking-band: .06em;       /* a card's band chip */
+  --app-tracking-label-wide: .08em; /* the band labels and the card back's head */
+  --app-leading-ring-title: 1.22;   /* a card's title */
+  --app-leading-body: 1.45;         /* a card's detail and suggestion, the body's own */
+  --app-slab-radius: 26px;          /* a ring card */
+  --app-ring-note-radius: 14px;     /* a card's suggestion box */
+  --app-ring-perspective: 1800px;
+  --app-ring-origin: 50% 32%;
+  --app-ring-ease: cubic-bezier(.2, .75, .1, 1);
+  --app-ring-turn: .8s;             /* the ring turning */
+  --app-ring-card: .7s;             /* each card moving to its place, and flipping */
+  --app-today-lift: .45s;           /* the ring or a scene making room for the open composer */
+  --app-shadow-ring-front: 0 0 0 2px var(--brand); /* the front card while the ring has keyboard focus */
+  --app-ring-floor: rgba(17, 17, 40, .14);  /* the soft shadow on the floor under the ring */
+  --app-ring-sheen: rgba(255, 255, 255, .8); /* the light under the pointer on the front card */
+  --app-ring-dock: rgba(255, 255, 255, .92); /* the dock's ground: the arrows and the actions */
+  --app-ring-well: rgba(17, 17, 40, .03);    /* the band dots' pill */
+}
+.dark {
+  --app-ring-floor: rgba(0, 0, 0, .55);
+  --app-ring-sheen: rgba(255, 255, 255, .08);
+  --app-ring-dock: rgba(31, 31, 36, .92);
+  --app-ring-well: rgba(255, 255, 255, .035);
+}
+@theme inline {
+  --text-today-display: var(--app-text-today-display);
+  --text-today-heading: var(--app-text-today-heading);
+  --text-today-lead: var(--app-text-today-lead);
+  --text-note: var(--app-text-note);
+  --text-caps: var(--app-text-caps);
+  --tracking-today: var(--app-tracking-today);
+  --tracking-band: var(--app-tracking-band);
+  --tracking-label-wide: var(--app-tracking-label-wide);
+  --leading-ring-title: var(--app-leading-ring-title);
+  --leading-body: var(--app-leading-body);
+  --leading-today: normal;
+  --radius-slab: var(--app-slab-radius);
+  --radius-ring-note: var(--app-ring-note-radius);
+  --shadow-ring-front: var(--app-shadow-ring-front);
+  --color-ring-dock: var(--app-ring-dock);
+  --color-ring-well: var(--app-ring-well);
+  --color-today-wall: var(--app-cove-wall);
+}
+/* The stage the ring turns on: one perspective for every card, seen a little from above. */
+@utility orbit-stage { perspective: var(--app-ring-perspective); perspective-origin: var(--app-ring-origin); }
+@utility orbit-floor { background: radial-gradient(ellipse at center, var(--app-ring-floor), transparent 70%); }
+/* The pointer's light on the front card, at --sheen-x and --sheen-y (set from the pointer). */
+@utility orbit-sheen { background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), var(--app-ring-sheen), transparent 45%); }
+/* (`orbit-*`, not `ring-*`: cn() would read a ring-* class as a ring colour and drop one of two.)
+ * Motion: the ring turning, a card moving or flipping, the tilt following the pointer, a side card's veil, the sheen,
+ * the band dots, the progress ring, the page lifting and the hint folding. Under reduced motion every one is instant. */
+@utility orbit-turn {
+  transition: transform var(--app-ring-turn) var(--app-ring-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-move {
+  transition: transform var(--app-ring-card) var(--app-ring-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-tilt { transition: transform .12s linear; }
+@utility orbit-veil {
+  transition: opacity .6s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-fade {
+  transition: opacity .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility orbit-dot {
+  transition: width .3s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-progress {
+  transition: stroke-dashoffset .5s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility today-lift {
+  transition: translate var(--app-today-lift) var(--app-composer-ease), scale var(--app-today-lift) var(--app-composer-ease), margin var(--app-today-lift) var(--app-composer-ease);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+/* The open composer lifts the switch and the panel together; fit.ts caps a scrolling panel's lift to the room above the
+ * switch (--today-lift-room) so the switch stays visible. */
+[data-today-lift] {
+  --today-lift-request: 0px;
+  translate: 0 max(var(--today-lift-request), var(--today-lift-room, var(--today-lift-request)));
+}
+.today-lift-ring { --today-lift-request: -14px; }
+.today-lift-page { --today-lift-request: -12px; }
+/* The ring fits the room between the header and the composer: --today-scale (screens/today/fit.ts) shrinks the stage and its
+ * dock, and the negative margin gives back the room the scale frees so the dock and hint stay under the card. The open
+ * composer composes its own 0.94 lift on top. */
+[data-today-ring] {
+  scale: calc(var(--today-scale, 1) * var(--today-lift-scale, 1));
+  margin-bottom: calc((var(--today-scale, 1) - 1) * var(--today-fit-height, 0px) + var(--today-lift-margin, 0px) + var(--today-fit-room, 0px));
+}
+[data-today-ring][data-composing] {
+  --today-lift-scale: .94;
+  --today-lift-margin: -2.125rem;
+}
+/* The Handled today count as a card joins it. */
+@utility today-bump {
+  animation: today-bump .5s cubic-bezier(.2, .8, .2, 1);
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+/* A card an Undo just brought back: its edge lights up and fades. */
+@utility today-flash {
+  animation: today-flash 1.6s ease-out;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@keyframes today-bump { 40% { transform: scale(1.12); } }
+@keyframes today-flash { from { outline: 3px solid var(--brand); } to { outline: 3px solid transparent; } }
+@utility today-fold {
+  transition: height var(--app-today-lift) var(--app-composer-ease), opacity .25s;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+/* Today's vertical air follows the frame's own height (a size container: 892px at a 1440x900 window, below the shell's
+ * 8px top air). Each value is the approved board's at or above 892px and eases linearly down to its floor at 700px or
+ * shorter. The ring's continuous scale fits the rest; lists and scenes keep their scroll. */
+[data-today-frame] { container-type: size; }
+[data-today-frame] [data-today-header] {
+  padding-top: clamp(0.75rem, calc(0.75rem + (100cqh - 700px) * 0.10416667), 2rem);
+}
+[data-today-frame] [data-today-status] {
+  margin-top: clamp(0.5rem, calc(0.5rem + (100cqh - 700px) * 0.03125), 0.875rem);
+}
+[data-today-frame] [data-bottom-dock] {
+  padding-bottom: clamp(0.625rem, calc(0.625rem + (100cqh - 700px) * 0.0625), 1.375rem);
+}
+/* Today's scenes with no finding cards (src/screens/today/scenes): checking, clear, handled, day one, stopped, paused and
+ * the load error. Numbers from the approved board (TodayScene.dc.html); the sizes, radii and tracking they share with
+ * the ring use its tokens above. */
+:root {
+  --app-text-scene-row: 13.5px;     /* the status card's rows */
+  --app-text-scene-figure: 20px;    /* a figure, day one's card title */
+  --app-text-scene-alert: 21px;     /* the load error's title */
+  --app-text-scene-tag: 10.5px;     /* the band tag on day one's example card */
+  --app-radius-ghost: 22px;         /* a dimmed card behind or beside the scene's card */
+  --app-radius-scene-tile: 7px;     /* the checking card's 26px logo tile */
+  --app-scene-shimmer: rgba(17, 17, 40, .03);
+  --app-scene-shimmer-hi: rgba(255, 255, 255, .06);
+  --app-grid-scene-clear: minmax(0, 1.08fr) minmax(0, 1fr);
+  --app-grid-scene-stop: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+.dark {
+  --app-scene-shimmer: rgba(255, 255, 255, .035);
+}
+@theme inline {
+  --text-scene-row: var(--app-text-scene-row);
+  --text-scene-figure: var(--app-text-scene-figure);
+  --text-scene-alert: var(--app-text-scene-alert);
+  --text-scene-tag: var(--app-text-scene-tag);
+  --radius-ghost: var(--app-radius-ghost);
+  --radius-scene-tile: var(--app-radius-scene-tile);
+  --grid-template-columns-scene-clear: var(--app-grid-scene-clear);
+  --grid-template-columns-scene-stop: var(--app-grid-scene-stop);
+}
+/* The checking stage (on orbit-stage): the dimmed cards either side of the live one, each turned toward it. */
+@utility scene-ghost-left { transform: translateX(-380px) translateZ(-150px) rotateY(40deg); }
+@utility scene-ghost-right { transform: translateX(380px) translateZ(-150px) rotateY(-40deg); }
+/* Day one's example ring: two small cards turned toward the front one. */
+@utility scene-example { perspective: 1200px; }
+@utility scene-example-left { transform: translateX(-160px) translateZ(-90px) rotateY(34deg); }
+@utility scene-example-right { transform: translateX(160px) translateZ(-90px) rotateY(-34deg); }
+/* A dimmed card's highlight sweeping across while the check reads. Off under reduced motion. */
+@utility scene-shimmer {
+  position: relative; overflow: hidden;
+  &::after {
+    content: ""; position: absolute; inset: 0; transform: translateX(-100%); animation: scene-sweep 1.8s infinite;
+    background: linear-gradient(100deg, transparent 30%, var(--app-scene-shimmer) 45%, var(--app-scene-shimmer-hi) 50%, transparent 65%);
+  }
+  @media (prefers-reduced-motion: reduce) { &::after { animation: none; } }
+}
+/* The spinner of a source being read, a check running, a retry. Still under reduced motion. */
+@utility scene-spin {
+  animation: scene-turn 1.1s linear infinite; transform-origin: 50% 50%;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@keyframes scene-sweep { to { transform: translateX(100%); } }
+@keyframes scene-turn { to { transform: rotate(360deg); } }
+
 /* Motion: the agent's marks. */
 @theme static {
   --animate-ih-wind: ih-wind 14s cubic-bezier(.45, 0, .55, 1) infinite alternate;
@@ -555,8 +1228,6 @@
   --animate-mark-2: m2 4.62s var(--ease-in-out) infinite;
   --animate-mark-3: m3 4.62s var(--ease-in-out) infinite;
   --animate-step-in: ih-step-in 300ms var(--ease-out) both;   /* the working line's new text fades up */
-  --animate-mark-breathe: ih-breathe 1.4s var(--ease-in-out) infinite;  /* Starting: the dots wait in a row */
-  --animate-mark-pen: ih-pen 1.3s var(--ease-in-out) infinite;  /* Writing: a short stroke draws itself */
   --animate-spark: ih-spark 2.6s cubic-bezier(.45, 0, .55, 1) infinite;  /* a working helper's spark twinkles */
   --animate-edge-light: ih-edge 4.4s linear infinite;  /* a working task's row: one lap of its edge light (EDGE_LAP_MS) */
 }
@@ -565,6 +1236,8 @@
 @theme inline {
   --text-hero: var(--app-text-hero);
   --text-window-title: var(--app-text-window-title);
+  --text-chip: var(--app-text-chip);
+  --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }
 
@@ -573,8 +1246,15 @@
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */
 @utility preview-dim { filter: brightness(var(--app-preview-dim)); }
+/* A toast arrives on a computer: 8px up into its place while it fades in; with reduced motion it only fades. */
+@utility toast-in {
+  animation: ih-toast-in 180ms var(--app-side-ease) both;
+  @media (prefers-reduced-motion: reduce) { animation-name: ih-toast-fade; }
+}
 /* An avatar's initials drawn by CSS, not as text (src/ui/index.tsx `Avatar` `cssInitials`). */
 @utility initials-css { &::before { content: attr(data-initials); } }
+/* A tool link's host after its label, drawn by CSS, not as text (src/screens/chat/markdown/tool-link.tsx). */
+@utility tool-link-host { &::before { content: ' (' attr(data-tool-link-host) ')'; } }
 @utility ms {
   font-family: 'Material Symbols Rounded';
   font-weight: normal; font-style: normal; line-height: 1;
@@ -638,10 +1318,6 @@
  * It has no surface of its own: it sits on the page's wall, behind one hairline (side-rule, on the main column). */
 /* The phone drawer puts the sidebar's rows on a card: a hovered or open row takes the card's own hover step there. */
 @utility side-on-card { --app-side-hover: var(--accent); }
-/* A slim, light scrollbar on no track, for quiet lists (the sidebar, the notifications pop-up): the browser's default
- * thumb reads as a heavy grey bar beside them. `faint` at rest, not `fill-strong`: at about 1.3:1 on the sidebar the
- * thumb, which shows the list scrolls, gets lost. A step stronger under the pointer. */
-@utility scrollbar-soft { @apply scrollbar-thin scrollbar-thumb-faint hover:scrollbar-thumb-muted-foreground; }
 /* The app's split (shell/split.tsx, react-resizable-panels). Collapsing the sidebar is a move, not a cut: while the split
  * sets data-side-moving, its panes ease and the page follows; a drag (the library's data-resizing) never eases. While a
  * handle drags, no frame takes the pointer, so a page in the side panel can't swallow the moves, and the Skyspace cove
@@ -702,27 +1378,264 @@
 @utility agent-dot-2 { top: 10.5px; left: 10.5px; width: 3px; height: 3px; }
 @utility agent-dot-3 { top: 9.5px; left: 17.5px; width: 5px; height: 5px; }
 @utility goo { filter: url(#goo); }
-/* The status line's other marks: Starting's three dots in a row, Writing's stroke (the middle dot drawn long). */
-@utility agent-wait-dot { top: 10px; width: 4px; height: 4px; }
-@utility agent-wait-dot-1 { left: 3px; }
-@utility agent-wait-dot-2 { left: 10px; }
-@utility agent-wait-dot-3 { left: 17px; }
-@utility agent-pen { top: 11px; left: 3px; width: 18px; height: 2px; transform-origin: left; }
-/* The working line's text: a light highlight sweeps across muted text. Plain muted text for reduced motion. */
+/* The working line (src/screens/chat/WorkDots.tsx): three dots in a 24-unit box, one move per state (`data-mark`). A
+ * change of state plays the seam first: for .6s the row folds into its middle dot and splits again while the move is
+ * hidden, and the move's own animation waits for it (--seam). A state's styles with no animation are its first frame (its
+ * last for done and stopped), so a shot that stops the animations always catches the same picture. */
+.work-dots {
+  --seam: 0s;
+  overflow: visible; fill: currentColor;
+  &[data-seam] { --seam: .6s; }
+  circle { transform-box: fill-box; transform-origin: center; }
+  circle:nth-of-type(1) { --lag: 0s; }
+  circle:nth-of-type(2) { --lag: 1s; }
+  circle:nth-of-type(3) { --lag: 2s; }
+  line, path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+}
+.work-dots-row { visibility: hidden; }
+.work-dots[data-seam] {
+  .work-dots-row { animation: wd-shown .6s; }
+  .work-dots-row circle:nth-of-type(1) { --fold: 7px; animation: wd-fold .6s ease-in-out; }
+  .work-dots-row circle:nth-of-type(3) { --fold: -7px; animation: wd-fold .6s ease-in-out; }
+  .work-dots-move { animation: wd-hidden .6s; }
+}
+@keyframes wd-shown { from, to { visibility: visible; } }
+@keyframes wd-hidden { from, to { visibility: hidden; } }
+@keyframes wd-fold { 50% { transform: translateX(var(--fold)); } }
+
+/* Starting: they rise in a wave. */
+.work-dots[data-mark='starting'] .work-dots-move circle {
+  opacity: .45; animation: wd-rise 1.3s ease-in-out calc(var(--seam) + var(--lag) * .16) infinite;
+}
+@keyframes wd-rise { 0%, 62%, 100% { transform: translateY(0); opacity: .45; } 28% { transform: translateY(-3.2px); opacity: 1; } }
+
+/* Thinking: they orbit, melt into one (the `goo` filter) and part. */
+.work-dots[data-mark='thinking'] {
+  .goo > g, circle { transform-box: view-box; transform-origin: 12px 12px; }
+  .goo > g { animation: scene-turn 3s linear var(--seam) infinite; }
+  .goo circle { transform: rotate(var(--at)) translateX(5px); animation: wd-melt 1.6s ease-in-out var(--seam) infinite; }
+  .goo circle:nth-of-type(1) { --at: 0deg; }
+  .goo circle:nth-of-type(2) { --at: 120deg; }
+  .goo circle:nth-of-type(3) { --at: 240deg; }
+}
+@keyframes wd-melt { 50% { transform: rotate(var(--at)) translateX(1.2px); } }
+
+/* Reading: they pulse left to right over a short underline that scans. */
+.work-dots[data-mark='reading'] .work-dots-move {
+  circle { opacity: .35; transform: scale(.8); animation: wd-pulse 1.5s linear calc(var(--seam) + var(--lag) * .25) infinite; }
+  rect { opacity: .5; animation: wd-scan 1.5s linear var(--seam) infinite; }
+}
+@keyframes wd-pulse { 0%, 40%, 100% { opacity: .35; transform: scale(.8); } 18% { opacity: 1; transform: scale(1.25); } }
+@keyframes wd-scan { to { transform: translateX(14px); } }
+
+/* Working it out: the outer two juggle over and under the middle one. */
+.work-dots[data-mark='working'] .work-dots-move {
+  circle:nth-of-type(1) { --x: 7px; --y: -4.5px; animation: wd-juggle 1.8s ease-in-out var(--seam) infinite; }
+  circle:nth-of-type(2) { animation: wd-duck 1.8s ease-in-out var(--seam) infinite; }
+  circle:nth-of-type(3) { --x: -7px; --y: 4.5px; animation: wd-juggle 1.8s ease-in-out var(--seam) infinite; }
+}
+@keyframes wd-juggle {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(var(--x), var(--y)); }
+  50% { transform: translate(calc(var(--x) * 2), 0); }
+  75% { transform: translate(var(--x), calc(var(--y) * -1)); }
+}
+@keyframes wd-duck { 0%, 50%, 100% { transform: scale(1); } 25%, 75% { transform: scale(.7); } }
+
+/* Searching: one circles the other two. */
+.work-dots[data-mark='searching'] .work-dots-move circle:nth-of-type(3) {
+  transform-box: view-box; transform-origin: 12px 12px; animation: scene-turn 1.6s cubic-bezier(.45, .05, .55, .95) var(--seam) infinite;
+}
+
+/* Writing: a dot draws into a short stroke and back. */
+.work-dots[data-mark='writing'] line { stroke-width: 4; stroke-dasharray: 0 100; animation: wd-write 1.5s ease-in-out var(--seam) infinite; }
+@keyframes wd-write {
+  0% { stroke-dasharray: 0 100; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 100 0; stroke-dashoffset: 0; }
+  100% { stroke-dasharray: 0 100; stroke-dashoffset: -100; }
+}
+
+/* Waiting on the person: still, and the last one nudges every 3s. */
+.work-dots[data-mark='waiting'] .work-dots-move circle:nth-of-type(3) { animation: wd-nudge 3s ease-in-out var(--seam) infinite; }
+@keyframes wd-nudge { 0%, 76%, 92%, 100% { transform: translateY(0); } 84% { transform: translateY(-3.4px); } 96% { transform: translateY(-1px); } }
+
+/* Held by a notice: dim, the middle one breathes. */
+.work-dots[data-mark='held'] .work-dots-move {
+  opacity: .55;
+  circle:nth-of-type(2) { opacity: .35; animation: wd-breathe 3.6s ease-in-out var(--seam) infinite; }
+}
+@keyframes wd-breathe { 50% { opacity: .8; } }
+
+/* Done: they fold into one and draw a small check, once. */
+.work-dots[data-mark='done'] .work-dots-move {
+  circle { opacity: 0; }
+  circle:nth-of-type(1) { --fold: 7px; animation: wd-join 1.54s ease-in var(--seam) backwards; }
+  circle:nth-of-type(2) { animation: wd-burst 1.54s var(--seam) backwards; }
+  circle:nth-of-type(3) { --fold: -7px; animation: wd-join 1.54s ease-in var(--seam) backwards; }
+  path { stroke-width: 2.4; stroke-dasharray: 100; animation: wd-check 1.54s ease-out var(--seam) backwards; }
+}
+@keyframes wd-join { 0% { transform: translateX(0); opacity: 1; } 40% { transform: translateX(var(--fold)); opacity: 1; } 54.5%, 100% { transform: translateX(var(--fold)); opacity: 0; } }
+@keyframes wd-burst { 0%, 40% { transform: scale(1); opacity: 1; } 51% { transform: scale(1.4); } 62%, 100% { transform: scale(.4); opacity: 0; } }
+/* Not drawn until the dots have joined: a round cap shows as a dot even on a stroke of no length. */
+@keyframes wd-check { 0%, 54.4% { visibility: hidden; stroke-dashoffset: 100; } 54.5% { visibility: visible; stroke-dashoffset: 100; } 100% { stroke-dashoffset: 0; } }
+
+/* Stopped: they drop and sit low, the middle one amber, once. */
+.work-dots[data-mark='stopped'] .work-dots-move {
+  circle { cy: 16.5px; animation: wd-drop 1s cubic-bezier(.5, 0, .5, 1) calc(var(--seam) + var(--lag) * .08) backwards; }
+  circle:nth-of-type(2) { fill: var(--warning); }
+}
+@keyframes wd-drop { 0% { transform: translateY(-5px); } 67%, 100% { transform: translateY(0); } 83% { transform: translateY(-1.2px); } }
+
+.work-dots[data-still] * { animation: none !important; }
+/* Reduced motion: the dots sit still in a row. Done keeps its check and stopped its amber dot, which are still already. */
+@media (prefers-reduced-motion: reduce) {
+  .work-dots * { animation: none !important; }
+  .work-dots:not([data-mark='done'], [data-mark='stopped']) {
+    .work-dots-row { visibility: visible; }
+    .work-dots-move { display: none; }
+  }
+}
+
+/* The helper crew (src/screens/chat/HelperFace.tsx), in the face's own units: one still pose per state, and one loop on it
+ * (done and stopped play once, then hold the pose). A change of state eases into the new pose for .25s before its loop starts
+ * (--settle). As with the dots, a state's styles with no animation are a frame to keep: its still pose. */
+.helper-face {
+  --settle: 0s;
+  &[data-moved] { --settle: .25s; }
+  .hf-body, .hf-shadow, .hf-eyes, .hf-eye, .hf-bubble, .hf-dot, .hf-star, .hf-sweat { transform-box: view-box; }
+  .hf-body { transform-origin: 512px 772px; }
+  .hf-shadow { transform-origin: 512px 790px; }
+  .hf-eye { transform-origin: 371px 441px; }
+  .hf-eye + .hf-eye { transform-origin: 654px 441px; }
+  .hf-bubble { transform-origin: 750px 120px; }
+  .hf-body, .hf-eyes, .hf-eye { transition: transform .25s ease-out; }
+  .hf-star, .hf-sweat { opacity: 0; }
+}
+
+/* Thinking: looks up and darts to the side, dots hopping in a bubble. */
+.helper-face[data-state='thinking'] {
+  .hf-body { transform: translateY(-6px) rotate(3deg); animation: hf-ponder 3.4s ease-in-out infinite; }
+  .hf-eyes { transform: translate(16px, -18px); animation: hf-dart 3.4s ease-in-out infinite; }
+  .hf-eye { animation: hf-blink-dart 3.4s infinite; }
+  .hf-bubble { animation: hf-bubble-in .25s ease-out backwards, hf-swell 3.4s ease-in-out .25s infinite; }
+  .hf-dot { animation: hf-hop 1.2s ease-in-out infinite; }
+  .hf-dot:nth-of-type(2) { animation-delay: .18s; }
+  .hf-dot:nth-of-type(3) { animation-delay: .36s; }
+}
+@keyframes hf-ponder { 0%, 38%, 83%, 100% { transform: translateY(-6px) rotate(3deg); } 43%, 78% { transform: translateY(-8px) rotate(-2deg); } }
+@keyframes hf-dart { 0%, 38%, 83%, 100% { transform: translate(16px, -18px); } 43%, 78% { transform: translate(-12px, -20px); } }
+@keyframes hf-blink-dart { 0%, 39%, 43%, 100% { transform: scaleY(1); } 41% { transform: scaleY(.08); } }
+@keyframes hf-bubble-in { from { transform: scale(0); } }
+@keyframes hf-swell { 50% { transform: scale(1.04); } }
+@keyframes hf-hop { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 25% { transform: translateY(-14px); opacity: 1; } }
+
+/* Working: eyes down and narrowed, scanning, with a busy bob. */
+.helper-face[data-state='working'] {
+  .hf-body { animation: hf-bob .9s ease-in-out var(--settle) infinite; }
+  .hf-shadow { animation: hf-shrink .9s ease-in-out var(--settle) infinite; }
+  .hf-eyes { transform: translate(0, 18px); animation: hf-scan 1.8s ease-in-out var(--settle) infinite; }
+  .hf-eye { transform: scaleY(.8); animation: hf-blink 3.1s var(--settle) infinite; }
+}
+@keyframes hf-bob { 50% { transform: translateY(-10px) rotate(1.2deg); } }
+@keyframes hf-shrink { 50% { transform: scale(.95); } }
+@keyframes hf-scan { 0%, 100% { transform: translate(0, 18px); } 25% { transform: translate(-15px, 18px); } 75% { transform: translate(15px, 18px); } }
+@keyframes hf-blink { 0%, 90%, 94%, 100% { transform: scaleY(.8); } 92% { transform: scaleY(.08); } }
+
+/* Done: a jump with sparkles, once, then still with happy eyes. */
+.helper-face[data-state='done'] {
+  .hf-body { animation: hf-jump 3.2s; }
+  .hf-shadow { animation: hf-jump-shadow 3.2s; }
+  .hf-star { animation: hf-spark 3.2s; }
+  .hf-star + .hf-star { animation-delay: .1s; }
+  .hf-star + .hf-star + .hf-star { animation-delay: .2s; }
+}
+@keyframes hf-jump {
+  0%, 36%, 100% { transform: translateY(0) scale(1, 1); }
+  5% { transform: translateY(0) scale(1.08, .9); }
+  15% { transform: translateY(-96px) scale(.95, 1.06); }
+  25% { transform: translateY(0) scale(1.07, .93); }
+  31% { transform: translateY(0) scale(.99, 1.01); }
+}
+@keyframes hf-jump-shadow { 0%, 5%, 25%, 100% { transform: scale(1); } 15% { transform: scale(.68); } }
+@keyframes hf-spark { 0%, 10% { opacity: 0; transform: scale(.2); } 18% { opacity: 1; transform: scale(1.1); } 30% { opacity: 1; transform: scale(.9); } 42%, 100% { opacity: 0; transform: scale(.5); } }
+
+/* Stopped: a jitter, once, then it droops with a sweat drop and stays down. */
+.helper-face[data-state='stopped'] {
+  .hf-body { transform: translateY(14px) rotate(-7deg); animation: hf-jitter 4s; }
+  .hf-eyes { transform: translate(-8px, 20px); animation: hf-look-down 4s; }
+  .hf-eye { transform: scaleY(.6); animation: hf-droop 4s; }
+  .hf-smile { opacity: 0; animation: hf-smile-out 4s; }
+  .hf-wobble { animation: hf-wobble-in 4s; }
+  .hf-sweat { animation: hf-sweat 4s; }
+}
+@keyframes hf-jitter {
+  0%, 12% { transform: translateY(0) rotate(0); }
+  3% { transform: rotate(-5deg); }
+  6% { transform: rotate(5deg); }
+  9% { transform: rotate(-3deg); }
+  22%, 100% { transform: translateY(14px) rotate(-7deg); }
+}
+@keyframes hf-look-down { 0%, 12% { transform: translate(0, 0); } 22%, 100% { transform: translate(-8px, 20px); } }
+@keyframes hf-droop { 0%, 12% { transform: scaleY(1); } 22%, 100% { transform: scaleY(.6); } }
+@keyframes hf-smile-out { 0%, 12% { opacity: 1; } 18%, 100% { opacity: 0; } }
+@keyframes hf-wobble-in { 0%, 12% { opacity: 0; } 18%, 100% { opacity: 1; } }
+@keyframes hf-sweat { 0%, 20% { opacity: 0; transform: translateY(0); } 28% { opacity: 1; } 70% { opacity: 1; transform: translateY(46px); } 80%, 100% { opacity: 0; transform: translateY(56px); } }
+
+.helper-face[data-still] * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .helper-face * { animation: none !important; transition: none !important; } }
+
+/* The working line's words: a soft highlight passes over muted text in 1.8s, then rests. New words roll up from below
+ * (`data-rolled`) as the old ones (`words-out`) leave above. Plain muted text for reduced motion. */
 @utility shimmer-text {
-  background-image: linear-gradient(100deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
-  background-size: 250% 100%;
+  color: var(--muted-foreground);
+  background-image: linear-gradient(100deg, var(--muted-foreground) 38%, var(--foreground) 50%, var(--muted-foreground) 62%);
+  background-size: 300% 100%;
   background-clip: text;
   -webkit-background-clip: text;
-  color: transparent;
-  animation: ih-shimmer 2.2s linear infinite;
-  @media (prefers-reduced-motion: reduce) { background-image: none; animation: none; color: var(--muted-foreground); }
+  -webkit-text-fill-color: transparent;
+  --shimmer-pass: ih-shimmer 2.6s cubic-bezier(.4, 0, .2, 1) infinite;
+  animation: var(--shimmer-pass);
+  &[data-rolled] { animation: ih-words-in .5s cubic-bezier(.2, .8, .2, 1), var(--shimmer-pass); }
+  @media (prefers-reduced-motion: reduce) { &, &[data-rolled] { background-image: none; -webkit-text-fill-color: currentColor; animation: none; } }
 }
-@keyframes ih-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@keyframes ih-breathe { 0%, 100% { opacity: .3; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
-@keyframes ih-pen { 0% { transform: scaleX(.15); } 60% { transform: scaleX(1); } 100% { transform: scaleX(.15); } }
+@utility words-in {
+  animation: ih-words-in .5s cubic-bezier(.2, .8, .2, 1);
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@utility words-out {
+  position: absolute; inset: 0; pointer-events: none;
+  &::before {
+    content: attr(data-was); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-style: normal; font-weight: var(--font-weight-medium); color: var(--muted-foreground);
+    opacity: 0; animation: ih-words-out .5s cubic-bezier(.2, .8, .2, 1);
+  }
+  @media (prefers-reduced-motion: reduce) { display: none; }
+}
+@keyframes ih-shimmer { 0% { background-position: 100% 0; } 69%, 100% { background-position: 0 0; } }
+@keyframes ih-words-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes ih-words-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-14px); } }
 @keyframes ih-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ih-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ih-toast-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ih-spark { 0%, 100% { transform: scale(.72) rotate(0); opacity: .55; } 50% { transform: scale(1.05) rotate(90deg); opacity: 1; } }
 @keyframes m1{0%{transform:translate(8px,0) scale(1.067)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(2.2px,0) scale(1)}16.88%{transform:translate(4.6px,.5px) scale(1.022)}17.53%{transform:translate(2.4px,-.2px) scale(.733)}21%{transform:translate(.1px,.1px) scale(.822)}23.16%{transform:translate(-.2px,1.2px) scale(.956)}29.22%{transform:translate(6.9px,5.6px) scale(1.111)}35.06%{transform:translate(16px,1.1px) scale(1.022)}37.45%{transform:translate(16.4px,.2px) scale(.867)}42.64%{transform:translate(13px,.1px) scale(.756)}46.1%{transform:translate(13px,.1px) scale(.756)}49.78%{transform:translate(8.7px,.1px) scale(.644)}52.16%{transform:translate(8.7px,.1px) scale(.644)}56.06%{transform:translate(7.1px,-.6px) scale(.978)}56.71%{transform:translate(8.2px,-.1px) scale(1.489)}60.17%{transform:translate(8px,0) scale(0)}61.26%{transform:translate(8px,0) scale(0)}62.77%{transform:translate(8px,0) scale(.578)}66.23%{transform:translate(8px,0) scale(1.178)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(4.1px,0) scale(1.022)}80.09%{transform:translate(8.1px,0) scale(1.422)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(3.6px,0) scale(.889)}94.59%{transform:translate(8.1px,0) scale(1.044)}98.27%{transform:translate(8px,0) scale(.267)}100%{transform:translate(8px,0) scale(1.067)}}
 @keyframes m2{0%{transform:translate(0,0) scale(1.6)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(-4.8px,0) scale(1.5)}16.88%{transform:translate(-2.4px,.6px) scale(1.533)}17.53%{transform:translate(-1.1px,1px) scale(1.733)}21%{transform:translate(4.5px,1.3px) scale(1.733)}23.16%{transform:translate(7.6px,2.4px) scale(1.567)}29.22%{transform:translate(7.2px,-1.6px) scale(1.133)}35.06%{transform:translate(.4px,-1.1px) scale(.967)}37.45%{transform:translate(-2.2px,-.6px) scale(.967)}42.64%{transform:translate(-7.4px,.1px) scale(1.167)}46.1%{transform:translate(-7.4px,.1px) scale(1.167)}49.78%{transform:translate(-8.2px,0) scale(1.467)}52.16%{transform:translate(-8.2px,0) scale(1.467)}56.06%{transform:translate(-1.3px,-.6px) scale(1.467)}56.71%{transform:translate(.2px,-.1px) scale(2.233)}60.17%{transform:translate(0,0) scale(0)}61.26%{transform:translate(0,0) scale(0)}62.77%{transform:translate(0,0) scale(.867)}66.23%{transform:translate(0,0) scale(1.767)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-3.2px,0) scale(1.533)}80.09%{transform:translate(.1px,0) scale(2.133)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(.1px,0) scale(1)}94.59%{transform:translate(.1px,0) scale(1.567)}98.27%{transform:translate(0,0) scale(.4)}100%{transform:translate(0,0) scale(1.6)}}
 @keyframes m3{0%{transform:translate(-8px,0) scale(.96)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(.3px,0) scale(.86)}16.88%{transform:translate(-.6px,-.2px) scale(.7)}17.53%{transform:translate(-1.2px,-.4px) scale(.68)}21%{transform:translate(-3px,1px) scale(.68)}23.16%{transform:translate(-6.7px,-2.5px) scale(.62)}29.22%{transform:translate(-13.5px,-2.4px) scale(.66)}35.06%{transform:translate(-16.1px,.8px) scale(.88)}37.45%{transform:translate(-14.3px,.8px) scale(1)}42.64%{transform:translate(-5px,.1px) scale(1.08)}46.1%{transform:translate(-5px,.1px) scale(1.08)}49.78%{transform:translate(0,0) scale(.92)}52.16%{transform:translate(0,0) scale(.92)}56.06%{transform:translate(-4.9px,.4px) scale(.7)}56.71%{transform:translate(-7.8px,-.1px) scale(1.34)}60.17%{transform:translate(-8px,0) scale(0)}61.26%{transform:translate(-8px,0) scale(0)}62.77%{transform:translate(-8px,0) scale(.52)}66.23%{transform:translate(-8px,0) scale(1.06)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-1.9px,0) scale(.82)}80.09%{transform:translate(-7.9px,0) scale(1.28)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(-3.4px,0) scale(.84)}94.59%{transform:translate(-7.9px,0) scale(.94)}98.27%{transform:translate(-8px,0) scale(.24)}100%{transform:translate(-8px,0) scale(.96)}}
+
+/* ---------- scrollbars ----------
+ * One look wherever the app scrolls: a slim, pale thumb on no track, so it reads as chrome beside the text, and a step
+ * darker while the pointer is over the scroller. The colour is set on each scroller, not only inherited, so a scroller
+ * inside a hovered one keeps its own. In the base layer, so a component's own scrollbar-* class still wins. */
+:root {
+  --app-scroll-thumb: #e3e3e3;
+  --app-scroll-thumb-hover: #d4d4d4;
+}
+.dark {
+  --app-scroll-thumb: #333333;
+  --app-scroll-thumb-hover: #444444;
+}
+@layer base {
+  * { scrollbar-width: thin; }
+  :root, .overflow-auto, .overflow-x-auto, .overflow-y-auto { scrollbar-color: var(--app-scroll-thumb) transparent; }
+  :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto):hover { scrollbar-color: var(--app-scroll-thumb-hover) transparent; }
+}

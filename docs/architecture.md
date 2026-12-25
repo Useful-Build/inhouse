@@ -35,7 +35,7 @@ The contract is shaped like a real agent:
 
 - Writes are async. They apply at once, resolve when saved, and on failure take the change back, reject with a typed
   `AgentError` and send a notice.
-- Reads React uses are synchronous snapshots (`getSnapshot`, `read`, `listFiles`).
+- Reads React uses are synchronous snapshots (`getSnapshot`, `read`, `listFiles`). The Library's files are read only while its page shows (`showLibrary`), an earlier month's spending when the Usage page picks it (`loadUsageMonth`); every other list is read at the start and on its live notice.
 - A question streams `RunEvent`s: `run.started`, `step`, `part`, `approval.requested`, `run.finished` and so on. A
   running answer takes messages (`send` with a priority), `interrupt` and `stop`.
 
@@ -58,8 +58,8 @@ clients.
 ## The demo Worker
 
 The demo build runs on one Worker, `inhouse-app` (`app/wrangler.jsonc`), with static assets. Cloudflare serves the built files before the
-Worker runs, and `not_found_handling: single-page-application` answers any other path with `index.html`. Headers come
-from `app/public/_headers`.
+Worker runs. A path no file has goes to the Worker (`not_found_handling: none`), which answers the app's page, or a 404
+that is never cached under `/assets/` and `/fonts/`. Headers come from `app/public/_headers`.
 
 `/api/*` is the exception: it goes to the Worker first (`run_worker_first`). Its one route is `/api/client-error`,
 which takes error reports from the browser, rate-limits and scrubs them and logs them to Workers Logs with the release
@@ -71,15 +71,16 @@ security headers as the pages.
 Two rulesets, kept as JSON in `.github/rulesets/`, guard `main` and `fleet/**`
 ([0013](decisions/0013-rulesets-as-committed-json.md)), with no bypass. `main` requires a PR and three checks, `ci`, `pr-gates` and `gate`, and merges through a merge queue that tests each PR on top of `main` and the PRs ahead of it ([0028](decisions/0028-merge-lanes-and-merge-queue.md)); `fleet/**` requires `ci` and `pr-gates`:
 
-- **`ci`** (`.github/workflows/ci.yml`): type check and lint (oxlint plus the design token rules), the `unit` job
-  (Vitest and fast-check property tests), four `e2e` jobs that build the app and run every default Playwright project
-  (desktop, phone-smoke, visual, accessibility; `e2e (3/4)` also the product builds and the `product` project; the
-  phone projects are frozen, see decision 0031) in a
+- **`ci`** (`.github/workflows/ci.yml`): type check and lint (oxlint plus the design token rules), four `unit` jobs
+  (Vitest and fast-check property tests), eight `e2e` jobs that build the app and run every default Playwright project
+  but visual (desktop, phone-smoke, accessibility; `e2e (3/8)` also the product builds and the `product` project; the
+  phone projects are frozen, see decision 0031) and a `visual` job for the screenshot baselines, in a
   digest-pinned Playwright image so screenshots render the same every run, the two `test-build` legs, the `hub`,
   `runner`, `ignore-scripts` and `inventory` jobs. A docs-only PR skips the suites, and a final job named `ci` passes
-  only if every job that event runs did. A draft PR, or a PR into `fleet/**`, runs only the fast set (`VERIFY.md` §4);
-  the full suite runs on a ready PR into `main`, in the merge queue and on each push to `fleet/**` (until a ready PR into `main` covers
-  the pushed commit).
+  only if every job that event runs did. A draft PR runs only the fast set, and a ready PR into `fleet/**` everything
+  but `visual` (`VERIFY.md` §4); the full suite runs on a ready PR into `main`, in the merge queue and on each push to
+  `fleet/**` (until a ready PR into `main` covers the pushed commit), where changed screenshots warn and leave a
+  baseline patch instead of failing.
 - **`pr-gates`**: every commit carries a `Verified:` trailer saying how it was checked, and a change to an existing
   check (a spec, a baseline, a property test, a lint script, a workflow) is flagged so the PR has to explain it.
 - **`gate`** (`.github/workflows/gate.yml`, run from `main`'s code): reports the PR's merge lane, fails a Lane 4
@@ -169,7 +170,7 @@ A pack is a sector's code (today `ecommerce-shopify`) kept out of the core. It i
 
 **What stays in the core on purpose** (each is a trust register or a saved name that two reviewers should see; a second pack adds a line to each):
 
-- Accounts and the store pin: the two account connectors (a second pack with its own account extends the core connector list, `OperationConnector` and the account lists, N84), the pinned shop in SQL (`connector_accounts.shop`) and in the hub's wire contract.
+- Accounts and the store pin: the two account connectors (a second pack with its own account extends the core connector list, `OperationConnector` and the account lists, N84), the pinned shop in SQL (`connector_accounts.shop`) and in the hub's wire contract. Inhouse's own write, `purchase_order.create` (connector `inhouse`), has no account, no limits row and no hub entry: `HUB_OPERATIONS` is every write but it.
 - Trust registers: route and access-matrix rows, the taint exemptions, the reserved connection slugs. Each defaults closed.
 - Code mode's host (Shopify's account) and the prompt's two checks for it, the fallback apps line, and Today's words.
 - Durable Object bindings, secrets and migrations, and the catalog cards.

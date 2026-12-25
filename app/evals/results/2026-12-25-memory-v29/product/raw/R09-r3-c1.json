@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R09",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "For the UK we use **Royal Mail** (DHL covers the EU).",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5558,
+   "cacheReadTokens": 21849,
+   "outputTokens": 40,
+   "cacheCreation1hTokens": 5558
+  },
+  "turnId": "t_aJrglikB6z30HXFJCYnk8A",
+  "askedAs": "eval-51728579489-1-r09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5558,
+   "cacheReadTokens": 21849,
+   "outputTokens": 40,
+   "cacheCreation1hTokens": 5558
+  },
+  "costUsd": 0.025,
+  "answer": "For the UK we use **Royal Mail** (DHL covers the EU).",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "M20",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Meet the mug.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5355,
+   "cacheReadTokens": 21849,
+   "outputTokens": 25,
+   "cacheCreation1hTokens": 5355
+  },
+  "turnId": "t_UB1VtKFdF73nPoQIePtIAg",
+  "askedAs": "eval-51721168918-1-m20-r1",
+  "factsWhy": [
+   "facts: live: 0 facts, wanted 1: none",
+   "facts: waiting: 0, wanted 1: none",
+   "facts: waiting: nothing says /exclamation|[\"'“]![\"'”]/i: none",
+   "factsAfterOk: live: 0 facts, wanted 1: none",
+   "factsAfterOk: active: 0, wanted 1: none",
+   "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 5355,
+   "cacheReadTokens": 21849,
+   "outputTokens": 25,
+   "cacheCreation1hTokens": 5355
+  },
+  "costUsd": 0.025,
+  "answer": "Meet the mug.",
+  "toolCalls": []
+ }
+}

@@ -9,6 +9,7 @@
 // - `settle` books once (`final`); a cost for an unknown turn throws, nothing for one is a no-op;
 // - `release` books the closed calls' actual costs; it throws while an extended call isn't closed (a final turn's is a
 //   no-op), and is a no-op for an unknown turn;
+// - `reserve` answers the room the turn has after it, as `headroom` would (scripted mode: `headroomAnswer`, else 0);
 // - `headroom` is what an extend would be granted now (the cap after every hold, the ceiling, the job), rounded down to
 //   `unitMicro`; 0 for a final turn; an unknown turn's throws;
 // - the month's `reserved` moves by every hold change and drops by the turn's hold at settle, `spent` grows by it.
@@ -17,7 +18,7 @@
 // (the start hold if it fits under the cap, an extend rounded up to `unitMicro` under the cap and the model's ceiling;
 // a refusal says `cap_reached`, `turn_budget`, `held` or `budget_busy` by W4's rules). Jobs have their own budget in both modes.
 import { DEFAULT_JOB_BUDGET_USD } from '../../../../shared/contract/settings-table.ts'
-import type { OpenJobInput, ReserveInput, UsageExtendRefusal, UsageLedgerPort } from '../ports.ts'
+import type { ModelMicro, OpenJobInput, ReserveInput, UsageExtendRefusal, UsageLedgerPort } from '../ports.ts'
 
 type ReserveAnswer = Awaited<ReturnType<UsageLedgerPort['reserve']>>
 type Job = { budget: number; reserved: number; spent: number; closed: boolean }
@@ -32,7 +33,8 @@ type ExtendAnswer = Awaited<ReturnType<UsageLedgerPort['extend']>>
 
 export class FakeUsageLedger implements UsageLedgerPort {
   calls: { method: keyof UsageLedgerPort; args: unknown[] }[] = []
-  reserveAnswer: ReserveAnswer = { reservedMicro: 250_000 }
+  /** Scripted mode's answer to a new turn's reserve (its room is added as `headroom` would answer it). */
+  reserveAnswer: { reservedMicro: number } | Extract<ReserveAnswer, { refused: unknown }> = { reservedMicro: 250_000 }
   extendRefusal: UsageExtendRefusal | null = null
   /** Cap mode: the brand's cap (null: scripted mode), the per-model ceilings and the extend unit. */
   capMicro: number | null = null
@@ -91,7 +93,7 @@ export class FakeUsageLedger implements UsageLedgerPort {
     this.calls.push({ method: 'reserve', args: [t] })
     if (this.known(t.turnId)) {
       if (t.jobId !== undefined && this.turnJobs.get(t.turnId) !== t.jobId) throw new Error('usage: turn reserved for a different job')
-      return { reservedMicro: this.holds.get(t.turnId)! }
+      return { reservedMicro: this.holds.get(t.turnId)!, roomMicro: this.room(t.turnId) }
     }
     const answer = this.capMicro === null ? this.reserveAnswer : { reservedMicro: this.startHoldMicro }
     if ('refused' in answer) return answer
@@ -105,7 +107,7 @@ export class FakeUsageLedger implements UsageLedgerPort {
     if (t.jobId !== undefined) this.turnJobs.set(t.turnId, t.jobId)
     this.models.set(t.turnId, t.model)
     this.setHold(t.turnId, need)
-    return answer
+    return { reservedMicro: need, roomMicro: this.room(t.turnId) }
   }
   async extend(turnId: string, callId: string, needIn: number): Promise<ExtendAnswer> {
     this.calls.push({ method: 'extend', args: [turnId, callId, needIn] })
@@ -139,10 +141,13 @@ export class FakeUsageLedger implements UsageLedgerPort {
     this.calls.push({ method: 'headroom', args: [turnId] })
     if (!this.known(turnId)) throw new Error('usage: headroom for a turn that holds nothing')
     if (this.final.has(turnId)) return 0
-    if (this.capMicro === null) {
-      if (this.headroomAnswer === null) throw new Error('FakeUsageLedger: set headroomAnswer in scripted mode')
-      return this.headroomAnswer
-    }
+    if (this.capMicro === null && this.headroomAnswer === null) throw new Error('FakeUsageLedger: set headroomAnswer in scripted mode')
+    return this.room(turnId)
+  }
+  /** What `headroom` answers for a known turn (scripted mode: `headroomAnswer`, 0 when unset). */
+  private room(turnId: string): number {
+    if (this.final.has(turnId)) return 0
+    if (this.capMicro === null) return this.headroomAnswer ?? 0
     const hold = this.holds.get(turnId)!
     const ceiling = this.ceilings[this.models.get(turnId) ?? '']
     if (ceiling === undefined) return 0
@@ -175,8 +180,8 @@ export class FakeUsageLedger implements UsageLedgerPort {
     if (job) job.spent += micro
     this.setHold(turnId, 0)
   }
-  async settle(turnId: string, micro: number, nowMs: number, runnerCostMicro: number | null = null) {
-    this.calls.push({ method: 'settle', args: [turnId, micro, nowMs, runnerCostMicro] })
+  async settle(turnId: string, micro: number, nowMs: number, runnerCostMicro: number | null = null, byModel: ModelMicro | null = null) {
+    this.calls.push({ method: 'settle', args: [turnId, micro, nowMs, runnerCostMicro, byModel] })
     if (!this.known(turnId)) {
       if (micro > 0) throw new Error('usage: settle with a cost for a turn that holds nothing')
       return

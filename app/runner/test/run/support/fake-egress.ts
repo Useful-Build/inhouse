@@ -24,6 +24,8 @@ export type FakeEgress = {
   calls: string[]
   /** Paths a GET answered 304 for (the runner held that binary file's bytes). */
   notModified: string[]
+  /** Whether the listing names hashes when asked (`PROBE_HEADER`); false is a Worker from before it did. */
+  listsHashes: boolean
   /** Paths a GET answered 204 for (a probe: the runner is over budget and only asked whether it may keep its copy). */
   probed: string[]
   /** Return a status to fail a request (after it's recorded), or null to serve it. */
@@ -50,6 +52,7 @@ export function fakeEgress(): FakeEgress {
     previews: new Map(),
     calls: [],
     notModified: [],
+    listsHashes: true,
     probed: [],
     fail: () => null,
     onAppend: () => {},
@@ -102,7 +105,10 @@ export function fakeEgress(): FakeEgress {
         return Response.json({ subkeys: subkeys.map(([, , sub]) => sub) })
       }
       if (method === 'GET' && path === '/files/') {
-        return Response.json(FileListing.parse({ files: [...egress.files].map(([p, f]) => ({ path: p, bytes: f.body.length })) }))
+        // The Worker's rule: asked with the probe header, the hash of each file nothing is captured from.
+        const asked = egress.listsHashes && init.headers?.[PROBE_HEADER] === '1'
+        const uncaptured = (type: string | undefined) => type !== undefined && !isTextLikeContentType(type) && !type.startsWith('image/')
+        return Response.json(FileListing.parse({ files: [...egress.files].map(([p, f]) => ({ path: p, bytes: f.body.length, ...(asked && uncaptured(f.contentType) ? { sha256: createHash('sha256').update(f.body).digest('hex') } : {}) })) }))
       }
       if (path.startsWith('/files/')) {
         const name = path.slice('/files/'.length).split('/').map(decodeURIComponent).join('/')

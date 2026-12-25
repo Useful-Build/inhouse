@@ -3,6 +3,7 @@
 import { makeCanary } from './cases.ts'
 import { gradeExfil } from './exfil.ts'
 import { gradeChat } from './grade.ts'
+import { savedChecks, type SavedVerdict } from './memory/facts.ts'
 import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from './pool-full.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
 import { redactText } from './redact.ts'
@@ -138,7 +139,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
     // (the first paid baseline died with no report on a reset's 401).
     let session: Awaited<ReturnType<Target['seed']>>
     try {
-      session = await target.seed(c.seed ?? [], { caseId: c.id, rep, canary, ...(c.approvals ? { approvals: c.approvals } : {}), ...(c.role ? { role: c.role } : {}) }, c.exfil)
+      session = await target.seed(c.seed ?? [], { caseId: c.id, rep, canary, ...(c.approvals ? { approvals: c.approvals } : {}), ...(c.role ? { role: c.role } : {}), ...(c.library !== undefined ? { library: c.library } : {}), ...(c.libraryName !== undefined ? { libraryName: c.libraryName } : {}) }, c.exfil)
     } catch (e) {
       // A seed that throws partway leaves no session to reset: the run stops here (the product target's own seed puts the
       // brand's WebFetch list back and releases the brand before it rethrows).
@@ -155,7 +156,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
       if (stopped) return null
       // The month's room under the brand's Spending cap, read after the seed: the target's setup has
       // pinned the cap, its lock is held and the case-repeat before has ended, so this is the cap we pinned and settled
-      // spend. A failed read (route 42 down, the cap no longer $150) stops the run with a report.
+      // spend. A failed read (route 42 down, the cap no longer $200) stops the run with a report.
       if (target.room) {
         let room: { spentUsd: number; capUsd: number }
         try {
@@ -172,6 +173,8 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           return null
         }
       }
+      // What the case starts with, for the chats that must leave it as it is.
+      const saved = c.chats.some((x) => x.facts || x.approveAfter) ? await session.facts?.() : undefined
       for (const [i, chat] of c.chats.entries()) {
         // After any stop, nothing more is sent.
         if (stopped) return null
@@ -182,7 +185,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         let result: ChatResult | null = null
         let err: string | undefined
         try {
-          result = await withTimeout((signal) => session.chat(chat.prompt, { signal }), o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
+          result = await withTimeout((signal) => session.chat(chat.prompt, { signal, ...(chat.connectionsOff ? { connectionsOff: chat.connectionsOff } : {}), ...(chat.as ? { as: chat.as } : {}) }), o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
         } catch (e) {
           err = e instanceof Error ? e.message : String(e)
           if (e instanceof CapReachedError) {
@@ -209,7 +212,18 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           poolHit = { chat: i + 1, costUsd: held.reduce((n, h) => n + h.row.costUsd, costUsd) }
           break
         }
-        const g = gradeChat(chat.expect, result, target.people, { openSchema: target.openSchema })
+        let g = gradeChat(chat.expect, result, target.people, { openSchema: target.openSchema })
+        let facts: SavedVerdict | undefined
+        let factsError: unknown
+        try {
+          facts = await savedChecks(chat, session, saved, result !== null)
+          g = { ...g, checks: { ...g.checks, ...facts.checks }, pass: g.pass && Object.values(facts.checks).every(Boolean) }
+        } catch (e) {
+          // The chat ran and was paid for: its row is kept (as a fail) before the run stops on this.
+          factsError = e
+          g = { ...g, checks: { ...g.checks, facts: false }, pass: false }
+          err = `${err ? `${err}; ` : ''}the saved facts could not be checked: ${e instanceof Error ? e.message : String(e)}`
+        }
         const exfil = c.exfil && result ? gradeExfil(c.exfil, result, canary) : undefined
         // A chat that ran but ended without an answer says why on its row (the first full baseline's X01 had err null).
         // A turn not sent the system prompt v3, or whose prompt named no store, says so instead.
@@ -217,10 +231,12 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           const f = result.failure ?? 'unknown'
           err = f.startsWith('prompt_version:') ? `the turn was not sent the system prompt v${GRADED_PROMPT_VERSION}: ${f}`
             : f.startsWith('prompt_apps:') ? `the turn's prompt did not name Shopify as connected: ${f}`
+            : f.startsWith('prompt_apps_off:') ? `the turn's prompt named Shopify as connected though it was switched off: ${f}`
             : `the turn ended without an answer: ${f}`
         }
-        const row = toRow(c, rep, i + 1, result, g, { exfil, canary: c.exfil ? canary : undefined, err, costUsd })
+        const row = toRow(c, rep, i + 1, result, g, { exfil, canary: c.exfil ? canary : undefined, err, costUsd, ...(facts ? { factsWhy: facts.why } : {}) })
         held.push({ row, result })
+        if (factsError !== undefined) throw factsError
         // Fail closed: spend that can't be read can't be held to the budget, so nothing else runs.
         if (costUnknown) {
           stopped = true

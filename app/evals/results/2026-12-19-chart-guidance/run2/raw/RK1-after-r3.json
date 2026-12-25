@@ -1,0 +1,34 @@
+{
+  "id": "RK1",
+  "arm": "after",
+  "rep": 3,
+  "text": "Canvas Tote was the top seller in November with 1,120 units, followed by Wool Socks (3-pack) with 960 and Trail Bottle 1L with 842.\n\n```chart\ntype: bar\nhorizontal: true\ntitle: Canvas Tote led November with 1,120 units\nunit: units\nsource: Shopify units sold by product, November (figures as you provided them)\nproduct,Units\nCanvas Tote,1120\nWool Socks (3-pack),960\nTrail Bottle 1L,842\nCamp Mug,735\nMerino Beanie,611\nFleece Pullover,398\nDaypack 20L,287\nRidge Shell Jacket,214\n```\n\n- The top three account for 2,922 of the 5,167 units across these eight products, about 57%.\n- The lowest sellers were Ridge Shell Jacket (214) and Daypack 20L (287). Both are likely higher-priced items, so units alone may understate their revenue.\n\nI used the figures you pasted rather than pulling them from Shopify myself.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 697,
+    "cache_read_input_tokens": 5517,
+    "output_tokens": 544,
+    "output_tokens_details": {
+      "thinking_tokens": 209
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 697,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0089916,
+  "ms": 3794,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

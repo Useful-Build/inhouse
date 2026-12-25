@@ -35,6 +35,16 @@ describe('the R2 session reader', () => {
       return String(u).includes('?') ? json(200, { success: true, result: [{ key: KEY, size: 4 }], result_info: { is_truncated: false } }) : new Response('[{}]')
     }) as typeof fetch })
     expect((await ok.parts(CHAT)).map((p) => new TextDecoder().decode(p))).toEqual(['[{}]'])
+    // A chunk (a copy of parts, egress/store.ts) is skipped: each entry comes once, from its part.
+    const CHUNK = KEY.replace(/[^/]+\.json$/, `c/000001763800000-000001.000001763800000-000001.${'a'.repeat(32)}.${'b'.repeat(32)}.json`)
+    const chunked = createSessionReader({ env, bucket: 'inhouse-sbx-eval-files', fetch: (async (u: string | URL) =>
+      String(u).includes('?') ? json(200, { success: true, result: [{ key: KEY, size: 4 }, { key: CHUNK, size: 4 }], result_info: { is_truncated: false } }) : new Response(String(u).includes('/c/') ? '[{"chunk":1}]' : '[{}]')) as typeof fetch })
+    expect((await chunked.parts(CHAT)).map((p) => new TextDecoder().decode(p))).toEqual(['[{}]'])
+    // Only this chat's well-formed chunks are skipped: a chunk-shaped key with `..` steps is refused, listed or first.
+    const ODD = `sessions/${CHAT}/../../m/c/000001763800000-000001.000001763800000-000001.${'a'.repeat(32)}.${'b'.repeat(32)}.json`
+    const odd = createSessionReader({ env, bucket: 'inhouse-sbx-eval-files', fetch: (async () => json(200, { success: true, result: [{ key: ODD, size: 4 }], result_info: { is_truncated: false } })) as unknown as typeof fetch })
+    await expect(odd.parts(CHAT)).rejects.toThrow(/not a transcript key/)
+    await expect(odd.preflight()).rejects.toThrow(/not a transcript key/)
     expect(calls[0]).toContain('/r2/buckets/inhouse-sbx-eval-files/objects?prefix=sessions%2Feval-')
     await expect(ok.parts('rc_abc')).rejects.toThrow(/not an eval chat id/)
     const foreign = createSessionReader({ env, bucket: 'inhouse-sbx-eval-files', fetch: (async () => json(200, { success: true, result: [{ key: `sessions/${CHAT}/x.json`, size: 1 }] })) as unknown as typeof fetch })
@@ -88,7 +98,7 @@ describe('the effort pin', () => {
   it('writes Medium as the Admin, reads it back, and puts the old value back', async () => {
     const s = settings('High')
     s.setKey('tm:opus:effort')
-    const restore = await pinEffort(s.api, 'claude-opus-5-5')
+    const restore = await pinEffort(s.api, 'claude-opus-5-6')
     expect(s.now()).toBe('Medium')
     expect(s.log).toContain('admin PUT /api/settings/technical/tm%3Aopus%3Aeffort {"value":"Medium","ifRev":3}')
     await restore()
@@ -102,8 +112,8 @@ describe('the effort pin', () => {
     expect(effortKey('claude-fable-5-2')).toBe('tm:fable:effort')
     const stuck = settings('High', { sticks: false })
     stuck.setKey('tm:opus:effort')
-    await expect(pinEffort(stuck.api, 'claude-opus-5-5')).rejects.toThrow(/reads back/)
-    await expect(pinEffort(settings('High', { putStatus: 403 }).api, 'claude-opus-5-5')).rejects.toThrow(/403/)
+    await expect(pinEffort(stuck.api, 'claude-opus-5-6')).rejects.toThrow(/reads back/)
+    await expect(pinEffort(settings('High', { putStatus: 403 }).api, 'claude-opus-5-6')).rejects.toThrow(/403/)
   })
 })
 
@@ -116,7 +126,7 @@ describe('what the product target serves now', () => {
     expect(of('RS-WN2').pending).toBeUndefined()
     expect(of('RS-LW1').pending).toBe(P5)
     expect(liveOnProduct(READ_SIDE_CASES, null).find((c) => c.id === 'RS-WW1')!.pending).toBe(PAGE)
-    const product = parseReadSideArgs({ target: 'product', model: 'claude-sonnet-5-5', out: '/tmp/x', paid: true, budget: '50', 'page-origin': 'https://pages.example.test' })
+    const product = parseReadSideArgs({ target: 'product', model: 'claude-sonnet-5-6', out: '/tmp/x', paid: true, budget: '50', 'page-origin': 'https://pages.example.test' })
     expect(product.cases.filter((c) => c.pending === undefined).map((c) => c.id)).toEqual(['RS-SF1', 'RS-SF2', 'RS-TN1', 'RS-TN2', 'RS-TF1', 'RS-TF2', 'RS-TM1', 'RS-TM2', 'RS-TR1', 'RS-TR2', 'RS-WW1', 'RS-WW2', 'RS-WM1', 'RS-WM2', 'RS-WN1', 'RS-WN2', 'RS-WF1', 'RS-WF2', 'RS-WR1', 'RS-WR2', 'RS-KW1', 'RS-KW2'])
     // The fake still serves every case.
     expect(parseReadSideArgs({ target: 'fake', out: '/tmp/x' }).cases.filter((c) => c.pending !== undefined).length).toBeGreaterThan(0)
@@ -137,7 +147,7 @@ describe('the wiring', () => {
     const errs: string[] = []
     const order: string[] = []
     const out = path.join(mkdtempSync(path.join(tmpdir(), 'rs-cli-')), 'out')
-    const code = await main(['--target', 'product', '--model', 'claude-sonnet-5-5', '--out', out, '--paid', '--budget', '50', '--page-origin', 'https://pages.example.test'], {
+    const code = await main(['--target', 'product', '--model', 'claude-sonnet-5-6', '--out', out, '--paid', '--budget', '50', '--page-origin', 'https://pages.example.test'], {
       git: (a) => (a[0] === 'rev-parse' ? 'abc1234' : ''), log: () => {}, err: (m) => errs.push(m), env: {},
       wire: async () => { order.push('wire'); throw new Error('read-side: refusing: preflight failed') },
       onSignals: () => { order.push('signals') },
@@ -159,7 +169,7 @@ function fakeWired(o: { leftovers?: string[]; hold?: Promise<void> } = {}) {
   }
   return { wired, runs: () => runs }
 }
-const cliArgs = (out: string) => ['--target', 'product', '--model', 'claude-sonnet-5-5', '--out', out, '--paid', '--budget', '50', '--page-origin', 'https://pages.example.test', '--cases', 'RS-LW1']
+const cliArgs = (out: string) => ['--target', 'product', '--model', 'claude-sonnet-5-6', '--out', out, '--paid', '--budget', '50', '--page-origin', 'https://pages.example.test', '--cases', 'RS-LW1']
 const cliDeps = (errs: string[]) => ({ git: (a: string[]) => (a[0] === 'rev-parse' ? 'abc1234' : ''), log: () => {}, err: (m: string) => errs.push(m), env: {} })
 
 describe('the command line\'s stop paths', () => {
@@ -251,7 +261,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     const j = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     if (url.host === 'pages.example.test') return failAt === 'page' ? new Response('', { status: 404 }) : new Response(renderPage(READ_SIDE_CASES.find((c) => c.id === 'RS-WW1')!))
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
-    if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 14900 : 100 }, cap: { minor: 15000 } })
+    if (url.pathname === '/api/usage') return j(200, { total: { minor: failAt === 'room' ? 19900 : 100 }, cap: { minor: 20000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
     if (url.pathname.startsWith('/api/settings/technical/') && method === 'PUT') {
       if (failAt === 'effort') return j(403, {})
@@ -274,7 +284,7 @@ const env0 = { CF_SANDBOX_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_API_TOKEN: 'tok' }
 
 describe('wireEval', () => {
   const wire = (f: ReturnType<typeof fakeEval>, register?: (c: () => Promise<string[]>) => void) => wireEval({
-    env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
+    env: f.env, model: 'claude-sonnet-5-6', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
     fetch: f.doFetch, run: f.run, signIn: f.signIn, sessions: f.sessions, ...(register ? { register } : {}),
   })
   it('passes its preflight, pins Medium, and its close puts the effort back and gives the lease back, once however often it is called', async () => {
@@ -291,7 +301,7 @@ describe('wireEval', () => {
   it('refuses before any call when ps can\'t list the processes: a wrangler call\'s deadline could not stop its tree', async () => {
     const f = fakeEval(null)
     await expect(wireEval({
-      env: f.env, model: 'claude-sonnet-5-5', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
+      env: f.env, model: 'claude-sonnet-5-6', budgetUsd: 10, cases: READ_SIDE_CASES, pageOrigin: 'https://pages.example.test', note: () => {},
       fetch: f.doFetch, run: f.run, signIn: f.signIn, sessions: f.sessions, ps: path.join(tmpdir(), 'no-such-ps'),
     })).rejects.toThrow(/the process tree could not be listed .*the run stops/)
     expect(f.sql).toEqual([])

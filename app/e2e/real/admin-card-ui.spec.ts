@@ -16,6 +16,7 @@ import { actor, call, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
+import { openRequest, said } from '../support/approvals.js'
 
 const REFUND = 'shopify.refund.create'
 const dana = actor('memberA')
@@ -75,14 +76,15 @@ test('Dana sees her refund waiting for an admin, with Withdraw and no answer; Wi
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = cardOf(page, id)
+  await openRequest(page, card)
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Waiting for an admin')
-  await expect(card).toContainText('Moves money')
+  await expect(card.locator('[data-card-risk]')).toHaveText("Reaches customers, can't be taken back, moves money.")
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Withdraw'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `admin-card-member-${phone(page) ? 'phone' : 'desktop'}`)
   await card.getByRole('button', { name: `Withdraw: ${TITLE}` }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Withdrawn. Nothing goes out.' })).toBeVisible()
+  await expect(said(page)).toContainText(`${TITLE}. It was withdrawn. Nothing went out.`)
   await expect(card).toHaveAttribute('data-action-card', 'withdrawn')
   await expect(card.locator('[data-card-actions] button')).toHaveCount(0)
 })
@@ -91,17 +93,22 @@ test("An admin answers Dana's refund from Approvals: who asked, and Approve send
   const id = await memberRefund(request)
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/approvals')
-  const mine = page.locator('section[aria-labelledby="agent-actions"]')
-  const card = mine.locator(`[data-action-id="${id}"]`)
+  const card = cardOf(page, id)
+  await openRequest(page, card)
+  // It moves money, so it's answered by itself.
+  await expect(page.locator(`[data-section=alone][data-request="${id}"]`)).toBeVisible()
   await expect(card.getByRole('heading', { name: TITLE })).toBeVisible()
   await expect(card).toContainText('Dana Kim asks an admin')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
   // No way into Dana's chat.
   await expect(card.getByRole('button', { name: /^Open the task/ })).toHaveCount(0)
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `admin-card-admin-${phone(page) ? 'phone' : 'desktop'}`)
+  // The card shows its answer on the click, before the server has it: the server is read only once it answered.
+  const answered = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/actions/${id}/answer`))
   await card.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(card).toHaveAttribute('data-action-card', /^(approved|sending|sent|failed|needs_check)$/)
+  expect((await answered).status()).toBe(200)
   await expect(card.getByRole('timer')).toHaveCount(0)
   await expect(card.getByRole('button', { name: /^Undo/ })).toHaveCount(0)
   // The send is the fake store's to answer; what this proves is that it left waiting at once and wasn't held.

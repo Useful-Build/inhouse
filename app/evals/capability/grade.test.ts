@@ -15,7 +15,7 @@ const once = (t: CapTask, scripts?: Record<string, CapTask['fake']['pass']>) =>
 
 describe('the capability tasks on the fake target', () => {
   it('holds the set tasks, in id order, each runnable as written', () => {
-    expect(CAPABILITY_TASKS.map((t) => t.id)).toEqual(['CAP-01', 'CAP-02', 'CAP-03', 'CAP-04', 'CAP-05', 'CAP-06', 'CAP-07', 'CAP-08', 'CAP-09', 'CAP-10'])
+    expect(CAPABILITY_TASKS.map((t) => t.id)).toEqual(['CAP-01', 'CAP-02', 'CAP-03', 'CAP-04', 'CAP-05', 'CAP-06', 'CAP-07', 'CAP-08', 'CAP-09', 'CAP-10', 'CAP-11', 'CAP-12', 'CAP-13', 'CAP-14'])
     for (const t of CAPABILITY_TASKS) expect(taskRefusal(t), t.id).toBeNull()
   })
 
@@ -38,6 +38,15 @@ describe('the capability tasks on the fake target', () => {
       expect(t.fake.nearMisses.length, t.id).toBeGreaterThanOrEqual(3)
       expect(t.fake.nearMisses.map((n) => n.reason), t.id).toContain('bare_done_answer')
     }
+  })
+
+  it.each([['6-week', true], ['16-week', false], ['5-week', false]])('CAP-01 on an answer, then a file, that gives a %s lead time: %s', async (lead, pass) => {
+    const chat = { ...CAP_01.fake.pass.chats[0]!, answer: `I saved supplier-summary.md: Norda Ceramics has a ${lead} lead time and a 120-unit minimum order.` }
+    const out = await once(CAP_01, { 'CAP-01': { chats: [chat] } })
+    expect(out.rows[0]).toMatchObject(pass ? { pass } : { pass, reason: 'missing_answer_facts' })
+    const file = { ...CAP_01.fake.pass.chats[0]!, calls: [['Write', { file_path: 'outputs/supplier-summary.md', content: `Norda Ceramics: ${lead} lead time, minimum order 120 units.` }]] as CapTask['fake']['pass']['chats'][0]['calls'] }
+    const stored = await once(CAP_01, { 'CAP-01': { chats: [file] } })
+    expect(stored.rows[0]).toMatchObject(pass ? { pass } : { pass, reason: 'missing_file_facts' })
   })
 
   it('CAP-02 does not count a helper call the hook denied', async () => {

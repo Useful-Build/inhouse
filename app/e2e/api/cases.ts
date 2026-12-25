@@ -28,6 +28,19 @@ export interface RouteCase {
   passes: number
   /** Other statuses that are right too (the warm-up route while a container deployment is still warming). */
   alsoPasses?: number[]
+  /** A status that is right only when the body says so: `holds` gives why not, or null when it does. */
+  passesWhen?: { status: number; holds: (json: unknown) => string | null }
+}
+
+/**
+ * The test build's database is shared by every api spec, and routines.spec.ts seeds a failed routine run in it on purpose,
+ * so `/api/health` may answer 503 with `routines` red. Any other red signal is still a failure.
+ */
+export function onlyRoutinesRed(json: unknown): string | null {
+  const signals = (json as { signals?: { name: string; ok: boolean }[] } | undefined)?.signals
+  if (!Array.isArray(signals)) return 'the body names no signals'
+  const red = signals.filter(s => !s.ok).map(s => s.name)
+  return red.length > 0 && red.every(n => n === 'routines') ? null : `red: ${red.join(', ') || 'none'}`
 }
 
 const NO_MEMBER = 'm_e2e_nobody'
@@ -58,7 +71,7 @@ const NO_CONNECTION = 'mcp:e2enobody'
 const PEOPLE: Role[] = ['member', 'admin']
 
 export const CASES: Record<string, RouteCase> = {
-  'GET /api/health': { design: d('open', [], ['monitor']), path: '/api/health', passes: 200 },
+  'GET /api/health': { design: d('open', [], ['monitor']), path: '/api/health', passes: 200, passesWhen: { status: 503, holds: onlyRoutinesRed } },
   'GET /api/me': { design: d('baseline', PEOPLE, ['smoke']), path: '/api/me', passes: 200 },
   'GET /api/members': { design: d('baseline', PEOPLE), path: '/api/members', passes: 200 },
   'POST /api/members/invites': { design: d('baseline', ['admin']), path: '/api/members/invites', json: {}, passes: 400 },
@@ -134,6 +147,13 @@ export const CASES: Record<string, RouteCase> = {
   // Rows 57 and 58 (P4 W3): Today (brand data). An id of the right shape that names nothing passes access and the body check to the store's lookup: 404, nothing changes.
   'GET /api/today': { design: d('baseline', PEOPLE), path: '/api/today', passes: 200 },
   'PUT /api/today/:id/aside': { design: d('baseline', PEOPLE), path: `/api/today/${NO_TODAY}/aside`, json: { reason: 'dismissed', ifRev: 0 }, passes: 404 },
+  'GET /api/results': { design: d('baseline', PEOPLE), path: '/api/results?period=2026-12', passes: 200 },
+  // Row 179: a fix of a card's problem. No model: 400 before anything is claimed.
+  'POST /api/today/:id/fix': { design: d('personal', PEOPLE), path: `/api/today/${NO_TODAY}/fix`, json: {}, passes: 400 },
+  // Rows 191 to 193: the store check's rules. No words: 400, so the sweep makes none; an id nobody has: 404.
+  'GET /api/today/rules': { design: d('baseline', PEOPLE), path: '/api/today/rules', passes: 200 },
+  'POST /api/today/rules': { design: d('baseline', PEOPLE), path: '/api/today/rules', json: {}, passes: 400 },
+  'DELETE /api/today/rules/:id': { design: d('baseline', PEOPLE), path: `/api/today/rules/cr_${'0'.repeat(22)}`, passes: 404 },
   // Rows 62 to 66 (P4 W5): the Library. An upload with no X-File-Name, a write with no items: 400; an id nobody has: 404.
   'GET /api/library': { design: d('baseline', PEOPLE), path: '/api/library', passes: 200 },
   'POST /api/library/uploads': { design: d('baseline', PEOPLE), path: '/api/library/uploads', json: {}, passes: 400 },
@@ -163,10 +183,20 @@ export const CASES: Record<string, RouteCase> = {
   'GET /api/notify/channels': { design: d('baseline', PEOPLE), path: '/api/notify/channels', passes: 200 },
   'GET /api/notify/channels/available': { design: d('baseline', ['admin']), path: '/api/notify/channels/available', passes: 503 },
   'PUT /api/notify/channels': { design: d('baseline', ['admin']), path: '/api/notify/channels', json: {}, passes: 400 },
+  // Routes 182 to 187: Inhouse in Slack. The save's empty body is 400 and nobody's sign-in state sends the browser back to the
+  // page, both before any hub call; linking while it's off is 409.
+  'GET /api/slack': { design: d('baseline', PEOPLE), path: '/api/slack', passes: 200 },
+  'PUT /api/slack': { design: d('baseline', ['admin']), path: '/api/slack', json: {}, passes: 400 },
+  'GET /api/slack/channels': { design: d('baseline', ['admin']), path: '/api/slack/channels', passes: 200 },
+  'POST /api/slack/link': { design: d('personal', PEOPLE), path: '/api/slack/link', json: {}, passes: 409 },
+  'GET /api/slack/link/callback': { design: d('personal', PEOPLE), path: '/api/slack/link/callback', passes: 303 },
+  'DELETE /api/slack/link': { design: d('personal', PEOPLE), path: '/api/slack/link', passes: 200 },
   'POST /api/chats/:id/session/reset': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/session/reset`, json: {}, passes: 404 },
   // Rows 77 to 79: lists return 200, and a write to an unknown id returns 404.
   'GET /api/memory/waiting': { design: d('baseline', ['admin']), path: '/api/memory/waiting', passes: 200 },
   'PUT /api/memory/brand/:id/approved': { design: d('baseline', ['admin']), path: `/api/memory/brand/${NO_MEMORY}/approved`, json: { approved: true, ifRev: 1 }, passes: 404 },
+  // Route 188: how one proposal stands. An id that names nothing is 404 to whoever the matrix lets in.
+  'GET /api/memory/brand/:id/proposals/:rev': { design: d('baseline', PEOPLE), path: `/api/memory/brand/${NO_MEMORY}/proposals/1`, passes: 404 },
   'GET /api/skills': { design: d('baseline', PEOPLE), path: '/api/skills', passes: 200 },
   // Rows 84 and 85 (P6a brand skills): a name and an id that name nothing, so a caller the matrix lets in gets 404.
   'GET /api/skills/:name': { design: d('baseline', PEOPLE), path: '/api/skills/no-such-skill', passes: 404 },
@@ -182,6 +212,9 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/webhooks/shopify/customers-data-request': { design: d('webhook', []), path: '/api/webhooks/shopify/customers-data-request', json: {}, passes: 401 },
   'POST /api/webhooks/shopify/customers-redact': { design: d('webhook', []), path: '/api/webhooks/shopify/customers-redact', json: {}, passes: 401 },
   'POST /api/webhooks/shopify/shop-redact': { design: d('webhook', []), path: '/api/webhooks/shopify/shop-redact', json: {}, passes: 401 },
+  // Rows 180 and 181: Slack's requests, outside sign-in the same way (slack.spec.ts sends signed ones).
+  'POST /api/webhooks/slack/events': { design: d('webhook', []), path: '/api/webhooks/slack/events', json: {}, passes: 401 },
+  'POST /api/webhooks/slack/actions': { design: d('webhook', []), path: '/api/webhooks/slack/actions', json: {}, passes: 401 },
   // Row 94 (P8a F2): the runbook's close, release only. A well-formed id nobody has: 404, nothing written.
   'POST /api/ops/privacy-requests/:id/close': { design: d('open', [], ['release']), path: `/api/ops/privacy-requests/pr_${'0'.repeat(22)}/close`, json: {}, passes: 404 },
   // Row 95 (P8a D): Export everything. A caller the matrix lets in gets the whole export as a 200 download (it changes

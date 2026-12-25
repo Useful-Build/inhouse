@@ -9,6 +9,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
+import { openRequest, said } from './support/approvals.js'
 
 const QUESTION = 'Should I post the Wholesale heads-up in #ops-alerts for every wholesale order, or only for orders over $1,000?'
 const OPTIONS = ['Every wholesale order', 'Only over $1,000']
@@ -71,8 +72,9 @@ test("the person's own words answer it: the composer goes back to normal, and th
   await expect(field(page)).toHaveAttribute('placeholder', 'Message Inhouse')
   await answeredInSteps(page, words)
   await go(page, '#/approvals')
-  await expect(page.locator('main [data-question]')).toHaveCount(1)
-  await expect(page.locator('main').getByText(QUESTION, { exact: true })).toHaveCount(0)
+  const asked = page.locator('[data-section=answer][data-request]')
+  await expect(asked).toHaveCount(1)
+  await expect(asked).not.toContainText(QUESTION)
 })
 
 test('a digit in the field is text; ArrowUp moves into the options, where a digit picks', async ({ page }) => {
@@ -97,8 +99,9 @@ test('Skip leaves it waiting on Approvals; answered there, the chat says so', as
   await expect(field(page)).toHaveAttribute('placeholder', 'Message Inhouse')
   await go(page, '#/approvals')
   const card = page.locator('main [data-question]').filter({ has: page.getByRole('heading', { name: QUESTION, exact: true }) })
+  await openRequest(page, card)
   await card.getByRole('button', { name: OPTIONS[0], exact: true }).click()
-  await expect(card).toContainText(`You answered: ${OPTIONS[0]}`)
+  await expect(said(page)).toContainText(`${QUESTION} You answered: ${OPTIONS[0]}`)
   await go(page, '#/chats/order-tags')
   await answeredInSteps(page, OPTIONS[0])
   await expect(asking(page)).toHaveCount(0)

@@ -8,6 +8,7 @@
 //  6. a skill with no reference files shows an empty "References" heading.
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
+import { routeReady } from './support/clients/mock.js'
 import { expect, test, type Fx, type Theme } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
 
@@ -15,6 +16,10 @@ async function start(page: Page, fx: Fx, hash: string, theme: Theme = 'light') {
   await fx.seed({ theme })
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  // The instructions are read after the page draws (a placeholder stands in), and their formatted view loads its code
+  // lazily (plain text stands in): each arrival grows the card and moves everything under it in the middle of a test.
+  await expect(page.getByRole('article', { name: 'Instructions' })).toBeVisible()
+  await routeReady(page)
 }
 const references = (page: Page) => page.getByRole('group', { name: 'References' })
 const triggers = (page: Page) => references(page).getByRole('button')
@@ -96,7 +101,7 @@ test('the keyboard alone opens, moves between and closes the sections', async ({
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: /Stock alerts/ })).toBeVisible()
   await settleAnimations(page)
-  expect((await triggers(page).nth(2).boundingBox())!.y).toBe(before!.y)
+  await expect.poll(async () => (await triggers(page).nth(2).boundingBox())?.y).toBe(before!.y)
 })
 
 test('a skill with no reference files has no References section', async ({ fx, page }) => {

@@ -3,9 +3,10 @@
 // connection at all.
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { first, stmt } from '../db/sql.ts'
+import { OTHERS_READ } from '../slack/shared.ts'
 
 /**
- * A chat or a job: its owner, while an active person. A routine run (owned by the routine principal): its creator, only
+ * A chat or a job: its owner, while an active person; no one in a task others read (slack/shared.ts). A routine run (owned by the routine principal): its creator, only
  * while the creator still wrote what it runs. That means a team routine, not deleted, the run on the routine's current
  * rev, and the instruction last written by the creator (`instruction_by`). So once another Admin rewrites a person's
  * routine, it runs with no personal connections, theirs or the creator's, until the creator writes it again; a run
@@ -14,7 +15,7 @@ import { first, stmt } from '../db/sql.ts'
  */
 export async function actingMemberFor(db: D1Database, run: { ownerId: string; chatId: string }): Promise<string | null> {
   const person = async (id: string) =>
-    (await first<{ id: string }>(db, stmt("SELECT id FROM members WHERE id = ? AND kind = 'person' AND status = 'active'", id)))?.id ?? null
+    (await first<{ id: string }>(db, stmt(`SELECT id FROM members WHERE id = ? AND kind = 'person' AND status = 'active' AND NOT ${OTHERS_READ}`, id, run.chatId)))?.id ?? null
   if (run.ownerId !== SYSTEM_MEMBER_ID) return person(run.ownerId)
   // By the run's chat, as `askerFor` finds it: a routine's slot owns its chat.
   const r = await first<{ origin: string; creator_id: string; instruction_by: string | null; rev: number; routine_rev: number; deleted_at_ms: number | null; requested_by: string | null }>(db, stmt(

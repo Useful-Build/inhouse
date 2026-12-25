@@ -19,7 +19,7 @@ import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 afterEach(stopRecordingSpans)
 
 const MSG = '/model/v1/messages'
-const small = { model: 'claude-sonnet-5-5', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }
+const small = { model: 'claude-sonnet-5-6', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }
 const call = (h: Harness, body: unknown = small, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}) =>
   handleEgress(egressRequest(MSG, { body, ...init }), h.deps, NO_CAPTURE)
 const json = async (r: Response) => (await r.json()) as { type?: string; error?: { type: string; message: string } }
@@ -132,7 +132,7 @@ describe('the egress.model span (traced)', () => {
     await settle(h)
     expect(span.ended).toBe(true)
     expect(span.attrs).toMatchObject({
-      'gen_ai.request.model': 'claude-sonnet-5-5', 'inhouse.turn_id': GRANT.turnId, 'inhouse.request_id': 'req-w', 'inhouse.outcome': 'tally',
+      'gen_ai.request.model': 'claude-sonnet-5-6', 'inhouse.turn_id': GRANT.turnId, 'inhouse.request_id': 'req-w', 'inhouse.outcome': 'tally',
       'http.response.status_code': 200, 'gen_ai.usage.input_tokens': 1000, 'gen_ai.usage.output_tokens': 500, 'inhouse.cost_micro': 7_000,
     })
     expect(span.statuses).toEqual([])
@@ -196,14 +196,14 @@ describe('the egress.model span (traced)', () => {
 })
 
 describe('a noisy upstream (failure 2)', () => {
-  const noisyHeaders = { 'content-type': 'application/json', 'request-id': 'req_1', 'retry-after': '3', 'anthropic-ratelimit-requests-remaining': '9', 'set-cookie': 'a=b', 'cf-ray': 'ray-internal', 'x-internal-host': '10.1.2.3', server: 'internal' }
+  const noisyHeaders = { 'content-type': 'application/json', 'request-id': 'req_1', 'retry-after': '3', 'anthropic-ratelimit-requests-remaining': '9', 'anthropic-thinking-prefix-mismatch': 'message=1', 'set-cookie': 'a=b', 'cf-ray': 'ray-internal', 'x-internal-host': '10.1.2.3', server: 'internal' }
   it('passes only allowlisted headers and the mapped error shape', async () => {
     const h = await harness()
     h.answer = async () => new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'pod 10.1.2.3 db=prod failed', trace: 'stack...' }, internal: { host: 'x' } }), { status: 500, headers: noisyHeaders })
     const res = await call(h)
     expect(res.status).toBe(500)
     expect([...res.headers].sort()).toEqual([
-      ['anthropic-ratelimit-requests-remaining', '9'], ['content-type', 'application/json'], ['request-id', 'req_1'], ['retry-after', '3'],
+      ['anthropic-ratelimit-requests-remaining', '9'], ['anthropic-thinking-prefix-mismatch', 'message=1'], ['content-type', 'application/json'], ['request-id', 'req_1'], ['retry-after', '3'],
     ])
     expect(await res.json()).toEqual({ type: 'error', error: { type: 'api_error', message: 'The model service failed.' } })
   })
@@ -244,24 +244,24 @@ describe('a noisy upstream (failure 2)', () => {
 })
 
 describe('the worst case and the count (failure 3)', () => {
-  const big = { model: 'claude-sonnet-5-5', max_tokens: 1000, stream: true, metadata: { user_id: 'u' }, system: 's', messages: [{ role: 'user', content: 'x'.repeat(130_000) }], tools: [{ name: 'Bash', input_schema: { type: 'object' } }, { type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] }
+  const big = { model: 'claude-sonnet-5-6', max_tokens: 1000, stream: true, metadata: { user_id: 'u' }, system: 's', messages: [{ role: 'user', content: 'x'.repeat(130_000) }], tools: [{ name: 'Bash', input_schema: { type: 'object' } }, { type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] }
   it('a small body is never counted: its worst case fits the start hold', async () => {
     const h = await harness()
     await call(h)
     expect(h.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages'])
     const len = new TextEncoder().encode('{"messages":[{"role":"user","content":"hi"}]}').length
     // Sonnet: len × $2 + 1,000 × $10 per MTok, rounded up.
-    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: len, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: Math.ceil(len * 2 + 10_000) })
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-6', inputTokens: len, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: Math.ceil(len * 2 + 10_000) })
   })
-  it('a big body counts the projection: its fields only, server tools out; I = ceil(count × 1.1) + 1,000, + 10,000 a search', async () => {
+  it('a big body counts the projection: its fields only, server tools out; I = ceil(count × 1.1) + 1,000, + 25,000 a search', async () => {
     const h = await harness()
     h.settings['t:websearch'] = true
     h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 40_000 }) : Response.json({ usage: {} }))
     await call(h, big)
     expect(h.upstreamCalls.map(c => c.path)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
-    expect(JSON.parse(h.upstreamCalls[0]!.body)).toEqual({ model: 'claude-sonnet-5-5', system: 's', messages: big.messages, tools: [{ name: 'Bash', input_schema: { type: 'object' } }] })
-    // 44,000 + 1,000 + 2 × 10,000 = 65,000 tokens × $2 + 1,000 × $10 per MTok + 2 × $0.01.
-    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 65_000, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 2, fast: false }, micro: 160_000 })
+    expect(JSON.parse(h.upstreamCalls[0]!.body)).toEqual({ model: 'claude-sonnet-5-6', system: 's', messages: big.messages, tools: [{ name: 'Bash', input_schema: { type: 'object' } }] })
+    // max_uses 2 asked, 1 held: 44,000 + 1,000 + 25,000 = 70,000 tokens × $2 + 1,000 × $10 per MTok + $0.01.
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-6', inputTokens: 70_000, maxTokens: 1000, modifiers: { rate: 'input', searchUses: 1, fast: false }, micro: 160_000 })
   })
   it('a 4xx count falls back to the byte bound; a 5xx is 503 and nothing is admitted', async () => {
     const h = await harness()
@@ -281,7 +281,7 @@ describe('the worst case and the count (failure 3)', () => {
   it('a literal 650,001-token input is refused with 400 before any call; 650,000 is admitted', async () => {
     const prefix = '{"messages":[{"role":"user","content":"'
     const suffix = '"}]}'
-    const sized = (total: number) => ({ model: 'claude-sonnet-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'y'.repeat(total - prefix.length - suffix.length) }] })
+    const sized = (total: number) => ({ model: 'claude-sonnet-5-6', max_tokens: 10, messages: [{ role: 'user', content: 'y'.repeat(total - prefix.length - suffix.length) }] })
     const count400 = async (c: { path: string }) => (c.path === '/v1/messages/count_tokens' ? new Response('{}', { status: 400 }) : Response.json({ usage: {} }))
     const over = await harness()
     over.answer = count400
@@ -455,7 +455,8 @@ describe('the gate (failure 6)', () => {
   it('a gate wait past its bound is 503 for that call only', async () => {
     const h = await harness()
     h.rpc.admitAnswer = { busy: true }
-    expect((await call(h)).status).toBe(503)
+    const res = await call(h)
+    expect([res.status, await json(res)]).toMatchObject([503, { error: { details: { error_code: 'budget_wait' } } }])
     expect(h.upstreamCalls).toEqual([])
   })
 
@@ -518,7 +519,7 @@ describe('the model and the counts (failure 7)', () => {
   })
   it('only the grant model and side model; the side model is off when Haiku is', async () => {
     const h = await harness()
-    expect((await call(h, { ...small, model: 'claude-opus-5-5' })).status).toBe(403)
+    expect((await call(h, { ...small, model: 'claude-opus-5-6' })).status).toBe(403)
     expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(200)
     h.settings['tm:haiku:on'] = 'off'
     expect((await call(h, { ...small, model: 'claude-haiku-5-5' })).status).toBe(403)
@@ -528,22 +529,22 @@ describe('the model and the counts (failure 7)', () => {
   // can't run), any other model passes once the grant has a helper model, a switched-off helper model still runs, or a
   // grant without one (no helpers) lets a third model through.
   it("the turn's subagent model passes; any other is refused; a switched-off one is refused model_off", async () => {
-    const h = await harness({}, { ...GRANT, model: 'claude-opus-5-5', subagentModel: 'claude-sonnet-5-5' })
-    expect((await call(h, { ...small, model: 'claude-sonnet-5-5' })).status).toBe(200)
-    expect((await call(h, { ...small, model: 'claude-opus-5-5' })).status).toBe(200)
+    const h = await harness({}, { ...GRANT, model: 'claude-opus-5-6', subagentModel: 'claude-sonnet-5-6' })
+    expect((await call(h, { ...small, model: 'claude-sonnet-5-6' })).status).toBe(200)
+    expect((await call(h, { ...small, model: 'claude-opus-5-6' })).status).toBe(200)
     for (const other of ['claude-fable-5-2', 'claude-sonnet-4-5', 'claude-haiku-5-5x']) {
       const res = await call(h, { ...small, model: other })
       expect(res.status, other).toBe(403)
       expect(await json(res), other).toEqual({ type: 'error', error: { type: 'permission_error', message: 'This turn may not use that model.' } })
     }
     h.settings['tm:sonnet:on'] = 'off'
-    const off = await call(h, { ...small, model: 'claude-sonnet-5-5' })
+    const off = await call(h, { ...small, model: 'claude-sonnet-5-6' })
     expect(off.status).toBe(403)
     expect(await json(off)).toEqual({ type: 'error', error: { type: 'permission_error', message: 'model_off' } })
-    expect(h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as ModelCallWorst).model)).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5'])
+    expect(h.rpc.callsOf('admitModelCall').map(c => (c.args[2] as ModelCallWorst).model)).toEqual(['claude-sonnet-5-6', 'claude-opus-5-6'])
     // No helpers (null, as every turn before M1-P and every routine turn): only the two models of the grant.
-    const g = await harness({}, { ...GRANT, model: 'claude-opus-5-5', subagentModel: null })
-    expect((await call(g, { ...small, model: 'claude-sonnet-5-5' })).status).toBe(403)
+    const g = await harness({}, { ...GRANT, model: 'claude-opus-5-6', subagentModel: null })
+    expect((await call(g, { ...small, model: 'claude-sonnet-5-6' })).status).toBe(403)
     expect((await call(g, { ...small, model: 'claude-haiku-5-5' })).status).toBe(200)
   })
   it("the CLI's own count_tokens pass unpriced, 50 per turn, then 400", async () => {
@@ -583,7 +584,7 @@ describe('the test build hook', () => {
     expect(scenarioOf({ model: 'm', messages: [{ role: 'user', content: 'please scenario:write-output now' }] })).toBe('write-output')
     expect(scenarioOf({ model: 'm', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })).toBe('hello')
     const up = scriptedUpstream()
-    const body = JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 10, tools: [{ name: 'Bash' }], messages: [{ role: 'user', content: 'hi' }] })
+    const body = JSON.stringify({ model: 'claude-sonnet-5-6', max_tokens: 10, tools: [{ name: 'Bash' }], messages: [{ role: 'user', content: 'hi' }] })
     const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })
     expect(((await res.json()) as { content: unknown }).content).toEqual([{ type: 'text', text: 'Hello from the scripted model.' }])
     expect((await up('/v1/messages/count_tokens', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })).status).toBe(400)
@@ -600,7 +601,7 @@ describe('the test build hook', () => {
     const result = (id: string) => ({ role: 'user' as const, content: [{ type: 'tool_result', tool_use_id: id, content: 'not yet', is_error: true }] })
     const said = (text: string) => ({ role: 'assistant' as const, content: [{ type: 'text', text }] })
     const send = async (messages: unknown[]) => {
-      const body = JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 10, tools: [{ name: 'Bash' }, { name: 'mcp__inhouse__question_ask' }], messages })
+      const body = JSON.stringify({ model: 'claude-sonnet-5-6', max_tokens: 10, tools: [{ name: 'Bash' }, { name: 'mcp__inhouse__question_ask' }], messages })
       const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })
       return { status: res.status, content: ((await res.json()) as { content?: unknown }).content }
     }
@@ -653,7 +654,7 @@ describe('the scripted model\'s routes for turns with no marker', () => {
 })
 
 
-// `max_tokens` clamped to the room the BrandAgent gives a lone call. Sonnet 5.5, 9,000 counted tokens:
+// `max_tokens` clamped to the room the BrandAgent gives a lone call. Sonnet 5.6, 9,000 counted tokens:
 // I = ceil(9,000 × 1.1) + 1,000 = 10,900 × $2 per MTok = $0.0218; output $10 per MTok. Fails if the body sent asks for
 // more output than the admitted worst case prices (a hold under the call's real worst case), if a call that fits asks
 // for room, or if a call is clamped under 2,048 tokens.
@@ -670,7 +671,7 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     // Unclamped: $0.0218 + 32,000 × $10 per MTok = $0.3418, what the room was asked about.
     expect(h.rpc.callsOf('modelRoom').map(c => c.args)).toEqual([['t_turn1', 341_800]])
     // ($0.12 − $0.0218) / $10 per MTok = 9,820 tokens: $0.0218 + $0.0982 = $0.12.
-    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-5', inputTokens: 10_900, maxTokens: 9_820, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: 120_000 })
+    expect(h.rpc.callsOf('admitModelCall')[0]!.args[2]).toEqual({ model: 'claude-sonnet-5-6', inputTokens: 10_900, maxTokens: 9_820, modifiers: { rate: 'input', searchUses: 0, fast: false }, micro: 120_000 })
     expect(sentMax(h)).toBe(9_820)
   })
 
@@ -761,8 +762,8 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     h.rpc.modelRoomAnswer = 120_000
     expect((await call(h, { ...wide, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }] })).status).toBe(200)
     expect(h.rpc.callsOf('modelRoom')).toEqual([])
-    // 20,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
-    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 371_800 })
+    // 10,900 + 25,000 = 35,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
+    expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 401_800 })
     expect(sentMax(h)).toBe(32_000)
   })
 })

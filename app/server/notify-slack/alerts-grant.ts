@@ -11,6 +11,9 @@
 // It takes the ceiling's `lowered_rev`, the current policy and the account's generation, so a later change to any of
 // them makes it cover nothing, like every grant. A re-save that doesn't move the mark never makes one: a grant an admin
 // removed in Permissions stays removed until the channel is marked again.
+// The morning summary's channel works the same way, with a grant of its own: it is tied to the store check's routine and
+// a digest only the summary's own call carries (`SUMMARY_ROUTINE`), so the agent can't post under it, and each mark's
+// grant comes and goes without touching the other's.
 import type { NotifyPosting } from '../../shared/contract/notify-slack.ts'
 import { auditInsert } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
@@ -18,10 +21,12 @@ import type { At } from '../db/members.ts'
 import { first, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
 import { grantDefaults } from '../outbox/operations/index.ts'
-import { liveGrant, newPermissionId } from '../permissions/grants.ts'
+import { instructionShaOf, liveGrant, newPermissionId } from '../permissions/grants.ts'
 import type { Exists } from '../permissions/grants.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { scopeKeyOf } from '../permissions/resolve.ts'
+import type { RoutineRef } from '../permissions/types.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
 
 const OPERATION = 'slack.channel.post' as const
 const COLUMNS = 'INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)'
@@ -37,6 +42,17 @@ export const ALERTS_PER_DAY = grantDefaults(OPERATION).perDay
 /** Its largest single call, the operation's default (one post). */
 const ALERTS_UNITS_MAX = grantDefaults(OPERATION).unitsMax
 
+/**
+ * What the summary's grant and its posts name as their routine: the store check, whose end sends it. The digest is of
+ * these fixed words, not of the routine's instruction, so a run of the check never matches the grant.
+ */
+export const summaryRoutine = async (): Promise<RoutineRef> => ({ id: MORNING_CHECK_ROUTINE, instructionSha: await instructionShaOf('the morning summary, once a day') })
+
+/** What a mark's grant is for: every post of the agent's to the channel (alerts), or the summary's one a day. */
+export interface MarkGrant { routine: RoutineRef | null; perDay: number }
+export const ALERTS_GRANT: MarkGrant = { routine: null, perDay: ALERTS_PER_DAY }
+export const summaryGrant = async (): Promise<MarkGrant> => ({ routine: await summaryRoutine(), perDay: 1 })
+
 /** The Slack account connected now (no disconnect after the connect), as SQL on `connector_accounts` aliased `ca`. */
 const CONNECTED = 'ca.account_id = ? AND ca.connected_at_ms IS NOT NULL AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)'
 
@@ -44,14 +60,14 @@ const CONNECTED = 'ca.account_id = ? AND ca.connected_at_ms IS NOT NULL AND (ca.
  * Revokes every unrevoked brand grant to post to `channelId` that `extraWhere` narrows, stamped, with one
  * `permission.revoked` line per grant this statement revoked (built in SQL from the revoked rows, as grants.ts does).
  */
-function revokeBrand(channelId: string, extraWhere: string, extraParams: readonly (string | number)[], reason: 'removed' | 'superseded', at: At, when: Exists): Stmt[] {
+function revokeBrand(channelId: string, routineId: string | null, extraWhere: string, extraParams: readonly (string | number)[], reason: 'removed' | 'superseded', at: At, when: Exists): Stmt[] {
   const stamp = writeStamp(at.requestId)
   return [
     stmt(
       `UPDATE permission_grants SET revoked_at_ms = ?, revoked_by = ?, revoke_reason = ?, rev = rev + 1, stamp = ?
-       WHERE revoked_at_ms IS NULL AND holder = 'brand' AND operation = ? AND json_extract(scope_json, '$.channelId') = ?
+       WHERE revoked_at_ms IS NULL AND holder = 'brand' AND operation = ? AND json_extract(scope_json, '$.channelId') = ? AND routine_id IS ?
          ${extraWhere} AND EXISTS (${when.sql})`,
-      at.nowMs, at.actorId, reason, stamp, OPERATION, channelId, ...extraParams, ...when.params,
+      at.nowMs, at.actorId, reason, stamp, OPERATION, channelId, routineId, ...extraParams, ...when.params,
     ),
     stmt(
       `${COLUMNS} SELECT ?, ?, 'permission.revoked', 'permission', id,
@@ -68,7 +84,8 @@ function revokeBrand(channelId: string, extraWhere: string, extraParams: readonl
  * (another ceiling revision, policy, account or account generation) is first revoked as `superseded` under the same
  * conditions, so it doesn't hold the live index's slot.
  */
-export function alertsGrantStmts(channelId: string, marked: Exists, at: At, slack: string): Stmt[] {
+export function markGrantStmts(channelId: string, grant: MarkGrant, marked: Exists, at: At, slack: string): Stmt[] {
+  const { routine, perDay } = grant
   const id = newPermissionId()
   const stamp = writeStamp(at.requestId)
   const { scope, scopeKey } = channelScope(channelId)
@@ -79,24 +96,24 @@ export function alertsGrantStmts(channelId: string, marked: Exists, at: At, slac
     params: [OPERATION, slack, at.actorId, ...marked.params],
   }
   return [
-    ...revokeBrand(channelId, `AND (policy_rev <> ?
+    ...revokeBrand(channelId, routine?.id ?? null, `AND (policy_rev <> ?
         OR ceiling_rev IS NOT (SELECT lowered_rev FROM permission_ceiling WHERE operation = permission_grants.operation)
         OR account_gen IS NOT (SELECT connected_at_ms FROM connector_accounts WHERE account_id = permission_grants.account_id))`,
     [POLICY_REV], 'superseded', at, eligible),
     stmt(
       `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day,
-         units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, stamp)
-       SELECT ?, 'brand', NULL, ca.account_id, ca.connected_at_ms, ?, ?, ?, ?, ?, ?, ?, 'admin', c.lowered_rev, NULL, ?, ?
+         units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, stamp, routine_id, instruction_sha)
+       SELECT ?, 'brand', NULL, ca.account_id, ca.connected_at_ms, ?, ?, ?, ?, ?, ?, ?, 'admin', c.lowered_rev, NULL, ?, ?, ?, ?
        FROM permission_ceiling c, connector_accounts ca
        WHERE c.operation = ? AND c.enabled = 1 AND ${CONNECTED}
          AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active' AND m.role = 'admin')
          AND EXISTS (${marked.sql})
        ON CONFLICT DO NOTHING`,
-      id, OPERATION, JSON.stringify(scope), scopeKey, ALERTS_PER_DAY, ALERTS_UNITS_MAX, POLICY_REV, at.actorId, at.nowMs, stamp,
+      id, OPERATION, JSON.stringify(scope), scopeKey, perDay, ALERTS_UNITS_MAX, POLICY_REV, at.actorId, at.nowMs, stamp, routine?.id ?? null, routine?.instructionSha ?? null,
       OPERATION, slack, at.actorId, ...marked.params,
     ),
     lineWhereStamped(id, stamp, at, {
-      action: 'permission.granted', permissionId: id, operation: OPERATION, accountId: slack, scopeKey, holder: 'brand', perDay: ALERTS_PER_DAY,
+      action: 'permission.granted', permissionId: id, operation: OPERATION, accountId: slack, scopeKey, holder: 'brand', perDay, ...(routine ? { routineId: routine.id } : {}),
     }),
   ]
 }
@@ -111,7 +128,7 @@ function lineWhereStamped(id: string, stamp: string, at: At, args: Extract<Param
 }
 
 /** The mark moved off `channelId`: its brand grant ends (`removed`), only where `when` holds (this write changed that row). */
-export const unmarkGrantStmts = (channelId: string, at: At, when: Exists): Stmt[] => revokeBrand(channelId, '', [], 'removed', at, when)
+export const unmarkGrantStmts = (channelId: string, grant: MarkGrant, at: At, when: Exists): Stmt[] => revokeBrand(channelId, grant.routine?.id ?? null, '', [], 'removed', at, when)
 
 /**
  * Whether posting is switched on in the ceiling now and, while it is, the daily limit an admin's
@@ -136,4 +153,10 @@ export async function alertsGrantOf(db: D1Database, channel: { channelId: string
   const c = await first<{ per_day_max: number }>(db, stmt('SELECT per_day_max FROM permission_ceiling WHERE operation = ? AND enabled = 1', OPERATION))
   if (!c) return null
   return { id: g.id, scope: `#${channel.name}`, perDay: Math.min(g.per_day, c.per_day_max) }
+}
+
+/** The summary's live grant for this channel (`alertsGrantOf`'s rules), with who gave it; null: it may not post there now. */
+export const summaryGrantOf = async (db: D1Database, channelId: string): Promise<{ grantedBy: string } | null> => {
+  const g = await liveGrant(db, { holder: 'brand', accountId: null, operation: OPERATION, scopeKey: channelScope(channelId).scopeKey, routineId: MORNING_CHECK_ROUTINE })
+  return g && { grantedBy: g.granted_by }
 }

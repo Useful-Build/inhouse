@@ -202,12 +202,14 @@ describe('orders_search returns exactly the asked window', () => {
       name: `#${n}`,
       processedAt: at,
       cancelledAt: null,
+      test: false,
       displayFinancialStatus: 'PAID',
       displayFulfillmentStatus: 'FULFILLED',
       returnStatus: 'NO_RETURN',
       currentTotalPriceSet: usd('1.00'),
       totalRefundedSet: usd('0.00'),
       currentSubtotalLineItemsQuantity: 0,
+      fulfillments: [],
       lineItems: { nodes: [], pageInfo: { hasNextPage: false } },
     })
     const data = {

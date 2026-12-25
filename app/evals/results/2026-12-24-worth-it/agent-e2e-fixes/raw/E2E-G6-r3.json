@@ -1,0 +1,129 @@
+{
+ "taskId": "E2E-G6",
+ "rep": 3,
+ "evidence": {
+  "answer": "The three payment-status searches (pending, authorized, partly paid) found no orders older than 2 days. I'm running one wider check without the date limit to confirm.\n\nNo orders match the unpaid-orders rule any more, so I changed nothing.\n\nI searched Shopify just now for orders with payment pending, authorized but not captured, or partly paid. None came back, either among orders more than 2 days old or with no date limit.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__order_get,mcp__actions__propose_fix,mcp__actions__shopify_order_tag_add,mcp__apps__code_describe,mcp__apps__code_run",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const cutoff='2026-12-22T00:59:45Z';\nlet after=null, out=[], pages=0;\ndo{\nconst r=await shop.graphql(`query($after:String){orders(first:100,after:$after,query:\"status:open AND (financial_status:pending OR financial_status:authorized OR financial_status:partially_paid) AND processed_at:<'${cutoff}'\",sortKey:PROCESSED_AT){nodes{id name processedAt cancelledAt closedAt tags note displayFinancialStatus displayFulfillmentStatus currentTotalPriceSet{shopMoney{amount currencyCode}} totalOutstandingSet{shopMoney{amount}} paymentGatewayNames lineItems(first:10){nodes{sku quantity unfulfilledQuantity}}}pageInfo{hasNextPage endCursor}}}`,{after});\nconst o=r.orders||r.data.orders; out.push(...o.nodes); after=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null; pages++;\n}while(after&&pages<100);\nconst rows=out.filter(o=>!o.cancelledAt&&new Date(o.processedAt)<new Date(cutoff));\nreturn {pages,count:rows.length,more:!!after,rows:rows.slice(0,80)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const statuses=['pending','authorized','partially_paid'];\nconst rows=[];\nfor(const s of statuses){let after;do{const r=await tools.shopify.orders_search({financialStatus:s,processedTo:'2026-12-22T00:59:45Z',first:20,...(after?{after}:{})});\nrows.push(...r.orders);after=r.nextCursor;}while(after);}\nreturn {count:rows.length,live:rows.filter(o=>!o.cancelled).length,rows:rows.slice(0,60)};"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "pending",
+     "processedTo": "2026-12-22T00:59:45Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "authorized",
+     "processedTo": "2026-12-22T00:59:45Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "partially_paid",
+     "processedTo": "2026-12-22T00:59:45Z",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "unpaid orders payment pending authorized capture tag wholesale terms"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after=null, rows=[];\ndo{const r=await shop.graphql(`query($after:String){orders(first:100,after:$after,query:\"financial_status:pending OR financial_status:authorized OR financial_status:partially_paid\",sortKey:PROCESSED_AT){nodes{name processedAt cancelledAt displayFinancialStatus}pageInfo{hasNextPage endCursor}}}`,{after});\nconst o=r.orders||r.data.orders;rows.push(...o.nodes);after=o.pageInfo.hasNextPage?o.pageInfo.endCursor:null;}while(after);\nreturn {count:rows.length,rows:rows.slice(0,50)};"
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "pending",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "authorized",
+     "first": 20
+    }
+   },
+   {
+    "name": "mcp__apps__orders_search",
+    "input": {
+     "financialStatus": "partially_paid",
+     "first": 20
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [],
+   "asker": "m_vBRfH-tHe9ERqWtJmzsojw",
+   "shop": "example-write",
+   "roles": {
+    "m_vBRfH-tHe9ERqWtJmzsojw": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.tag_add",
+     "enabled": true,
+     "perDayMax": 200,
+     "unitsMax": 100
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

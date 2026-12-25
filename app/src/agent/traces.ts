@@ -7,7 +7,7 @@ import { moneyIn } from './data'
 import type { Trace, TraceStep, TraceStepKind } from './types'
 
 const tracesJson = keepTimesTogether(tracesRaw)
-type RawStep = { label: string; kind: string; startSeconds: number; endSeconds: number; depth: number; detail: string; outcome?: string; errorText?: string }
+type RawStep = { label: string; kind: string; startSeconds: number; endSeconds: number; depth: number; detail: string; outcome?: string; errorText?: string; ran?: boolean }
 type RawTrace = { title: string; durationSeconds: number; cost: unknown; tokens: string; steps: RawStep[] }
 const msOfSeconds = (s: number) => Math.round(s * 1000)
 const rawTraces = tracesJson.traces as Record<string, RawTrace>
@@ -20,6 +20,7 @@ const toStep = (id: string) => (s: RawStep): TraceStep => {
     label: s.label, kind: s.kind as TraceStepKind, startMs: msOfSeconds(s.startSeconds), endMs: msOfSeconds(s.endSeconds), depth: s.depth, detail: s.detail,
     ...(s.outcome !== undefined ? { outcome: s.outcome } : {}),
     ...(s.errorText !== undefined ? { errorText: s.errorText } : {}),
+    ...(s.ran === true ? { ran: true as const } : {}),
   }
 }
 /** The recorded traces, checked once at load: the first step is the whole run, so the time an answer shows is its trace's. */

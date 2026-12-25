@@ -1,6 +1,7 @@
-// Static assets are served before the Worker runs, except /api/*: `assets.run_worker_first` sends every request to
-// /api/*, navigations included, to the Worker.
+// The demo's Worker. Static assets are served before it runs, so it gets two things: every request to /api/*
+// (`assets.run_worker_first`, navigations included) and every path no asset has (`not_found_handling: none`).
 import headersFile from '../public/_headers?raw'
+import { answerMissing } from '../shared/missing-path.ts'
 import { parseHeaders, respond } from '../shared/security-headers.ts'
 import { clientError } from './client-error.ts'
 
@@ -8,9 +9,9 @@ import { clientError } from './client-error.ts'
 const SECURITY_HEADERS = parseHeaders(headersFile)
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const { pathname } = new URL(request.url)
     if (pathname === '/api/client-error') return clientError(request, SECURITY_HEADERS)
-    return respond(SECURITY_HEADERS, 404)
+    return pathname.startsWith('/api/') ? respond(SECURITY_HEADERS, 404) : answerMissing(request, env.ASSETS, SECURITY_HEADERS)
   },
 } satisfies ExportedHandler<Env>

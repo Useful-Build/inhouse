@@ -62,6 +62,8 @@ describe('check-app-rules rule 5 fails on each probe', () => {
     ['clock-perf', 'server/probe.test.ts:2  const t0 = performance.now()'],
     ['clock-date-elapsed', 'src/probe.test.ts:4  return Date.now() - started < 1000'],
     ['clock-testing-helper', 'shared/testing/timer.ts:1  export const now = () => performance.now()'],
+    ['clock-evals', 'evals/probe.test.ts:4  const t0 = performance.now()'],
+    ['clock-two-reads', 'runner/probe.test.ts:5  return ended - began < 1000'],
   ]
   for (const [probe, mentions] of FAILS) {
     it(probe, () => {

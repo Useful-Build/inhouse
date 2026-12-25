@@ -26,6 +26,9 @@ const minBalance = (micro: number) => START_HOLD_MICRO + Math.ceil(Math.max(0, m
 const worst = (price: Price, input: number, maxTokens: number, searches: number) =>
   priceWorst(price, STANDARD, { inputTokens: input + searches * SEARCH_INPUT_ALLOWANCE, rate: 'cacheWrite5m', maxTokens, searchUses: searches })
 
+/** The names two entries had when this was measured; their prices are the same today. */
+const MEASURED_AS: Readonly<Record<string, string>> = { opus: 'Opus 5.5', sonnet: 'Sonnet 5.5' }
+
 const models = CATALOG.map(m => {
   const price = m.price as Price
   const perContext = CONTEXTS.map(input => {
@@ -38,7 +41,7 @@ const models = CATALOG.map(m => {
       call: usd(call),
       // The same call at the clamp's 2,048-token floor.
       callAtFloor: usd(floor),
-      // The same call with web search on (5 uses: 50,000 more input tokens and $0.05 of fees). Never clamped.
+      // The same call with web search on (`MAX_SEARCH_USES` uses at `SEARCH_INPUT_ALLOWANCE` each, plus their fees). Never clamped.
       callWithSearch: usd(withSearch),
       outputShare: usd(call - worst(price, input, 0, 0)),
       // Four calls in flight at once (the gate's per-turn cap: helpers on this model).
@@ -53,7 +56,7 @@ const models = CATALOG.map(m => {
       maxTokensAt60Cents: call <= 600_000 ? MAX_OUTPUT_TOKENS : clampMaxTokens(price, STANDARD, { inputTokens: input, rate: 'cacheWrite5m', searchUses: 0 }, MAX_OUTPUT_TOKENS, MIN_CLAMPED_OUTPUT_TOKENS, 600_000),
     }
   })
-  return { label: m.label, name: m.name, perContext }
+  return { label: m.label, name: MEASURED_AS[m.id] ?? m.name, perContext }
 })
 
 // Real turns: the capability run's 30 repeats (route 42 cost per repeat).

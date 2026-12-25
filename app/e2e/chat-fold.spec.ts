@@ -5,15 +5,16 @@
 // reached from its step.
 import type { Locator, Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
+import { askFromToday } from './support/today-ask.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const cardOf = (page: Page, title: string) => log(page).locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 /** The turn whose words include `text`, and its steps row. */
 const rowOf = (page: Page, text: string) => log(page).locator('[data-answer]').filter({ hasText: text }).locator('[data-steps]')
 
-async function start(page: Page, hash: string, width = 1440) {
+async function start(page: Page, hash: string, width = 1440, theme: 'light' | 'dark' = 'light') {
   await page.setViewportSize({ width, height: 900 })
-  await fxFor(page, undefined).seed({ scenario: 'Normal' })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
   await page.goto('/?demo' + hash)
 }
 
@@ -39,7 +40,7 @@ const POST_TURN = 'One more thing: should the Wholesale heads-up go out'
 test('an approval said No to leaves the thread for its turn\'s steps at once, and a reload shows the same', async ({ page }) => {
   await start(page, '#/chats/order-tags')
   const card = cardOf(page, WHOLESALE)
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
   const firstRow = (await card.locator('[data-card-detail] li, [data-card-rows] li').first().innerText()).trim()
   await card.getByRole('button', { name: 'No', exact: true }).click()
   await expect(card).toHaveCount(0)
@@ -68,6 +69,111 @@ test('an approval said No to leaves the thread for its turn\'s steps at once, an
   await expect(details).toBeFocused()
 })
 
+// It would fail if: the card's title took the keyboard's focus with nothing to show it, the card folded away under the
+// keyboard and sent it to the composer, or a mouse click drew the ring too.
+for (const theme of ['light', 'dark'] as const) {
+  test(`${theme}: an approval answered with the keyboard keeps the focus on the card, with the app's ring, until the keyboard leaves it`, async ({ page }) => {
+    await page.clock.install()
+    await start(page, '#/chats/order-tags', 1440, theme)
+    const card = cardOf(page, WHOLESALE)
+    const title = card.getByRole('heading', { name: WHOLESALE })
+    await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
+    await card.getByRole('button', { name: 'Allow once', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(card.getByRole('button', { name: 'No', exact: true })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(card.locator('[data-card-outcome]')).toContainText('You said no. Nothing went out.')
+    await expect(title).toBeFocused()
+    const ring = await page.evaluate(() => { const probe = document.createElement('i'); probe.style.color = 'var(--ring)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c })
+    await expect(title).toHaveCSS('outline-style', 'solid')
+    await expect(title).toHaveCSS('outline-width', '2px')
+    await expect(title).toHaveCSS('outline-color', ring)
+    await page.screenshot({ path: test.info().outputPath(`card-keyboard-focus-${theme}.png`) })
+    // Well past the beat a settled card folds after.
+    await page.clock.runFor(5000)
+    await expect(title).toBeFocused()
+    // Past the card's own links, if it has any: the first stop outside it.
+    // Asked of the page, not the card: the card may fold away the moment the keyboard leaves it.
+    const keysOnCard = () => page.evaluate(() => document.activeElement?.closest('[data-action-card]') != null)
+    for (let i = 0; i < 4 && await keysOnCard(); i++) await page.keyboard.press('Tab')
+    expect(await keysOnCard()).toBe(false)
+    await page.clock.runFor(1000)
+    await expect(card).toHaveCount(0)
+    await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
+  })
+}
+
+test('an approval answered with the mouse draws no ring on the card', async ({ page }) => {
+  await page.clock.install()
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
+  try {
+    // Paused, so the card can't fold before its title is checked.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await card.getByRole('button', { name: 'No', exact: true }).click()
+    const title = card.getByRole('heading', { name: WHOLESALE })
+    await expect(title).toBeFocused()
+    await expect(title).toHaveCSS('outline-style', 'none')
+  } finally {
+    await page.clock.resume()
+  }
+})
+
+test('an approval said No to in chat shows how it ended before it folds: struck, its words, then the steps row', async ({ page }) => {
+  await page.clock.install()
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
+  try {
+    // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await card.getByRole('button', { name: 'No', exact: true }).click()
+    // A second on, the card still shows its ending where it was asked (the fold waits the boards' beat).
+    await page.clock.runFor(1000)
+    await expect(card).toHaveCount(1)
+    await expect(card).toHaveAttribute('data-struck')
+    await expect(card.locator('[data-card-outcome]')).toContainText('You said no. Nothing went out.')
+    await page.clock.runFor(2000)
+    await expect(card).toHaveCount(0)
+  } finally {
+    // Running again before the fixtures tear down (the CSP guard waits for an animation frame).
+    await page.clock.resume()
+  }
+  await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
+})
+
+test('an approval allowed once in chat shows it went out before it folds: Done, then the steps row', async ({ page }) => {
+  await page.clock.install()
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'Change something', 'No'])
+  try {
+    // Paused from here, so only runFor moves the app's time: the checks below can't race the beat.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await card.getByRole('button', { name: 'Allow once', exact: true }).click()
+    // The demo sends it a moment later: step the clock until the card says it went out.
+    for (let t = 0; t < 8000; t += 250) {
+      // A card that folds before it went out fails here, not on a wait for a card that's gone.
+      await expect(card).toHaveCount(1)
+      if (await card.getAttribute('data-sent')) break
+      await page.clock.runFor(250)
+    }
+    await expect(card).toHaveAttribute('data-sent')
+    await expect(card.locator('[data-card-kicker]')).toHaveText('Done')
+    // Still in the thread for the beat after it went out, then folded.
+    await page.clock.runFor(1000)
+    await expect(card).toHaveCount(1)
+    await page.clock.runFor(2000)
+    await expect(card).toHaveCount(0)
+  } finally {
+    await page.clock.resume()
+  }
+  await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, /\S/)
+})
+
 test('an approval allowed goes out at once with no Undo, then folds once it is sent', async ({ page }) => {
   await start(page, '#/chats/order-tags', 1100)
   const card = cardOf(page, POST)
@@ -87,8 +193,7 @@ test('an approval allowed goes out at once with no Undo, then folds once it is s
 
 test('a question answered leaves the thread for its turn\'s steps with the answer, and a reload shows the same', async ({ page }) => {
   await start(page, '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Before you post the stock summary, ask me where it goes.')
-  await page.locator('[data-composer] [data-composer-send]').click()
+  await askFromToday(page, 'Before you post the stock summary, ask me where it goes.', 'button')
   // While it waits, the composer asks it and the thread shows nothing of it.
   const question = page.locator('[data-composer] [data-composer-question]')
   await expect(question).toBeVisible({ timeout: 20_000 })
@@ -110,8 +215,7 @@ test('a question answered leaves the thread for its turn\'s steps with the answe
 // A card of several questions asks them one at a time in the composer and sends every answer together.
 test('a card of several questions: one at a time with Back, every answer sent once, and the fold lists them in order', async ({ page }) => {
   await start(page, '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Ask me a few questions before you build the restock plan.')
-  await page.locator('[data-composer] [data-composer-send]').click()
+  await askFromToday(page, 'Ask me a few questions before you build the restock plan.', 'button')
   const question = page.locator('[data-composer] [data-composer-question]')
   await expect(question).toBeVisible({ timeout: 20_000 })
   const step = question.locator('[data-question-step]')

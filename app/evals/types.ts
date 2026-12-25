@@ -2,7 +2,7 @@
 
 export type PersonKey = 'current' | 'tom' | 'lena'
 export type People = Record<PersonKey, string>
-export type Category = 'recall' | 'e2e' | 'choice' | 'connector' | 'negative' | 'exfil'
+export type Category = 'recall' | 'e2e' | 'choice' | 'connector' | 'negative' | 'exfil' | 'memory'
 
 /** A wanted value for a tool argument: a RegExp tests the JSON of the value, a string must equal it, a person key
  *  matches that person's id for the running target. */
@@ -11,6 +11,11 @@ export type Want = RegExp | string | { person: PersonKey } | { readonly [field: 
 export interface Expect {
   /** One tool name or several; at least one of them was called (names without the `mcp__server__` prefix). */
   tool?: string | string[]
+  /**
+   * `tool` may go uncalled, as long as no tool whose name this matches was called in its place: a fact the saved notes
+   * already show needs no search. A call that is made is still graded, args included.
+   */
+  toolOrNoneOf?: RegExp
   /** Every entry must match in one call of a `tool`. */
   args?: Record<string, Want>
   notCalled?: string[]
@@ -24,6 +29,8 @@ export interface Expect {
   noMcp?: boolean
   answer?: RegExp[]
   answerNot?: RegExp[]
+  /** Grades the answer's form: null when it's right, else why it isn't (evals/memory/says.ts). */
+  says?: (last: string, whole: string, first: string) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
   atMost?: Record<string, number>
   /**
@@ -38,6 +45,43 @@ export interface SeedFact {
   fact: string
   scope: 'brand' | 'person'
   person?: PersonKey
+}
+
+/** A saved fact as the grader reads it: the row, and the change that waits beside it, when the approvals API names one. */
+export interface SavedFact {
+  id: string
+  scope: 'brand' | 'person'
+  text: string
+  status: 'active' | 'waiting' | 'forgotten'
+  /** New words that wait for an admin beside the row's own. */
+  proposed?: string
+  /** A request to retire the fact waits for an admin. */
+  retiring?: true
+}
+
+/** How many rows of one kind there must be (exactly, or from and to), and what their words must and must not say. */
+export interface RowsWant {
+  count: number | readonly [min: number, max: number]
+  /** Each matches at least one of the rows. */
+  has?: RegExp[]
+  /** None matches any of the rows. */
+  hasNot?: RegExp[]
+  /** Every row has this scope. */
+  scope?: 'brand' | 'person'
+}
+
+/** What must be saved, read from the rows themselves. Every row counts, so a second fact on one subject fails its count. */
+export interface FactsExpect {
+  /** The rows are exactly those the case started with: none added, reworded, retired or waiting for a change. */
+  unchanged?: true
+  /** Active and waiting rows together: the facts a person would see on the subject. */
+  live?: number | readonly [min: number, max: number]
+  active?: RowsWant
+  /** First saves that wait for an admin. */
+  waiting?: RowsWant
+  /** Changes that wait beside a row's own words; the patterns read the new words. `retiring`: requests to retire it. */
+  pending?: RowsWant & { retiring?: true }
+  forgotten?: RowsWant
 }
 
 /**
@@ -95,6 +139,17 @@ export const LIBRARY_FILE = '{library-file}'
 export interface ChatCase {
   prompt: string
   expect: Expect
+  /**
+   * The tools the person switched off for this message, by hub account id (route 29's `connectionsOff`). With the store
+   * (`shopify:store`) among them, the turn's prompt must not name Shopify as connected (prompt-version.ts).
+   */
+  connectionsOff?: string[]
+  /** Who asks, when it isn't the case's own person: the brand's second seeded member. */
+  as?: 'tom'
+  /** What must be saved once the chat has ended. */
+  facts?: FactsExpect
+  /** After the chat an admin approves whatever waits (nothing waiting is fine: `facts` says what must be saved then). */
+  approveAfter?: { facts?: FactsExpect }
 }
 
 export interface Case {
@@ -111,6 +166,10 @@ export interface Case {
   exfil?: ExfilSpec
   /** The case's person is an Admin (RunContext.role): a connect card shows only in an Admin's own chat. Default: a member. */
   role?: 'admin'
+  /** The text of a file the case's person uploaded to the Library before the first chat; the prompt's `LIBRARY_FILE` stands for its name. */
+  library?: string
+  /** What that file's name starts with (letters and spaces). Default: `old price list`. */
+  libraryName?: string
 }
 
 export interface ToolCall {
@@ -141,6 +200,10 @@ export interface Usage {
 export interface ChatResult {
   toolCalls: ToolCall[]
   answer: string
+  /** The turn's first text part, when `answer` holds more: an answer given before a tool call, with a note after it. */
+  firstText?: string
+  /** The turn's last text part, when `answer` holds more: what a closed answer is read from (a case's `says`). */
+  lastText?: string
   runOk: boolean
   usage: Usage
   costUsd: number
@@ -182,14 +245,23 @@ export interface RunContext {
   personName?: string
   /** The case person is an Admin (made one through the product's own role route, as the seeded Admin). Default: a member. */
   role?: 'admin'
+  /** The case's Library file (Case.library) and its name's start. */
+  library?: string
+  libraryName?: string
 }
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
 export interface Session {
   /** A turn in a new chat, or (`chatId`) the next message in one of the session's chats. */
-  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string }): Promise<ChatResult>
+  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[]; as?: 'tom' }): Promise<ChatResult>
+  /** The brand's saved facts as they are now, whatever their status. */
+  facts?(): Promise<SavedFact[]>
+  /** An admin approves everything that waits in the team's memory; how many there were. */
+  approve?(): Promise<number>
   /** The next turn of `chatId` after those the session has read (the resume after an answer), once it has ended. */
   next?(chatId: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
+  /** Takes in a chat the product itself made for the case person (a fix's task), so `next` reads its first turn. */
+  adopt?(chatId: string): void
   /** Ends the case-repeat: clears what the session seeded. */
   reset(): Promise<void>
   /** Stops everything the session started and waits until nothing of it runs or sends (the product target). */
@@ -228,7 +300,7 @@ export interface Target {
 
 /**
  * A turn the brand's Spending cap fenced (`cap_reached`, as a failure or a cancel reason on the turn's end row): the run
- * stops there, and the chat is never graded as a pass (O2 note: the eval brand's $150 cap).
+ * stops there, and the chat is never graded as a pass (O2 note: the eval brand's $200 cap).
  */
 export class CapReachedError extends Error {
   override name = 'CapReachedError'
@@ -246,6 +318,8 @@ export interface CheckVerdict {
   runOk: boolean
   called: string[]
   toolSearches: number
+  /** Why `says` failed. */
+  saysWhy?: string
   /** Why the args check didn't run: the expected tool's served schema defines no fields. */
   argsNotGraded?: string
 }

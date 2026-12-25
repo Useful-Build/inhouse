@@ -30,11 +30,11 @@ export function noteRequestId(id: string | null): void {
 export const API_WORDS = [
   'about', 'actions', 'active', 'activity', 'alarm', 'answer', 'api', 'approved', 'aside', 'attachments', 'audit', 'available', 'brand',
   'callback', 'cancel', 'ceiling', 'channels', 'chats', 'check', 'client-error', 'close', 'connect', 'connections', 'credential',
-  'data-access', 'delete', 'detect', 'dictation', 'disconnect', 'download', 'draft', 'drain', 'enabled', 'export', 'export.csv', 'files',
-  'forgotten', 'health', 'icon', 'interrupt', 'invites', 'items', 'job', 'jobs', 'library', 'me', 'members', 'memory', 'models',
-  'notifications', 'notify', 'opened', 'ops', 'pause', 'paused', 'permissions', 'personal', 'photo', 'pin', 'preview', 'privacy-requests',
-  'questions', 'read', 'remove', 'reset', 'resolve', 'restore', 'resume', 'revive', 'role', 'routines', 'run', 'runs', 'session',
-  'settings', 'sharing', 'shopify', 'signin', 'skills', 'socket', 'start', 'stop', 'tasks', 'technical', 'test-fakes', 'title',
+  'data-access', 'delete', 'detect', 'dictation', 'disconnect', 'download', 'draft', 'drain', 'enabled', 'events', 'export', 'export.csv', 'files', 'fix',
+  'forgotten', 'health', 'icon', 'interrupt', 'invites', 'items', 'job', 'jobs', 'library', 'link', 'me', 'members', 'memory', 'models',
+  'notifications', 'notify', 'opened', 'ops', 'pause', 'paused', 'permissions', 'personal', 'photo', 'pin', 'preview', 'privacy-requests', 'proposals',
+  'questions', 'read', 'remove', 'reset', 'resolve', 'restore', 'results', 'resume', 'revive', 'role', 'routines', 'rules', 'run', 'runs', 'session',
+  'settings', 'sharing', 'shopify', 'signin', 'skills', 'slack', 'socket', 'start', 'stop', 'tasks', 'technical', 'test-fakes', 'title',
   'today', 'tools', 'traces', 'trusted', 'turns', 'undo', 'uploads', 'usage', 'waiting', 'warmup', 'withdraw',
 ]
 // The words of the app's own hash routes: its pages, its settings tabs, and the fixed names a chat or tools route can take.

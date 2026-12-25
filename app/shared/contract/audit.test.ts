@@ -41,6 +41,8 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'library.deleted': { action: 'library.deleted', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
   'library.restored': { action: 'library.restored', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA', 'f_BBBBBBBBBBBBBBBBBBBBBB'] },
   'today.set_aside': { action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'snoozed' },
+  'today.rule_added': { action: 'today.rule_added', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders' },
+  'today.rule_removed': { action: 'today.rule_removed', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'low-stock' },
   'restore.confirmed': { action: 'restore.confirmed', restoreId: '20261122T191611123Z-0a1b2c3d', backupId: '20261121T020000000Z-ffee0011', approvedBy: m },
   'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
   'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
@@ -51,8 +53,12 @@ const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = {
   'tools.disconnect': { action: 'tools.disconnect', accountId: 'shopify:store', revoked: false },
   'notify.send': { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'slack', target: 'C0TEST0001', outcome: 'posted', textLength: 5, noticeSha256: '0'.repeat(64) },
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: null },
+  'slack.settings': { action: 'slack.settings', on: true, added: ['C0TEST0001'], removed: [] },
+  'slack.linked': { action: 'slack.linked', slackUserId: 'U0TESTADA1' },
+  'slack.unlinked': { action: 'slack.unlinked' },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
+  'memory.proposal_ended': { action: 'memory.proposal_ended', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -266,9 +272,17 @@ describe('P4 lines (wave-4 PR0)', () => {
     for (const itemId of [...texts, 'p_short', 'p_check_2026-11-21_unknown_AbCdEfGh', 'p_check_today_failed_AbCdEfGh', 'p_check_2026-11-21_failed_x', 'p_check_2026-11-21_not_run_short', 'p_check_2026-11-21_notrun_AbCdEfGh', 'p_check_2026-11-21_not_connected_has space']) {
       expect(ok({ action: 'today.set_aside', itemId, reason: 'dismissed' }), itemId).toBe(false)
     }
-    for (const reason of ['snoozed', 'dismissed', 'declined', null]) expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason }), String(reason)).toBe(true)
-    for (const reason of ['done', 'Snoozed', undefined, '']) expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason }), String(reason)).toBe(false)
+    for (const reason of ['snoozed', 'dismissed', 'declined', 'done', null]) expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason }), String(reason)).toBe(true)
+    for (const reason of ['finished', 'Snoozed', undefined, '']) expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason }), String(reason)).toBe(false)
     expect(ok({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: null, title: 'Refund spike' })).toBe(false)
+  })
+
+  it("today.rule_added and today.rule_removed: a rule's id and its kind, never its words", () => {
+    for (const action of ['today.rule_added', 'today.rule_removed']) {
+      expect(ok({ action, ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders', words: 'preorders' }), action).toBe(false)
+      expect(ok({ action, ruleId: 'cr_short', kind: 'late-orders' }), action).toBe(false)
+      expect(ok({ action, ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'preorders' }), action).toBe(false)
+    }
   })
 
   it("the Library's type list is P3's chat file type list (failure 8)", () => {
@@ -363,10 +377,16 @@ describe('P5 (p5-w4): notice lines carry ids, closed codes, a length and a hash 
 //     (the line must say which wording was decided);
 // 12. the block lands anywhere but after the routine block's, or in another order.
 describe('P6a lines (PR0)', () => {
+  it('memory.forgotten may also name who proposed to retire the fact, by member id only', () => {
+    const line = { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' }
+    expect([ok({ ...line, proposedBy: m }), ok({ ...line, proposedBy: 'Priya Shah' }), ok({ ...line, proposedBy: null })]).toEqual([true, false, false])
+    // The revision it had until then: absent on a line written before this was kept.
+    expect([ok(line), ok({ ...line, rev: 2 }), ok({ ...line, rev: 0 })]).toEqual([true, true, false])
+  })
   const mem = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
 
   it('memory.approved and memory.rejected name a memory id and the revision decided, never the text (failure 9)', () => {
-    for (const action of ['memory.approved', 'memory.rejected']) {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.proposal_ended']) {
       for (const rev of [1, 2, 999_999_999]) expect(ok({ action, memoryId: mem, rev }), `${action} ${rev}`).toBe(true)
       for (const rev of [0, -1, 1.5, '2', null, 1_000_000_000]) expect(ok({ action, memoryId: mem, rev }), `${action} ${String(rev)}`).toBe(false)
       expect(ok({ action, memoryId: mem }), `${action} no rev`).toBe(false)
@@ -375,6 +395,12 @@ describe('P6a lines (PR0)', () => {
       expect(ok({ action, memoryId: mem, rev: 1, text: 'We restock on Fridays' })).toBe(false)
       expect(ok({ action, memoryId: mem, rev: 1, memberId: m })).toBe(false)
     }
+  })
+
+  it('memory.proposal_ended may also say it was taken back, and nothing else about it', () => {
+    const line = { action: 'memory.proposal_ended', memoryId: mem, rev: 2 }
+    expect(ok({ ...line, takenBack: true })).toBe(true)
+    for (const takenBack of [false, 'We restock on Fridays', null]) expect(ok({ ...line, takenBack }), String(takenBack)).toBe(false)
   })
 
   it('brand skill lines take the skill id only, never its name or text', () => {

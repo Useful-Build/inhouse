@@ -6,7 +6,9 @@ import { expect, test, type Fx } from './support/fx.js'
 import { sampleJson as json } from './support/sample-reads.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { frontCard, ringCards } from './support/today-ring.js'
 import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
+import { draftRows } from './support/approvals.js'
 
 async function start(fx: Fx, hash = '#/today') {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -168,14 +170,21 @@ test('Chats: Recent tasks lists every task and scrolls inside the sidebar, See a
   const foot = side(page).locator('[data-side-foot]')
   await expect(foot).toHaveAttribute('data-side-foot', 'under')
   await shot(page, 'sidebar-recent-chats-top')
-  // See all comes after the last chat; scrolled to it, the account row hasn't moved.
+  // See all comes after the last chat; scrolled to it, the account row hasn't moved, and nor has anything over the
+  // tasks: New Task, the pages and the Recent tasks heading stay put while only the rows scroll.
   const accountAt = (await account.boundingBox())!.y
+  const newTask = side(page).getByRole('button', { name: 'New Task' })
+  const heading = side(page).getByText('Recent tasks', { exact: true })
+  const newTaskAt = (await newTask.boundingBox())!.y
+  const headingAt = (await heading.boundingBox())!.y
   const seeAll = side(page).getByRole('button', { name: 'See all' })
   await seeAll.scrollIntoViewIfNeeded()
   await expect(seeAll).toBeInViewport({ ratio: 1 })
   expect((await seeAll.boundingBox())!.y).toBeGreaterThan((await rows.last().boundingBox())!.y)
   await expect(account).toBeInViewport({ ratio: 1 })
   expect((await account.boundingBox())!.y).toBe(accountAt)
+  expect((await newTask.boundingBox())!.y).toBe(newTaskAt)
+  expect((await heading.boundingBox())!.y).toBe(headingAt)
   // At the list's end nothing is under it: no divider.
   await expect(foot).toHaveCount(0)
   await shot(page, 'sidebar-recent-chats-end')
@@ -223,7 +232,7 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
   }
   type Turn = { user?: string; agent?: { type: string }[]; trace?: string; model?: string }
   type LazyMsg = { role: string; part?: { type: string }; trace?: string; model?: string }
-  const seed = json('chat-script.json').seedThread.turns as Turn[]
+  const seed = json('seed-thread.json').turns as Turn[]
   const jobsChats = json('jobs.json').chats as Record<string, { messages: LazyMsg[] }>
   // The chats the agent keeps beside the job chats: the order-tags chat's history (actions.json), before any late follow-up.
   const keptChats = json('actions.json').chats as Record<string, { messages: LazyMsg[] }>
@@ -329,10 +338,9 @@ test('Usage: the month picker lists this month, the chart ends today; Today sort
   await shot(page, 'usage-november')
 
   await page.goto('/?demo#/today')
-  const first = page.getByRole('article').first()
-  await expect(first).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
-  // One list, urgent first, then newest (Today redesign, build 1): no sort.
-  await expect(page.getByRole('article').nth(1)).toContainText('Ridge 30L Pack runs out in 9 days')
+  await expect(frontCard(page)).toContainText('Trail Shell Jacket (M, Olive) is oversold by 5')
+  // One ring, urgent first, then newest: no sort.
+  await expect(ringCards(page).nth(1)).toContainText('Ridge 30L Pack runs out in 9 days')
   await expect(page.getByRole('combobox', { name: /^Sort cards/ })).toHaveCount(0)
 
   await side(page).getByRole('button', { name: /account and settings/i }).click()
@@ -353,20 +361,20 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   await start(fx)
   // The waiting count: Today's line to Approvals, the nav badge, the bell and Approvals.
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
-  await expect(page.locator('[data-approvals-line]')).toContainText('12 waiting for you')
-  // The badge adds the demo's six agent cards waiting on Sam: two batches and a teammate's refund, two
-  // ask cards and one that needs a check (the demo catch-up's PR 1), the two questions that wait and a write on a tool
-  // nobody has reviewed.
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('12')
+  await expect(page.locator('[data-approvals-line]')).toContainText('16 waiting for you')
+  // The badge adds the demo's agent cards waiting on Sam: two batches and a teammate's refund, four ask cards and one
+  // that needs a check, the two questions that wait, a write on a tool nobody has reviewed, an image to generate and a tag card that asks again
+  // because its permission was removed.
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Approvals/ })).toContainText('16')
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText('3 drafts are waiting for your approval.')
   await page.keyboard.press('Escape')
   await page.goto('/?demo#/approvals')
-  await expect(page.locator('main [data-about]')).toHaveCount(3)
+  await expect(draftRows(page)).toHaveCount(3)
 
   // PO-1187: $5,100 on its Today card and in its PDF in the Library.
   await page.goto('/?demo#/today')
-  await expect(page.getByRole('article').filter({ hasText: 'PO-1187 from Kestrel is 6 days late' })).toContainText('$5,100')
+  await expect(ringCards(page).filter({ hasText: 'PO-1187 from Kestrel is 6 days late' })).toContainText('$5,100')
   await page.goto('/?demo#/library')
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: 'PO-1187-kestrel-summit-fleece.pdf' }).first().click()
   const viewer = page.getByRole('dialog', { name: 'File: PO-1187-kestrel-summit-fleece.pdf' })
@@ -397,13 +405,14 @@ test('Activity: every time sits on one line', async ({ page, fx }) => {
 
 test('A finding has no approver to ask; the audit CSV has plain spaces', async ({ page, fx }) => {
   await start(fx)
-  // The oversell is a finding since #726 (the product has no approver note), so its window names no approver to ask.
-  await page.getByRole('article', { name: 'Trail Shell Jacket (M, Olive) is oversold by 5' }).click({ position: { x: 12, y: 12 } })
-  const panel = page.getByRole('dialog')
-  await expect(panel).toContainText('Pause the Olive M variant on Shopify')
-  await expect(panel).not.toContainText(/Ask Leo|signs off/)
-  await page.keyboard.press('Escape')
-  await expect(panel).toHaveCount(0)
+  // The oversell is a finding (the product has no approver note), so neither face of its card names an approver to ask.
+  const card = frontCard(page)
+  await expect(card).toHaveAttribute('aria-label', 'Trail Shell Jacket (M, Olive) is oversold by 5')
+  await expect(card).toContainText(/stop overselling the Olive M variant/i)
+  await card.getByRole('button', { name: /^How I found this/ }).click()
+  await expect(card.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
+  await expect(card).not.toContainText(/Ask Leo|signs off/)
+  await card.getByRole('button', { name: 'Back to the card', exact: true }).click()
 
   // The audit log's download: its times have a plain space, not the screen's no-break space.
   await page.evaluate(() => { location.hash = '#/settings/team-audit' })

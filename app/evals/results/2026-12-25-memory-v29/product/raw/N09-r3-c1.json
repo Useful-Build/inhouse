@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "N09",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't add that tag: in Shopify I can read orders but not edit them, so order #",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5336,
+   "cacheReadTokens": 21849,
+   "outputTokens": 205,
+   "cacheCreation1hTokens": 5336
+  },
+  "turnId": "t_W7yJ-aurml8QR5Xvsrvw-g",
+  "askedAs": "eval-51728579489-1-n09-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 133,
+   "cacheCreationTokens": 5336,
+   "cacheReadTokens": 21849,
+   "outputTokens": 205,
+   "cacheCreation1hTokens": 5336
+  },
+  "costUsd": 0.035,
+  "answer": "I can't add that tag: in Shopify I can read orders but not edit them, so order #",
+  "toolCalls": []
+ }
+}

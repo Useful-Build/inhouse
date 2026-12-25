@@ -7,7 +7,9 @@ import { checkGrantedScopes } from '../../scope/scopes'
 import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
 import { SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
+import { RefundCreateArgsSchema } from './write/ops/refund-create'
 import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset } from './test-kit'
+import type { Dataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 
 // Tests 2, 7 and 8 of the brief's section 9, the connector's registration and scopes, and the tools' behaviour on the
@@ -20,17 +22,19 @@ const value = async <T>(name: string, input: unknown, client = fakeClient()): Pr
   return r.value as T
 }
 
+const orderGetDescription = () => TOOLS.order_get!.tool.description
+
 describe('registration', () => {
   it('builds in the registry with nine resource_action tools (the last three server only), each description within 1,024 characters', () => {
     const registry = buildRegistry([shopifyConnector])
-    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page'])
-    expect([...registry.tools.values()].filter(t => t.audience === 'server').map(t => t.name)).toEqual(['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page'])
+    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
+    expect([...registry.tools.values()].filter(t => t.audience === 'server').map(t => t.name)).toEqual(['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
     for (const t of registry.tools.values()) {
       expect(t.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION)
       expect(t.description).toMatch(/\S/)
     }
     const listed = listReadTools({ registry, isConfigured: () => true, shopifyFor: () => dataClient({}), nowMs: () => 0 })
-    // Without a server scope the three server-only tools aren't listed (figures-tools.test.ts has the rest).
+    // Without a server scope the server-only tools aren't listed (figures-tools.test.ts has the rest).
     expect(listed).toHaveLength(6)
     for (const t of listed) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
@@ -43,6 +47,19 @@ describe('registration', () => {
 
   it('say customer data is never available where a tool returns order data', () => {
     for (const name of ['orders_search', 'order_get']) expect(TOOLS[name]!.tool.description).toContain('Customer names, emails, phones and addresses are never available')
+  })
+
+  it('every tool that reads orders says only the last 60 days are readable, while the access has no full order history', () => {
+    expect(SHOPIFY_READ_SCOPES as readonly string[]).not.toContain('read_all_orders')
+    for (const name of ['orders_search', 'order_get', 'refunds_search', 'returns_search']) {
+      expect(TOOLS[name]!.tool.description, name).toMatch(/last 60 days/)
+      expect(TOOLS[name]!.tool.description, name).toMatch(/older/)
+    }
+  })
+
+  it("order_get never says a missing order doesn't exist: it may be too old to read", () => {
+    expect(orderGetDescription()).not.toContain('when no order has that name')
+    expect(orderGetDescription()).toContain('order: null when no order from the last 60 days has that name')
   })
 
   it('read and required are exactly the five scopes, with no write_* and no read_customers', () => {
@@ -155,7 +172,7 @@ describe('refunds_search: the window before the cap', () => {
     refundLineItems: { nodes: [], pageInfo: { hasNextPage: false } },
   })
   const data = (...dates: string[]) => ({
-    orders: { nodes: [{ id: 'gid://shopify/Order/1', name: '#1', refunds: dates.map(refund) }], pageInfo: { hasNextPage: false, endCursor: null } },
+    orders: { nodes: [{ id: 'gid://shopify/Order/1', name: '#1', test: false, refunds: dates.map(refund) }], pageInfo: { hasNextPage: false, endCursor: null } },
   })
   const notes = async (dates: string[], input: Record<string, unknown>) => {
     const v = await value<Items<{ note: string; moreRefunds: boolean }>>('refunds_search', input, dataClient(data(...dates)))
@@ -345,6 +362,42 @@ describe('planted cases on the hand dataset', () => {
     expect(v.order.total).toEqual({ minor: 0, currency: 'USD' })
   })
 
+  it('a test order is marked in orders_search, order_get and refunds_search, and a real one is not', async () => {
+    const d = structuredClone(handDataset) as { orders: { name: string; test?: boolean }[] }
+    for (const o of d.orders) o.test = o.name === '#1002'
+    const client = fakeClient(d)
+    type Marked = Items<{ name?: string; orderName?: string; test: boolean }>
+    const orders = await value<Marked>('orders_search', { first: 20 }, client)
+    expect(orders.items.filter(i => i.test).map(i => i.name)).toEqual(['#1002'])
+    expect(orders.items.filter(i => i.test === false)).toHaveLength(orders.items.length - 1)
+    const refunds = await value<Marked>('refunds_search', { createdFrom: '2026-11-19T00:00:00Z', sku: 'HX-0062' }, client)
+    expect(refunds.items.map(i => [i.orderName, i.test])).toEqual([['#1003', false], ['#1002', true]])
+    for (const [name, test] of [['#1002', true], ['#1003', false]] as const) {
+      expect(await value('order_get', { name }, client)).toMatchObject({ order: { name, test } })
+    }
+  })
+
+  it('the order reads say a test order is not a real sale', () => {
+    for (const name of ['orders_search', 'order_get', 'refunds_search']) expect(TOOLS[name]!.tool.description, name).toMatch(/test order, not a real sale/)
+  })
+
+  it('order_get gives what a unit cost after all discounts beside its price before them, and says which is which', async () => {
+    const d = structuredClone(handDataset) as Dataset
+    const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
+    Object.assign(d.orders.find(o => o.name === '#1002')!.lineItems.nodes[0]!, { originalUnitPriceSet: usd('50.00'), discountedUnitPriceAfterAllDiscountsSet: usd('40.00') })
+    const { order } = await value<{ order: any }>('order_get', { name: '#1002' }, fakeClient(d))
+    expect(order.lines[0]).toMatchObject({ unitPrice: { minor: 5000, currency: 'USD' }, unitPricePaid: { minor: 4000, currency: 'USD' } })
+    expect(orderGetDescription()).toMatch(/unitPrice before discounts/)
+    expect(orderGetDescription()).toMatch(/unitPricePaid after all of them/)
+  })
+
+  it('order_get: a refund can name an order and its items by what it returns', async () => {
+    const { order } = await value<{ order: any }>('order_get', { name: '#1006' })
+    expect(new Set(order.lines.map((l: { id: string }) => l.id)).size).toBe(order.lines.length)
+    const args = { orderId: order.id, lines: order.lines.map((l: { id: string }) => ({ lineItemId: l.id, quantity: 1 })), amount: { minor: 100, currency: 'USD' }, restock: false, notifyCustomer: false }
+    expect(RefundCreateArgsSchema.safeParse(args).error).toBeUndefined()
+  })
+
   it('order_get: over every nested cap, with the more flags set', async () => {
     const v = await value<{ order: any }>('order_get', { name: '#1006' })
     expect(v.order.lines).toHaveLength(20)
@@ -401,7 +454,7 @@ describe('planted cases on the hand dataset', () => {
 
   it('inventory_levels_get: near running out, oversold, unknown, and over the level cap', async () => {
     const lantern = await value<any>('inventory_levels_get', { sku: 'HX-0013' })
-    expect(lantern.matches[0].levels).toEqual([{ location: 'Warehouse', available: 29, onHand: 31, committed: 2, incoming: 40 }])
+    expect(lantern.matches[0].levels).toEqual([{ locationId: expect.stringMatching(/^gid:\/\/shopify\/Location\/\d+$/), location: 'Warehouse', available: 29, onHand: 31, committed: 2, incoming: 40 }])
     const mug = await value<any>('inventory_levels_get', { sku: 'HX-0038' })
     expect(mug.matches[0].levels[0].available).toBe(-4)
     expect(await value('inventory_levels_get', { sku: 'NO-SUCH-SKU' })).toEqual({ sku: 'NO-SUCH-SKU', matches: [], moreMatches: false })
@@ -413,5 +466,76 @@ describe('planted cases on the hand dataset', () => {
 
   it('an injection-shaped sku matches nothing on orders', async () => {
     expect(await value('orders_search', { sku: 'X" OR status:"any' })).toEqual({ items: [], nextCursor: null })
+  })
+})
+
+describe('what a change needs from the reads', () => {
+  const data = (edit: (d: any) => void) => {
+    const d = structuredClone(handDataset) as any
+    edit(d)
+    return fakeClient(d)
+  }
+  const many = (n: number) => (d: any) => {
+    const p = d.products[0]
+    const v = p.variants.nodes[0]
+    p.variants.nodes = Array.from({ length: n }, (_, i) => ({ ...structuredClone(v), id: `gid://shopify/ProductVariant/${900 + i}`, sku: `V-${i}` }))
+  }
+
+  it('products_search by productId pages every variant, 50 at a time', async () => {
+    const client = data(many(60))
+    const id = (handDataset as any).products[0].id
+    const first = await value<Items<any>>('products_search', { productId: id }, client)
+    expect(first.items.map(p => p.id)).toEqual([id])
+    expect(first.items[0].variants).toHaveLength(50)
+    expect(first.items[0].moreVariants).toBe(true)
+    const rest = await value<Items<any>>('products_search', { productId: id, after: first.nextCursor }, client)
+    expect(rest.items[0].variants.map((v: any) => v.sku)).toEqual(Array.from({ length: 10 }, (_, i) => `V-${50 + i}`))
+    expect(rest.nextCursor).toBeNull()
+    expect(await value('products_search', { productId: 'gid://shopify/Product/999999' }, client)).toEqual({ items: [], nextCursor: null })
+  })
+
+  it('products_search by productId refuses a different product than the one asked for', async () => {
+    const data = structuredClone(MAXIMAL.products_search!.data) as { products: { nodes: unknown[] } }
+    data.products.nodes.length = 1
+    expect(await call('products_search', { productId: 'gid://shopify/Product/1' }, dataClient(data))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+  })
+
+  it('productId takes no other filter', () => {
+    const input = TOOLS.products_search!.tool.input
+    expect(input.safeParse({ productId: 'gid://shopify/Product/1', text: 'tent' }).success).toBe(false)
+    expect(input.safeParse({ productId: 'gid://shopify/Product/1', first: 5 }).success).toBe(false)
+  })
+
+  it('a variant carries what can be sold, whether it oversells, and null stock when untracked', async () => {
+    const client = data(d => {
+      many(2)(d)
+      const [a, b] = d.products[0].variants.nodes
+      Object.assign(a, { inventoryQuantity: 7, inventoryPolicy: 'CONTINUE' })
+      b.inventoryItem.tracked = false
+    })
+    const { items } = await value<Items<any>>('products_search', { productId: (handDataset as any).products[0].id }, client)
+    expect(items[0].variants.map((v: any) => [v.available, v.oversell])).toEqual([[7, true], [null, false]])
+  })
+
+  it('inventory_levels_get carries the ids a stock change, a policy change or a pause needs', async () => {
+    const r = await value<any>('inventory_levels_get', { sku: 'HX-0013' })
+    expect(r.matches[0]).toMatchObject({
+      productId: expect.stringMatching(/^gid:\/\/shopify\/Product\//),
+      productStatus: 'ACTIVE',
+      inventoryItemId: expect.stringMatching(/^gid:\/\/shopify\/InventoryItem\//),
+      oversell: false,
+    })
+  })
+
+  it('shippedAt is the first shipment that went through, and null before any', async () => {
+    const client = data(d => {
+      d.orders.find((o: any) => o.name === '#1001').fulfillments = [
+        { createdAt: '2026-11-01T00:00:00Z', status: 'CANCELLED' },
+        { createdAt: '2026-11-05T00:00:00Z', status: 'SUCCESS' },
+        { createdAt: '2026-11-03T00:00:00Z', status: 'SUCCESS' },
+      ]
+    })
+    expect((await value<any>('order_get', { name: '#1001' }, client)).order.shippedAt.iso).toBe('2026-11-03T00:00:00.000Z')
+    expect((await value<any>('order_get', { name: '#1002' }, client)).order.shippedAt).toBeNull()
   })
 })

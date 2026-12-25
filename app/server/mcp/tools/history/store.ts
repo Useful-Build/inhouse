@@ -3,7 +3,12 @@
 // chats that aren't deleted. User and agent messages only; event rows aren't conversation. A `user` row the server wrote
 // (a job's continuation, an action's or a question's resume, `extra_json.source`) isn't the person's either:
 // left out, so the agent never reads its own carry-on notes back as something the person said.
+// Every routine run's chat is the routine principal's, so for a run the owner alone doesn't say whose it is: it also
+// reads only the runs the person it acts for may read (routines/run-access.ts).
+import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { all, first, stmt } from '../../../db/sql.ts'
+import { actingMemberFor } from '../../../routines/acting.ts'
+import { READABLE_RUN_CHATS } from '../../../routines/run-access.ts'
 import { chatVisible, matchExpression } from '../memory/visibility.ts'
 
 export interface HistoryHit {
@@ -21,6 +26,10 @@ export interface HistoryMessage {
   role: 'user' | 'agent'
   text: string
   atMs: number
+  /** What the person quoted with this message: an answer they replied to, or what a Slack thread said before they asked. */
+  quote: string | null
+  /** The names of the files they attached to it. */
+  attachments: string[]
 }
 
 export interface HistoryChat {
@@ -43,35 +52,51 @@ export interface HistoryStore {
 const personOrAgent = (t: string): string =>
   `NOT (${t}.role = 'user' AND ${t}.extra_json IS NOT NULL AND json_extract(${t}.extra_json, '$.source') IS NOT NULL)`
 
-export function historyStore({ db }: { db: D1Database }): HistoryStore {
+/**
+ * `chatId`: the chat the reader is in, which names the person a routine run acts for. A run that acts for no one, or a
+ * routine principal's read without it, reads only the runs the whole team may read.
+ */
+export function historyStore({ db, chatId: readerChatId }: { db: D1Database; chatId?: string }): HistoryStore {
+  /** The chats `memberId` may read, on the `chats` row aliased `ch`: the condition and its parameters. */
+  const visible = async (memberId: string): Promise<{ sql: string; params: (string | null)[] }> => {
+    if (memberId !== SYSTEM_MEMBER_ID) return { sql: chatVisible('ch'), params: [memberId] }
+    const acting = readerChatId === undefined ? null : await actingMemberFor(db, { ownerId: memberId, chatId: readerChatId })
+    return { sql: `${chatVisible('ch')} AND ch.id IN ${READABLE_RUN_CHATS}`, params: [memberId, acting] }
+  }
   return {
     async search(memberId, query, { afterMs, beforeMs, limit }) {
       const match = matchExpression(query)
       if (match === null) return []
+      const chats = await visible(memberId)
       return all<HistoryHit>(db, stmt(
         `SELECT cm.chat_id AS chatId, COALESCE(ch.custom_title, ch.title) AS chatTitle, cm.id AS messageId, cm.role AS role,
            snippet(chat_messages_fts, 0, '**', '**', '…', 16) AS snippet, cm.at_ms AS atMs
          FROM chat_messages_fts f JOIN chat_messages cm ON cm.n = f.rowid JOIN chats ch ON ch.id = cm.chat_id
-         WHERE chat_messages_fts MATCH ? AND ${chatVisible('ch')} AND cm.role IN ('user', 'agent') AND ${personOrAgent('cm')}
+         WHERE chat_messages_fts MATCH ? AND ${chats.sql} AND cm.role IN ('user', 'agent') AND ${personOrAgent('cm')}
            AND (? IS NULL OR cm.at_ms >= ?) AND (? IS NULL OR cm.at_ms < ?)
          ORDER BY bm25(chat_messages_fts), cm.n DESC LIMIT ?`,
-        match, memberId, afterMs, afterMs, beforeMs, beforeMs, limit,
+        match, ...chats.params, afterMs, afterMs, beforeMs, beforeMs, limit,
       ))
     },
 
     async read(memberId, chatId, { fromPos, limit }) {
+      const chats = await visible(memberId)
       const chat = await first<{ id: string; title: string; createdAtMs: number; lastAtMs: number }>(db, stmt(
         `SELECT ch.id AS id, COALESCE(ch.custom_title, ch.title) AS title, ch.created_at_ms AS createdAtMs, ch.last_at_ms AS lastAtMs
-         FROM chats ch WHERE ch.id = ? AND ${chatVisible('ch')}`,
-        chatId, memberId,
+         FROM chats ch WHERE ch.id = ? AND ${chats.sql}`,
+        chatId, ...chats.params,
       ))
       if (!chat) return null
-      const rows = await all<HistoryMessage>(db, stmt(
-        `SELECT pos, role, text, at_ms AS atMs FROM chat_messages
+      const rows = await all<Omit<HistoryMessage, 'quote' | 'attachments'> & { extra: string | null }>(db, stmt(
+        `SELECT pos, role, text, at_ms AS atMs, extra_json AS extra FROM chat_messages
          WHERE chat_id = ? AND role IN ('user', 'agent') AND ${personOrAgent('chat_messages')} AND pos >= ? ORDER BY pos LIMIT ?`,
         chatId, fromPos, limit + 1,
       ))
-      const messages = rows.slice(0, limit)
+      const messages = rows.slice(0, limit).map(({ extra, ...m }): HistoryMessage => {
+        // As do/brand-agent/projection.ts writes it (an agent row's holds neither).
+        const sent = (extra === null ? {} : JSON.parse(extra)) as { quote?: string; attachments?: { name: string }[] }
+        return { ...m, quote: sent.quote ?? null, attachments: (sent.attachments ?? []).map(a => a.name) }
+      })
       return { ...chat, messages, nextPos: rows.length > limit ? rows[limit].pos : null }
     },
   }

@@ -1,5 +1,7 @@
-// The toast stack, newest at the bottom. Each toast keeps its own Undo and its own countdown; pointer over a toast or
-// focus inside the stack pauses every countdown, and leaving resumes each with the time it had left.
+// The toast stack, newest at the bottom, above the bottom dock (the chat's composer, a selection bar): on a computer in
+// the bottom-right corner, on a phone (frozen) centred. Each toast keeps its own Undo and its own countdown (a
+// toast that stays has none); pointer over a toast or focus inside the stack pauses every countdown, and leaving
+// resumes each with the time it had left.
 // The stack portals to body at `z-toast`, above every window, panel and sheet (they portal to body too), so an Undo
 // takes clicks while one is open; each modal lets a click on a toast through (`keepForToast` in src/ui).
 // Keyboard: F6 moves focus to the newest toast and remembers where it was; Escape or F6 again puts it back (to `main` if
@@ -53,13 +55,14 @@ function ToastItem({ toast, paused, onHover, onFocusIn, onLeave }: {
 }) {
   const phone = useUi(s => s.phone)
   const { runToastUndo, dismissToast } = useUi.getState()
-  // The time this toast has left, kept across pauses.
+  // The time this toast has left, kept across pauses; null for a toast that stays until dismissed.
   const left = useRef(toast.ms)
   useEffect(() => {
-    if (paused) return
+    const ms = left.current
+    if (paused || ms === null) return
     const from = Date.now()
-    const timer = setTimeout(() => dismissToast(toast.id), Math.max(0, left.current))
-    return () => { clearTimeout(timer); left.current -= Date.now() - from }
+    const timer = setTimeout(() => dismissToast(toast.id), Math.max(0, ms))
+    return () => { clearTimeout(timer); left.current = ms - (Date.now() - from) }
   }, [paused, toast.id, dismissToast])
   const textId = `toast-${toast.id}-text`
   // A click has a detail of 1 or more; Enter or Space on a button gives 0.
@@ -67,11 +70,14 @@ function ToastItem({ toast, paused, onHover, onFocusIn, onLeave }: {
   return (
     <div data-toast={toast.id} onPointerEnter={() => onHover(toast.id)} onPointerLeave={() => onHover(null)}
       onFocus={() => onFocusIn(toast.id)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onFocusIn(null) }}
-      className="pointer-events-auto box-border flex min-h-11 w-max max-w-screen-gutter items-center gap-3 rounded-xl bg-primary py-2 pr-2 pl-3.5 text-sm text-primary-foreground shadow-menu">
-      <Icon name={toast.icon} size={18} weight={400} />
-      <span id={textId} className="min-w-0">{toast.text}</span>
-      <span className="flex flex-none items-center gap-1">
-        {toast.undo && <Button variant="inverse" size="sm" className={cn(phone && TAP)} onClick={e => onLeave(toast.id, () => runToastUndo(toast.id), fromKeys(e))}>Undo</Button>}
+      // The ink pill: it hugs its words, then wraps (a phone's keeps the wider gutter it always had).
+      className={cn('pointer-events-auto box-border flex min-h-10 w-max items-center gap-2.5 rounded-3xl bg-primary py-1.5 pr-1.5 pl-3.5 text-sm text-primary-foreground shadow-menu',
+        phone ? 'max-w-screen-gutter' : 'max-w-toast toast-in')}>
+      {/* An error's glyph takes the other theme's terracotta, so it reads on the ink. */}
+      <Icon name={toast.icon} size={18} weight={400} className={cn(toast.icon === 'error' && 'text-toast-error')} />
+      <span id={textId} className="min-w-0 flex-1 py-1.25">{toast.text}</span>
+      <span className="flex flex-none items-center gap-0.5">
+        {toast.undo && <Button variant="toast" size="sm" className={cn(phone && TAP)} onClick={e => onLeave(toast.id, () => runToastUndo(toast.id), fromKeys(e))}>Undo</Button>}
         {/* Named "Dismiss", described by the text: the live region already read the text once. */}
         <IconButton icon="close" label="Dismiss" tip={false} aria-describedby={textId} size={16} box="icon-sm" variant="inverse" onClick={e => onLeave(toast.id, () => dismissToast(toast.id), fromKeys(e))} className={cn(phone && TAP)} />
       </span>
@@ -89,11 +95,17 @@ export function Toasts() {
   const [hoverId, setHoverId] = useState<number | null>(null)
   const [focusId, setFocusId] = useState<number | null>(null)
   const paused = toasts.some(t => t.id === hoverId || t.id === focusId)
+  const phone = useUi(s => s.phone)
   const bottom = useDockOffset()
   const stackRef = useRef<HTMLDivElement>(null)
   // Where focus was when F6 moved it into the stack; null when F6 didn't, or once focus left the stack.
   const from = useRef<HTMLElement | null>(null)
   const items = () => [...(stackRef.current?.querySelectorAll('[data-toast]') ?? [])]
+  /** The newest toast's element: last in the store, wherever the stack draws it (on top on a computer). */
+  const newest = () => {
+    const id = useUi.getState().toasts.at(-1)?.id
+    return id === undefined ? undefined : stackRef.current?.querySelector(`[data-toast="${id}"]`) ?? undefined
+  }
   const firstButton = (el: Element | undefined) => el?.querySelector<HTMLElement>('button') ?? null
   /** Focus goes back to where F6 came from, else to `main`. */
   const returnFocus = useCallback(() => {
@@ -124,13 +136,13 @@ export function Toasts() {
         e.stopPropagation()
         back()
       } else if (e.key === 'F6' && !inside && !modalOpen()) {
-        const newest = firstButton(items().at(-1))
-        if (!newest) return
+        const first = firstButton(newest())
+        if (!first) return
         e.preventDefault()
         const active = document.activeElement
         // Focus lost to body (the focused toast left) keeps the place F6 first came from.
         if (!(from.current && (!active || active === document.body))) from.current = active instanceof HTMLElement ? active : null
-        newest.focus()
+        first.focus()
       }
     }
     // Focus went somewhere outside the stack (a click, Tab): F6 mode ends.
@@ -147,8 +159,8 @@ export function Toasts() {
     if (focusId === null || toasts.some(t => t.id === focusId) || lost.current === focusId) return
     lost.current = focusId
     if (document.activeElement && document.activeElement !== document.body) return
-    const newest = firstButton(items().at(-1))
-    if (newest) newest.focus(); else returnFocus()
+    const first = firstButton(newest())
+    if (first) first.focus(); else returnFocus()
   }, [toasts, focusId, returnFocus])
   // The live region is always mounted, straight under body: a modal (Radix) hides everything outside it from screen
   // readers except live regions that already exist when it opens. Each toast takes clicks over a modal too, for Undo.
@@ -156,7 +168,8 @@ export function Toasts() {
     <div ref={stackRef} role="status" aria-live="polite" data-toast-stack
       // Computed from the docks on screen; with none it sits at bottom-toast, above the safe area.
       style={bottom === null ? undefined : { bottom }}
-      className="pointer-events-none fixed bottom-toast left-1/2 z-toast flex -translate-x-1/2 flex-col items-center gap-2">
+      className={cn('pointer-events-none fixed bottom-toast z-toast flex flex-col gap-2',
+        phone ? 'left-1/2 -translate-x-1/2 items-center' : 'right-toast-right items-end')}>
       {toasts.map(t => <ToastItem key={t.id} toast={t} paused={paused} onHover={setHoverId} onFocusIn={setFocusId} onLeave={onLeave} />)}
     </div>,
     document.body,

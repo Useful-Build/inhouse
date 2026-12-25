@@ -12,7 +12,9 @@
 //  7. every live part schedules a save (the whole session written to storage while an answer streams);
 //  8. a chat started before a reload whose create wasn't confirmed is lost, or one the server lists is created again
 //     or stays in `started` (where the chat screen treats it as new);
-//  9. a chat one member started is created in the account of the next member signed in on this browser.
+//  9. a chat one member started is created in the account of the next member signed in on this browser;
+// 10. a message queued over an answer is lost to a reload before the agent has it, or after its send failed;
+// 11. words typed in New Task are lost by looking at another task, or by a reload.
 // The demo's own session (everything, until Reset demo) is session.property.test.ts; started-chat.test.ts proves a
 // reload creates no chat the server has, and keeps one whose create was held.
 import { fc } from '@fast-check/vitest'
@@ -33,6 +35,8 @@ const params: fc.Parameters<unknown> = { numRuns: runs('default') }
 let storage: Map<string, string>
 let writes: number
 let listeners: { pagehide: (() => void)[] }
+/** Every page of a test, to leave at its end: a save one still has planned must not land in the next test's storage. */
+let pages: (() => void)[] = []
 beforeEach(() => {
   storage = new Map()
   writes = 0
@@ -42,10 +46,10 @@ beforeEach(() => {
     setItem: (k: string, v: string) => { writes++; storage.set(k, v) },
     removeItem: (k: string) => { storage.delete(k) },
   })
-  vi.stubGlobal('window', { addEventListener: (type: string, fn: () => void) => { if (type === 'pagehide') listeners.pagehide.push(fn) } })
+  vi.stubGlobal('window', { addEventListener: (type: string, fn: () => void) => { if (type === 'pagehide') { listeners.pagehide.push(fn); pages.push(fn) } } })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@client') })
+afterEach(() => { for (const leave of pages.splice(0)) leave(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@client') })
 
 class IdleSocket implements SocketLike {
   onopen: (() => void) | null = null
@@ -56,8 +60,9 @@ class IdleSocket implements SocketLike {
 }
 
 /** A page load on the product client, signed in as `member`: the page before it leaves first (its pagehide runs).
+ *  `readFirst`: the agent has read everything before the store loads, as on a slow machine.
  *  `meAfterChats` holds `/api/me` until the chat list is read (the two leave together; either may answer first). */
-async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false } = {}) {
+async function load(member = ME_ID, listed: string[] = [], { meAfterChats = false, readFirst = false } = {}) {
   for (const fn of listeners.pagehide.splice(0)) fn()
   vi.resetModules()
   let signedIn = member
@@ -77,6 +82,7 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
     agent.subscribe(() => { if (agent.read().resources.chat.status !== 'loading') chatsRead() })
     return { default: { agent, demo: null, now: () => Date.now() } }
   })
+  if (readFirst) await ((await import('../agent')).agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
   const store = await import('./store')
   const { agent } = await import('../agent')
   await (agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
@@ -96,16 +102,25 @@ async function load(member = ME_ID, listed: string[] = [], { meAfterChats = fals
 const saved = (): Record<string, unknown> | null => { const v = storage.get(KEY); return v === undefined ? null : JSON.parse(v) as Record<string, unknown> }
 
 /** What a product session may hold: these keys, chats with no messages, started chats with id, title and time only,
- *  queued messages with the person's words and model only, a card's answers so far as option places and own words, no run. */
+ *  queued messages with the person's words and model only (and whether each had a file or a quote), a card's answers so far as option places and own words, no run. */
 function expectContentFree(s: Record<string, unknown> | null, member: string) {
   expect(s).not.toBeNull()
   // A view choice another tab's save left out merges as missing (read back as its default).
-  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'questionSteps', 'started', 'todayDraft'])
+  const allowed = new Set(['answering', 'chats', 'drafts', 'feedback', 'libraryView', 'member', 'modelSel', 'queued', 'questionSteps', 'started', 'todayAbout', 'todayDraft'])
   expect(Object.keys(s!).filter(k => !allowed.has(k))).toEqual([])
   expect(s!.member).toBe(member)
   for (const c of s!.started as object[]) expect(Object.keys(c).sort()).toEqual(['at', 'id', 'title'])
-  for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) expect(Object.keys(q).sort()).toEqual(['id', 'model', 'text'])
+  for (const list of Object.values(s!.queued as Record<string, object[]>)) for (const q of list) {
+    const { lostFiles, lostQuote, ...rest } = q as Record<string, unknown>
+    expect(Object.keys(rest).sort()).toEqual(['id', 'model', 'text'])
+    // That there was a file or a quote, never which.
+    expect([undefined, true]).toContain(lostFiles)
+    expect([undefined, true]).toContain(lostQuote)
+  }
   for (const d of Object.values(s!.drafts as Record<string, { atts: unknown[] }>)) expect(d.atts).toEqual([])
+  // The attached card: which card and the question, never its title or facts.
+  const about = s!.todayAbout as Record<string, unknown> | null | undefined
+  if (about) expect([about.title, about.quote]).toEqual(['', ''])
   expect(s!.answering).toEqual([])
   // An option by its place, never the agent's words.
   for (const list of Object.values((s!.questionSteps ?? {}) as Record<string, unknown[]>)) for (const a of list) {
@@ -131,7 +146,7 @@ const message: fc.Arbitrary<ChatMessage> = fc.oneof(
     fc.record({ type: fc.constant('suggestions' as const), questions: fc.array(marked, { minLength: 1, maxLength: 2 }) }),
   ) }),
 )
-/** The person's own question whose send hasn't answered: kept as a draft, so its words are theirs (no MARK). */
+/** The person's own question whose send hasn't answered: kept as a queued message, so its words are theirs (no MARK). */
 const unsent: fc.Arbitrary<ChatMessage> = fc.record({ id: id.map(x => `local-${x}`), role: fc.constant('user' as const), text: fc.string() })
 const thread = fc.array(fc.oneof({ weight: 4, arbitrary: message }, { weight: 1, arbitrary: unsent }), { maxLength: 3 })
 const adds = fc.record({ extras: thread, hidden: fc.dictionary(id, fc.constant(true as const), { maxKeys: 2 }) })
@@ -188,6 +203,13 @@ describe('the product saves no chat content', () => {
       await again.until(u => u.started.length === 0)
       expect(again.creates().sort()).toEqual([...unconfirmed].sort())
     }), params)
+  })
+
+  test('a page whose agent knew the member before the store loaded saves too', async () => {
+    const page = await load(ME_ID, [], { readFirst: true })
+    page.store.useUi.getState().patch({ todayDraft: 'kept' })
+    page.leave()
+    expect(saved()).toMatchObject({ member: ME_ID, todayDraft: 'kept' })
   })
 
   test('a session saved with no member (an older build, possibly holding chat text) is removed when the page loads', async () => {
@@ -265,6 +287,283 @@ describe('a reload keeps what is the person\'s own', () => {
       feedback: { 't_x.0': 'up' }, stash: { [CHAT]: { extras: [], hidden: { 't_x.1': true } } }, started: [],
       questionSteps: { q_x: [{ text: 'Only the outlet' }, 1] },
     })
+  })
+})
+
+describe('a message queued over a running answer', () => {
+  /** The stored chat answering on `page`, a follow-up typed (with `atts`) and queued in it. */
+  const queue = (page: Awaited<ReturnType<typeof load>>, atts: UiState['atts'] = []) => {
+    page.store.useUi.setState({
+      page: 'chats', chatId: CHAT, fresh: false,
+      runs: { [CHAT]: { runId: 'r_x', turnId: null, token: 1, sent: [], sends: 0, asked: null } },
+    })
+    page.ui().patch({ chatDraft: 'Only the outlet', atts })
+    page.ui().queueMessage()
+    expect(page.ui().chatDraft, 'the composer is free for the next one').toBe('')
+  }
+
+  test('its words survive a reload while its file uploads', async () => {
+    const page = await load()
+    const { keepFile } = await import('./pending-files')
+    vi.spyOn((await import('../agent')).agent, 'uploadFile').mockReturnValue(new Promise(() => {}))
+    queue(page, [{ name: 'stock.csv', meta: '2 KB', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }])
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
+    expectContentFree(saved(), ME_ID)
+  })
+
+  test('and after its send failed: it waits paused, before and after the reload', async () => {
+    const page = await load()
+    const { AgentError } = await import('../agent/types')
+    vi.spyOn((await import('../agent')).agent, 'send').mockRejectedValue(new AgentError('offline', 'x'))
+    queue(page)
+    await page.until(u => u.extras.some(m => m.role === 'agent' && m.part.type === 'error'))
+    expect(page.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.paused])).toEqual([['Only the outlet', true]])
+  })
+})
+
+// A question asked in an idle chat, before the agent has it. Ways it fails: its words are gone after a reload when the
+// composer holds others, or when a second one is unsent; or it comes back without saying its file is gone.
+describe('a question the agent does not have yet', () => {
+  type Page = Awaited<ReturnType<typeof load>>
+  const file = async () => {
+    const { keepFile } = await import('./pending-files')
+    return [{ name: 'stock.csv', meta: '2 KB', icon: 'description', pending: keepFile(new File(['a'], 'stock.csv')) }]
+  }
+  const openChat = (page: Page) => page.store.useUi.setState({ page: 'chats', chatId: CHAT, fresh: false })
+  /** The open chat's question `text`, its send refused. */
+  const failedAsk = async (page: Page, text: string) => {
+    const { AgentError } = await import('../agent/types')
+    vi.spyOn((await import('../agent')).agent, 'send').mockRejectedValue(new AgentError('offline', 'x'))
+    await page.ui().ask(text)
+    expect(page.ui().extras.some(m => m.role === 'agent' && m.part.type === 'error')).toBe(true)
+  }
+  const waiting = (page: Page) => page.ui().queued[CHAT]?.map(q => [q.text, q.paused])
+
+  test('waits paused after a reload, and the words in the composer stay a draft', async () => {
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuck?')
+    page.ui().patch({ chatDraft: 'something else' })
+    const again = await load()
+    expect(waiting(again)).toEqual([['Which orders are stuck?', true]])
+    expect(again.ui().drafts[CHAT]?.text).toBe('something else')
+    expectContentFree(saved(), ME_ID)
+  })
+
+  test('two of them, one failed and one still uploading its file, both wait after a reload, in order', async () => {
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuck?')
+    vi.spyOn((await import('../agent')).agent, 'uploadFile').mockReturnValue(new Promise(() => {}))
+    void page.ui().ask('Only the outlet', { atts: await file() })
+    const again = await load()
+    expect(waiting(again)).toEqual([['Which orders are stuck?', true], ['Only the outlet', true]])
+  })
+
+  test('says after a reload that its file and its quote are gone, and still after the next one', async () => {
+    const page = await load()
+    openChat(page)
+    vi.spyOn((await import('../agent')).agent, 'uploadFile').mockReturnValue(new Promise(() => {}))
+    void page.ui().ask('Only the outlet', { atts: await file() })
+    page.store.useUi.setState({ queued: { [CHAT]: [
+      { id: 'q1', text: 'Quoted', model: null, quote: 'a line of the answer', paused: true }, { id: 'q2', text: 'Words only', model: null, paused: true },
+    ] } })
+    const lost = (p: Page) => p.ui().queued[CHAT]?.map(q => [q.text, q.lostFiles === true, q.lostQuote === true])
+    const says = [['Only the outlet', true, false], ['Quoted', false, true], ['Words only', false, false]]
+    const again = await load()
+    expect(lost(again)).toEqual(says)
+    expectContentFree(saved(), ME_ID)
+    const third = await load()
+    expect(lost(third)).toEqual(says)
+  })
+
+  test('is sent after a reload on the model it was asked on, not the one picked since', async () => {
+    const page = await load()
+    openChat(page)
+    const models = (await import('../agent')).agent.read().models.map(m => m.id)
+    expect(models.length).toBeGreaterThan(1)
+    page.ui().patch({ modelSel: models[1] })
+    await failedAsk(page, 'Which orders are stuck?')
+    page.store.useUi.setState({ queued: { [CHAT]: [{ id: 'q1', text: 'Queued', model: models[1]!, paused: true }] } })
+    page.ui().patch({ modelSel: models[0] })
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.model])).toEqual([['Which orders are stuck?', models[1]], ['Queued', models[1]]])
+  })
+
+  test('edited and sent in a new version, the old one does not come back after a reload', async () => {
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuk?')
+    const [question, line] = page.ui().extras
+    vi.spyOn((await import('../agent')).agent, 'send').mockResolvedValue({ runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', messageId: 't_AAAAAAAAAAAAAAAAAAAAAA.u', position: 'starting' })
+    page.ui().startEdit(question as Extract<ChatMessage, { role: 'user' }>, [question!.id, line!.id])
+    page.ui().patch({ chatDraft: 'Which orders are stuck?' })
+    page.ui().sendEdit()
+    await page.until(u => u.extras.some(m => m.id === 't_AAAAAAAAAAAAAAAAAAAAAA.u'))
+    const again = await load()
+    expect(again.ui().queued[CHAT]).toBeUndefined()
+  })
+
+  test('stays saved while another tab sends into the same task', async () => {
+    const other = await load()
+    openChat(other)
+    let answer!: (r: { runId: string; turnId: string; messageId: string; position: 'starting' }) => void
+    vi.spyOn((await import('../agent')).agent, 'send').mockReturnValue(new Promise(resolve => { answer = resolve }))
+    const save = listeners.pagehide[0]!
+    const page = await load()
+    openChat(page)
+    await failedAsk(page, 'Which orders are stuck?')
+    page.leave()
+    const stored = () => (saved()?.queued as Record<string, { text: string }[]>)[CHAT]?.map(q => q.text) ?? []
+    void other.ui().ask('Any refunds today?')
+    save()
+    expect(stored()).toEqual(['Any refunds today?', 'Which orders are stuck?'])
+    answer({ runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', messageId: 't_AAAAAAAAAAAAAAAAAAAAAA.u', position: 'starting' })
+    await other.until(u => u.extras.some(m => m.id === 't_AAAAAAAAAAAAAAAAAAAAAA.u'))
+    save()
+    expect(stored()).toEqual(['Which orders are stuck?'])
+    const again = await load()
+    expect(waiting(again)).toEqual([['Which orders are stuck?', true]])
+  })
+
+  test('says its files are gone after the next reload too, when Send now failed', async () => {
+    const page = await load()
+    openChat(page)
+    page.store.useUi.setState({ queued: { [CHAT]: [{ id: 'local-kx1', text: 'Only the outlet', model: null, paused: true, lostFiles: true }] } })
+    const { AgentError } = await import('../agent/types')
+    vi.spyOn((await import('../agent')).agent, 'send').mockRejectedValue(new AgentError('offline', 'x'))
+    page.ui().sendQueuedNow('local-kx1')
+    await page.until(u => u.extras.some(m => m.role === 'agent' && m.part.type === 'error'))
+    const again = await load()
+    expect(again.ui().queued[CHAT]?.map(q => [q.text, q.lostFiles])).toEqual([['Only the outlet', true]])
+  })
+})
+
+describe('files added in New Task and not sent', () => {
+  const file = (name: string) => ({ name, meta: '1 KB', icon: 'description' })
+
+  test('never come back: New Task starts without any, pressed again or opened after another task or page; its words stay', async () => {
+    const page = await load()
+    for (const leave of [() => {}, () => { page.ui().openChat(CHAT) }, () => { page.ui().go('today') }]) {
+      page.ui().newChat()
+      page.ui().patch({ chatDraft: 'half typed', atts: [file('new-chat.csv')] })
+      leave()
+      page.ui().newChat()
+      expect(page.ui().atts).toEqual([])
+      expect(page.ui().chatDraft).toBe('half typed')
+    }
+  })
+
+  test('are said to be gone beside the words that stay, until those are sent, cleared or given a file again', async () => {
+    const page = await load()
+    const lost = () => page.ui().draftLostFiles
+    const back = () => {
+      page.ui().newChat()
+      page.ui().patch({ chatDraft: 'half typed', atts: [file('new-chat.csv')] })
+      page.ui().openChat(CHAT)
+      expect(lost(), 'the other task lost nothing').toBe(false)
+      page.ui().newChat()
+      expect(page.ui().chatDraft).toBe('half typed')
+      expect(lost()).toBe(true)
+    }
+    back()
+    page.ui().go('today')
+    page.ui().newChat()
+    expect(lost(), 'still so after another look elsewhere').toBe(true)
+    page.ui().patch({ chatDraft: '' })
+    page.ui().patch({ chatDraft: 'other words' })
+    expect(lost()).toBe(false)
+    back()
+    page.ui().patch({ atts: [file('again.csv')] })
+    page.ui().patch({ atts: [] })
+    expect(lost()).toBe(false)
+    back()
+    page.ui().newChat('In Shopify, ')
+    expect(lost(), 'words a button put there').toBe(false)
+    back()
+    void page.ui().ask('half typed', { fromComposer: true })
+    expect(lost()).toBe(false)
+    page.ui().newChat()
+    expect(lost()).toBe(false)
+  })
+
+  test('pressing New Task again says so too, and says nothing when there were no words', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed', atts: [file('new-chat.csv')] })
+    page.ui().newChat()
+    expect(page.ui().draftLostFiles).toBe(true)
+    page.ui().patch({ chatDraft: '', atts: [file('new-chat.csv')] })
+    page.ui().newChat()
+    expect(page.ui().draftLostFiles).toBe(false)
+  })
+
+  test('another task keeps its own', async () => {
+    const page = await load()
+    page.ui().openChat(CHAT)
+    page.ui().patch({ atts: [file('refunds.csv')] })
+    page.ui().newChat()
+    expect(page.ui().atts).toEqual([])
+    page.ui().patch({ atts: [file('new-chat.csv')] })
+    page.ui().openChat(CHAT)
+    expect(page.ui().atts.map(a => a.name)).toEqual(['refunds.csv'])
+  })
+})
+
+describe('words typed in New Task and not sent', () => {
+  test('are there again after a look at another task or page, and after pressing New Task twice', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    page.ui().openChat(CHAT)
+    expect(page.ui().chatDraft, 'the other task has its own draft').toBe('')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
+    page.ui().go('today')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
+  })
+
+  test('are there again after a reload', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    const again = await load()
+    again.ui().openChat(CHAT)
+    expect(again.ui().chatDraft).toBe('')
+    again.ui().newChat()
+    expect(again.ui().chatDraft).toBe('half typed')
+  })
+
+  test('give way to a prefill, and are gone once sent', async () => {
+    const page = await load()
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    page.ui().go('today')
+    page.ui().newChat('In Shopify, ')
+    expect(page.ui().chatDraft).toBe('In Shopify, ')
+    vi.spyOn((await import('../agent')).agent, 'send').mockReturnValue(new Promise(() => {}))
+    void page.ui().ask('In Shopify, what sold?', { fromComposer: true })
+    expect(page.ui().chatDraft, 'the task it started has an empty composer').toBe('')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('')
+  })
+
+  test('stay for New Task when Today or a suggestion starts a task instead', async () => {
+    const page = await load()
+    vi.spyOn((await import('../agent')).agent, 'send').mockReturnValue(new Promise(() => {}))
+    page.ui().newChat()
+    page.ui().patch({ chatDraft: 'half typed' })
+    page.ui().go('today')
+    void page.ui().ask('What sold today?')
+    expect(page.ui().chatDraft).toBe('')
+    page.ui().newChat()
+    expect(page.ui().chatDraft).toBe('half typed')
   })
 })
 

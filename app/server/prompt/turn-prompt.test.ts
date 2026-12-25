@@ -10,7 +10,7 @@ import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import { turnSystemPrompt } from './connected.ts'
 import { NO_ACTIONS_LINE, SYSTEM_PROMPT_V1, SYSTEM_PROMPT_V2, SYSTEM_PROMPT_VERSION } from './system.ts'
-import { notSavedLine, timeLine, utcTimeLine } from './turn-context.ts'
+import { notSavedLine, slackLine, timeLine, utcTimeLine } from './turn-context.ts'
 import { webLine } from './web.ts'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
 
@@ -111,6 +111,14 @@ describe("the turn's own lines and the web line (v9)", () => {
     }, { turnFacts: async owner => { asked.push(owner); return { timeZone: 'Europe/Berlin', role: 'admin' } } })
   })
 
+  it('a task in Slack has its line after the time', async () => {
+    await inAgent(async h => {
+      const a = ok(await h.submit('c1', 'key-slack1'))
+      await settle()
+      expect(start(h, a.turnId).prompt).toBe(`question key-slack1\n\n${timeLine(h.clock.now, { timeZone: 'Europe/Berlin', role: 'member' })}\n${slackLine('channel')}`)
+    }, { turnFacts: async () => ({ timeZone: 'Europe/Berlin', role: 'member', slack: 'channel' }) })
+  })
+
   it('a facts read that fails gives the UTC-only time line, so the prompt still ends with a line from Inhouse, and the turn starts', async () => {
     await inAgent(async h => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -200,7 +208,7 @@ describe("the turn's own lines and the web line (v9)", () => {
     const seen: unknown[] = []
     await inAgent(async h => {
       const base = {
-        by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
+        by: { kind: 'person', memberId: MEMBER }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5',
         maxTurns: 25, webFetchDomains: [] as string[], webSearch: false,
       } as const
       const input = (key: string) => ({ clientTurnKey: key, text: 'q', priority: 'next' as const, model: 'sonnet', attachments: [] })

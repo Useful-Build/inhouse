@@ -1545,8 +1545,8 @@ const shmRows = () => readFileSync('/proc/sysvipc/shm', 'utf8').split('\n').slic
 
 /**
  * The inhouse server's tools with the pinned SDK, wired as production wires them: a run through the root, its
- * `inhouse` server from baseOptions (the proxy URL in sessionEnv), served by the probe egress with the 18 tools (six
- * marked `anthropic/alwaysLoad`). The six must go to the model loaded at start; each of the twelve must be deferred,
+ * `inhouse` server from baseOptions (the proxy URL in sessionEnv), served by the probe egress with the product's tools (the always
+ * loaded marked `anthropic/alwaysLoad`). Those must go to the model loaded at start; each of the others must be deferred,
  * shown positively: sent with `defer_loading`, or found by a ToolSearch call the script makes; and the request must
  * carry the DeferredToolPlaceholder. Compared with literal lists.
  */
@@ -1632,7 +1632,7 @@ async function probeBrandSkills() {
 async function probeInhouseTools() {
   if (VIA !== 'root') return record('inhouse-tools.via-root', false, `runs go ${VIA}: the proxy-URL server needs the root`)
   const prefix = `mcp__${INHOUSE_MCP_SERVER}__`
-  const search = () => ({ tool: 'ToolSearch', input: { query: `select:${INHOUSE_ON_DEMAND.map((n) => `${prefix}${n}`).join(',')}`, max_results: 20 } })
+  const search = () => ({ tool: 'ToolSearch', input: { query: `select:${INHOUSE_ON_DEMAND.map((n) => `${prefix}${n}`).join(',')}`, max_results: INHOUSE_ON_DEMAND.length } })
   const { run, done } = startRun({ chatId: 'p-inhouse-tools', script: { steps: [search], mcp20: true } })
   await done
   checkRun('inhouse-tools', run, [])
@@ -1645,8 +1645,8 @@ async function probeInhouseTools() {
   const viaSearch = INHOUSE_ON_DEMAND.filter((n) => found.includes(`${prefix}${n}`))
   const deferred = INHOUSE_ON_DEMAND.filter((n) => !loaded.includes(n) && (sentDeferred.includes(n) || viaSearch.includes(n)))
   fact('inhouse-tools.first-request', `loaded ${JSON.stringify(loaded)}, sent deferred ${JSON.stringify(sentDeferred)}, found by ToolSearch ${JSON.stringify(viaSearch)}, tool names ${JSON.stringify(tools.map((t) => t.name))}`)
-  record('inhouse-tools.six-at-start', JSON.stringify(loaded) === JSON.stringify([...INHOUSE_ALWAYS].sort()), `loaded at start: ${JSON.stringify(loaded)}`)
-  record('inhouse-tools.twelve-deferred', deferred.length === INHOUSE_ON_DEMAND.length, `deferred and reachable: ${JSON.stringify(deferred)}; not: ${JSON.stringify(INHOUSE_ON_DEMAND.filter((n) => !deferred.includes(n)))}`)
+  record('inhouse-tools.always-loaded-at-start', JSON.stringify(loaded) === JSON.stringify([...INHOUSE_ALWAYS].sort()), `loaded at start: ${JSON.stringify(loaded)}`)
+  record('inhouse-tools.rest-deferred', deferred.length === INHOUSE_ON_DEMAND.length, `deferred and reachable: ${JSON.stringify(deferred)}; not: ${JSON.stringify(INHOUSE_ON_DEMAND.filter((n) => !deferred.includes(n)))}`)
   record('inhouse-tools.placeholder', tools.some((t) => t.name === 'DeferredToolPlaceholder'), `tool names ${JSON.stringify(tools.map((t) => t.name))}`)
 }
 
@@ -1674,7 +1674,7 @@ function conversations(state: ScriptState, key: string) {
 const shown = (v: unknown, max = 400) => (v === undefined ? 'undefined' : (JSON.stringify(v) ?? String(v)).slice(0, max))
 
 /** Deferred tools off the researcher's list: an `inhouse` read, an `inhouse` write, and a write tool (actions on). */
-const OFF_LIST_DEFERRED = ['mcp__inhouse__approval_list', 'mcp__inhouse__routine_create', 'mcp__actions__probe_ping'] as const
+const OFF_LIST_DEFERRED = ['mcp__inhouse__approval_list', 'mcp__inhouse__routine_update', 'mcp__actions__probe_ping'] as const
 
 /** The tools neither helper may ever see: the Agent tool, any write tool, any `inhouse` tool that writes or asks. */
 const NEVER_FOR_HELPERS = (t: string) =>

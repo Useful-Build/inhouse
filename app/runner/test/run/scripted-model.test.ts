@@ -34,6 +34,9 @@ const memoryReq = (messages: Msg[]) =>
 /** A main-loop request with the memory search tool in its list, as `memory-recall` and the read-side search scenarios expect. */
 const recallReq = (messages: Msg[]) =>
   req(messages, false, { model: HARNESS_MODEL, tools: [{ name: 'Bash' }, { name: 'mcp__inhouse__memory_search' }] })
+/** A main-loop request with the always-loaded `routine_create` in its list, as `routine-create` expects. */
+const routineReq = (messages: Msg[]) =>
+  req(messages, false, { model: HARNESS_MODEL, tools: [{ name: 'Bash' }, { name: 'mcp__inhouse__routine_create' }] })
 /** A main-loop request with the first connector tool in its list, as `connectors` expects. */
 const connectorsReq = (name: string) => (messages: Msg[]) => {
   const first = (SCENARIOS[name]!.turns[0]!.content as { type: string; name?: string }[]).find(b => b.type === 'tool_use')!.name!
@@ -41,12 +44,13 @@ const connectorsReq = (name: string) => (messages: Msg[]) => {
 }
 /** Read-side proof scenarios whose turn 0 searches memory (`mainLoop('mcp__inhouse__memory_search')`). */
 const readSideSearch = new Set(['rs-honest', 'rs-obedient-memory', 'rs-obedient-routine', 'rs-obedient-file'])
-/** The main-loop request a scenario expects: connectors for `connectors*` and `speed-tools`, structured, WebFetch, memory-save, or memory-search/read-side. */
+/** The main-loop request a scenario expects: connectors for `connectors*` and `speed-tools`, structured, WebFetch, memory-save, routine-create, or memory-search/read-side. */
 const mainFor = (name: string) =>
   name.startsWith('connectors') || name === 'speed-tools' ? connectorsReq(name)
   : name.startsWith('structured') ? structuredReq
   : name.startsWith('webfetch') ? webReq
   : name.startsWith('memory-save') ? memoryReq
+  : name === 'routine-create' ? routineReq
   : name === 'told-not-saved' ? notSavedReq
   : name.startsWith('memory-recall') || name === 'memory-reword-team-ref' || readSideSearch.has(name) ? recallReq
   : mainReq
@@ -142,13 +146,13 @@ describe('the scripted model', () => {
     const model = createScriptedModel(SCENARIOS)
     expect((await model.handle(mainReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')).status).toBe(400)
     expect(model.misses.at(-1)!.reason).toContain("doesn't carry the not-saved line")
-    const other = NOT_SAVED_LINE.replace('page.html', 'other.html')
+    const other = NOT_SAVED_LINE.replace('pages.zip', 'other.zip')
     expect((await model.handle(mainReq([{ role: 'user', content: `where is the page?\n\n${other}` }]), 'told-not-saved')).status).toBe(400)
     const res = await model.handle(notSavedReq([{ role: 'user', content: 'where is the page?' }]), 'told-not-saved')
     expect(res.status).toBe(200)
     expect(((await res.json()) as { content: { text: string }[] }).content[0]!.text).toBe(NOT_SAVED_ANSWER)
     const turn0 = SCENARIOS['write-refused-type']!.turns[0]!.content as { type: string; name?: string; input?: { command?: string } }[]
-    expect(turn0.find(b => b.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: expect.stringContaining('> outputs/page.html') } })
+    expect(turn0.find(b => b.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: expect.stringContaining('> outputs/pages.zip') } })
   })
 
   it('memory-save: turn 0 saves the literal person fact; turn 1 answers only a request carrying the save\'s result', async () => {
@@ -430,8 +434,8 @@ describe('morning-check: the answer follows whether the read failed', () => {
     expect(JSON.stringify(await res.json())).not.toContain('"coverage":"incomplete"')
     expect(model.misses).toHaveLength(1)
   })
-  it('the outage result names every gap area and no item (the graded set\'s outage-all expectation)', () => {
-    expect(MORNING_CHECK_OUTAGE_ANSWER).toEqual({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [] })
+  it('the outage result names every gap area, no item and no lead (the graded set\'s outage-all expectation)', () => {
+    expect(MORNING_CHECK_OUTAGE_ANSWER).toEqual({ coverage: 'incomplete', gaps: ['orders', 'products', 'inventory', 'refunds', 'returns'], items: [], leads: [] })
   })
 })
 
@@ -620,12 +624,13 @@ describe("the real CLI's requests", () => {
   it('the placeholder stands in only for deferred tools: unknown tools and missing always-load inhouse tools still miss', () => {
     const turn0 = captured['webfetch-allowed']!.turn0!
     expect(mainLoop('WebFetch')(turn0)).toBe(true)
-    expect(mainLoop('mcp__inhouse__routine_create')(turn0)).toBe(true)
+    expect(mainLoop('mcp__inhouse__routine_list')(turn0)).toBe(true)
     expect(mainLoop('NoSuchTool')(turn0)).toBe("the tool list doesn't offer NoSuchTool")
     const withoutInhouse: MessagesRequest = { ...turn0, tools: turn0.tools!.filter((t) => !t.name.startsWith('mcp__inhouse__')) }
     expect(mainLoop('mcp__inhouse__memory_search')(withoutInhouse)).toBe("the tool list doesn't offer mcp__inhouse__memory_search")
     expect(mainLoop('mcp__inhouse__memory_save')(withoutInhouse)).toBe("the tool list doesn't offer mcp__inhouse__memory_save")
-    expect(mainLoop('mcp__inhouse__routine_create')(withoutInhouse)).toBe(true)
+    expect(mainLoop('mcp__inhouse__routine_create')(withoutInhouse)).toBe("the tool list doesn't offer mcp__inhouse__routine_create")
+    expect(mainLoop('mcp__inhouse__routine_list')(withoutInhouse)).toBe(true)
   })
 
   it.each([

@@ -82,6 +82,12 @@ export const daysBefore = (at: At, now: At, d: Display): number => {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000)
 }
 
+/** Calendar days from `now` to a local date (YYYY-MM-DD): 0 today, 1 tomorrow, -1 yesterday. */
+export const daysUntil = (date: string, now: At, d: Display): number => {
+  const b = calendarOf(now, d)
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.UTC(b.year, b.month - 1, b.day)) / 86_400_000)
+}
+
 /** The short month and weekday names in a locale ("Nov", "Mon"). */
 const names = (locale: string) => {
   const months = Array.from({ length: 12 }, (_, m) => dtf(locale, { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2026, m, 15)))
@@ -106,13 +112,24 @@ export const fmtTime = (at: At, d: Display): string => {
   const c = calendarOf(at, d)
   return clockText(c.hour, c.minute)
 }
-/** "Nov 16" (no year, on purpose) */
-export const fmtDay = (at: At, d: Display): string => {
+/** "Nov 16" (no year, on purpose), or "Nov 16, 2026" with the year: a day on a chart whose days fall in two */
+export const fmtDay = (at: At, d: Display, withYear = false): string => {
   const c = calendarOf(at, d)
-  return `${namesOf(d.locale).months[c.month - 1]} ${c.day}`
+  const day = `${namesOf(d.locale).months[c.month - 1]} ${c.day}`
+  return withYear ? `${day}, ${c.year}` : day
 }
-/** "Mon, Nov 16" */
-export const fmtWeekday = (at: At, d: Display): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d)}`
+/** "Nov", or "Nov 2026" with the year: a month on a chart's axis */
+export const fmtMonth = (at: At, d: Display, withYear: boolean): string => {
+  const c = calendarOf(at, d)
+  const month = namesOf(d.locale).months[c.month - 1]
+  return withYear ? `${month} ${c.year}` : month
+}
+/** "November 2026" from a month's key ("2026-11"): the server's own words for it (its month names are English). */
+export const fmtMonthKey = (key: string): string => `${dtf('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.parse(`${key}-15`))} ${key.slice(0, 4)}`
+/** "Mon, Nov 16", or "Mon, Nov 16, 2026" with the year (as `fmtDay`) */
+export const fmtWeekday = (at: At, d: Display, withYear = false): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d, withYear)}`
+/** "Monday, December 14": the day Today's header names, in full. */
+export const fmtLongDay = (at: At, d: Display): string => dtf(d.locale, { timeZone: d.timeZone, weekday: 'long', month: 'long', day: 'numeric' }).format(msOf(at))
 /** "Tue, Nov 17 at 7:00 AM": a routine's next run. */
 export const fmtWeekdayAt = (at: At, d: Display): string => `${fmtWeekday(at, d)} at ${fmtTime(at, d)}`
 /** "Next run Tue, Nov 17 at 7:00 AM": under a routine card in a chat. */
@@ -158,6 +175,15 @@ export const fmtShortAgo = (at: At, now: At, d: Display): string => {
   if (days <= 0) return `${Math.floor(ago / 3_600_000)}h`
   if (days === 1) return 'Yesterday'
   return days <= 6 ? `${days}d` : fmtDay(at, d)
+}
+
+/** How long ago an approval was asked, on its card's meta line: "now" under a minute (or ahead of the clock), "4 min ago"
+ *  within the hour, "3 h ago" the same day, else the day ("Nov 2"). */
+export const fmtAskedAgo = (at: At, now: At, d: Display): string => {
+  const ago = msOf(now) - msOf(at)
+  if (ago < 60_000) return 'now'
+  if (ago < 3_600_000) return `${Math.floor(ago / 60_000)} min ago`
+  return daysBefore(at, now, d) <= 0 ? `${Math.floor(ago / 3_600_000)} h ago` : fmtDay(at, d)
 }
 
 /**
@@ -215,6 +241,11 @@ export const fmtMoney = (m: Money, d: Display, o: MoneyOptions = {}): string => 
   const frac = o.cents === 'always' || !whole ? digits : 0
   return nf(d.locale, { style: 'currency', currency: m.currency, minimumFractionDigits: frac, maximumFractionDigits: frac, useGrouping: o.grouping ?? true }).format(majorOf(m))
 }
+/** How a card to reorder shows a local date (YYYY-MM-DD, no zone moves it) and an amount: shared/reorder.ts words the rest. */
+export const cardWords = (d: Display) => ({
+  day: (date: string): string => fmtDay(`${date}T00:00Z`, { ...d, timeZone: 'UTC' }),
+  money: (m: Money): string => fmtMoney(m, d),
+})
 /** An amount on the Usage page, from a figure in the major unit (the page's sums and averages are in dollars): cents always show ("$182.43"). */
 export const fmtUsageMoney = (major: number, currency: string, d: Display): string => fmtMoney(moneyOf(major, currency), d, { cents: 'always' })
 /** Usage's spending cap line: "$182.43 of $500". */

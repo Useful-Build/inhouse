@@ -10,7 +10,7 @@ export type ActivityKind = 'read' | 'change' | 'needs' | 'problem'
 export interface ActivityTemplate {
   kind: ActivityKind
   /** The producer's source: a template belongs to one. */
-  source: 'routine-slot' | 'routine' | 'today-aside' | 'library'
+  source: 'routine-slot' | 'routine' | 'today-aside' | 'check-rule' | 'library' | 'supply'
   /** The line's headline. */
   text: string
   /** Why it happened. */
@@ -24,8 +24,8 @@ export interface ActivityTemplate {
 }
 
 export const ACTIVITY_TEMPLATES = {
-  // A team routine's run reads "Ran a routine" (its trace opens the steps); the closes `lost` and
-  // `missed` and a failure are problem lines keyed `slot_key|lost`, `slot_key|missed`, `slot_key`.
+  // A team routine's run reads "Ran a routine" (its trace opens the steps); the closes `lost`,
+  // `missed` and `refused` and a failure are problem lines keyed `slot_key|lost`, `slot_key|missed`, `slot_key|refused`, `slot_key`.
   routine_ran: {
     kind: 'read', source: 'routine-slot',
     text: 'Ran a routine', why: 'Its time came', result: 'It finished', who: 'Your Inhouse agent',
@@ -39,6 +39,11 @@ export const ACTIVITY_TEMPLATES = {
   routine_lost: {
     kind: 'problem', source: 'routine-slot',
     text: 'A routine stopped without an end', why: 'No end came in time', result: 'Its result was not saved', who: 'Your Inhouse agent',
+    fields: {},
+  },
+  routine_refused: {
+    kind: 'problem', source: 'routine-slot',
+    text: "A routine couldn't start", why: 'The agent was paused, at its spending limit or hit an error', result: "It didn't run", who: 'Your Inhouse agent',
     fields: {},
   },
   routine_failed: {
@@ -80,6 +85,23 @@ export const ACTIVITY_TEMPLATES = {
     text: '{actor} set aside an item on Today', why: '{actor} chose to', result: 'It leaves Today\'s list', who: '{actor}',
     fields: {},
   },
+  // "<person> marked an item on Today done", the person as `actorId`: Done on a card, its own line beside a set-aside.
+  today_done: {
+    kind: 'change', source: 'today-aside',
+    text: '{actor} marked an item on Today done', why: '{actor} handled it', result: 'It leaves Today\'s list for good', who: '{actor}',
+    fields: {},
+  },
+  // A rule for the store check made or removed, the person as `actorId`. The rule's own words never go in a line.
+  check_rule_added: {
+    kind: 'change', source: 'check-rule',
+    text: '{actor} added a rule to the store check', why: '{actor} said why a card isn\'t a problem', result: 'The next check follows it', who: '{actor}',
+    fields: {},
+  },
+  check_rule_removed: {
+    kind: 'change', source: 'check-rule',
+    text: '{actor} removed a rule from the store check', why: '{actor} chose to', result: 'The next check no longer follows it', who: '{actor}',
+    fields: {},
+  },
   // The uploader as `actorId`.
   library_uploaded: {
     kind: 'change', source: 'library',
@@ -95,6 +117,18 @@ export const ACTIVITY_TEMPLATES = {
     kind: 'change', source: 'library',
     text: '{actor} brought a file back to the Library', why: '{actor} restored it', result: 'The agent can use it again', who: '{actor}',
     fields: {},
+  },
+  // What a person told the agent about buying products (supply_save), the person as `actorId`.
+  supply_saved: {
+    kind: 'change', source: 'supply',
+    text: '{actor} saved supply facts for {items:product}', why: '{actor} told the agent', result: 'The reorder plan uses them', who: '{actor}',
+    fields: { items: 'number' },
+  },
+  // An order that no longer counts as on its way (purchase_order_close), the person as `actorId`.
+  purchase_order_closed: {
+    kind: 'change', source: 'supply',
+    text: '{actor} closed purchase order PO-{number}', why: '{actor} told the agent', result: 'Its units no longer count as on their way', who: '{actor}',
+    fields: { number: 'number' },
   },
 } as const satisfies Record<string, ActivityTemplate>
 

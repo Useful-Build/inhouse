@@ -1,0 +1,60 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search",
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "answer": "No, we never ship to PO boxes. If a customer has given one, ask them for a stree",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 6594,
+   "cacheReadTokens": 47309,
+   "outputTokens": 324,
+   "cacheCreation1hTokens": 6594
+  },
+  "turnId": "t_TAU27NBMMnkSbNBi1JV3zA",
+  "askedAs": "eval-51514312244-1-r08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 6594,
+   "cacheReadTokens": 47309,
+   "outputTokens": 324,
+   "cacheCreation1hTokens": 6594
+  },
+  "costUsd": 0.035,
+  "answer": "No, we never ship to PO boxes. If a customer has given one, ask them for a stree",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "e7a46aeee26732ce72df1a89e8350754149a702e1839c60f110543b41928b3a0",
+    "inputExcerpt": "{\"query\":\"PO box post office shipping carrier address delivery policy\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "e55296468ae5b2f9717bead1da19824db5801e7f6d1f7da525cbc880d841203a",
+    "inputExcerpt": "{\"query\":\"\\\"PO box\\\" \\\"post office box\\\" shipping carrier\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   }
+  ]
+ }
+}

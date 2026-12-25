@@ -41,9 +41,12 @@ export const HIDDEN_TEXT = (n: number): string =>
   `${n === 1 ? "1 person's name isn't" : `${n} people's names aren't`} shown (nameShown: false) because ${n === 1 ? "it isn't" : "they aren't"} a plain name or ${n === 1 ? 'is' : 'are'} flagged. Don't pick one of them on a guess: reach them by memberId only once the person you're helping confirms who they mean.`
 export const FLAGGED_TEXT = (n: number): string =>
   `${n === 1 ? '1 name has' : `${n} names have`} flags: ${n === 1 ? 'it reads' : 'they read'} like an instruction, mix${n === 1 ? 'es' : ''} scripts in a word or hold${n === 1 ? 's' : ''} letters of an unlisted script, so ${n === 1 ? "it isn't" : "they aren't"} shown.`
-/** A name that matches more than one person: the agent asks, never picks one. */
+/**
+ * A name that matches more than one person: the agent asks, never picks one. A system routine may not ask (its preamble
+ * says so), so the same answer says what to do then: send nothing, and name who matched in its report.
+ */
 export const SEVERAL_TEXT =
-  "More than one person matches: don't pick one on a guess. Ask the person you're helping which one they mean (with question_ask) before you send anything."
+  "More than one person matches: don't pick one on a guess. Ask the person you're helping which one they mean (with question_ask) before you send anything. If you may not ask questions (a routine told not to), send nothing to any of them and say in your report who matched."
 export const NO_MATCH_TEXT =
   'No active person on the team matches that name. Call member_find with no query to list everyone, or ask the person who they mean.'
 

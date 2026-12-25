@@ -32,7 +32,7 @@ const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
 let already = false;
 await qa.step(`Start ${VENDOR}'s connect`, async () => {
   await qa.check(`${VENDOR} has a known address`, async () => typeof ADDRESS === "string");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Tools" }), "Tools", { timeout: 6000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 6000 });
   await qa.waitFor(listed, "The tools lists", { timeout: 6000 });
   already = (await connectedCount()) > 0;
   if (already) {

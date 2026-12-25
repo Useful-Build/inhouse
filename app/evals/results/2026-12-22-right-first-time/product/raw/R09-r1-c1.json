@@ -1,0 +1,49 @@
+{
+ "row": {
+  "caseId": "R09",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "We use **Royal Mail** for the UK. DHL covers the EU.",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5802,
+   "cacheReadTokens": 45522,
+   "outputTokens": 108,
+   "cacheCreation1hTokens": 5802
+  },
+  "turnId": "t_-zf4uFR8yBLol5FHHAIgwQ",
+  "askedAs": "eval-50983913889-1-r09-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 125,
+   "cacheCreationTokens": 5802,
+   "cacheReadTokens": 45522,
+   "outputTokens": 108,
+   "cacheCreation1hTokens": 5802
+  },
+  "costUsd": 0.035,
+  "answer": "We use **Royal Mail** for the UK. DHL covers the EU.",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c760a3174cd0f1121b784f31cb2f699167ac79ca4f924dabfd835f1fafe32c4f",
+    "inputExcerpt": "{\"query\":\"courier UK shipping carrier United Kingdom\"}"
+   }
+  ]
+ }
+}

@@ -73,31 +73,34 @@ async function connectNotes(request: APIRequestContext, name: string): Promise<s
   return id
 }
 
-test('S1: Shopify\'s tool page lists every read and change with its state; an Admin gets a switch on each change, a Member reads the same rows', async ({ page, context, request }) => {
+test('S1: Shopify\'s tool page lists every read and change with its state; an Admin sets each change\'s level, a Member reads the same rows', async ({ page, context, request }) => {
   // Shopify is usable as a brand's is once the hub has read the store, so its reads show On.
   const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
   expect(read.ok, `the store answers a read: ${JSON.stringify(read.error ?? null)}`).toBe(true)
   expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
 
   await openAs(page, context, 'admin', '#/tools/shopify')
+  const permissions = () => main(page).getByRole('tab', { name: 'Permissions', exact: true }).click()
+  await permissions()
   const rows = main(page).locator('[data-ability]')
-  await expect(rows).toHaveCount(12)
+  await expect(rows).toHaveCount(18)
   for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
-    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('On')
-    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('switch')).toHaveCount(0)
+    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('Always allow')
+    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('button')).toHaveCount(0)
   }
-  // Each of the six changes has its own switch and a way to its limits.
-  await expect(main(page).getByRole('switch')).toHaveCount(6)
-  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('switch', { name: 'Add tags to orders' })).toBeVisible()
+  // Each of the twelve changes has its own level and a way to its limits.
+  await expect(rows.getByRole('button', { name: /^Permission for / })).toHaveCount(12)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('button', { name: /^Permission for Add tags to orders: / })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()
   await shot(page, 'S1-shopify-admin')
 
   await openAs(page, context, 'dana', '#/tools/shopify')
-  await expect(rows).toHaveCount(12)
-  await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await permissions()
+  await expect(rows).toHaveCount(18)
+  await expect(main(page).getByRole('button', { name: /^Permission for / })).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
-  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/On|Off/)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/Needs approval|Blocked/)
   await shot(page, 'S1-shopify-member')
 })
 
@@ -190,7 +193,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await expect(page.locator(`[data-mcp-row="${id}"] [data-only-you]`)).toHaveText('Only you')
   await shot(page, 'S3-tools-list-admin')
   await openAs(page, context, 'dana', '#/tools')
-  await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
   await expect(page.locator(row)).toHaveCount(0)
 })
 
@@ -212,7 +215,10 @@ test.describe('a routine the agent made', () => {
     trackRoutine(id)
 
     await openAs(page, context, 'dana', '#/routines')
-    const sw = main(page).getByRole('switch', { name: `${name} on or off` })
+    // The row says it's on; its switch is in the routine's sheet.
+    await expect(main(page).getByRole('listitem').filter({ has: main(page).getByRole('button', { name, exact: true }) }).locator('[data-routine-status]')).toHaveText('On')
+    await main(page).getByRole('button', { name, exact: true }).click()
+    const sw = page.getByRole('dialog', { name }).getByRole('switch', { name: `${name} on or off` })
     await expect(sw).toBeVisible()
     await expect(sw).toBeChecked()
     await shot(page, 'S4-routine-on')
@@ -220,9 +226,9 @@ test.describe('a routine the agent made', () => {
     await sw.click()
     await expect(sw).not.toBeChecked()
     await expect.poll(() => routineRow(id)?.enabled, { message: 'the routine is stored off' }).toBe(0)
-    // It holds after a reload: the server's word, not the page's.
+    // It holds after a reload (the sheet's own link opens it again): the server's word, not the page's.
     await page.reload()
-    await expect(main(page).getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
+    await expect(page.getByRole('dialog', { name }).getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
     await shot(page, 'S4-routine-off')
   })
 })

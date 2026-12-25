@@ -252,7 +252,7 @@ describe('View as: Admin and Member (B6)', () => {
     expect(await errorOf(a.ceiling())).toMatchObject({ code: 'forbidden' })
     a.setDemo({ scenario: 'Normal', viewAs: 'admin' })
     expect((await a.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
-    expect((await a.ceiling()).items).toHaveLength(7)
+    expect((await a.ceiling()).items).toHaveLength(13)
   })
 
   it('a member\'s questions are still theirs; Reset demo goes back to an admin\'s view only through the switch', async () => {
@@ -273,6 +273,8 @@ describe('Actions and limits (B9)', () => {
     expect(list.items.map(r => [r.title, r.enabled, r.approverKind])).toEqual([
       ['Add tags to orders', true, 'person'], ['Post messages to Slack', true, 'person'], ['Remove tags from orders', true, 'person'], ['Create draft orders', true, 'person'],
       ['Add stock', true, 'person'], ['Remove stock', true, 'person'], ['Refund orders', true, 'admins'],
+      ['Stop overselling', true, 'person'], ['Allow overselling', true, 'person'], ['Pause selling', true, 'person'], ['Resume selling', true, 'person'],
+      ['Hold orders', true, 'person'], ['Release order holds', true, 'person'],
     ])
     // One-door slice 4: a connected tool's writes have no row; the confirmed tool and its own OK decide.
     expect(list.items.map(r => r.operation)).not.toContain('mcp.tool.call')
@@ -284,14 +286,14 @@ describe('Actions and limits (B9)', () => {
     const a = fresh()
     const list = ToolListSchema.parse(await a.shopifyTools())
     expect(list.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search'])
-    expect(list.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create'])
+    expect(list.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create', 'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold'])
     expect(list.can.edit).toBe(true)
     await a.setCeiling('shopify.order.tag_add', { enabled: false, perDayMax: 50, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ifRev: 1 })
     expect((await a.shopifyTools()).writes.find(w => w.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
     const asMember = await a.shopifyTools()
     expect(asMember.can.edit).toBe(false)
-    expect(asMember.writes).toHaveLength(6)
+    expect(asMember.writes).toHaveLength(12)
   })
 
   const VALUES = { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 }
@@ -301,7 +303,7 @@ describe('Actions and limits (B9)', () => {
     expect(saved).toMatchObject({ operation: 'shopify.order.tag_add', enabled: false, perDayMax: 50, rev: 2, updatedBy: 'Sam Mercer' })
     CeilingListSchema.parse(await a.ceiling())
     expect((await a.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
-    expect((await a.ceiling()).items.filter(r => r.enabled)).toHaveLength(6)
+    expect((await a.ceiling()).items.filter(r => r.enabled)).toHaveLength(12)
     const reloaded = new MockAgent()
     expect((await reloaded.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
   })
@@ -352,7 +354,7 @@ describe('Actions and limits (B9)', () => {
   it('shows in every scenario: it is the brand\'s, not a tool\'s', async () => {
     const a = fresh()
     a.setDemo({ scenario: 'First day' })
-    expect((await a.ceiling()).items).toHaveLength(7)
+    expect((await a.ceiling()).items).toHaveLength(13)
   })
 })
 
@@ -392,6 +394,21 @@ describe('the alerts channel\'s standing permission (B10)', () => {
     expect(l2.channels[0]!.permission!.id).toBe(l1.channels[0]!.permission!.id)
     await a.saveNotifyChannels({ channelIds: ['C0DEMO0002'], ifRev: l2.rev })
     expect((await a.permissions()).filter(p => p.holder.kind === 'brand')).toHaveLength(0)
+  })
+
+  it('the morning summary\'s channel has a permission of its own, once a day, apart from the alerts channel\'s', async () => {
+    const a = fresh()
+    const brand = async () => (await a.permissions()).filter(p => p.holder.kind === 'brand').map(p => p.limits.effectivePerDay).sort((x, y) => x - y)
+    const l0 = await a.listNotifyChannels()
+    const l1 = await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: 'C0DEMO0001', summaryChannelId: 'C0DEMO0001', ifRev: l0.rev })
+    expect(l1.channels[0]).toMatchObject({ summary: { on: true }, permission: { perDay: 50 } })
+    expect(await brand()).toEqual([1, 50])
+    const l2 = await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: null, ifRev: l1.rev })
+    expect(l2.channels[0]!.summary).toEqual({ on: true })
+    expect(await brand()).toEqual([1])
+    const l3 = await a.saveNotifyChannels({ channelIds: ['C0DEMO0001'], alertsChannelId: null, summaryChannelId: null, ifRev: l2.rev })
+    expect(l3.channels[0]!.summary).toBeUndefined()
+    expect(await brand()).toEqual([])
   })
 
   it('a member can\'t mark, and never takes an admin\'s permission away; a Reset takes the admin\'s away', async () => {
@@ -440,7 +457,7 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     expect(draft).toMatchObject({ state: 'sent', chatId: 'draft-orders', title: 'Create a draft order of 12 items', result: 'Sent.', reversible: true })
     expect(draft.detail?.rows.map(r => [r.product, r.sku, r.quantity])).toEqual([['Cairn Insulated Bottle 750 ml, Olive', 'CB-750-OLV', 8], ['Cairn Insulated Bottle 750 ml, Black', 'CB-750-BLK', 4]])
     expect(askIds(a, 'draft-orders')).toEqual(['ac_demoDraftOrder00000000'])
-    expect((await a.getTrace('draft-orders'))?.steps.map(s => s.label)).toContain('Using a tool')
+    expect((await a.getTrace('draft-orders'))?.steps.map(s => s.label)).toContain('Using one of your tools')
   })
 
   it('the stock chat refuses 900 units against the 500-unit limit and says why; the 40-unit reduction is an exact, destructive card that went out', async () => {
@@ -448,15 +465,26 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     const turns = chat(a, 'stock-fixes').turns
     const refusal = turns.flatMap(t => (t.role === 'agent' ? t.parts : [])).find(p => p.type === 'text')
     expect(refusal && refusal.type === 'text' ? refusal.text : '').toMatch(/over the limit set in Settings[^.]*500 units[^.]*nothing was asked or sent/)
-    expect(askIds(a, 'stock-fixes')).toEqual(['ac_demoStockReduce0000000'])
+    expect(askIds(a, 'stock-fixes')).toEqual(['ac_demoStockReduce0000000', 'ac_demoStockReduceFail000'])
     const reduced = await a.action('ac_demoStockReduce0000000')
     expect(reduced).toMatchObject({ kind: 'exact', state: 'sent', guardrail: 'destructive', reversible: false, title: 'Remove 40 units of stock from item 8012' })
     expect((await a.getTrace('stock-over-limit'))?.steps.map(s => s.detail).join(' ')).toContain('Refused: over the limit')
   })
 
+  it('the stock chat\'s second reduction didn\'t go out: a failed card stays in the chat, in the server\'s words', async () => {
+    const failed = await fresh().action('ac_demoStockReduceFail000')
+    expect(failed).toMatchObject({ kind: 'exact', state: 'failed', chatId: 'stock-fixes', result: 'It didn’t go out.', title: 'Remove 12 units of stock from item 8031' })
+  })
+
+  it('a card that asks again says why its approval lapsed, and waits on Approvals with no chat', async () => {
+    const again = await fresh().action('ac_demoGiftTagAgain000000')
+    expect(again).toMatchObject({ kind: 'ask', state: 'waiting', chatId: null, lapsed: 'The auto-approval was removed, so this needs your approval again.' })
+  })
+
   it('the order note says "refund this order": the agent points it out and puts no card in the chat', async () => {
     const a = fresh()
-    const agent = chat(a, 'order-note').turns.flatMap(t => (t.role === 'agent' ? t.parts : []))
+    // It was asked in Slack, so the app reads its page.
+    const agent = (await a.getChat('order-note')).messages.flatMap(m => (m.role === 'agent' ? [m.part] : []))
     expect(agent.map(p => p.type)).toEqual(['text'])
     const text = agent[0]!.type === 'text' ? agent[0]!.text : ''
     expect(text).toContain('Refund this order.')

@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "T05",
+  "cat": "choice",
+  "pair": "memory_list/search",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_list"
+  ],
+  "toolSearches": 1,
+  "answer": "I have 5 saved facts, all shared with the whole team. None are saved as your per",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8480,
+   "cacheReadTokens": 75905,
+   "outputTokens": 1099,
+   "cacheCreation1hTokens": 8480
+  },
+  "turnId": "t_q4PYY9yQGhYhU-nHu8zFpw",
+  "askedAs": "eval-51514312244-1-t05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 8480,
+   "cacheReadTokens": 75905,
+   "outputTokens": 1099,
+   "cacheCreation1hTokens": 8480
+  },
+  "costUsd": 0.055,
+  "answer": "I have 5 saved facts, all shared with the whole team. None are saved as your per",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "b5377b8273f7b98396a53d86a2cec972a54fb638726a38b94109430cc33aab92",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_list,mcp__inhouse__memory_update,mcp__inho"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   }
+  ]
+ }
+}

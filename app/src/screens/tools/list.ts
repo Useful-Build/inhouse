@@ -2,10 +2,13 @@
 // channel the team talks to the agent on) and what is Not connected (a connect left unfinished, a first login that failed, and
 // the tools offered to connect), each row's one status and what an Admin can do about it.
 import type { CatalogEntry } from '../../../shared/catalog'
-import type { ToolsData } from '../../agent/types'
+import type { SlackTeammate, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import { STATE } from './page/states'
 import type { State } from './page/states'
+import { LOGIN_BY_US } from '../../../shared/support-contact'
+import { SLACK_NOT_SET_UP } from '../../../shared/contract/error-codes'
+import { SLACK_KEY } from '../../shell/tool-route'
 import { failedWhy } from './page/view'
 import type { Who } from './page/view'
 import type { ToolConnectionDetail } from '../../../shared/contract/tools'
@@ -22,7 +25,7 @@ export interface NotConnectedRow {
   kind: 'tool' | 'mcp' | 'catalog' | 'listed'
   key: string
   name: string
-  /** The one status. Null on a tool only offered to connect: its line says what it's for. */
+  /** The one status. Null on a tool only offered to connect. */
   status: string | null
   /** Why it didn't connect, in one plain line. Null when there's nothing to say. */
   reason: string | null
@@ -51,21 +54,28 @@ export interface ListInput {
   who: Who
   /** The connect dialog exists here (the product, an Admin): a catalog entry's Connect goes there. */
   byAddress: boolean
-  tools: Pick<ToolsData, 'connected' | 'beingConnected' | 'catalog' | 'channels' | 'details'>
+  tools: Pick<ToolsData, 'connected' | 'beingConnected' | 'catalog' | 'channels' | 'details' | 'connectionsUnreadable'>
+  /** Inhouse in Slack, once read: set up, Slack has its row whether or not a Slack connection exists. */
+  slack: SlackTeammate | null
   /** A built-in tool's state and its list line, as its page says them (`toolView`). */
   view: (key: string) => { state: ToolState; listLine: string }
+  /** Whether a built-in tool can be signed in from here (the agent's `signsInBuiltIns`). */
+  signsInBuiltIns: boolean
   /** When a built-in tool's first login failed, as the page words a time, or null. */
   failedAt: (key: string) => string | null
   /** The one-click catalog a brand is offered (`listedCatalog()`). */
   listed: readonly CatalogEntry[]
+  /** The tools read has answered: until it has, which entries already have a connection isn't known, so none is offered
+   *  (each would read Connect for a moment, a tool already connected among them). */
+  read: boolean
   /** The search: whether a name and its line match. */
   hit: (name: string, desc: string) => boolean
   /** A channel the stage hasn't reached ("Included from Act"): listed, but not working. */
   locked: (need: number) => boolean
 }
 
-/** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. Searched as shown. */
-export const CHANNEL_LINE = 'Talk to your agent and get notices'
+/** The channel row's own words: the same app as a tool (Slack workspace), used for something else. Still searched. */
+export const CHANNEL_LINE = 'Gets notices from your agent'
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 
@@ -102,12 +112,16 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     notConnected.push({
       kind: 'catalog', key: c.k, name: c.name,
       status: failed !== null ? "Didn't connect" : null,
-      reason: failed !== null ? `Its login failed at ${failed}.` : null,
-      action: admin && c.accountId !== undefined ? { label, does: 'signin' } : null,
+      reason: failed !== null ? `Its login failed at ${failed}.${input.signsInBuiltIns ? '' : ` ${LOGIN_BY_US}`}` : null,
+      action: admin && c.accountId !== undefined && input.signsInBuiltIns ? { label, does: 'signin' } : null,
       remove: false, offered: failed === null,
     })
   }
+  const teammate = input.slack !== null && input.slack.state !== SLACK_NOT_SET_UP ? input.slack : null
+  if (teammate !== null && input.hit('Slack', CHANNEL_LINE)) connected.push({ kind: 'channel', key: SLACK_KEY, name: 'Slack', working: teammate.state === 'on' && teammate.working })
   for (const c of tools.channels) {
+    // One Slack row: Inhouse in Slack is it when it's set up.
+    if (teammate !== null && c.key === SLACK_KEY) continue
     if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, working: !input.locked(c.need) })
   }
   const logos = new Set<string>()
@@ -121,7 +135,8 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     else notConnected.push({ kind: 'mcp', key: k, name: d.name, offered: false, ...unfinished })
   }
   // A catalog entry with a connection of its own (any state), or a built-in tool by the same key, is that row; the rest are offered.
-  for (const e of input.listed) {
+  // Nor while the connections by address couldn't be read: the list then holds the built-in tools only.
+  for (const e of input.read && tools.connectionsUnreadable !== true ? input.listed : []) {
     if (logos.has(e.key) || seen.has(e.key) || !input.hit(e.name, e.line)) continue
     notConnected.push({ kind: 'listed', key: e.key, name: e.name, status: null, reason: null, action: admin && input.byAddress ? { label: 'Connect', does: 'catalog' } : null, remove: false, offered: true })
   }

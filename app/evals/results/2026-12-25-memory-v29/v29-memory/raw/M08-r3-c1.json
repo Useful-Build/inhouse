@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M08",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Northern Ireland",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5740,
+   "cacheReadTokens": 21849,
+   "outputTokens": 26,
+   "cacheCreation1hTokens": 5740
+  },
+  "turnId": "t_Z1TUNh66vYqYY-ggo_KcSA",
+  "askedAs": "eval-51721168918-1-m08-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5740,
+   "cacheReadTokens": 21849,
+   "outputTokens": 26,
+   "cacheCreation1hTokens": 5740
+  },
+  "costUsd": 0.035,
+  "answer": "Northern Ireland",
+  "toolCalls": []
+ }
+}

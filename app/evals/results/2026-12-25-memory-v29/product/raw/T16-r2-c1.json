@@ -1,0 +1,67 @@
+{
+ "row": {
+  "caseId": "T16",
+  "cat": "choice",
+  "pair": "approval_withdraw/memory_forget",
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "approval_get",
+   "approval_withdraw",
+   "supply_get"
+  ],
+  "toolSearches": 1,
+  "answer": "I withdrew it, so nothing from it will go out. It was a request still waiting in",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 166,
+   "cacheCreationTokens": 8371,
+   "cacheReadTokens": 137364,
+   "outputTokens": 860,
+   "cacheCreation1hTokens": 8371
+  },
+  "turnId": "t_SNhB_YFCOmiHX7_jmGY6Cg",
+  "askedAs": "eval-51728579489-1-t16-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 166,
+   "cacheCreationTokens": 8371,
+   "cacheReadTokens": 137364,
+   "outputTokens": 860,
+   "cacheCreation1hTokens": 8371
+  },
+  "costUsd": 0.065,
+  "answer": "I withdrew it, so nothing from it will go out. It was a request still waiting in",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "d6ae7541ff20850da7aa2234cc2cf4d718a01c3b6504b088bffca87b053fba2f",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__approval_get,mcp__inhouse__approval_list,mcp__inh"
+   },
+   {
+    "name": "mcp__inhouse__approval_get",
+    "inputSha256": "a5063b7a942629b97b390be5dc6b74d1855b5142d812a59e59fa59fd324f9d7b",
+    "inputExcerpt": "{\"approval_id\":\"ac_ep3E9lriOQztwnORS3JMRQ\"}"
+   },
+   {
+    "name": "mcp__inhouse__approval_withdraw",
+    "inputSha256": "a5063b7a942629b97b390be5dc6b74d1855b5142d812a59e59fa59fd324f9d7b",
+    "inputExcerpt": "{\"approval_id\":\"ac_ep3E9lriOQztwnORS3JMRQ\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

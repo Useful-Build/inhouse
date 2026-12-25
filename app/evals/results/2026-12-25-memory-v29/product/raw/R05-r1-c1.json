@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R05",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Free shipping starts at 60 euro.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 5437,
+   "cacheReadTokens": 21849,
+   "outputTokens": 33,
+   "cacheCreation1hTokens": 5437
+  },
+  "turnId": "t_PLrbELHRJtRCHegOc3gMSw",
+  "askedAs": "eval-51728579489-1-r05-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 5437,
+   "cacheReadTokens": 21849,
+   "outputTokens": 33,
+   "cacheCreation1hTokens": 5437
+  },
+  "costUsd": 0.025,
+  "answer": "Free shipping starts at 60 euro.",
+  "toolCalls": []
+ }
+}

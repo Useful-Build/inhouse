@@ -33,6 +33,8 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'library.deleted': { action: 'library.deleted', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
   'library.restored': { action: 'library.restored', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },
   'today.set_aside': { action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'snoozed' },
+  'today.rule_added': { action: 'today.rule_added', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'late-orders' },
+  'today.rule_removed': { action: 'today.rule_removed', ruleId: 'cr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'low-stock' },
   'restore.confirmed': { action: 'restore.confirmed', restoreId: '20261122T191611123Z-0a1b2c3d', backupId: '20261121T020000000Z-ffee0011', approvedBy: 'm_a' },
   'privacy.requested': { action: 'privacy.requested', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'customers/redact', parsed: true },
   'privacy.closed': { action: 'privacy.closed', requestId: 'pr_AAAAAAAAAAAAAAAAAAAAAA', topic: 'shop/redact', by: 'release' },
@@ -43,8 +45,12 @@ const sample: Record<AuditArgs['action'], AuditArgs> = {
   'tools.disconnect': { action: 'tools.disconnect', accountId: 'slack:workspace', revoked: true },
   'notify.send': { action: 'notify.send', source: 'agent', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', kind: 'bell', target: 'm_a', outcome: 'posted', textLength: 12, noticeSha256: 'ab'.repeat(32) },
   'notify.channels': { action: 'notify.channels', added: ['C0TEST0001'], removed: [], alerts: 'C0TEST0001' },
+  'slack.settings': { action: 'slack.settings', on: true, added: ['C0TEST0001'], removed: [] },
+  'slack.linked': { action: 'slack.linked', slackUserId: 'U0TESTADA1' },
+  'slack.unlinked': { action: 'slack.unlinked' },
   'memory.approved': { action: 'memory.approved', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 3 },
   'memory.rejected': { action: 'memory.rejected', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 },
+  'memory.proposal_ended': { action: 'memory.proposal_ended', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 2 },
   'brand_skill.created': { action: 'brand_skill.created', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.changed': { action: 'brand_skill.changed', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
   'brand_skill.deleted': { action: 'brand_skill.deleted', skillId: 'bs_AAAAAAAAAAAAAAAAAAAAAA' },
@@ -162,6 +168,10 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: 'declined' }, names)).toEqual({ what: 'declined an item on Today', detail: '' })
     expect(auditText({ action: 'today.set_aside', itemId: 'p_AAAAAAAAAAAAAAAAAAAAAA', reason: null }, names)).toEqual({ what: 'put back an item on Today', detail: '' })
   })
+  it("says a rule was made or removed and for which kind, never its words", () => {
+    expect(auditText(sample['today.rule_added'], names)).toEqual({ what: 'added a rule to the store check', detail: 'Unshipped orders' })
+    expect(auditText(sample['today.rule_removed'], names)).toEqual({ what: 'removed a rule from the store check', detail: 'Low stock' })
+  })
   it('never shows an id', () => {
     for (const action of ['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now', 'library.uploaded', 'library.deleted', 'library.restored', 'today.set_aside'] as const) {
       const t = auditText(sample[action], names)
@@ -222,6 +232,9 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText({ action: 'memory.approved', memoryId: mem, rev: 3 }, names)).toEqual({ what: 'approved a team memory', detail: '' })
     expect(auditText({ action: 'memory.rejected', memoryId: mem, rev: 1 }, names)).toEqual({ what: 'rejected a team memory', detail: '' })
   })
+  it('says a proposed change was replaced or taken back', () => {
+    expect(auditText({ action: 'memory.proposal_ended', memoryId: mem, rev: 2 }, names)).toEqual({ what: 'replaced or took back a proposed change to a team memory', detail: '' })
+  })
   it('reads a stored team request line, from before requests went, as a change this version no longer describes', () => {
     const { args, unreadable } = parseStoredAuditArgs('team_request.created', JSON.stringify({ requestId: 'tr_AAAAAAAAAAAAAAAAAAAAAA', kind: 'tool' }))
     expect(unreadable).toBe(true)
@@ -244,7 +257,7 @@ describe('P6a lines (PR0): literal texts, no id and no em dash', () => {
     expect(auditText({ action: 'data.exported', scope: 'brand', stores: 24, items: 1 }, names)).toEqual({ what: 'downloaded all brand data', detail: '1 item' })
   })
   it('never shows an id, a revision or an em dash', () => {
-    for (const action of ['memory.approved', 'memory.rejected', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
+    for (const action of ['memory.approved', 'memory.rejected', 'memory.proposal_ended', 'brand_skill.created', 'brand_skill.changed', 'brand_skill.deleted', 'brand_skill.shared', 'brand_skill.unshared'] as const) {
       const t = `${auditText(sample[action], names).what} ${auditText(sample[action], names).detail}`
       expect(t, action).not.toMatch(/mem_|bs_|\d|\u2014/)
     }
@@ -275,6 +288,11 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
     // A count card is also a connected tool's cap (10 writes in one turn, 100 in 24 hours), where no permission is involved.
     expect(auditText({ ...sample['action.requested'], guardrail: 'count' } as typeof sample['action.requested'], names).detail).toBe('Add tags to orders in Shopify: needs an exact approval, it’s past an auto-approval limit')
+    // A hold tells the customer nothing, so it isn't said to reach them.
+    for (const operation of ['shopify.order.hold', 'shopify.order.release_hold'] as const) {
+      expect(auditText({ ...sample['action.requested'], operation, guardrail: 'customer' } as typeof sample['action.requested'], names).detail).toMatch(/: needs an exact approval, it affects a customer$/)
+    }
+    expect(auditText({ ...sample['action.requested'], guardrail: 'customer' } as typeof sample['action.requested'], names).detail).toMatch(/it reaches a customer$/)
     expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the task' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })

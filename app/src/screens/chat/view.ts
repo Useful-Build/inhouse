@@ -12,9 +12,9 @@
 // turn ends say nothing in the thread (the job's progress row and result card speak for it, JobStatus.tsx): a promoted
 // root's limit or cut, a continuation's failure the job carries on from or retries, or the server's cut. The server's
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
-import type { Attachment, AttachmentRef, ChatMessage, Instant, Money } from '../../agent/types'
-import type { ChatEvent, TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
-import type { JobOutcome } from '../../../shared/contract/jobs'
+import type { Attachment, AttachmentRef, ChatEvent, ChatMessage, Instant, Money } from '../../agent/types'
+import type { TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
+import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
 import { NOTICE_TEXT, STOPPED_NOTE, eachFileOnce, emptyView, upsert } from './notes'
@@ -38,12 +38,12 @@ export interface TurnInfo {
   model?: string
 }
 /** One live step emitted while a turn is running. */
-export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string }
+export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean; /** Its change went out (`step.ran`). */ ran?: boolean }
 /**
  * A turn's frames that tell its helpers' story, each at its frame's time: every helper's start, step and end, then the
  * turn's own end. Kept as they came; the helper rows are worked out from them outside Today's first load (helpers.ts).
  */
-export interface HelperFrame { ev: Extract<ChatEvent, { type: 'helper.started' | 'helper.ended' | 'step' | 'turn.finished' | 'turn.cancelled' }>; ms: number }
+export interface HelperFrame { ev: Extract<ChatEvent, { type: 'helper.started' | 'helper.ended' | 'step' | 'step.failed' | 'turn.finished' | 'turn.cancelled' }>; ms: number }
 /** A finished or live turn's step as it came (U-02): `after` is how many of the turn's text parts had arrived by then, so the
  *  folded row can list each note with the steps that followed it. */
 export interface TurnStep extends LiveStep { after: number }
@@ -55,6 +55,7 @@ export interface JobInfo {
   state: 'running' | 'ended'
   progress: { label: string; helpers: number } | null
   outcome: JobOutcome | null
+  cause?: JobEndCause
   /** When `job.ended` was sent, its length and its cost. */
   endedAt: Instant | null
   durationMs: number | null
@@ -67,8 +68,10 @@ export interface ChatView {
   turns: Record<string, TurnInfo>
   /** The turn being answered now. */
   live: string | null
+  /** The last turn asked a question the chat waits on: what's queued behind it waits for the answer, so it isn't starting. */
+  waiting: boolean
   /**
-   * The person's turn that starts next: queued while nothing is live and nothing waits ahead of it (the run's first turn,
+   * The person's turn that starts next, or the fix they just started from Today, or their answer to a question: queued while nothing is live and nothing waits ahead of it (the run's first turn,
    * or the head of the queue once the live turn ends). It isn't waiting behind anything, so it is never a queued chip, and
    * its question is in the thread already. Replay-safe: a reload or a second tab agrees.
    */
@@ -156,12 +159,12 @@ const retryOf = (v: ChatView, t: TurnInfo): string => {
   return ''
 }
 /**
- * A person's turn ended this way may become a long job in the same step (N3, `promotable`): its end waits. So may the
- * turn that picks their task up after their answer or an action's result, outside a job.
+ * A person's turn ended this way may become a long job in the same step (N3, `promotable`): its end waits. So may a fix
+ * they started from Today, and the turn that picks their task up after their answer or an action's result, outside a job.
  */
 const CARRY_FAILURES: ReadonlySet<string> = new Set([FAIL.maxTurns, FAIL.turnBudget])
 const mayCarry = (v: ChatView, t: TurnInfo, ev: Extract<ChatEvent, { type: 'turn.finished' }>): boolean =>
-  (t.source === undefined || ((t.source === 'question' || t.source === 'action') && !ofJob(v, t)))
+  (t.source === undefined || t.source === 'fix' || ((t.source === 'question' || t.source === 'action') && !ofJob(v, t)))
   && ((ev.outcome === 'failed' && CARRY_FAILURES.has(ev.reason ?? '')) || ev.outcome === 'interrupted')
 const withoutTurn = (q: QueuedTurn[], turnId: string) => q.filter(x => x.turnId !== turnId)
 const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatView['turns'] => {
@@ -169,18 +172,36 @@ const setTurn = (v: ChatView, turnId: string, patch: Partial<TurnInfo>): ChatVie
   return t ? { ...v.turns, [turnId]: { ...t, ...patch } } : v.turns
 }
 
+/** Whether these frames started a helper and every one they started has ended. */
+export function helpersBack(frames: readonly HelperFrame[] | undefined): boolean {
+  const ids = (type: 'helper.started' | 'helper.ended') => new Set(frames?.flatMap(({ ev }) => (ev.type === type ? [ev.helperId] : [])))
+  const ended = ids('helper.ended')
+  const started = ids('helper.started')
+  return started.size > 0 && [...started].every(id => ended.has(id))
+}
+
 /** The turn's helper frames with `ev` (at `ms`) added. */
 const framed = (v: ChatView, turnId: string, ev: HelperFrame['ev'], ms: number): ChatView['helperFrames'] =>
   ({ ...v.helperFrames, [turnId]: [...(v.helperFrames[turnId] ?? []), { ev, ms }] })
+
+/** The view with the event's turn over: out of the queue, no longer live or starting, the helpers still working ended with it. */
+const over = (v: ChatView, ev: Extract<ChatEvent, { type: 'turn.finished' | 'turn.cancelled' }>, ms: number, patch: Partial<TurnInfo>): ChatView => ({
+  ...v, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, patch),
+  helperFrames: v.helperFrames[ev.turnId] ? framed(v, ev.turnId, ev, ms) : v.helperFrames,
+  starting: v.starting === ev.turnId ? null : v.starting,
+  ...(v.live === ev.turnId ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
+})
 
 const RANK = { now: 0, next: 1, later: 2 } as const
 /**
  * With nothing live and nothing starting, the person's turn the server starts next (core.ts `advance`: priority, then
  * arrival) is `starting`: no chip, and its question shows in the thread at once. Not while a held end waits
- * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then.
+ * (`pendingEnd`): it shows first, where the stored history has it, so the next question stays a chip until then. Not
+ * while the chat waits for an answer either.
  */
 function nextStarting(v: ChatView): ChatView {
-  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.queued.length === 0) return v
+  if (v.live !== null || v.starting !== null || v.pendingEnd !== null || v.waiting) return v
+  if (v.queued.length === 0) return v
   const head = v.queued.reduce((a, b) => (RANK[b.priority] < RANK[a.priority] ? b : a))
   const t = v.turns[head.turnId]
   if (!t) return v
@@ -218,16 +239,21 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         turnId: ev.turnId, runId, messageId: ev.messageId, state: 'queued', text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, at,
         ...(source !== undefined ? { source } : {}),
       }
+      const next = { ...v, turns: { ...v.turns, [ev.turnId]: info } }
       // Only the person's own messages wait as queued chips: a server-written turn is never shown as something they sent.
-      if (source !== undefined) return { ...v, turns: { ...v.turns, [ev.turnId]: info } }
-      const q: QueuedTurn = { turnId: ev.turnId, messageId: ev.messageId, text: ev.text, ...(ev.quote !== undefined ? { quote: ev.quote } : {}), atts, priority: ev.priority }
-      return nextStarting({ ...v, turns: { ...v.turns, [ev.turnId]: info }, queued: [...v.queued, q] })
+      if (source !== undefined) {
+        // A fix the person just pressed for opens its task: its line shows at once, and it is starting until the runner takes it.
+        // So is their answer's turn, which goes before any message, even when the turn that asked is still ending.
+        const starts = source === 'question' || (source === 'fix' && v.live === null && v.starting === null && v.pendingEnd === null)
+        return starts ? { ...next, waiting: false, starting: ev.turnId, messages: withAsked(v.messages, info) } : next
+      }
+      return nextStarting({ ...next, queued: [...v.queued, { ...info, priority: ev.priority }] })
     }
     case 'turn.started': {
       const t = v.turns[ev.turnId]
       if (!t) return v
       return {
-        ...v, live: ev.turnId, starting: null, thinking: t.source === 'job' ? JOB_THINKING : null, writing: false, liveSteps: [], notice: null, budgetWait: false,
+        ...v, live: ev.turnId, starting: null, waiting: false, thinking: t.source === 'job' ? JOB_THINKING : null, writing: false, liveSteps: [], notice: null, budgetWait: false,
         turns: setTurn(v, ev.turnId, { state: 'live', model: ev.model }), queued: withoutTurn(v.queued, ev.turnId), messages: withAsked(v.messages, t),
       }
     }
@@ -249,6 +275,15 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const helperFrames = ev.helper === undefined ? v.helperFrames : framed(v, ev.turnId, ev, at.ms)
       return { ...v, thinking: ev.label, writing: false, liveSteps, turnSteps, helperFrames }
     }
+    case 'step.failed':
+    case 'step.ran': {
+      // Not only the live turn's: a resumed call's result marks the parked turn's step.
+      const mark = <S extends LiveStep>(s: S): S => (s.id === ev.stepId ? { ...s, ...(ev.type === 'step.failed' ? { failed: true } : { ran: true }) } : s)
+      const had = v.turnSteps[ev.turnId]
+      const turnSteps = had === undefined ? v.turnSteps : { ...v.turnSteps, [ev.turnId]: had.map(mark) }
+      const helperFrames = ev.type === 'step.failed' && Object.hasOwn(v.helperFrames, ev.turnId) ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames
+      return { ...v, liveSteps: v.liveSteps.map(mark), turnSteps, helperFrames }
+    }
     case 'helper.started':
     case 'helper.ended':
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
@@ -264,14 +299,16 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       const t = v.turns[ev.turnId]
       if (!t || t.state === 'done' || t.state === 'interrupted' || t.state === 'stopped' || t.state === 'failed' || t.state === 'cancelled') return v
       const state: TurnState = ev.outcome
+      // An action's result turn stopped while it waited never ran: nothing of it shows (projection.ts keeps no row of it).
+      const neverRan = t.source === 'action' && t.state === 'queued' && (ev.outcome === 'stopped' || ev.outcome === 'interrupted')
       let messages = v.messages
       // A turn that ended before it started (a failure at the claim) still shows what was asked.
-      if (t.state === 'queued') messages = withAsked(messages, t)
+      if (t.state === 'queued' && !neverRan) messages = withAsked(messages, t)
       let end: ChatMessage | null = null
       if (ev.outcome === 'failed') {
         const reason = ev.reason ?? 'unknown'
         end = { id: `${ev.turnId}.f`, role: 'agent', trace: ev.turnId, at, part: { type: 'error', text: failureText(reason, ev.cheaper), retryQuestion: retryOf(v, t) } }
-      } else if (ev.outcome === 'interrupted' || ev.outcome === 'stopped') {
+      } else if (!neverRan && (ev.outcome === 'interrupted' || ev.outcome === 'stopped')) {
         end = { id: `${ev.turnId}.x`, role: 'event', text: STOPPED_NOTE }
       }
       let pendingEnd = v.pendingEnd
@@ -291,17 +328,10 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         end = null
       }
       if (end !== null) messages = upsert(messages, end)
-      const wasLive = v.live === ev.turnId
       return nextStarting({
-        ...v, messages, pendingEnd, queued: withoutTurn(v.queued, ev.turnId),
-        live: wasLive ? null : v.live,
-        starting: v.starting === ev.turnId ? null : v.starting,
-        thinking: wasLive ? null : v.thinking,
-        writing: wasLive ? false : v.writing,
-        liveSteps: wasLive ? [] : v.liveSteps,
-        budgetWait: false, turns: setTurn(v, ev.turnId, { state, ...(ev.reason ? { failure: ev.reason } : {}) }),
-        // The helpers still working end with the turn.
-        helperFrames: v.helperFrames[ev.turnId] ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames,
+        ...over(v, ev, at.ms, { state, ...(ev.reason ? { failure: ev.reason } : {}) }), messages, pendingEnd,
+        // A held message taken out of the queue never ran: the chat still waits for the answer.
+        waiting: ev.waits === true || (t.state === 'queued' && v.waiting),
       })
     }
     case 'turn.cancelled': {
@@ -314,13 +344,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
         messages = withAsked(messages, t)
         messages = upsert(messages, { id: `${ev.turnId}.x`, role: 'event', text })
       }
-      const wasLive = v.live === ev.turnId
-      return nextStarting({
-        ...v, messages, queued: withoutTurn(v.queued, ev.turnId), budgetWait: false, turns: setTurn(v, ev.turnId, { state: 'cancelled' }),
-        helperFrames: v.helperFrames[ev.turnId] ? framed(v, ev.turnId, ev, at.ms) : v.helperFrames,
-        starting: v.starting === ev.turnId ? null : v.starting,
-        ...(wasLive ? { live: null, thinking: null, writing: false, liveSteps: [] } : {}),
-      })
+      return nextStarting({ ...over(v, ev, at.ms, { state: 'cancelled' }), messages })
     }
     case 'notice': {
       const notice = { code: ev.code, text: NOTICE_TEXT[ev.code] }
@@ -328,7 +352,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       return { ...v, notice, budgetWait: ev.code === NOTICE.budgetBusy ? true : v.budgetWait, damaged: v.damaged || damaged }
     }
     case 'run.finished':
-      return { ...v, openRuns: v.openRuns.filter(r => r !== ev.runId), thinking: null, writing: false, live: null, starting: null, liveSteps: [], notice: v.damaged ? v.notice : null, budgetWait: false }
+      return { ...v, openRuns: v.openRuns.filter(r => r !== ev.runId), thinking: null, writing: false, live: null, starting: null, waiting: false, liveSteps: [], notice: v.damaged ? v.notice : null, budgetWait: false }
     // Stage 1 M1-D (N3): the job's life, for its progress row and result card (JobStatus.tsx).
     case 'job.started':
       return {
@@ -345,7 +369,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'job.ended': {
       if (v.job?.state === 'ended' && v.job.jobId === ev.jobId) return v
       const base = v.job?.jobId === ev.jobId ? v.job : { jobId: ev.jobId, rootTurnId: '', progress: null }
-      return { ...v, job: { ...base, state: 'ended', outcome: ev.outcome, endedAt: at, durationMs: ev.durationMs, cost: ev.cost } }
+      return { ...v, job: { ...base, state: 'ended', outcome: ev.outcome, cause: ev.cause, endedAt: at, durationMs: ev.durationMs, cost: ev.cost } }
     }
     // Stage 1 M2-H: the card reads itself again (AskCard, through the client's `onActionUpdated`); the thread is unchanged.
     case 'action.updated':

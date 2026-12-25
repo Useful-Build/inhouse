@@ -1,7 +1,10 @@
 // zod mirrors of contract.ts. Every gateway argument is parsed with these at the entrypoint; bad input is
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
-import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
+import { currencyDigits } from '../../shared/currency-digits.ts'
+import { SPEND_MAKES } from '../../shared/spend.ts'
+import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
 import { CONNECTION_CAPS } from './contract.ts'
 
 const id = z.string().min(1).max(200)
@@ -105,6 +108,8 @@ export const AccountSummarySchema = z.strictObject({
   shop: z.string().regex(SHOP_HANDLE).optional(),
   // The write store's currency, ISO 4217.
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  // The permissions the store gave the write app.
+  writeScopes: z.array(z.string().regex(/^(read|write)_[a-z_]{1,60}$/)).max(50).optional(),
 })
 
 /** A connector id or account id: `shopify`, `shopify:store`. */
@@ -138,7 +143,7 @@ export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts (this file still imports
 // nothing from contract.ts); schemas.test.ts checks it equals WRITE_OPERATIONS.
-export const WriteOperationKeySchema = z.enum(WRITE_OPERATIONS)
+export const WriteOperationKeySchema = z.enum(HUB_OPERATIONS)
 
 /** The write operations whose request carries an MCP write's pins. */
 export const PINNED_OPERATIONS: readonly string[] = ['mcp.tool.call']
@@ -178,7 +183,7 @@ export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional(), links: z.array(z.string().max(TOOL_LINK_MAX_CHARS)).max(TOOL_LINKS_MAX).optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
@@ -186,7 +191,11 @@ export const WriteResultSchema = z.discriminatedUnion('ok', [
 // `ConnectGateway.cardFacts` (contract.ts CardFactsRequest, CardFacts). The ids are the
 // write operations' own id shapes; the answer's strings are capped (CARD_FACTS_CAPS, written out here).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
-const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/[1-9][0-9]{0,19}$/
+/** A variant, or a product as a whole. */
+const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
+/** The most minor units in one refund (the operation's own bound). */
+const REFUND_MINOR_MAX = 1_000_000_000
+const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
@@ -194,6 +203,13 @@ export const CardFactsRequestSchema = z.strictObject({
   expect: z.strictObject({ connectedAtMs: z.int().nonnegative(), shop: z.string().regex(SHOP_HANDLE) }),
   orderIds: z.array(z.string().regex(ORDER_GID)).max(100).refine(distinct, 'Each order once'),
   variantIds: z.array(z.string().regex(VARIANT_GID)).max(20).refine(distinct, 'Each variant once'),
+  refund: z.strictObject({
+    orderId: z.string().regex(ORDER_GID),
+    lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000), restockAs: z.enum(['cancel', 'return']).optional() })).max(50),
+    shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
+    amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
+    restock: z.boolean(),
+  }).optional(),
 })
 
 const capped = (bytes: number) => z.string().max(bytes)
@@ -209,6 +225,15 @@ export const CardFactsSchema = z.strictObject({
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable() }),
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
   ])).max(20).nullable(),
+  refund: z.strictObject({
+    problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
+    suggestedMinor: z.int().min(0).nullable(),
+    lines: z.array(z.discriminatedUnion('found', [
+      z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable(), left: z.int().min(0) }),
+      z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(false) }),
+    ])).max(50),
+    payments: z.array(z.strictObject({ name: capped(60), minor: z.int().min(1).max(REFUND_MINOR_MAX), manual: z.boolean() })).max(10),
+  }).optional(),
 })
 
 // ---- Connections by address (contract.ts). Each request is parsed with these at the
@@ -385,6 +410,7 @@ export const ConnectionToolSchema = z.strictObject({
   start: ToolStartSchema.nullable(),
   rejectedWhy: ToolRefusalSchema.nullable(),
   added: z.boolean(),
+  spends: z.literal(true).optional(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
@@ -416,6 +442,7 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
   tools: z.array(z.strictObject({
     name: ServerToolNameSchema,
     hubName: z.string().regex(HUB_TOOL_NAME),
+    title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
     defHash: z.string().regex(DEF_HASH),
     mode: ConnectionToolModeSchema,
     hidden: ConnectionToolHiddenSchema.nullable(),
@@ -435,6 +462,8 @@ export const WriteToolInfoSchema = z.strictObject({
   policyRev: z.int().min(1),
   trusted: z.boolean(),
   mode: z.enum(['write', 'ask']),
+  reads: z.literal(true).optional(),
+  spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional(), money: z.literal(true).optional() }).optional(),
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */
 export const ReturnIssSchema = z.array(z.string().max(2048)).min(1).max(4).nullable()

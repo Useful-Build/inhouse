@@ -35,12 +35,13 @@ export class Runner extends DurableObject<Env> {
         deny: props => exports.DenyEgress({ props }),
       },
       exited: (runner, gen, cameUp) => brandAgent(env).containerExited(runner, gen, cameUp),
+      up: (runner, gen, protocol) => brandAgent(env).containerUp(runner, gen, protocol),
     })
     return this.#core
   }
 
-  admit(rs: RunStart): Promise<AdmitResult> {
-    return this.#runner.admit(rs)
+  admit(rs: RunStart, person?: string): Promise<AdmitResult> {
+    return this.#runner.admit(rs, person)
   }
   touch(): Promise<void> {
     return this.#runner.touch()
@@ -54,8 +55,8 @@ export class Runner extends DurableObject<Env> {
   stop(turnId: string): Promise<void> {
     return this.#runner.stop(turnId)
   }
-  prestart(spare: SpareStart): Promise<PrestartAnswer> {
-    return this.#runner.prestart(spare)
+  prestart(spare: SpareStart, token: string, stamp?: string, person?: string): Promise<PrestartAnswer> {
+    return this.#runner.prestart(spare, token, stamp, person)
   }
   warm(newerThan: number | null): Promise<WarmResult> {
     return this.#runner.warm(newerThan)

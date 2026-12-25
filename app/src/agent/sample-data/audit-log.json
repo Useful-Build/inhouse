@@ -1,5 +1,4 @@
 {
-  "note": "Only changes to how the agent is allowed to work. Work itself belongs in Activity. Pausing the agent adds a row at the top.",
   "entries": [
     {
       "who": "Sam Mercer",

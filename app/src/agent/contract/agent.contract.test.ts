@@ -1041,6 +1041,31 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       await c.saveNotifyChannels({ channelIds: [], ifRev: saved.rev })
     })
 
+    // Inhouse in Slack. The shared shape: a save is the whole choice at the rev read and answers the settings after it, a stale
+    // one rejects with the settings as they are, a shared channel with why; linking answers a page to open or links at once.
+    only('slack')('Inhouse in Slack: read, pick a channel, a stale save, a shared channel, link and unlink', async () => {
+      const { slack } = t.client
+      const start = await slack.read()
+      const { channels } = await slack.channels()
+      const open = channels.find(c => !c.shared)!
+      const shared = channels.find(c => c.shared)!
+      const saved = await slack.save({ on: true, channelIds: [open.id], ifRev: start.rev })
+      expect(saved).toMatchObject({ state: 'on', working: true, rev: start.rev + 1, channels: [{ id: open.id, name: open.name }] })
+      expect(await slack.read()).toEqual(saved)
+      const refused = (input: Parameters<typeof slack.save>[0]) => slack.save(input).then(() => null, (e: unknown) => e)
+      const stale = await refused({ on: false, channelIds: [], ifRev: start.rev })
+      expect(stale).toBeInstanceOf(AgentError)
+      expect(stale).toMatchObject({ code: 'conflict', current: { rev: saved.rev, state: 'on' } })
+      expect((stale as AgentError).reason).toBeUndefined()
+      expect(await refused({ on: true, channelIds: [open.id, shared.id], ifRev: saved.rev })).toMatchObject({ code: 'conflict', reason: 'shared_channel' })
+      const url = await slack.link()
+      if (url === null) expect((await slack.read()).me.linked).toBe(true)
+      else expect(new URL(url).protocol).toBe('https:')
+      expect((await slack.unlink()).me).toEqual({ linked: false })
+      // Put it back for the tests after this one.
+      await slack.save({ on: start.state === 'on', channelIds: start.channels.map(c => c.id), ifRev: saved.rev })
+    })
+
     // Ways it could break: the list shows a fact out of order or misses one; an approve that doesn't reach the
     // team's memory, or a reject that does; a decided fact still listed; a decision at a stale rev that applies instead
     // of rejecting with the fact as it is now; a fresh read of the list that doesn't make the next decision go through.
@@ -1048,23 +1073,25 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     ;(t.seedWaitingMemory ? only('waitingMemory', 'reviewMemory') : test.skip)('team memory approval: list, approve, reject, and a stale rev', async () => {
       const c = t.client
       const [first, second, third] = await t.seedWaitingMemory!(['Kestrel wants PDFs', 'Restock gift boxes on Mondays', 'Ship heavy orders by courier'])
-      expect((await c.waitingMemory()).map(l => [l.key, l.kind, l.waiting])).toEqual([[third, 'memory', true], [second, 'memory', true], [first, 'memory', true]])
-      await c.reviewMemory(first, true)
+      const all = await c.waitingMemory()
+      const revOf = (key: string) => all.find(l => l.key === key)!.rev
+      expect(all.map(l => [l.key, l.kind, l.waiting])).toEqual([[third, 'memory', true], [second, 'memory', true], [first, 'memory', true]])
+      await c.reviewMemory(first, revOf(first), true)
       expect(team()).toContain('Kestrel wants PDFs')
-      await c.reviewMemory(second, false)
+      await c.reviewMemory(second, revOf(second), false)
       expect(team()).not.toContain('Restock gift boxes on Mondays')
       const listed = await c.waitingMemory()
       expect(listed.map(l => l.key)).toEqual([third])
       // Changed behind the client (still waiting): the decision rejects with the fact as it is now, and nothing moves.
       await t.writeElsewhere({ kind: 'memory', id: third })
-      const e = await c.reviewMemory(third, true).then(() => null, (x: unknown) => x)
+      const e = await c.reviewMemory(third, listed[0].rev, true).then(() => null, (x: unknown) => x)
       expect(e).toMatchObject({ code: 'conflict', current: { key: third } })
       const currentRev = (e as AgentError).current!.rev as number
       expect(currentRev).toBeGreaterThan(listed[0].rev)
       expect(team()).not.toContain('Ship heavy orders by courier')
       // Read again, at the rev the conflict showed, the same decision goes through.
       expect((await c.waitingMemory()).map(l => [l.key, l.rev])).toEqual([[third, currentRev]])
-      await c.reviewMemory(third, true)
+      await c.reviewMemory(third, currentRev, true)
       expect(team()).toContain('Ship heavy orders by courier')
       expect(await c.waitingMemory()).toEqual([])
     })
@@ -1083,17 +1110,21 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       // The demo's lists are its sample data, so only its target knows them: its questions, actions and permissions are its
       // sample ones (a batch, a restock and a teammate's refund; two ask cards, a
       // teammate's, one that went out under a permission and one that needs a check; three permissions, one of them a routine's; two questions,
-      // a batch that partly went out, a draft order and a stock reduction that went out). Keyed on the target's name: since
+      // a batch that partly went out, a draft order and a stock reduction that went out; a card that asks again and a stock
+      // reduction that didn't go out). Keyed on the target's name: since
       // the demo seeds an action too, `seedAction` no longer tells the targets apart.
       if (t.name === 'mock') {
         expect((await c.questions()).map(q => [q.state, q.chatId, q.options.length])).toEqual([['open', 'order-tags', 2], ['open', null, 2]])
         expect((await c.permissions()).map(p => p.title)).toEqual(['Post messages to Slack', 'Post messages to Slack', 'Add stock'])
         expect((await c.actions()).map(a => [a.kind, a.state, a.approverKind, a.batch?.itemCount ?? null])).toEqual([
-          ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
-          ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', null],
+          ['exact', 'waiting', 'person', 450], ['exact', 'waiting', 'person', null], ['exact', 'waiting', 'person', 12], ['ask', 'waiting', 'person', null], ['exact', 'waiting', 'admins', null],
+          ['ask', 'waiting', 'person', null], ['ask', 'sent', 'person', null], ['exact', 'sent', 'person', 450], ['ask', 'sent', 'person', null],
+          ['exact', 'failed', 'person', null], ['exact', 'sent', 'person', null],
           // A write on a tool nobody has reviewed, an admins card in the ticket chat.
           ['exact', 'waiting', 'admins', null],
-          ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
+          ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'waiting', 'person', null], ['ask', 'needs_check', 'person', null],
+          // An order on hold, a paused product and a variant that no longer oversells.
+          ['exact', 'sent', 'person', null], ['exact', 'sent', 'person', null], ['ask', 'sent', 'person', null],
         ])
       }
       // Nothing a target doesn't have can be answered, read or removed: not found, on every target.
@@ -1273,6 +1304,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(kept).toMatchObject({ name: 'contract upload.csv', type: 'CSV', place: 'uploads', madeByAgent: false, rev: 1 })
       expect(t.client.listFiles().map(f => f.id)).toContain(kept!.id)
       expect(t.client.fileDownloadUrl(kept!.id)).toMatch(new RegExp(`/api/library/${kept!.id}/download$`))
+    })
+
+    only('showLibrary')('showLibrary reads the files, and they stay listed once its page closes', async () => {
+      const close = t.client.showLibrary()
+      await until(() => t.client.read().resources.library.status === 'ready', 'the read of the Library')
+      const files = t.client.listFiles()
+      expect(files.length).toBeGreaterThan(0)
+      close()
+      expect(t.client.listFiles()).toBe(files)
     })
 
     only('deleteFiles')('delete library files and restore them', async () => {
@@ -1880,9 +1920,10 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     test.skipIf(t.capabilities.pagesLists)('a list that does not page says there is no more, and loadMore does nothing', async () => {
       const before = t.client.read()
-      expect(before.more).toEqual({ audit: false, members: false })
+      expect(before.more).toEqual({ audit: false, members: false, chats: false })
       await t.client.loadMore('audit')
       await t.client.loadMore('members')
+      await t.client.loadMore('chats')
       expect(t.client.read()).toBe(before)
     })
 

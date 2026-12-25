@@ -10,7 +10,10 @@ export type Stage = z.infer<typeof StageSchema>
 export const StageIndexSchema = z.union([z.literal(0), z.literal(1), z.literal(2)])
 export type StageIndex = z.infer<typeof StageIndexSchema>
 
-export const ScenarioSchema = z.enum(['Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Loading', 'Tool disconnected', 'Cap reached'])
+export const ScenarioSchema = z.enum([
+  'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
+  'First check due', 'Shopify only', 'Tools unreadable', 'Loading', 'Tool disconnected', 'Cap reached',
+])
 export type Scenario = z.infer<typeof ScenarioSchema>
 
 /** How hard a model thinks, as the engine names it. */
@@ -33,6 +36,8 @@ export const ErrorReasonSchema = z.enum([
   // Chat refusals.
   'paused', 'draining', 'model_off', 'turn_ended', 'provider_changed', 'queue_full', 'key_reused', 'session_damaged',
   'waiting_answer', 'pool_full', 'budget_busy', 'too_many', 'bad_name',
+  // A task in a Slack thread is asked there, where others may read it.
+  'in_slack',
   // A monthly cap above its ceiling (route 10, 400 `invalid`).
   'over_ceiling',
   // Route 39's refusals (the server sends them as `invalid`; the client tells them apart).
@@ -54,6 +59,8 @@ export const ErrorReasonSchema = z.enum([
   // An answer past the largest call the ceiling allows now (a ceiling lowered since the card was made); a batch
   // answer whose totals aren't those of its items 1 to `upTo` (409, with the card as `current`).
   'over_limit', 'totals_changed',
+  // Route 192: the store check already follows as many rules as it can.
+  'check_rules_full',
   // A route landed before the package that fills it (503).
   'not_built',
   // A connection route's hub refusal, named by the hub's own code when no plain reason below says it (kit.ts `connectionFailure`).

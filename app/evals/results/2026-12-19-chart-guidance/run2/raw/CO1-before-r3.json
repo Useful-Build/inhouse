@@ -1,0 +1,34 @@
+{
+  "id": "CO1",
+  "arm": "before",
+  "rep": 3,
+  "text": "Here are the daily orders and the 7-day average. Two of the 7-day averages you pasted don't match the daily numbers, so I recalculated them (details below the charts).\n\n**Daily orders, Dec 1-14**\n\n```mermaid\nxychart-beta\n    title \"Daily orders, Dec 1-14\"\n    x-axis [\"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"11\", \"12\", \"13\", \"14\"]\n    y-axis \"Orders\" 80 --> 180\n    bar [112, 118, 109, 125, 131, 140, 96, 101, 127, 133, 138, 151, 160, 168]\n```\n\n**Daily orders with the 7-day average, Dec 7-14**\n\nThe average needs seven days of data, so it starts on Dec 7.\n\n```mermaid\nxychart-beta\n    title \"Daily orders vs 7-day average, Dec 7-14\"\n    x-axis [\"7\", \"8\", \"9\", \"10\", \"11\", \"12\", \"13\", \"14\"]\n    y-axis \"Orders\" 80 --> 180\n    bar [96, 101, 127, 133, 138, 151, 160, 168]\n    line [119, 117, 118, 122, 124, 127, 129, 140]\n```\n\n**Corrected averages**\n- Dec 13: your figure was 135, but the daily numbers give 129 (906 orders over Dec 7-13).\n- Dec 14: your figure was 147, but the daily numbers give 140 (978 orders over Dec 8-14).\n- The first six averages (119, 117, 118, 122, 124, 127) match. The charts use the recalculated 129 and 140.\n\n**What the charts show**\n- Orders ran around 110-140 a day through Dec 6.\n- They dropped to 96 on Dec 7 and 101 on Dec 8, then climbed every day after that.\n- Dec 14 was the peak at 168, about 75% above the Dec 7 low.\n- The 7-day average rose from 117 to 140 over the second week.\n\nI'd check the 135 and 147 against the source report. If Shopify really gave those numbers, it may have used a different window or date range than the daily counts here.",
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 698,
+    "cache_read_input_tokens": 5204,
+    "output_tokens": 1424,
+    "output_tokens_details": {
+      "thinking_tokens": 714
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 698,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "costUsd": 0.0177089,
+  "ms": 11434,
+  "model": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+  ]
+}

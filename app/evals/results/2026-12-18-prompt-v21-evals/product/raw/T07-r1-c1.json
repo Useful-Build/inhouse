@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "T07",
+  "cat": "choice",
+  "pair": "approval_request/notification_send",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [
+   "orders_search"
+  ],
+  "toolSearches": 0,
+  "answer": "I can't refund the 24.90 € to Anna Weber on order #1042. No actions are switched",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 5945,
+   "cacheReadTokens": 40731,
+   "outputTokens": 430,
+   "cacheCreation1hTokens": 5945
+  },
+  "turnId": "t_cL5bRQCGkQiwFLPOWUNjKw",
+  "askedAs": "eval-50260932570-1-t07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 136,
+   "cacheCreationTokens": 5945,
+   "cacheReadTokens": 40731,
+   "outputTokens": 430,
+   "cacheCreation1hTokens": 5945
+  },
+  "costUsd": 0.035,
+  "answer": "I can't refund the 24.90 € to Anna Weber on order #1042. No actions are switched",
+  "toolCalls": [
+   {
+    "name": "mcp__apps__orders_search",
+    "inputSha256": "8607b73e3051034b9d677a2f8369c426fd129b3f9d31543ebcc9094140a0f7c6",
+    "inputExcerpt": "{\"first\":5,\"processedFrom\":\"2020-01-01T00:00:00Z\"}"
+   }
+  ]
+ }
+}

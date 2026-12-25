@@ -65,6 +65,7 @@ export async function insertSlot(over: Partial<SlotRow> & Pick<SlotRow, 'routine
     client_key: `rs_${rand(22)}`, prompt_text: 'x', submit_json: '{}', routine_rev: 1, creator_id: 'm_system', requested_by: null,
     submit_failures: 0, next_attempt_ms: 0, run_id: null, turn_id: null, outcome: 'done', failure: null, result_text: null,
     started_at_ms: over.claimed_at_ms, ended_at_ms: over.claimed_at_ms + MIN,
+    duration_ms: null, failed_step: null, read_areas_json: null, skipped_tools_json: null, left_out_json: null, summary_text: null, quiet: 0, report_text: null,
     ...over,
   }
   const cols = Object.keys(s) as (keyof SlotRow)[]
@@ -89,7 +90,7 @@ export interface FakeTurn {
   ended: boolean
 }
 
-/** The reference fake of `TaskContext.runs.submit`. `refuse` answers before any turn is made; `afterSubmit` runs once one is. */
+/** The reference fake of `TaskContext.runs.submit`. `refuse` answers in place of a new turn; `afterSubmit` runs once one is. */
 export class FakeRuns {
   readonly turns = new Map<string, FakeTurn>()
   readonly onEndIds = new Map<string, number>()
@@ -101,8 +102,6 @@ export class FakeRuns {
 
   async submit(t: InternalSubmit): Promise<SendTurnResult | Refusal> {
     this.calls++
-    const r = this.refuse?.(t)
-    if (r) return r
     const key = `${t.chatId}|${t.input.clientTurnKey}`
     const hash = await submitPayloadHash({ ...t.input, effort: t.effort, outputFormat: t.outputFormat, onEnd: t.onEnd })
     const had = this.turns.get(key)
@@ -110,6 +109,9 @@ export class FakeRuns {
       if (had.hash !== hash) return { refused: { code: 'conflict', reason: 'key_reused' } }
       return { runId: had.runId, turnId: had.turnId, messageId: `${had.turnId}.u`, position: 'starting' }
     }
+    // As the real submit does (core-start.ts): a turn already made is answered with itself, whatever would refuse a new one.
+    const r = this.refuse?.(t)
+    if (r) return r
     await this.beforeNew?.(t)
     const turn: FakeTurn = { turnId: turnIdFor(), runId: runIdFor(), chatId: t.chatId, clientTurnKey: t.input.clientTurnKey, hash, submit: t, ended: false }
     this.turns.set(key, turn)
@@ -148,11 +150,21 @@ export interface Harness {
   status: Map<string, ChatStatus>
   ctx(now: number, d1?: D1Database): TickContext
   tick(now: number, id?: string, d1?: D1Database): Promise<void>
-  /** The live notices the ends sent, one list of names per notice. */
+  /** The live notices the ticks and ends sent, one list of names per notice. */
   changed: string[][]
   /** Delivers a turn's end to `routine-end` as the BrandAgent would (with its payload). */
-  end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
+  end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput' | 'failedReads' | 'askedActions'>>, d1?: D1Database): Promise<void>
 }
+
+/**
+ * The hub of a brand with no store: its Shopify account as listed before anyone set it up, and a store read refused for it.
+ * It lists no connections either: a store check's slot reads the store alone (tools-off.test.ts fakes a real list).
+ */
+export const listAccounts = async () => ({
+  ok: true as const, value: [{ accountId: 'shopify:store', connector: 'shopify', configured: false, status: { state: 'empty', paused: false, connectedAt: null } }],
+})
+export const callTool = async () => ({ ok: false as const, error: { code: 'not_configured' } })
+const NO_STORE = { HUB: { callTool }, HUB_CONNECT: { listConnections: async () => ({ ok: true, value: [] }), listAccounts } }
 
 export function harness(): Harness {
   const runs = new FakeRuns()
@@ -160,8 +172,9 @@ export function harness(): Harness {
   const status = new Map<string, ChatStatus>()
   const changed: string[][] = []
   const ctx = (now: number, d1: D1Database = db): TickContext => ({
-    nowMs: now, env: { DB: d1 } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
+    nowMs: now, env: { DB: d1, ...NO_STORE } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
+    agent: { changed: lists => { changed.push([...lists]) } },
   })
   const task = (id: string, kind: string, now: number, payload: unknown = null): DueTask => ({ id, kind, gen: 1, dueAtMs: now, payload, attempts: 0 })
   return {
@@ -175,9 +188,11 @@ export function harness(): Harness {
       const payload: TurnEndPayload = {
         turnId: turn.turnId, runId: turn.runId, chatId: turn.chatId,
         outcome: e.outcome ?? 'done', failure: e.failure ?? null, structuredOutput: e.structuredOutput ?? null,
+        ...(e.failedReads === undefined ? {} : { failedReads: e.failedReads }),
+        ...(e.askedActions === undefined ? {} : { askedActions: e.askedActions }),
       }
       turn.ended = true
-      const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), { ...ctx(now, d1), agent: { changed: lists => { changed.push([...lists]) } } })
+      const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), ctx(now, d1))
       if (!('done' in answer)) throw new Error('routine-end did not answer done')
     },
   }
@@ -190,7 +205,10 @@ export const at = (iso: string): number => {
 }
 export const MIN = 60_000
 
-/** Every routine, slot and routine chat gone (Activity is append-only: tests tell lines apart by their routine ids). */
+/**
+ * Every routine, slot and routine chat gone, with what their runs did (files, questions, sends). Activity is
+ * append-only: tests tell lines apart by their routine ids.
+ */
 export async function fresh(): Promise<void> {
   // An armed stop-after-batch switch (route 67) left unconsumed by an earlier test.
   resetTestControls()
@@ -199,6 +217,9 @@ export async function fresh(): Promise<void> {
     db.prepare('DELETE FROM routines'),
     db.prepare('DELETE FROM routine_alerts'),
     db.prepare("DELETE FROM chat_messages WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = 'm_system')"),
+    db.prepare("DELETE FROM chat_files WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = 'm_system')"),
+    db.prepare("DELETE FROM questions WHERE chat_id IN (SELECT id FROM chats WHERE owner_id = 'm_system')"),
+    db.prepare("DELETE FROM notify_sends WHERE source = 'agent' AND actor_id = 'm_system'"),
     db.prepare("DELETE FROM chats WHERE owner_id = 'm_system'"),
   ])
 }

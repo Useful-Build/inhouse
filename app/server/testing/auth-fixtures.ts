@@ -134,6 +134,13 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   // Rows 57 and 58: Today is everyone's; setting an item aside is a person's write.
   { method: 'GET', pattern: '/api/today', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'PUT', pattern: '/api/today/:id/aside', class: 'baseline', allow: ['member', 'admin'] },
+  // Row 179: starting a fix opens the caller's own task.
+  { method: 'POST', pattern: '/api/today/:id/fix', class: 'personal', allow: ['member', 'admin'] },
+  { method: 'GET', pattern: '/api/results', class: 'baseline', allow: ['member', 'admin'] },
+  // Rows 191 to 193: the store check's rules are the team's, people only.
+  { method: 'GET', pattern: '/api/today/rules', class: 'baseline', allow: ['member', 'admin'] },
+  { method: 'POST', pattern: '/api/today/rules', class: 'baseline', allow: ['member', 'admin'] },
+  { method: 'DELETE', pattern: '/api/today/rules/:id', class: 'baseline', allow: ['member', 'admin'] },
   // Rows 62 to 66: the Library is everyone's; the upload is people only.
   { method: 'GET', pattern: '/api/library', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/library/uploads', class: 'baseline', allow: ['member', 'admin'] },
@@ -162,11 +169,20 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/notify/channels', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/notify/channels/available', class: 'baseline', allow: ['admin'] },
   { method: 'PUT', pattern: '/api/notify/channels', class: 'baseline', allow: ['admin'] },
+  // Routes 182 to 187: Inhouse in Slack; everyone reads and links their own account, an Admin sets it.
+  { method: 'GET', pattern: '/api/slack', class: 'baseline', allow: ['member', 'admin'] },
+  { method: 'PUT', pattern: '/api/slack', class: 'baseline', allow: ['admin'] },
+  { method: 'GET', pattern: '/api/slack/channels', class: 'baseline', allow: ['admin'] },
+  { method: 'POST', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
+  { method: 'GET', pattern: '/api/slack/link/callback', class: 'personal', allow: ['member', 'admin'] },
+  { method: 'DELETE', pattern: '/api/slack/link', class: 'personal', allow: ['member', 'admin'] },
   // The test build's test-fakes hook, release only like route 67.
   { method: 'POST', pattern: '/api/ops/test-fakes', class: 'open', allow: [], services: ['release'] },
   // Rows 77 to 79. Team memory approval: admins only. Skills: everyone reads (names only, no instructions).
   { method: 'GET', pattern: '/api/memory/waiting', class: 'baseline', allow: ['admin'] },
   { method: 'PUT', pattern: '/api/memory/brand/:id/approved', class: 'baseline', allow: ['admin'] },
+  // Row 188: how one proposal stands, its state to everyone.
+  { method: 'GET', pattern: '/api/memory/brand/:id/proposals/:rev', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'GET', pattern: '/api/skills', class: 'baseline', allow: ['member', 'admin'] },
   // Brand skills (rows 84 and 85): everyone reads a skill's full text; people delete one, the store decides whose.
   { method: 'GET', pattern: '/api/skills/:name', class: 'baseline', allow: ['member', 'admin'] },
@@ -179,6 +195,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-data-request', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/customers-redact', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/webhooks/shopify/shop-redact', class: 'webhook', allow: [] },
+  { method: 'POST', pattern: '/api/webhooks/slack/events', class: 'webhook', allow: [] },
+  { method: 'POST', pattern: '/api/webhooks/slack/actions', class: 'webhook', allow: [] },
   { method: 'POST', pattern: '/api/ops/privacy-requests/:id/close', class: 'open', allow: [], services: ['release'] },
   // Export everything (row 95): Admins only.
   { method: 'GET', pattern: '/api/data-access/export', class: 'baseline', allow: ['admin'] },

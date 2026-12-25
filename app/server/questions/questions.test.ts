@@ -17,7 +17,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
-import { MEMBER, OTHER, SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
+import { MEMBER, OTHER, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import type { InternalSubmit, Refusal } from '../do/brand-agent/ports.ts'
 import { internalSubmit } from '../do/brand-agent/task-ops.ts'
@@ -223,7 +223,7 @@ describe("who is asked (failure 2)", () => {
     await d1Chat(chatId, 'm_system')
   }
   const routineSubmit = (h: Harness, chatId: string) => () => internalSubmit(h.core, h.sql, h.registry, {
-    chatId, by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
+    chatId, by: { kind: 'service', memberId: 'm_system' }, model: 'claude-sonnet-5-6', pickerId: 'sonnet', effort: 'high', sideModel: 'claude-haiku-5-5',
     maxTurns: 25, webFetchDomains: null, input: { clientTurnKey: `key-r-${String(++n).padStart(6, '0')}`, text: 'routine', priority: 'next', model: 'sonnet', attachments: [] },
   } satisfies InternalSubmit)
 
@@ -260,6 +260,41 @@ describe("who is asked (failure 2)", () => {
     expect(await lines('question.answered', id)).toHaveLength(1)
     // Answered by one admin, it waits on none: read in every admin's bell.
     for (const m of ['m_adm1', 'm_adm2']) expect(await bellOf(id, m, true)).toEqual({ unread: 0, waiting: 0 })
+  }))
+
+  it("own words go only into the answerer's own chat: refused on a question asked of every Admin, taken from a routine's creator", () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, created_at_ms) VALUES ('m_adm1', 'person', 'admin', 'active', 0)").run()
+    const admin = { memberId: 'm_adm1', role: 'admin' as const }
+    const agent = agentOf(h)
+    const words = 'Ask Dana first, she is on 555 0101'
+    /** Every row of the chat's object (its turns, tool calls and steps) and the question's D1 row, as text. */
+    const stored = async (id: string) => [
+      ...h.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 4) <> '_cf_'").toArray().map(t => JSON.stringify(h.sql.exec(`SELECT * FROM "${t.name}"`).toArray())),
+      JSON.stringify(await row(id)), JSON.stringify(await lines('question.answered', id)),
+    ].join('\n')
+
+    await routineChat('c-rt-words', 'm_creator3', 'removed')
+    const one = qid((await ask(h, 'c-rt-words', { question: 'Reorder?', options: OPTIONS }, { submit: routineSubmit(h, 'c-rt-words') })).turnId)
+    expect(await answerQuestion(store, agent, { id: one, answer: { text: words }, viewer: admin, at: at(h, 'm_adm1') })).toMatchObject({ refused: 'invalid' })
+    await routineChat('c-rt-words-card', 'm_creator4', 'removed')
+    const steps = [{ question: 'Reorder?', options: OPTIONS }, { question: 'From whom?', options: ['Usual supplier', 'The new one'] }]
+    const card = qid((await ask(h, 'c-rt-words-card', { questions: steps }, { submit: routineSubmit(h, 'c-rt-words-card') })).turnId)
+    expect(await answerQuestion(store, agent, { id: card, answer: { answers: [{ choice: 'Yes' }, { text: words }] }, viewer: admin, at: at(h, 'm_adm1') })).toMatchObject({ refused: 'invalid' })
+    for (const id of [one, card]) {
+      expect(await row(id)).toMatchObject({ asked_as: 'admins', state: 'open', answer: null })
+      expect(resumes(h, id)).toBe(0)
+      for (const part of [words, 'Dana', '555 0101']) expect(await stored(id)).not.toContain(part)
+    }
+    // An option still answers it, and resumes the routine.
+    expect('ok' in (await answerQuestion(store, agent, { id: one, answer: { choice: 'No' }, viewer: admin, at: at(h, 'm_adm1') }))).toBe(true)
+    expect(resumes(h, one)).toBe(1)
+
+    // A routine's creator reads its run chat (mayReadRoutineTrace): their own words are theirs to put there.
+    await routineChat('c-rt-words-mine', 'm_creator5', 'active')
+    const mine = qid((await ask(h, 'c-rt-words-mine', { question: 'Reorder?', options: OPTIONS }, { submit: routineSubmit(h, 'c-rt-words-mine') })).turnId)
+    const out = await answerQuestion(store, agent, { id: mine, answer: { text: words }, viewer: { memberId: 'm_creator5', role: 'member' }, at: at(h, 'm_creator5') })
+    expect('ok' in out && out.ok).toMatchObject({ asked_as: 'creator', state: 'answered', answer: words })
   }))
 
   it("a person's chat: the owner only; a choice that isn't an option is refused", () => inAgent(async h => {
@@ -516,25 +551,120 @@ describe("a question's resume always runs before a turn queued behind the asking
     expect(h.turn(q.turnId).state).toBe('queued')
   }))
 
-  it('answered while a turn queued earlier is starting into the waiting chat: that turn is cancelled session_unusable and the resume runs', () => inAgent(async h => {
-    await d1Chat('c-race-b', MEMBER)
-    const p = ok(await h.submit('c-race-b', 'key-race-p2'))
+  /** A follow-up queued while the asking turn runs, then the question asked and its turn released with no answer yet. */
+  const asksWithOneQueued = async (h: Harness, chatId: string, key: string) => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat(chatId, MEMBER)
+    const p = ok(await h.submit(chatId, `key-${key}-p`))
     await settle()
-    const q = ok(await h.submit('c-race-b', 'key-race-q2'))
-    let open!: () => void
-    const gate = new Promise<void>(res => (open = res))
-    h.core.beforeStep = async (step, turnId) => { if (step === 'model' && turnId === q.turnId) await gate }
-    h.push(p.turnId, ev.started(), Q_EVENT('tu_race_b'), ev.checkpoint(2, 'u2', 1), ev.success())
+    const q = ok(await h.submit(chatId, `key-${key}-q`))
+    h.push(p.turnId, ev.started(), Q_EVENT(`tu_${key}`), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released(cp))
     await settle()
-    h.push(p.turnId, ev.released(cp))
+    await h.tick(SEC)
+    expect(waitingQuestionOf(h.sql, chatId)).toBe(qid(p.turnId))
+    return { p, q }
+  }
+
+  it('a turn queued behind the asking turn waits for the answer: never cancelled, still there after a restart, and it runs after the resume', () => inAgent(async h0 => {
+    const { p, q } = await asksWithOneQueued(h0, 'c-hold-a', 'holda')
+    expect(h0.turn(q.turnId).state).toBe('queued')
+    const h = h0.restart()
+    await h.tick(10 * 60 * SEC)
+    expect(h.turn(q.turnId).state).toBe('queued')
+    expect(h.events(p.runId).filter(e => e.type === 'turn.cancelled' || e.type === 'run.finished')).toEqual([])
+    // The asking turn's end says the chat waits, so an open tab shows a wait for an answer, not work.
+    expect(h.events(p.runId).find(e => e.type === 'turn.finished')).toMatchObject({ turnId: p.turnId, outcome: 'done', waits: true })
+    const r = ok(await h.core.resumeDeferred('c-hold-a', 'allow', qid(p.turnId)))
     await settle()
-    // The turn queued behind the asking turn is claimed into the waiting chat and held mid-start.
-    expect(h.turn(q.turnId).state).toBe('starting')
-    const r = ok(await h.core.resumeDeferred('c-race-b', 'allow', qid(p.turnId)))
-    open()
+    expect(h.turn(r.turnId).state).toBe('live')
+    expect(h.turn(q.turnId).state).toBe('queued')
+    h.push(r.turnId, ...fullAnswer('resumed', 4))
     await settle()
-    expect(h.turn(q.turnId)).toMatchObject({ state: 'cancelled', cancel_why: 'session_unusable' })
-    expect(['starting', 'live']).toContain(h.turn(r.turnId).state)
+    expect(h.turn(q.turnId).state).toBe('live')
+    expect(h.events(p.runId).filter(e => e.type === 'turn.finished').at(-1)).not.toHaveProperty('waits')
+  }))
+
+  it('the answer waiting for a free runner still goes before the turn queued behind', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-e', 'holde')
+    h.pool.placeAnswer = { refused: 'pool_full' }
+    const r = ok(await h.core.resumeDeferred('c-hold-e', 'allow', qid(p.turnId)))
+    await settle()
+    await h.tick(10 * 60 * SEC)
+    expect([h.turn(r.turnId).state, h.turn(q.turnId).state]).toEqual(['queued', 'queued'])
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.tick(60 * SEC)
+    expect([h.turn(r.turnId).state, h.turn(q.turnId).state]).toEqual(['live', 'queued'])
+  }))
+
+  it('a queue filled behind questions never blocks their answers: ten in one task, twenty for the person', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    const asked: { chatId: string; p: string; first: string }[] = []
+    for (const chatId of ['c-fill-a', 'c-fill-b']) {
+      await d1Chat(chatId, MEMBER)
+      const p = ok(await h.submit(chatId, `key-${chatId}`))
+      await settle()
+      const behind: string[] = []
+      for (let i = 0; i < 10; i++) behind.push(ok(await h.submit(chatId, `key-${chatId}-${i}`)).turnId)
+      h.push(p.turnId, ev.started(), Q_EVENT(`tu_${chatId}`), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released(cp))
+      await settle()
+      asked.push({ chatId, p: p.turnId, first: behind[0] })
+    }
+    for (const { chatId, p, first } of asked) {
+      const r = ok(await h.core.resumeDeferred(chatId, 'allow', qid(p)))
+      await settle()
+      expect(h.turn(r.turnId).state).toBe('live')
+      h.push(r.turnId, ...fullAnswer('resumed', 4))
+      await settle()
+      expect(h.turn(first).state).toBe('live')
+    }
+  }))
+
+  it('a message sent after the answer, while its turn waits for a runner, queues behind it, a now one too', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-f', 'holdf')
+    h.pool.placeAnswer = { queued: true }
+    const r = ok(await h.core.resumeDeferred('c-hold-f', 'allow', qid(p.turnId)))
+    await settle()
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'starting', pool_queued: 1 })
+    const plain = ok(await h.submit('c-hold-f', 'key-holdf-plain'))
+    const now = ok(await h.submit('c-hold-f', 'key-holdf-now', { priority: 'now' }))
+    expect([plain.position, now.position]).toEqual(['queued', 'queued'])
+    expect(h.turn(r.turnId)).toMatchObject({ state: 'starting', pool_queued: 1, outcome: null })
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    await h.core.retryPlacement(r.turnId)
+    await settle()
+    for (const id of [r.turnId, now.turnId, q.turnId, plain.turnId]) {
+      expect(h.turn(id).state).toBe('live')
+      h.push(id, ...fullAnswer('ok', 4))
+      await settle()
+    }
+  }))
+
+  it('nobody answers: the turn queued behind runs once the expired question has closed', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-b', 'holdb')
+    await h.tick(QUESTION_TTL_MS)
+    expect((await row(qid(p.turnId))).state).toBe('expired')
+    const closing = h.turns().find(t => t.client_key === `resume_${qid(p.turnId)}`)!
+    expect(closing.state).toBe('live')
+    h.push(closing.turn_id, ...fullAnswer('closed', 4))
+    await settle()
+    expect(h.turn(q.turnId).state).toBe('live')
+  }))
+
+  it('the resume is refused for good: the wait is given up and the turn queued behind runs in a fresh session', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-c', 'holdc')
+    h.sql.exec("UPDATE chat_state SET provider = 'other' WHERE chat_id = 'c-hold-c'")
+    expect(await h.core.resumeDeferred('c-hold-c', 'allow', qid(p.turnId))).toEqual({ refused: { code: 'conflict', reason: 'provider_changed' } })
+    await settle()
+    expect(h.turn(q.turnId).state).toBe('live')
+  }))
+
+  it('a chat in the trash when its question closes: the turn queued behind is cancelled with it, never run there', () => inAgent(async h => {
+    const { p, q } = await asksWithOneQueued(h, 'c-hold-d', 'holdd')
+    await d1Chat('c-hold-d', MEMBER, h.clock.now)
+    expect(await h.core.resumeDeferred('c-hold-d', 'deny', qid(p.turnId))).toEqual({ refused: { code: 'not_found' } })
+    await settle()
+    expect(h.turn(q.turnId)).toMatchObject({ state: 'cancelled', cancel_why: 'deleted' })
+    expect(h.events(p.runId).at(-1)).toMatchObject({ type: 'run.finished' })
   }))
 })
 

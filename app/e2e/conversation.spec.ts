@@ -35,10 +35,10 @@ const REFUNDS_A = 'Refund requests rose from 14 last week to 31 this week'
 
 test('Conversation: markdown, scroll-up while streaming, Jump to latest, the time and model markers, Copy, Edit, Regenerate, thumbs and the mode and time', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await start(page, 'Normal', '#/today')
+  await start(page, 'Normal', '#/chats/new')
 
-  // A question from Today starts a chat; the markdown answer has a code block and a wide table.
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(MD_Q)
+  // A question from New Task starts a chat; the markdown answer has a code block and a wide table.
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(MD_Q)
   await page.keyboard.press('Enter')
   const code = log(page).locator('[data-md-code]')
   await expect(code).toBeVisible({ timeout: 15_000 })
@@ -88,7 +88,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   expect(t.sw).toBeGreaterThan(t.cw)
   expect(t.right).toBeLessThanOrEqual(t.col + 0.5)
   await table.evaluate(el => { el.scrollLeft = 200 })
-  expect(await table.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+  await expect.poll(() => table.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
   await shot(page, 'markdown-answer')
 
   // Ask again on another model and scroll up while the answer streams: the view keeps its place and Jump to latest shows.
@@ -98,7 +98,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await composer(page).fill(REFUNDS_Q)
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
-  expect((await scrollState(page)).room).toBeGreaterThan(NEAR_BOTTOM_PX)
+  await expect.poll(async () => (await scrollState(page)).room).toBeGreaterThan(NEAR_BOTTOM_PX)
   await log(page).hover()
   await page.mouse.wheel(0, -2000)
   await expect.poll(async () => (await scrollState(page)).top).toBe(0)
@@ -110,7 +110,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   // last line lands under the jump (#529: 24 px short of the end straight after the click) or after the hover below,
   // when following the bottom moves the hovered row 24 px up from under the pointer.
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
-  expect((await scrollState(page)).top).toBe(0)
+  await expect.poll(async () => (await scrollState(page)).top).toBe(0)
   await shot(page, 'scrolled-up-jump-to-latest')
   await jump.click()
   // The jump's scroll lands from the click handler; read until it has, not once.
@@ -138,17 +138,17 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   expect(await opacity(bar)).toBe('1')
   const x = async (l: Locator) => (await l.boundingBox())!.x
   const atRest = await x(actions)
-  expect(atRest - await x(bar)).toBeLessThanOrEqual(8)
+  await expect.poll(async () => atRest - await x(bar)).toBeLessThanOrEqual(8)
   await bar.hover()
   await expect.poll(() => opacity(actions)).toBe('1')
-  expect(await x(actions)).toBe(atRest)
+  await expect.poll(() => x(actions)).toBe(atRest)
   // Opening More doesn't move the actions or the More button under the pointer.
   const more = bar.getByRole('button', { name: 'More' })
   const moreAt = await x(more)
   await more.click()
   await expect(page.getByRole('menu', { name: 'Message actions' })).toBeVisible()
-  expect(await x(actions)).toBe(atRest)
-  expect(await x(more)).toBe(moreAt)
+  await expect.poll(() => x(actions)).toBe(atRest)
+  await expect.poll(() => x(more)).toBe(moreAt)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu', { name: 'Message actions' })).toHaveCount(0)
 
@@ -340,8 +340,8 @@ test('Conversation: the steps line expands and collapses and opens the trace, so
   expect(draftBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height)
 
   // The chat column is 880px at 1440 (the thread and the composer).
-  expect((await log(page).boundingBox())!.width).toBe(880)
-  expect((await page.locator('[data-composer]').boundingBox())!.width).toBeLessThanOrEqual(880)
+  await expect.poll(async () => (await log(page).boundingBox())?.width).toBe(880)
+  await expect.poll(async () => (await page.locator('[data-composer]').boundingBox())?.width).toBeLessThanOrEqual(880)
 })
 
 test('Conversation: the steps line and the sources pill open only once their lists have loaded, never empty, and keep their size', async ({ page }) => {
@@ -385,12 +385,12 @@ test('Conversation: the steps line and the sources pill open only once their lis
   await expect(pill).toHaveAttribute('aria-expanded', 'true')
   await expect(first.locator('[data-sources] li')).toHaveCount(2)
   expect(await first.evaluate(() => (window as unknown as { emptyOpen: number }).emptyOpen)).toBe(0)
-  expect([await size(steps), await size(pill)]).toEqual([stepsSize, pillSize])
+  await expect.poll(async () => [await size(steps), await size(pill)]).toEqual([stepsSize, pillSize])
 })
 
 test('Conversation: a mermaid fence is drawn as a diagram, with its source one click away', async ({ page }) => {
-  await start(page, 'Normal', '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(DIAGRAM_Q)
+  await start(page, 'Normal', '#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(DIAGRAM_Q)
   await page.keyboard.press('Enter')
   // Mermaid loads with the first diagram, so allow for the chunk; the figure is an image with a name, inside a keyboard-scrollable region.
   const diagram = log(page).locator('[data-md-diagram][data-state="ready"]')
@@ -422,8 +422,8 @@ test('Conversation: a diagram that tries links, HTML labels and addresses in its
   // `csp` failure), so a request counts only if the CSP didn't stop it.
   const hostile: Request[] = []
   page.on('request', r => { if (/\/hostile-|help\.example\.test/.test(r.url())) hostile.push(r) })
-  await start(page, 'Normal', '#/today')
-  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(HOSTILE_DIAGRAM_Q)
+  await start(page, 'Normal', '#/chats/new')
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(HOSTILE_DIAGRAM_Q)
   await page.keyboard.press('Enter')
   const diagrams = log(page).locator('[data-md-diagram]')
   await expect(diagrams).toHaveCount(2, { timeout: 30_000 })

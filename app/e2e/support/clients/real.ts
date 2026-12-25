@@ -26,17 +26,10 @@ export function open(page: Page, who: Who, hash = ''): Promise<Response | null> 
   return page.goto(`${originFor(who)}/${hash}`)
 }
 
-/**
- * Today's stored layout (src/state/today-layout.ts) as if Today last settled in it in this browser, set before the app
- * starts on each load.
- */
-/** What Today stored for the next open (read in the page, after the app has run). */
-export const storedTodayLayout = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('inhouse.ui.todayLayout.v1'))
-
-export async function storeTodayLayout(page: Page, layout: 'docked' | 'centred'): Promise<void> {
-  // Not in a sandboxed frame (an opaque origin has no storage): a previewed page runs this script too.
-  await page.addInitScript(l => { if (self.origin !== 'null') localStorage.setItem('inhouse.ui.todayLayout.v1', l) }, layout)
-}
-
 /** The app's saved UI session (src/state/store-session.ts), as stored: read in the page. Null when none is saved. */
 export const storedSession = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('inhouse.ui.session.v1'))
+
+/** The sidebar is collapsed to its rail before the page's first script (src/state/store-navigation.ts keeps it per browser). */
+export async function startCollapsed(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('inhouse.ui.sidebar.v1', 'collapsed'))
+}

@@ -26,14 +26,14 @@ const fake = vi.hoisted(() => ({
   questions: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
   demo: null as object | null,
-  /** Catalog keys to treat as proven (listed); null: the catalog as it is. */
-  listed: null as string[] | null,
   /** The page's live notice listeners, by list. */
   changed: new Map<string, Set<() => void>>(),
+  /** The people the page reads for the Admins a Member is told to ask. */
+  data: { people: { members: [{ id: 'm_sam', name: 'Sam Mercer', role: 'admin', status: 'active' }] } },
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me,
+    subscribe: () => () => undefined, me: () => fake.me, read: () => fake.data,
     onChanged: (lists: string[], fn: () => void) => {
       for (const l of lists) fake.changed.set(l, (fake.changed.get(l) ?? new Set()).add(fn))
       return () => { for (const l of lists) fake.changed.get(l)?.delete(fn) }
@@ -43,11 +43,6 @@ vi.mock('../../../agent', () => ({
   get demo() { return fake.demo },
 }))
 vi.mock('./leave', () => ({ leaveFor: fake.leave }))
-// The grid lists proven entries only: a test proves some, and the real rule picks and orders them.
-vi.mock('../../../../shared/catalog', async importOriginal => {
-  const real = await importOriginal<typeof import('../../../../shared/catalog')>()
-  return { ...real, listedCatalog: () => real.listedCatalog(fake.listed === null ? real.CATALOG : real.CATALOG.map(e => (fake.listed!.includes(e.key) ? { ...e, proven: '2026-12-09' } : e))) }
-})
 // A known server's settings for Parcelwise's address alone, to show a built connector never carries them (the hub refuses any on one).
 vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
@@ -76,7 +71,7 @@ const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const destinations = (o: Partial<DetectAnswer['destinations']> = {}): DetectAnswer['destinations'] => ({
   mcp: 'https://mcp.kestreldesk.com/mcp', metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null, ...o,
 })
-const SIGNIN = destinations({ issuer: 'https://id.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token' })
+const SIGNIN = destinations({ issuer: 'https://auth.kestreldesk.com', authorize: 'https://auth.kestreldesk.com/authorize', token: 'https://auth.kestreldesk.com/token' })
 const found = (o: Partial<DetectAnswer>): DetectAnswer => ({ outcome: 'signin', reason: null, era: null, destinations: SIGNIN, connector: null, ...o })
 const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   id: 'mcp:kestreldesk', slug: 'kestreldesk', name: 'Kestreldesk', about: '', generation: 1, rev: 1, transport: 'https', path: 'signin', connector: null, destinations: SIGNIN,
@@ -104,13 +99,12 @@ beforeEach(() => {
   // No draft unless a test gives one: the field stays empty, as when the model fails.
   fake.draftAbout.mockReset().mockRejectedValue(new AgentError('unavailable', 'No draft.'))
   fake.me = { name: 'Sam', can: { editTechnical: true } }
-  fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
   useUi.setState({ connectKey: '', connectEntry: '', page: 'connect' })
   sessionStorage.clear()
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: fake.clipboard.mockResolvedValue(undefined) }, configurable: true })
   // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
@@ -176,7 +170,7 @@ describe('who sees it', () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     await act(async () => root.unmount()); root = createRoot(host)
     await show()
-    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(text()).toContain('Ask Sam to connect tools.')
     expect(page().querySelector('input')).toBeNull()
     expect(fake.detect).not.toHaveBeenCalled()
   })
@@ -320,6 +314,40 @@ describe('a sign-in', () => {
     expect([...body.querySelectorAll('[data-steps-foot] button')].map(label).at(-1)).toBe('Continue to Kestreldesk')
     expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['signin'])
     expect(fake.prepare).not.toHaveBeenCalled()
+  })
+  test('a sign-in another host finishes names that host, and goes on only once the Admin says they know it', async () => {
+    const split = { ...SIGNIN, token: 'https://tokens.example.net/token' }
+    fake.detect.mockResolvedValue(found({ destinations: split }))
+    fake.prepare.mockResolvedValue(conn({ destinations: split }))
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await check()
+    expect(step('signin').querySelector('[data-other-hosts]')?.textContent).toBe('You sign in at auth.kestreldesk.com, but tokens.example.net gets the sign-in and could use that account.I know tokens.example.net and trust it with this account')
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(true)
+    await press('Continue to Kestreldesk')
+    expect(fake.prepare).not.toHaveBeenCalled()
+    await act(async () => { step('signin').querySelector<HTMLElement>('[data-other-hosts] [role="checkbox"]')!.click() })
+    await press('Continue to Kestreldesk')
+    expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
+  })
+  test("the team's own app is saved for such a sign-in only once the Admin says they know the host; a tick for one host never holds for another", async () => {
+    const at = (h: string) => found({ outcome: 'signin_needs_app', destinations: { ...SIGNIN, token: `https://${h}/token` } })
+    fake.detect.mockResolvedValueOnce(at('tokens.example.net')).mockResolvedValueOnce(at('other.example.org'))
+    const save = () => button(/^Save app and sign in/)!
+    const tick = () => step('signin').querySelector<HTMLElement>('[data-other-hosts] [role="checkbox"]')!
+    await show()
+    await check()
+    await press('Add ID and secret')
+    await fill('connect-client-id', 'client-1')
+    expect(save().disabled).toBe(true)
+    await act(async () => { tick().click() })
+    expect(save().disabled).toBe(false)
+    await press('Change')
+    await check()
+    await press('Add ID and secret')
+    await fill('connect-client-id', 'client-1')
+    expect(tick().getAttribute('aria-checked')).toBe('false')
+    expect(save().disabled).toBe(true)
   })
   test('Sign in prepares the connection from what was found, remembers which one, and goes to the address the hub gave', async () => {
     fake.detect.mockResolvedValue(found({}))
@@ -1079,6 +1107,41 @@ describe('a connection that is already there', () => {
     await show()
     expect(title()).toBe('Connect Kestreldesk')
   })
+  test('a sign-in again that also goes to another host names it, and waits for the Admin\'s word', async () => {
+    const signin = 'https://login.microsoftonline.com/organizations/oauth2/v2.0'
+    fake.read.mockResolvedValue(conn({ state: 'sign_in_again', destinations: { ...SIGNIN, issuer: 'https://login.microsoftonline.com/organizations/v2.0', authorize: `${signin}/authorize`, token: `${signin}/token` } }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('signin').querySelector('[data-other-hosts]')?.textContent).toContain('You sign in at login.microsoftonline.com, but mcp.kestreldesk.com gets the sign-in and could use that account.')
+    expect([...page().querySelectorAll<HTMLButtonElement>('[data-steps-foot] button')].at(-1)?.disabled).toBe(true)
+  })
+  test('a connected tool sent here to sign in again opens at its sign-in step, once: the host named, then Continue', async () => {
+    const { rememberSignInAgain } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: { ...SIGNIN, token: 'https://tokens.example.net/token' } }))
+    fake.tools.mockResolvedValue(snapshot(confirmed(TICKETS)))
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    rememberSignInAgain('kestreldesk')
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Sign in to Kestreldesk again')
+    expect(step('signin').querySelector('[data-other-hosts]')?.textContent).toContain('tokens.example.net gets the sign-in')
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(true)
+    await act(async () => { step('signin').querySelector<HTMLElement>('[data-other-hosts] [role="checkbox"]')!.click() })
+    await press('Continue to Kestreldesk')
+    expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
+    // Opened again, it is the connected tool it is.
+    await act(async () => root.unmount()); root = createRoot(host)
+    await show()
+    expect(page().querySelector('[data-step="signin"]')).toBeNull()
+  })
+  test('the sign-in step names the tool\'s own host when its sign-in page is another\'s, with nothing to tick', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    await check()
+    expect(step('signin').querySelector('[data-tool-gets]')?.textContent).toBe('Once you sign in, mcp.kestreldesk.com can use that account.')
+    expect(step('signin').querySelector('[data-other-hosts]')).toBeNull()
+    expect(button('Continue to Kestreldesk')?.disabled).toBe(false)
+  })
   test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
@@ -1822,7 +1885,7 @@ describe("a catalog row's Connect", () => {
     fake.me = { name: 'Dana', can: { editTechnical: false } }
     useUi.setState({ connectEntry: 'klaviyo' })
     await show()
-    expect(text()).toContain('Ask an admin to connect tools.')
+    expect(text()).toContain('Ask Sam to connect tools.')
     expect(fake.detect).not.toHaveBeenCalled()
   })
 })
@@ -1917,7 +1980,7 @@ describe("a chat card's address", () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
-    fake.answerQuestion.mockRejectedValue(new Error('gone'))
+    fake.answerQuestion.mockRejectedValue(new AgentError('not_found', 'gone'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
@@ -1929,6 +1992,75 @@ describe("a chat card's address", () => {
     await press('Done')
     expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
     warn.mockRestore()
+  })
+
+  test('an answer that never arrived is told as that, keeps the way back, and Try again sends it again', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockRejectedValueOnce(new AgentError('offline', "You're offline. Check your connection and try again.")).mockResolvedValue({})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    await flush()
+    expect(text()).not.toContain("isn't waiting")
+    expect(page().querySelector('[data-chat-answer]')?.textContent).toContain("You're offline. Check your connection and try again.")
+    expect(stored()).toEqual({ ...CARD, slug: 'kestreldesk' })
+    await press('Try again')
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(2)
+    expect(stored()).toBeNull()
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  test('an answer that was saved while its reply was lost: Try again finds it settled and goes back to the chat', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.answerQuestion.mockRejectedValueOnce(new AgentError('offline', "You're offline. Check your connection and try again.")).mockRejectedValue(new AgentError('conflict', 'settled'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    await flush()
+    // The saved answer's own notice arrives, and the card is no longer open: Try again still has it.
+    fake.questions.mockResolvedValue([{ id: CARD.questionId, state: 'answered' }])
+    await act(async () => { for (const fn of fake.changed.get('approvals') ?? []) fn() })
+    await flush()
+    await press('Try again')
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(2)
+    expect(stored()).toBeNull()
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+    warn.mockRestore()
+  })
+
+  test('opened at a tool that is already connected, it answers the card Connect once and goes back to the chat', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue(snapshot(confirmed(TICKETS)))
+    fake.answerQuestion.mockResolvedValue({})
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    await flush()
+    expect(fake.answerQuestion.mock.calls).toEqual([[CARD.questionId, 'Connect']])
+    expect(stored()).toBeNull()
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
+  })
+
+  test('a tool found already connected when the card\'s Connect is pressed answers the card with no second sign-in', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue(snapshot(confirmed(TICKETS)))
+    fake.answerQuestion.mockResolvedValue({})
+    await show()
+    await press('Continue to Kestreldesk')
+    await flush()
+    expect(fake.startSignIn).not.toHaveBeenCalled()
+    expect(fake.answerQuestion.mock.calls).toEqual([[CARD.questionId, 'Connect']])
+    expect(useUi.getState()).toMatchObject({ page: 'chats', chat: CARD.chatId })
   })
 
   test('at every step, closing goes back to the task the card is in, not to Tools (a sign-in that failed leaves no one stranded)', async () => {

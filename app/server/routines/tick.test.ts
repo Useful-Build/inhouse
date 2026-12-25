@@ -8,6 +8,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from './prompts.ts'
 import { routinesSignal } from './signal.ts'
 import { runNow } from './store.ts'
+import { noticeReader } from '../notices/read.ts'
+import { renderNotice } from '../notices/render.ts'
+import { asksDeps } from '../do/brand-agent/compose.ts'
 import { POKE_ID, TICK_ID } from './tick.ts'
 import { MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
 
@@ -74,6 +77,29 @@ describe('missed rules (test 5)', () => {
     expect(h.runs.turns.size).toBe(0)
   })
 
+  it('under catch_up, a slot claimed on time that a drain keeps refusing past 06:10 runs once the drain lifts', async () => {
+    const h = harness()
+    h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN, missed: 'catch_up' }))
+    for (let m = 0; m <= 15; m++) await h.tick(six(D1) + m * MIN)
+    h.runs.refuse = undefined
+    await h.tick(six(D1) + 16 * MIN)
+    expect((await slotsOf(r.id)).map(s => [s.state, s.deadline_ms])).toEqual([['started', six(D1) + 360 * MIN]])
+    expect(h.runs.turns.size).toBe(1)
+  })
+
+  it('under catch_up, a slot still held back when the next one falls due is missed: only the newest runs', async () => {
+    const h = harness()
+    h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN, missed: 'catch_up', more_times: '08:00' }))
+    await h.tick(six(D1))
+    await h.tick(six(D1) + 120 * MIN)
+    h.runs.refuse = undefined
+    await h.tick(six(D1) + 125 * MIN)
+    expect((await slotsOf(r.id)).map(s => [s.local_time, s.state, s.reason])).toEqual([['06:00', 'missed', 'late'], ['08:00', 'started', null]])
+    expect(h.runs.turns.size).toBe(1)
+  })
+
   it('a transient rate_limited refusal at 06:00, then success at 06:05: it runs once', async () => {
     const h = harness()
     h.runs.refuse = () => ({ refused: { code: 'rate_limited' } })
@@ -131,6 +157,134 @@ describe('refusals and failures (section 4, step 3)', () => {
     await h.tick(six(D1) + 60_000)
     expect((await slotsOf(r.id)).map(s => [s.state, s.reason, s.submit_failures])).toEqual([['refused', 'internal', 3]])
     expect(h.runs.calls).toBe(3)
+  })
+})
+
+describe("a team routine's run that never finished is told to its maker", () => {
+  const told = async (id: string) => {
+    const { rows, names } = await noticeReader({ db }).list({ id: CREATOR, admin: false })
+    return rows.filter(r => r.fields_json === JSON.stringify({ routine: id })).map(r => renderNotice(r, names)).map(n => [n.text, n.link])
+  }
+  const PAGE = { to: 'page', page: 'routines' }
+  const LISTS = ['routines', 'activity', 'notifications']
+
+  it('a slot first seen late: one notice, however often the tick looks; open pages hear of it', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN }))
+    await h.tick(six(D1) + 180 * MIN)
+    await h.tick(six(D1) + 181 * MIN)
+    expect(await told(r.id)).toEqual([['Check stock missed its time', PAGE]])
+    expect(h.changed).toEqual([LISTS])
+  })
+
+  it('several slots missed in one outage: one notice, not one each', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN }))
+    await h.tick(six('2026-06-04') + 180 * MIN)
+    expect((await slotsOf(r.id)).map(s => s.state)).toEqual(['missed', 'missed', 'missed', 'missed'])
+    expect(await told(r.id)).toEqual([['Check stock missed its time', PAGE]])
+  })
+
+  it('a slot held back until its deadline: one notice', async () => {
+    const h = harness()
+    h.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+    await h.tick(six(D1))
+    expect(await told(r.id)).toEqual([])
+    await h.tick(six(D1) + 11 * MIN)
+    await h.tick(six(D1) + 12 * MIN)
+    expect(await told(r.id)).toEqual([['Check stock missed its time', PAGE]])
+    expect(h.changed).toEqual([LISTS])
+  })
+
+  it('refused at the spending cap, or for another reason: one notice and an Activity line each; a paused agent rings nothing', async () => {
+    for (const [refused, words] of [
+      [{ code: 'cap_reached' }, ["Check stock didn't run: the spending limit was reached"]], [{ code: 'invalid' }, ["Check stock couldn't start"]], [{ code: 'forbidden', reason: 'paused' }, []],
+    ] as const) {
+      await fresh()
+      const h = harness()
+      h.runs.refuse = () => ({ refused })
+      const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+      await h.tick(six(D1))
+      await h.tick(six(D1) + MIN)
+      expect(await told(r.id), refused.code).toEqual(words.map(w => [w, PAGE]))
+      expect((await linesOf(r.id)).map(l => [l.template, l.source_key]), refused.code).toEqual([['routine_refused', `${r.id}|${D1}|06:00|refused`]])
+    }
+  })
+
+  it('three thrown submits: one notice and an Activity line, only once it is refused', async () => {
+    const h = harness()
+    h.runs.refuse = () => { throw new Error('boom') }
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+    await h.tick(six(D1))
+    await h.tick(six(D1) + 30_000)
+    expect([await told(r.id), await linesOf(r.id)]).toEqual([[], []])
+    await h.tick(six(D1) + 60_000)
+    await h.tick(six(D1) + 120_000)
+    expect(await told(r.id)).toEqual([["Check stock couldn't start", PAGE]])
+    expect((await linesOf(r.id)).map(l => l.template)).toEqual(['routine_refused'])
+  })
+
+  it('a run lost with no end: one notice, which opens the run', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+    await h.tick(six(D1))
+    await h.tick(six(D1) + 46 * MIN)
+    await h.tick(six(D1) + 47 * MIN)
+    const [s] = await slotsOf(r.id)
+    expect(s.state).toBe('lost')
+    expect(await told(r.id)).toEqual([['Check stock stopped before it finished', { ...PAGE, run: { routineId: r.id, chatId: s.chat_id } }]])
+  })
+
+  it('a slot whose catch-up run or newer slot takes its place rings nothing', async () => {
+    const h = harness()
+    const r = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - 10 * MIN, missed: 'catch_up' }))
+    await h.tick(six('2026-06-03') + 180 * MIN)
+    expect((await slotsOf(r.id)).map(s => s.state)).toEqual(['missed', 'missed', 'started'])
+    expect(await told(r.id)).toEqual([])
+    const held = harness()
+    held.runs.refuse = () => ({ refused: { code: 'unavailable', reason: 'draining' } })
+    const twice = await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six('2026-06-04') - MIN, missed: 'catch_up', more_times: '08:00' }))
+    await held.tick(six('2026-06-04'))
+    await held.tick(six('2026-06-04') + 120 * MIN)
+    expect((await slotsOf(twice.id)).map(s => s.state)).toEqual(['missed', 'claimed'])
+    expect(await told(twice.id)).toEqual([])
+  })
+
+  it("a built-in routine rings nobody: Today shows its own state", async () => {
+    const h = harness()
+    const sys = await insertRoutine(routine({
+      id: 'routine-test-check', origin: 'system', kind: 'agent', prompt_ref: 'test-system-check', need: 0, creator_id: 'm_system', checked_until_ms: six(D1) - 10 * MIN,
+    }))
+    await h.tick(six(D1) + 180 * MIN)
+    expect((await slotsOf(sys.id)).map(s => s.state)).toEqual(['missed'])
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM notices WHERE fields_json = ?').bind(JSON.stringify({ routine: sys.id })).first('n')).toBe(0)
+  })
+})
+
+describe("the Store check's start tells an open Today", () => {
+  const storeCheck = () => insertRoutine(routine({
+    id: 'routine-morning-check', origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: six(D1) - MIN,
+  }))
+
+  it('the Store check started: `problems` changes once; a team routine starting changes nothing', async () => {
+    const h = harness()
+    await storeCheck()
+    await insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+    await h.tick(six(D1))
+    expect(h.runs.turns.size).toBe(2)
+    expect(h.changed).toEqual([['problems']])
+    // A later pass with the run still going starts nothing, so it tells nothing.
+    await h.tick(six(D1) + MIN)
+    expect(h.changed).toEqual([['problems']])
+  })
+
+  it('a Store check refused at its start (paused) tells nothing', async () => {
+    const h = harness()
+    h.runs.refuse = () => ({ refused: { code: 'forbidden', reason: 'paused' } })
+    await storeCheck()
+    await h.tick(six(D1))
+    expect(h.changed).toEqual([])
   })
 })
 
@@ -422,7 +576,7 @@ describe('several times a day and monthly (S-44)', () => {
   })
 })
 
-describe('the model a routine runs on (a system routine runs on at least Sonnet 5.5)', () => {
+describe('the model a routine runs on (a system routine runs on at least Sonnet 5.6)', () => {
   const sysRoutine = () => insertRoutine(routine({
     id: 'routine-test-check', origin: 'system', kind: 'agent', prompt_ref: 'test-system-check', need: 0, creator_id: 'm_system', checked_until_ms: six(D1) - MIN,
   }))
@@ -436,31 +590,31 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
   }
   afterEach(async () => {
     await setSetting('g:mode', null)
-    await setSetting('tm:sonnet:on', null)
+    for (const m of ['sonnet', 'opus', 'fable']) await setSetting(`tm:${m}:on`, null)
   })
 
-  it('a brand on Instant: the system routine runs on Sonnet 5.5, a team routine on the brand\'s Haiku 5.5', async () => {
+  it('a brand on Instant: the system routine runs on Sonnet 5.6, a team routine on the brand\'s Haiku 5.5', async () => {
     await setSetting('g:mode', 'Instant')
     const h = harness()
     const sys = await sysRoutine()
     const team = await teamRoutine()
     await h.tick(six(D1))
-    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-sonnet-5-5', 'sonnet']], sent: [['claude-sonnet-5-5', 'sonnet']] })
+    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-sonnet-5-6', 'sonnet']], sent: [['claude-sonnet-5-6', 'sonnet']] })
     expect(await modelsOf(team.id, h)).toEqual({ stored: [['claude-haiku-5-5', 'haiku']], sent: [['claude-haiku-5-5', 'haiku']] })
   })
 
-  it('Run now on Instant: the system routine runs on Sonnet 5.5, a team routine on Haiku 5.5', async () => {
+  it('Run now on Instant: the system routine runs on Sonnet 5.6, a team routine on Haiku 5.5', async () => {
     await setSetting('g:mode', 'Instant')
     const sys = await sysRoutine()
     const team = await teamRoutine()
     const by = { actorId: CREATOR, requestId: 'req-floor', nowMs: six(D1) - 5 * MIN }
     expect('ok' in await runNow(db, sys.id, 'floor-sys-1', by)).toBe(true)
     expect('ok' in await runNow(db, team.id, 'floor-team-1', by)).toBe(true)
-    expect((await modelsOf(sys.id)).stored).toEqual([['claude-sonnet-5-5', 'sonnet']])
+    expect((await modelsOf(sys.id)).stored).toEqual([['claude-sonnet-5-6', 'sonnet']])
     expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
   })
 
-  it.each([['Smart', 'claude-opus-5-5', 'opus'], ['Max', 'claude-fable-5-2', 'fable'], ['Fast', 'claude-sonnet-5-5', 'sonnet']])(
+  it.each([['Smart', 'claude-opus-5-6', 'opus'], ['Max', 'claude-fable-5-2', 'fable'], ['Fast', 'claude-sonnet-5-6', 'sonnet']])(
     'a brand on %s: both kinds keep the brand\'s model', async (label, apiId, pickerId) => {
       await setSetting('g:mode', label)
       const h = harness()
@@ -472,12 +626,44 @@ describe('the model a routine runs on (a system routine runs on at least Sonnet 
     },
   )
 
-  it('Sonnet switched off on Instant: the system routine keeps the brand\'s Haiku 5.5 (the allow-list stands)', async () => {
+  it("a resume whose asking turn is gone: in the system routine's run chat on the floor, in a team routine's or a person's chat on the brand's model", async () => {
     await setSetting('g:mode', 'Instant')
-    await setSetting('tm:sonnet:on', 'off')
     const h = harness()
     const sys = await sysRoutine()
+    const team = await teamRoutine()
+    await h.tick(six(D1))
+    const resumeOn = async (chatId: string) => {
+      const s = await asksDeps({ DB: db } as unknown as Env).defaultSettings(chatId)
+      if ('refused' in s) throw new Error('refused')
+      return [s.model, s.pickerId]
+    }
+    expect(await resumeOn((await slotsOf(sys.id))[0]!.chat_id)).toEqual(['claude-sonnet-5-6', 'sonnet'])
+    expect(await resumeOn((await slotsOf(team.id))[0]!.chat_id)).toEqual(['claude-haiku-5-5', 'haiku'])
+    expect(await resumeOn('c_a_person_chat')).toEqual(['claude-haiku-5-5', 'haiku'])
+  })
+
+  it('Sonnet switched off on Instant: the system routine keeps the brand\'s Haiku 5.5 (the allow-list stands)', async () => {
+    await setSetting('g:mode', 'Instant')
+    for (const m of ['sonnet', 'opus', 'fable']) await setSetting(`tm:${m}:on`, 'off')
+    const h = harness()
+    const sys = await sysRoutine()
+    const team = await teamRoutine()
     await h.tick(six(D1))
     expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-haiku-5-5', 'haiku']], sent: [['claude-haiku-5-5', 'haiku']] })
+    expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
+  })
+
+  it.each([
+    [['sonnet'], 'claude-opus-5-6', 'opus'],
+    [['sonnet', 'opus'], 'claude-fable-5-2', 'fable'],
+  ])('%j switched off on Instant: the system routine runs on the weakest model left at or above the floor', async (off, apiId, pickerId) => {
+    await setSetting('g:mode', 'Instant')
+    for (const m of off) await setSetting(`tm:${m}:on`, 'off')
+    const h = harness()
+    const sys = await sysRoutine()
+    const team = await teamRoutine()
+    await h.tick(six(D1))
+    expect(await modelsOf(sys.id, h)).toEqual({ stored: [[apiId, pickerId]], sent: [[apiId, pickerId]] })
+    expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
   })
 })

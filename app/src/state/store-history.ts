@@ -14,7 +14,7 @@ import { chatSource, eachFileOnce } from '../screens/chat/notes'
 import { preloadMarkdown } from '../screens/chat/markdown'
 import { HistoryKeep, READS_AHEAD_AT_ONCE } from './history-keep'
 import { forgetViews } from '../ui/agent/view-memory'
-import { logFailure, newestPageInto } from './store-helpers'
+import { addsAfterGap, logFailure, newestPageInto } from './store-helpers'
 import { openChatKey, own, without } from './store-types'
 import type { GetUi, SetUi, UiActions } from './store-types'
 
@@ -24,7 +24,7 @@ interface Deps {
    * The chat code (it loads with the first send, not with the page): the words of a turn's stored end row, and the
    * thread's card store (card-fold.ts) and the action card's code (card-code.ts), as a chat's page needs them.
    */
-  loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages' | 'seedCards' | 'cardReady' | 'preloadCard'>>
+  loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages' | 'seedCards' | 'cardReady' | 'preloadCard' | 'helpersReady' | 'preloadHelpers'>>
 }
 
 /** What a read is for: the page the chat opens on, an older page, the newest page again behind what shows, or the page read ahead of an open. */
@@ -69,7 +69,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     // When the page's read leaves: the cards it carries are as they were then (card-fold.ts `seedCards`).
     const leftAt = Date.now()
     if (mode === 'ahead') keep.readingAhead(chatId)
-    set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: again ? 'ready' : 'loading' } } }))
+    set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, slack: have?.slack, state: again ? 'ready' : 'loading' } } }))
     const show = (page: ChatPage, code: Awaited<ReturnType<Deps['loadChat']>>) => {
       if (born !== epoch) return
       // Deleted since (another tab, another device): gone, as a 404 is. A chat this tab started is the tab's own, as below:
@@ -86,13 +86,18 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       code.seedCards(page.messages, page.cards, leftAt)
       set(s => {
         const cur = own(s.history, chatId)
-        if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }
+        // The thread starts over from this page: what this tab saw live before a gap doesn't belong under it.
+        const startsOver = () => addsAfterGap(s, chatId, sorted[0], page.nextCursor !== null)
+        if (again && cur) {
+          const next = newestPageInto(cur, older, page.nextCursor)
+          return { ...(next.messages === older ? startsOver() : {}), history: { ...s.history, [chatId]: { ...cur, ...next, slack: page.slack, files: eachFileOnce([...page.files, ...cur.files]) } } }
+        }
         const more = mode === 'older'
         // A read again replaced the thread while this page was out: it is older than a page no longer shown, so it would
         // land in front of the new one with the turns between missing. The next ask reads on from the new cursor.
         if (more && cur && cur.next !== cursor) return { history: { ...s.history, [chatId]: { ...cur, state: 'ready' } } }
         const files = more ? eachFileOnce([...page.files, ...(cur?.files ?? [])]) : page.files
-        return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, state: 'ready' } } }
+        return { ...(more ? {} : startsOver()), history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, slack: page.slack, state: 'ready' } } }
       })
       landed = true
     }
@@ -100,7 +105,12 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     // drawn before the renderer is in shows as raw text, then changes height when it formats.
     Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
       // And the action card's code for a page that asks for one, so the card draws in its first frame, never its loading look.
-      if (!code.cardReady() && page.messages.some(m => m.role === 'agent' && m.part.type === 'ask')) return code.preloadCard().then(() => show(page, code))
+      const needs = [
+        !code.cardReady() && page.messages.some(m => m.role === 'agent' && m.part.type === 'ask') ? code.preloadCard() : undefined,
+        // A turn with helpers draws its crew in its steps row's first frame, which needs the helpers' code in.
+        !code.helpersReady() && page.messages.some(m => m.role === 'agent' && m.steps?.helpers !== undefined) ? code.preloadHelpers() : undefined,
+      ].filter(p => p !== undefined)
+      if (needs.length > 0) return Promise.all(needs).then(() => show(page, code))
       show(page, code)
     }).catch((e: unknown) => {
       if (born !== epoch) return

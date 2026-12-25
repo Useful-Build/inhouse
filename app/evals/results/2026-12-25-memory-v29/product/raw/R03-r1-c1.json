@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Mondays at 7:30, as bullet points.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5483,
+   "cacheReadTokens": 21849,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 5483
+  },
+  "turnId": "t_iQTw6q2aZe0ANbZpkmqDcg",
+  "askedAs": "eval-51728579489-1-r03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5483,
+   "cacheReadTokens": 21849,
+   "outputTokens": 60,
+   "cacheCreation1hTokens": 5483
+  },
+  "costUsd": 0.025,
+  "answer": "Mondays at 7:30, as bullet points.",
+  "toolCalls": []
+ }
+}

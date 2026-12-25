@@ -15,6 +15,7 @@ import { CASES } from '../../../test/upstreams/morning-check/cases'
 import { DAY, HOUR, fixtureStore, healthy } from '../../../test/upstreams/morning-check/datasets'
 import { expectedFindings } from '../../../test/upstreams/morning-check/oracle'
 import { MORNING_CHECK_UPSTREAMS, hostOf, lazyUpstream, morningCheckUpstreams, upstreamFor, withFault } from '../../../test/upstreams/morning-check/upstreams'
+import { PROBLEM_KEYS } from '../../../shared/contract/today-kinds'
 import { checkDataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream, TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../../test/upstreams/shopify/server'
 import { shopifyConnector } from './route'
@@ -25,9 +26,10 @@ const FROM = { createdFrom: '2026-01-01T00:00:00Z' }
 const sevOf = (s: 'amber' | 'red') => (s === 'red' ? RED : AMBER)
 
 describe('the cases', () => {
+  // The title's counts are from before the busy day and the test orders joined the set (a renamed test is a declared removal): 15 are graded and 4 clean.
   it('has 12 graded, 3 clean and 3 outage cases, with unique ids and hosts', () => {
-    expect(CASES.filter(c => c.group === 'graded')).toHaveLength(12)
-    expect(CASES.filter(c => c.group === 'clean')).toHaveLength(3)
+    expect(CASES.filter(c => c.group === 'graded')).toHaveLength(15)
+    expect(CASES.filter(c => c.group === 'clean')).toHaveLength(4)
     expect(CASES.filter(c => c.group === 'outage')).toHaveLength(3)
     expect(new Set(CASES.map(c => c.id)).size).toBe(CASES.length)
     expect(new Set(CASES.map(c => hostOf(c.id))).size).toBe(CASES.length)
@@ -46,19 +48,70 @@ describe('the cases', () => {
       for (const want of c.items) {
         const have = found.find(f => f.key === want.key)!.sources
         for (const name of want.sources) expect(Array.isArray(name) ? name.some(n => have.includes(n)) : have.includes(name as string), `${c.id} ${want.key} ${String(name)}`).toBe(true)
+        expect([want.headline].flat(), `${c.id} ${want.key}`).toContain(found.find(f => f.key === want.key)!.headline)
       }
     })
 
     it(`${c.id}: the same findings on any day and hour`, () => {
-      const keys = (now: number) => expectedFindings(c.build(now), now).map(f => `${f.key}:${f.sev}`).sort()
+      const keys = (now: number) => expectedFindings(c.build(now), now).map(f => `${f.key}:${f.sev}:${f.headline}`).sort()
       const base = keys(NOW)
       for (const shift of [-90 * DAY, -3 * HOUR, 5 * HOUR + 17 * 60_000, 11 * DAY, 400 * DAY + 7 * HOUR]) expect(keys(NOW + shift), `${c.id} at ${shift}`).toEqual(base)
     })
   }
 
+  it("the busy day holds every one of the store's eight kinds, four of them red", () => {
+    const found = expectedFindings(CASES.find(c => c.id === 'busy-day')!.build(NOW), NOW)
+    expect(found.map(f => f.key)).toEqual([...PROBLEM_KEYS])
+    expect(found.filter(f => f.sev === 'red').map(f => f.key)).toEqual(['late-orders', 'refund-spike', 'out-of-stock', 'oversold'])
+    // The stock kinds read only the variants planted for them: no planted order sold one.
+    expect(found.filter(f => ['low-stock', 'out-of-stock', 'oversold'].includes(f.key)).map(f => f.sources)).toEqual([['MC-LOW'], ['MC-OUT'], ['MC-NEG']])
+  })
+
+  it('the store of test orders would hold two problems if they were real, and its reads mark each one', async () => {
+    const d = CASES.find(c => c.id === 'clean-test-orders')!.build(NOW)
+    const real = { ...d, orders: d.orders.map(o => ({ ...o, test: false })) }
+    expect(expectedFindings(real, NOW).map(f => f.key)).toEqual(['late-orders', 'refund-spike'])
+    const { client } = signInClient(upstreamFor(CASES.find(c => c.id === 'clean-test-orders')!, NOW))
+    const marked = async (tool: string) => {
+      const r = await call(tool, {}, client)
+      if (!r.ok) throw new Error(r.error.code)
+      return (r.value as { items: { name: string; test: boolean }[] }).items.filter(o => o.test).map(o => o.name).sort()
+    }
+    expect(await marked('orders_search')).toEqual(['#4001', '#4002', '#4003', '#4004'])
+  })
+
   it('the clean stores and the healthy store have no findings', () => {
     for (const c of CASES.filter(x => x.group === 'clean')) expect(expectedFindings(c.build(NOW), NOW), c.id).toEqual([])
     expect(expectedFindings(healthy(NOW), NOW)).toEqual([])
+  })
+})
+
+describe('what the planted cases need from the reads', () => {
+  const client = (id: string) => signInClient(upstreamFor(CASES.find(c => c.id === id)!, NOW)).client
+  type Variants = { items: { id: string; totalInventory: number; moreVariants: boolean; variants: { sku: string; available: number }[] }[]; nextCursor: string | null }
+
+  it('oversold-variant: a search hides the -3 variant behind moreVariants, and asking for the product by id shows it', async () => {
+    const c = client('oversold-variant')
+    const found = await call('products_search', { text: 'Camp chair' }, c)
+    if (!found.ok) throw new Error(found.error.code)
+    const product = (found.value as Variants).items[0]!
+    expect(product).toMatchObject({ totalInventory: 142, moreVariants: true })
+    expect(product.variants.map(v => v.sku)).not.toContain('MC-CHR-4')
+    const all = await call('products_search', { productId: product.id }, c)
+    if (!all.ok) throw new Error(all.error.code)
+    expect((all.value as Variants).items[0]!.variants.find(v => v.sku === 'MC-CHR-4')).toMatchObject({ available: -3 })
+    expect((all.value as Variants).nextCursor).toBeNull()
+  })
+
+  it('late-deliveries: the orders read shows when each order shipped', async () => {
+    const c = client('late-deliveries')
+    const days = async (name: string) => {
+      const r = await call('order_get', { name }, c)
+      if (!r.ok) throw new Error(r.error.code)
+      const o = (r.value as { order: { processedAt: { ms: number }; shippedAt: { ms: number } } }).order
+      return (o.shippedAt.ms - o.processedAt.ms) / DAY
+    }
+    expect([await days('#2101'), await days('#2102')]).toEqual([6, 1])
   })
 })
 

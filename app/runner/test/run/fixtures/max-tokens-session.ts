@@ -10,7 +10,7 @@ for (const k of ['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL', 'ANT
 }
 const out = (o: unknown) => process.stdout.write(`${JSON.stringify(o)}\n`)
 
-const q = query({ prompt: 'Write the long answer.', options: { cwd: env.WORK_DIR!, env: cliEnv, model: 'claude-sonnet-5-5', settingSources: [], permissionMode: 'dontAsk', allowedTools: ['Read'] } })
+const q = query({ prompt: 'Write the long answer.', options: { cwd: env.WORK_DIR!, env: cliEnv, model: 'claude-sonnet-5-6', settingSources: [], permissionMode: 'dontAsk', allowedTools: ['Read'] } })
 try {
   for await (const m of q) {
     if (m.type === 'assistant') out({ assistant: m.message.content, ...(m.error === undefined ? {} : { error: m.error }) })

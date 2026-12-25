@@ -6,6 +6,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { mockClient, routeReady } from './support/clients/mock.js'
 import { openTraceFrom } from './support/steps.js'
+import { draftRows, openDraft } from './support/approvals.js'
 
 export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
@@ -44,14 +45,49 @@ const openFolded = (title: string) => async (page: Page) => {
   await expect(row.locator('[data-fold-card]').filter({ hasText: title })).toBeVisible()
 }
 
+/**
+ * A new chat asked for one of each chart type, with reduced motion so every chart is drawn in place, once the answer has
+ * ended with its five drawn cards and the failed one.
+ */
+export async function chartsAnswered(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Show me one of each chart type')
+  await page.keyboard.press('Enter')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  await expect(log.locator('[data-md-chart][data-state="failed"]')).toBeVisible({ timeout: 30_000 })
+  await expect(log).not.toHaveAttribute('aria-busy', 'true')
+  await expect(log.locator('[data-md-chart][data-state="ready"]')).toHaveCount(5)
+}
+
+/** New Task's ideas have landed (on a computer: the fan's label row says which set; the phone keeps its stacked cards). */
+async function ideasShown(page: Page, note: string) {
+  if (page.viewportSize()!.width <= 760) return
+  await expect(page.locator('main [data-pick-label]')).toContainText(note)
+  await expect(page.locator('main [data-pick-card]').first()).toBeVisible()
+}
+/** A blank New Task in a scenario, shot once its ideas have landed. */
+const newTask = (name: string, scenario: string, note: string): UiState => ({
+  name, scenario, hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
+  act: async page => { await ideasShown(page, note); await pointerAway(page) },
+})
+
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
   page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
-  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'What your Inhouse agent can do with Shopify', true),
+  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'Where the data stays', true),
+  {
+    name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'Where the data stays', a11y: true,
+    act: async page => {
+      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+      await expect(page.locator('main [data-ability]')).toHaveCount(18)
+      await pointerAway(page)
+    },
+  },
   page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
   page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
+  page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Profile', true),
   page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),
@@ -60,13 +96,32 @@ export const STATES: UiState[] = [
   page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
-  page_('act-quiet-day', 'Quiet day', '#/today', 'Orders waiting to ship', true),
-  page_('act-check-failed', 'Check failed', '#/today', 'Run the check again', true),
-  page_('act-loading', 'Loading', '#/today', 'Reading your tools'),
+  page_('act-quiet-day', 'Quiet day', '#/today', 'None need you.', true),
+  page_('act-check-failed', 'Check failed', '#/today', 'Run the check now', true),
+  page_('act-loading', 'Loading', '#/today', 'Good morning'),
+  // Today's scenes with no finding cards (TodayScene.dc.html): a check running, every card set aside, checks paused and
+  // the load error. Day one, the quiet day and the stopped check are the states above.
+  page_('act-today-checking', 'Checking now', '#/today', 'Reading your connected tools', true),
+  page_('act-today-handled', 'All handled', '#/today', 'You handled all 6 cards today', true),
+  page_('act-today-paused', 'Store disconnected', '#/today', 'CHECKS PAUSED', true),
+  page_('act-today-error', "Couldn't load", '#/today', "Couldn't load today's cards", true),
   page_('act-cap-today', 'Cap reached', '#/today', 'Spending limit reached.'),
   page_('act-today', 'Normal', '#/today', '3 things need you today.', true),
-  // The agent's action cards (the demo's batch and a teammate's refund) sit above the drafts, under Needs your approval.
-  page_('act-approvals', 'Normal', '#/approvals', 'Needs your approval', true),
+  // The ring of cards as the approved board draws it: six cards, and the morning whose Stripe read failed.
+  page_('act-today-busy', 'Busy morning', '#/today', '6 things need you today.', true),
+  page_('act-today-partly', 'Partly checked', '#/today', "wasn't read at", true),
+  {
+    // Ask Inhouse from the dock: the card rides in the opened composer, and the page lifts to make room.
+    name: 'act-today-ask', scenario: 'Busy morning', hash: '#/today', ready: '6 things need you today.', a11y: true,
+    act: async page => {
+      await page.getByRole('toolbar', { name: 'Card actions' }).getByRole('button', { name: 'Ask Inhouse', exact: true }).click()
+      await expect(page.getByRole('textbox', { name: 'Ask Inhouse' })).toBeFocused()
+      await expect(page.locator('[data-ring-hint]')).toHaveCSS('height', '0px')
+      await atRest(page)
+    },
+  },
+  // The list beside its first request, open.
+  page_('act-approvals', 'Normal', '#/approvals', 'One at a time', true),
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-library', 'Normal', '#/library', 'All files', true),
@@ -129,17 +184,51 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
+    name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.', a11y: true,
     act: async page => {
       await (await sidebar(page)).getByRole('button', { name: 'New Task' }).click()
       await expect(page.getByText('What should we work on today?')).toBeVisible()
+      await ideasShown(page, 'Picked from your tools this week')
+      // Off the sidebar's New Task row, so its hover keys don't show.
+      await pointerAway(page)
     },
   },
   {
-    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
+    // The chart card (chart.tsx) and the stacked bars' Table view, at the window's height. Every card in its Chart view is
+    // visual.spec.ts's act-chat-charts-all.
+    name: 'act-chat-charts', scenario: 'Normal', hash: '#/chats/new', ready: 'What should we work on today?', a11y: true,
     act: async page => {
-      // The payout's post to #ops-alerts in Slack, from its draft's About row on Approvals (drafts left Today in its redesign).
-      await page.locator('main [data-about]').filter({ hasText: 'Amazon paid out $1,240 less than expected' }).click()
+      await chartsAnswered(page)
+      const log = page.getByRole('log', { name: 'Conversation' })
+      await log.locator('[data-md-chart]').filter({ hasText: 'Orders fell 18% after Nov 28' }).getByRole('radio', { name: 'Table' }).click()
+      await expect(log.locator('[data-chart-table]')).toBeVisible()
+      await pointerAway(page)
+    },
+  },
+  // New Task's other states on a computer (the approved board's NewTask3-*): each from its own scenario.
+  newTask('chat-empty-starter', 'First check due', 'Your own picks come after the first check'),
+  newTask('chat-empty-shopify', 'Shopify only', 'Questions for your store'),
+  newTask('chat-empty-none', 'First day', 'No tools needed for these'),
+  newTask('chat-empty-unreadable', 'Tools unreadable', 'These work without them'),
+  {
+    // Paused where an Admin pauses it (Spending limits), then a blank New Task.
+    ...newTask('chat-empty-paused', 'Normal', 'Picked from your tools this week'),
+    hash: '#/settings/team-spend', ready: 'Pause Inhouse agent',
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+      await page.getByRole('button', { name: 'Dismiss' }).first().click()
+      await page.evaluate(() => { location.hash = '#/chats/new' })
+      await ideasShown(page, 'Picked from your tools this week')
+      await expect(page.locator('[data-chat-notice]')).toBeVisible()
+      await expect(page.locator('main [data-pick-hint]')).toHaveText('The ideas come back when an Admin resumes the agent.')
+      await pointerAway(page)
+    },
+  },
+  {
+    name: 'pop-problem-panel', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
+    act: async page => {
+      // The payout's post to #ops-alerts in Slack, from its draft's About line on Approvals.
+      await (await openDraft(page, 'Amazon paid out $1,240 less than expected')).locator('[data-about]').click()
       await expect(page.getByRole('dialog').getByRole('button', { name: 'Approve and post' })).toBeVisible()
     },
   },
@@ -154,7 +243,7 @@ export const STATES: UiState[] = [
     // Today once every draft is approved and sent: every card muted (text-done). The approvals are made on the
     // Approvals page under a paused clock, which then runs past the sends (at once, on an app timer) and their notices,
     // so no toast or "going out" line is left to race the screenshot.
-    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'Needs your approval', a11y: true,
+    name: 'act-today-approved', scenario: 'Normal', hash: '#/approvals', ready: 'One at a time', a11y: true,
     act: async page => {
       // A fixed, believable stamp on every run: the demo clock reads 8:00 AM plus the time since the demo started
       // (saved at the first load). The page clock is set back to that moment and held, so every approval says
@@ -163,24 +252,18 @@ export const STATES: UiState[] = [
       expect(typeof started).toBe('number')
       await page.clock.install({ time: started })
       await page.clock.pauseAt(started + 20_000)
-      // Low-risk drafts approve in one tap; the others (money, customers) through Review in the panel.
-      const drafts = page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]') })
-      for (let n = await drafts.count(); n > 0; n--) {
-        const review = drafts.first().getByRole('button', { name: 'Review draft', exact: true })
-        if (await review.count()) {
-          await review.click()
-          await page.getByRole('dialog').getByRole('button', { name: /^Approve/ }).click()
-          await page.keyboard.press('Escape')
-          await expect(page.getByRole('dialog')).toHaveCount(0)
-        } else await drafts.first().getByRole('button', { name: /^Approve/ }).click()
-        await expect(drafts).toHaveCount(n - 1)
+      for (let n = await draftRows(page).count(); n > 0; n--) {
+        await draftRows(page).first().getByRole('button', { name: /^Approve/ }).click()
+        await expect(draftRows(page)).toHaveCount(n - 1)
+        // Past the moment the cards take no answer after they moved.
+        await page.clock.runFor(600)
       }
       // The pointer leaves the last Approve before the clock runs: the list closes up under it, a "sent" notice can rise
       // under it, and a toast under the pointer pauses every countdown (src/shell/Toasts.tsx), so no notice would ever
       // leave however far the clock ran (run 46020352931: the pointer at 146,688, over a "sent" notice).
       await pointerAway(page)
       await page.clock.runFor(30_000)
-      // Each "sent" notice starts its 4-second countdown in an effect once React has rendered it (src/shell/Toasts.tsx),
+      // Each "sent" notice starts its 3-second countdown in an effect once React has rendered it (src/shell/Toasts.tsx),
       // and React renders on a real task the paused clock doesn't step: when runFor above ends before that render, the
       // countdown waits on the paused clock and the notices stay for the shot (run 44956112491). Step on until they've gone.
       await expect.poll(async () => { await page.clock.runFor(1_000); return page.locator('[data-toast]').count() }, { message: 'every toast has left' }).toBe(0)
@@ -221,6 +304,41 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
       // The "···" menu closes when the question opens (it fades out behind the scrim): it must be gone, not left open.
       await expect(page.getByRole('menu')).toHaveCount(0)
+    },
+  },
+  {
+    // The built-in check's sheet as it opens: "Reads" folded to one line (the read tools' logos and "1 off"), Last runs in view.
+    name: 'act-routine-reads', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Morning check', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Morning check' })
+      await expect(sheet.getByRole('button', { name: /^Reads\s*1 off$/ })).toHaveAttribute('aria-expanded', 'false')
+      await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
+    // The same sheet with "Reads" opened: the store always read, then one tool switched off and one on.
+    name: 'act-routine-reads-open', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Morning check', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Morning check' })
+      await sheet.getByRole('button', { name: /^Reads\s*1 off$/ }).click()
+      await expect(sheet.getByRole('list', { name: 'Tools this check reads' }).getByRole('switch', { name: 'Read Gorgias in this check' })).not.toBeChecked()
+      await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
+    // Today's clear day with a tool switched off for the check: its row at the foot of the receipt, its checks not counted.
+    name: 'act-quiet-day-off', scenario: 'Quiet day', hash: '#/today', ready: 'None need you.', a11y: true,
+    settings: { 't:check_off': 'gorgias' },
+    act: async page => {
+      const off = page.locator('[data-receipt-off=gorgias]')
+      await expect(off).toContainText('Off for this check')
+      // The row is at the foot of the receipt, below the first screen: bring it into the shot.
+      await off.scrollIntoViewIfNeeded()
+      await pointerAway(page)
     },
   },
   {
@@ -280,8 +398,24 @@ export const STATES: UiState[] = [
     },
   },
   page_('act-approvals-first-day', 'First day', '#/approvals', 'Nothing is waiting for you.', true),
-  page_('act-approvals-loading', 'Loading', '#/approvals', 'Answer questions and review actions', true),
-  page_('act-channel-slack', 'Normal', '#/tools/slack', 'Connected · Nov 2', true),
+  page_('act-approvals-loading', 'Loading', '#/approvals', 'Reading your tools', true),
+  // Tools > Slack as an Admin sees it on, and as someone who hasn't linked their account, with the picker open: a shared channel can't be picked.
+  page_('act-channel-slack', 'Normal', '#/tools/slack', 'Linked as Sam Mercer', true),
+  {
+    name: 'act-slack-link', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Unlink' }).click()
+      await expect(page.getByRole('button', { name: 'Link Slack' })).toBeEnabled()
+      await pointerAway(page)
+    },
+  },
+  {
+    name: 'pop-slack-channels', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
+    act: async page => {
+      await page.getByRole('combobox', { name: 'Add a channel: Choose a channel' }).click()
+      await expect(page.getByRole('option', { name: '#supplier-kestrel' })).toBeVisible()
+    },
+  },
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
   // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),
@@ -314,6 +448,8 @@ export const STATES: UiState[] = [
   {
     name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
     act: async page => {
+      // The instructions load in their own chunk above the references: clicked before they are in, the page scrolls to another place.
+      await expect(page.getByRole('heading', { name: 'What you get' })).toBeVisible()
       await page.getByRole('button', { name: /Seasonal demand/ }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
     },
@@ -342,6 +478,8 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
+  // A change to a team rule, proposed in a task and waiting for the Admin there.
+  page_('act-chat-team-rule', 'Normal', '#/chats/friday', 'Waiting for your approval', true),
   page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out. 3 didn’t go out.', true),
   // Both cards were sent, so they are steps of their turns now: each state opens the row to show its card there.
   { ...page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'nothing is sent or charged', true), act: openFolded('Create a draft order of 12 items') },
@@ -359,7 +497,7 @@ export const STATES: UiState[] = [
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,
     act: async page => {
       await page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button').click()
-      await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
+      await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Worked through your data')
     },
   },
   page_('act-tool-disconnected-unreadable', 'Tool disconnected', '#/tools', "Couldn't load your custom tools."),

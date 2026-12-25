@@ -26,7 +26,7 @@ async function checked(page: Page, name: string) {
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
   // A word or a label that runs past its own box is clipped (a long host, an argument's value, a button's words).
-  const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-subtitle], [data-tool-notice] p, [data-tool-setup] p, [data-ability] div')]
+  const clipped = await page.locator('main').evaluate(main => [...main.querySelectorAll<HTMLElement>('h1, h2, h3, button, [data-arg-label], [data-arg-value], [data-card-unreviewed], [data-card-tool], [data-tool-notice] p, [data-tool-setup] p, [data-ability] div')]
     .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
     .map(el => `${el.tagName} ${(el.textContent ?? '').slice(0, 40)}`))
   expect(clipped, `${name} has clipped text`).toEqual([])
@@ -68,26 +68,24 @@ for (const theme of ['light', 'dark'] as const) {
     await checked(page, `demo-tool-setup-phone-${theme}`)
   })
 
-  test(`the card for an unreviewed write fits a phone: it leads with plain words, the inputs stack in the panel, the note is whole, and both answers show (${theme})`, async ({ page }) => {
+  test(`the card for an unreviewed write fits a phone: every input shows as sent, stacked under its name, the note is whole, and both answers show (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
-    // The call in plain words first; every input (its names and values as sent) waits behind Show more.
-    await expect(card.locator('[data-card-says]')).toHaveText('Close ticket 5102 in Larkdesk. It notifies the customer.')
+    // No sentence of ours: every input by name and value as sent, the customer's note among them, and none behind Show more.
+    await expect(card.locator('[data-card-says]')).toHaveCount(0)
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
-    await expect(card.locator('[data-arg]')).toHaveCount(0)
+    const rows = card.locator('[data-arg]')
+    await expect(rows).toHaveCount(7)
+    await expect(card.locator('[data-card-more]')).toHaveCount(0)
     await card.scrollIntoViewIfNeeded()
-    await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
-    await card.getByRole('button', { name: /^Show more/ }).click()
-    const rows = page.locator('[data-card-sheet] [data-arg]')
-    await expect(rows.first()).toBeVisible()
-    // In the panel each name sits over its value, not beside it, and the whole note is there.
+    await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
+    // On the card each name sits over its value, not beside it, and the whole note is there.
     for (const row of (await rows.all()).slice(0, 3)) {
       const [l, v] = await Promise.all([row.locator('[data-arg-label]').boundingBox(), row.locator('[data-arg-value]').boundingBox()])
       expect(l!.y + l!.height).toBeLessThanOrEqual(v!.y + 1)
     }
-    await expect(page.locator('[data-card-sheet] [data-arg-value]').nth(2)).toHaveText(NOTE)
-    await page.keyboard.press('Escape')
+    await expect(card.locator('[data-arg-value]').nth(2)).toHaveText(NOTE)
     await inside(page, '[data-action-card], [data-action-card] button')
     await checked(page, `demo-unreviewed-card-phone-${theme}`)
   })
@@ -98,7 +96,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(line).toContainText('Worked for 9s')
     await line.click()
     await expect(line).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')
+    await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Worked through your data')
     await checked(page, `demo-script-step-phone-${theme}`)
   })
 }
@@ -112,8 +110,9 @@ test("View as Member on a phone: Larkdesk is marked \"members can approve\", so 
   await expect(panel).toHaveCount(0)
   const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
   await expect(card).toBeVisible()
-  await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Needs your approval')
-  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+  await expect(card.locator('[data-card-tool]')).toHaveText('Larkdesk')
+  await expect(card.locator('[data-card-kicker]')).toHaveText('Needs your approval')
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'Change something', 'No'])
   await inside(page, '[data-action-card], [data-action-card] button')
   await checked(page, 'demo-unreviewed-card-member-phone')
   // The tool's page says it in plain words, inside the screen.

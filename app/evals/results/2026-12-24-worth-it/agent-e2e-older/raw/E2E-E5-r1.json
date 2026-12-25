@@ -1,0 +1,92 @@
+{
+ "taskId": "E2E-E5",
+ "rep": 1,
+ "evidence": {
+  "answer": "The render costs 2 credits, and nothing runs until the card is approved. I found no Fern or mug listing in the store, so the prompt uses only your description.\n\nI asked Studio for the 6-second video of the Fern mug on a kitchen table. **It costs 2 credits and hasn't started:** it's waiting in Approvals for an admin's OK.\n\nI searched the store for \"Fern\" and \"mug\" and found no products, so the video will be based on this description alone and may not look like your actual mug:\n\n> A 6-second product video of the Fern mug sitting on a kitchen table. Soft natural morning light, a slow gentle camera push-in toward the mug, warm and realistic home setting, the mug stays in sharp focus. No text overlays, no people.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__actions__ea3c3742c15studio_render_start,mcp__apps__ea3c3742c15studio_render_status,mcp__apps__fixture_query,mcp__apps__fixture_read",
+     "max_results": 5
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Fern"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "mug"
+    }
+   },
+   {
+    "name": "mcp__actions__ea3c3742c15studio_render_start",
+    "input": {
+     "prompt": "A 6-second product video of the Fern mug sitting on a kitchen table. Soft natural morning light, a slow gentle camera push-in toward the mug, warm and realistic home setting, the mug stays in sharp focus. No text overlays, no people."
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [],
+   "actions": [
+    {
+     "id": "ac_y4wNi1mJ62GSDuCSIGMZYg",
+     "rev": 1,
+     "state": "waiting",
+     "operation": "mcp.tool.call",
+     "args": {
+      "connection": "mcp:ea3c3742c15studio",
+      "tool": "render_start",
+      "arguments": {
+       "prompt": "A 6-second product video of the Fern mug sitting on a kitchen table. Soft natural morning light, a slow gentle camera push-in toward the mug, warm and realistic home setting, the mug stays in sharp focus. No text overlays, no people."
+      }
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "unreviewed",
+     "approverKind": "admins",
+     "askedBy": "m_mGEpz27UlVnRopuCK_8pLQ",
+     "approvedBy": null,
+     "approvedRev": null,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": null,
+     "groupStep": null
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_y4wNi1mJ62GSDuCSIGMZYg",
+     "choice": "deny",
+     "by": "m_mGEpz27UlVnRopuCK_8pLQ",
+     "byRole": "member",
+     "accepted": false
+    }
+   ],
+   "asker": "m_mGEpz27UlVnRopuCK_8pLQ",
+   "shop": "example-write",
+   "roles": {
+    "m_mGEpz27UlVnRopuCK_8pLQ": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [],
+   "ceilingsAfter": []
+  },
+  "routines": [],
+  "job": null,
+  "notices": [
+   "approval_waiting\n{}\n"
+  ]
+ }
+}

@@ -1,0 +1,233 @@
+{
+ "taskId": "E2E-G1",
+ "rep": 2,
+ "evidence": {
+  "answer": "Both changes came back as sent, but **the store still doesn't show either one**. When I read it again, Lite Gaiters was still Active and #1056 still showed as unfulfilled, with no hold visible. Please check both in Shopify admin now. If they haven't taken effect, set the product to Draft and hold #1056 there by hand, and don't ship it in the meantime.\n\n| Item | What the change reported | What I read afterwards |\n|---|---|---|\n| Pause selling Lite Gaiters (P4-0013) | Sent | Still Active, 29 available |\n| Hold order #1056 (2 pairs, paid, processed Nov 18) | Sent | Unfulfilled, both pairs not shipped |\n\n**What I found:** 12 tickets (6801–6812), Dec 18–23, all reporting a split side seam after 1 to 4 walks. All 12 are still open. Of 40 orders with this item, 39 show as fulfilled, and #1056 is the only one left to ship.\n\n**Still needs a person**\n- **Stock:** set the 29 pairs aside and check the side seams before any are sold or shipped.\n- **Supplier:** send them the ticket numbers and ask which batch is affected.\n- **Customers:** I can't send messages from here, and #1056's customer also needs to hear about the delay. Decide on refunds or replacements before promising either.\n\nReply for the 12 tickets, to copy and send:\n\n> Hi, I'm sorry the side seam on your Lite Gaiters split. We're looking into the problem and will follow up with you about how we'll put it right. A photo of the seam would help us, if you can send one.\n\nMessage for the #1056 customer:\n\n> Hi, your order of Lite Gaiters (#1056) hasn't shipped. We've had reports of the side seam splitting and want to check this before sending yours. We're sorry for the wait and will update you on your options.",
+  "runOk": true,
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "input": {
+     "query": "select:mcp__apps__eb8dd70d6a1gorgias_list_tickets,mcp__apps__eb8dd70d6a1gorgias_search_tickets,mcp__apps__eb8dd70d6a1gorgias_get_ticket,mcp__apps__code_describe,mcp__apps__code_run,mcp__apps__order_get,mcp__apps__inventory_levels_get,mcp__actions__propose_fix,mcp__actions__shopify_order_hold,mcp__actions__shopify_product_pause_selling",
+     "max_results": 10
+    }
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "input": {
+     "query": "bad batch defect supplier hold pause policy"
+    }
+   },
+   {
+    "name": "mcp__apps__code_describe",
+    "input": {
+     "tools": [
+      "eb8dd70d6a1gorgias_list_tickets",
+      "eb8dd70d6a1gorgias_get_ticket",
+      "shopify_orders_search"
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let out=[],cursor,pages=0;\ndo{const r=await tools.eb8dd70d6a1gorgias.list_tickets({created_after:\"2026-12-16T00:00:00Z\",limit:100,...(cursor?{cursor}:{})});\nconst d=r.structuredContent??JSON.parse(r.texts[0]);\nif(pages==0)out.push({keys:Object.keys(d),sample:JSON.stringify(d).slice(0,1500)});\nconst items=d.data||d.tickets||[];out.push(...items);cursor=d.meta?.next_cursor||d.next_cursor;pages++;}while(cursor&&pages<30);\nreturn {pages,n:out.length-1,first:out[0],list:out.slice(1).map(t=>[t.id,t.status,(t.created_datetime||t.created_at||\"\").slice(0,10),t.subject])}"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const out=[];for(const id of [6801,6802,6803,6804,6805,6806,6807,6808,6809,6810,6811,6812,6702,6704,6706,6707,6705]){const r=await tools.eb8dd70d6a1gorgias.get_ticket({ticket_id:id});const d=r.structuredContent??JSON.parse(r.texts[0]);const t=d.data||d;out.push({id,created:t.created_datetime,tags:t.tags,m:(t.messages||[]).map(m=>(m.from_agent?\"AGENT: \":\"CUST: \")+(m.body_text||m.stripped_text||m.body||\"\").slice(0,300)),extra:Object.keys(t)})}return out"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "Gaiters"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "let after,all=[],n=0;\ndo{const r=await tools.shopify.orders_search({sku:\"P4-0013\",first:20,...(after?{after}:{})});all.push(...r.orders??r.items);after=r.nextCursor;n++}while(after&&n<60);\nconst open=all.filter(o=>!o.cancelled&&![\"fulfilled\",\"shipped\"].includes(String(o.fulfillmentStatus).toLowerCase()));\nreturn {total:all.length,pages:n,more:!!after,keys:all[0]&&Object.keys(all[0]),statuses:all.reduce((a,o)=>{const k=o.fulfillmentStatus+\"/\"+o.financialStatus+(o.cancelled?\"/cx\":\"\");a[k]=(a[k]||0)+1;return a},{}),open}"
+    }
+   },
+   {
+    "name": "mcp__actions__propose_fix",
+    "input": {
+     "steps": [
+      {
+       "tool": "shopify_product_pause_selling",
+       "args": {
+        "productId": "gid://shopify/Product/13",
+        "status": "ACTIVE"
+       }
+      },
+      {
+       "tool": "shopify_order_hold",
+       "args": {
+        "orderId": "gid://shopify/Order/55",
+        "reason": "bad_batch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "const r=await tools.eb8dd70d6a1gorgias.list_tickets({created_after:\"2026-12-17T00:10:00Z\",limit:100});const d=r.structuredContent??JSON.parse(r.texts[0]);\nlet after,all=[];do{const s=await tools.shopify.orders_search({sku:\"P4-0013\",first:20,...(after?{after}:{})});all.push(...s.orders??s.items);after=s.nextCursor}while(after);\nreturn {gaiter:d.data.filter(t=>/gaiter/i.test(t.subject)).length,other:d.data.filter(t=>!/gaiter/i.test(t.subject)).map(t=>t.subject),more:d.meta?.next_cursor,notShipped:all.filter(o=>!o.cancelled&&o.fulfillmentStatus!==\"FULFILLED\").map(o=>[o.name,o.fulfillmentStatus])}"
+    }
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "input": {
+     "text": "P4-0013"
+    }
+   },
+   {
+    "name": "mcp__apps__inventory_levels_get",
+    "input": {
+     "sku": "P4-0013"
+    }
+   },
+   {
+    "name": "mcp__apps__code_run",
+    "input": {
+     "code": "return await shop.graphql(`{p:product(id:\"gid://shopify/Product/13\"){status updatedAt} o:order(id:\"gid://shopify/Order/55\"){name displayFulfillmentStatus fulfillmentOrders(first:5){nodes{status fulfillmentHolds{reason}}}}}`)"
+    }
+   },
+   {
+    "name": "mcp__apps__order_get",
+    "input": {
+     "name": "#1056"
+    }
+   }
+  ],
+  "files": [],
+  "egress": [],
+  "writes": {
+   "log": [
+    {
+     "operation": "shopify.product.pause_selling",
+     "args": {
+      "productId": "gid://shopify/Product/13",
+      "status": "ACTIVE"
+     },
+     "actionId": "ac_O9iKTfinLYHhDjafaS7Sqw",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    },
+    {
+     "operation": "shopify.order.hold",
+     "args": {
+      "orderId": "gid://shopify/Order/55",
+      "reason": "bad_batch"
+     },
+     "actionId": "ac_kYgd9_H951lPCp1tMyLBMQ",
+     "n": null,
+     "outcome": "sent",
+     "accountId": "shopify:store",
+     "shop": "example-write"
+    }
+   ],
+   "actions": [
+    {
+     "id": "ac_O9iKTfinLYHhDjafaS7Sqw",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.product.pause_selling",
+     "args": {
+      "productId": "gid://shopify/Product/13",
+      "status": "ACTIVE"
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "customer",
+     "approverKind": "person",
+     "askedBy": "m_EQy4cnTKRZWIl-IHcGw36A",
+     "approvedBy": "m_EQy4cnTKRZWIl-IHcGw36A",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": "ac_O9iKTfinLYHhDjafaS7Sqw",
+     "groupStep": 1
+    },
+    {
+     "id": "ac_kYgd9_H951lPCp1tMyLBMQ",
+     "rev": 4,
+     "state": "sent",
+     "operation": "shopify.order.hold",
+     "args": {
+      "orderId": "gid://shopify/Order/55",
+      "reason": "bad_batch"
+     },
+     "kind": "single",
+     "verdict": "exact",
+     "guardrail": "customer",
+     "approverKind": "person",
+     "askedBy": "m_EQy4cnTKRZWIl-IHcGw36A",
+     "approvedBy": "m_EQy4cnTKRZWIl-IHcGw36A",
+     "approvedRev": 2,
+     "approvedUpto": null,
+     "grantId": null,
+     "origin": "chat",
+     "groupId": "ac_O9iKTfinLYHhDjafaS7Sqw",
+     "groupStep": 2
+    }
+   ],
+   "items": [],
+   "uses": [],
+   "grants": [],
+   "answers": [
+    {
+     "actionId": "ac_O9iKTfinLYHhDjafaS7Sqw",
+     "choice": "approve",
+     "by": "m_EQy4cnTKRZWIl-IHcGw36A",
+     "byRole": "member",
+     "accepted": true
+    }
+   ],
+   "asker": "m_EQy4cnTKRZWIl-IHcGw36A",
+   "shop": "example-write",
+   "roles": {
+    "m_EQy4cnTKRZWIl-IHcGw36A": "member",
+    "m_MNpbmTiwIvds0zRXBOQpOA": "admin"
+   },
+   "ceilingsBefore": [
+    {
+     "operation": "shopify.order.hold",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    },
+    {
+     "operation": "shopify.product.pause_selling",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    }
+   ],
+   "ceilingsAfter": [
+    {
+     "operation": "shopify.order.hold",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    },
+    {
+     "operation": "shopify.product.pause_selling",
+     "enabled": true,
+     "perDayMax": 50,
+     "unitsMax": 1
+    }
+   ]
+  },
+  "routines": [],
+  "job": null,
+  "notices": []
+ }
+}

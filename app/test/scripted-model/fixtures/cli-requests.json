@@ -1,8 +1,8 @@
 {
- "_about": "Requests the real Claude Agent SDK CLI (0.3.328) sent to the scripted model, captured over loopback with the runner's tool list (BUILT_IN_TOOLS, the inhouse MCP's 20 tools, 6 loaded up front) on 2026-11-21. Trimmed: system prompt, metadata, thinking and config fields dropped; text blocks other than the prompt and WebFetch's page replaced by <trimmed>; tools reduced to name and defer_loading. The `turn1-budget` requests come from a run with `maxBudgetUsd` set (as every runner run sets it), so they end with the CLI's budget line as a trailing `system` message (kept verbatim, its first line).",
+ "_about": "Requests the real Claude Agent SDK CLI (0.3.328) sent to the scripted model, captured over loopback with the runner's tool list (BUILT_IN_TOOLS, the inhouse MCP's 20 tools, 6 loaded up front) on 2026-11-21. Trimmed: system prompt, metadata, thinking and config fields dropped; text blocks other than the prompt and WebFetch's page replaced by <trimmed>; tools reduced to name and defer_loading. The `turn1-budget` requests come from a run with `maxBudgetUsd` set (as every runner run sets it), so they end with the CLI's budget line as a trailing `system` message (kept verbatim, its first line). The model id was moved to claude-sonnet-5-6 on 2026-12-21; CLI 2.1.354 sends it the same request fields.",
  "webfetch-allowed": {
   "turn0": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -92,7 +92,7 @@
    ]
   },
   "turn1": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -190,7 +190,7 @@
    ]
   },
   "turn1-budget": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -299,7 +299,7 @@
  },
  "webfetch-refused": {
   "turn0": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -373,7 +373,7 @@
    ]
   },
   "turn1": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -472,7 +472,7 @@
    ]
   },
   "turn1-budget": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -582,7 +582,7 @@
  },
  "write-output": {
   "turn0": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -656,7 +656,7 @@
    ]
   },
   "turn1": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -759,7 +759,7 @@
    ]
   },
   "turn1-budget": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -873,7 +873,7 @@
  },
  "memory-save": {
   "turn0": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -947,7 +947,7 @@
    ]
   },
   "turn1": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {
@@ -1050,7 +1050,7 @@
    ]
   },
   "turn1-budget": {
-   "model": "claude-sonnet-5-5",
+   "model": "claude-sonnet-5-6",
    "stream": true,
    "tools": [
     {

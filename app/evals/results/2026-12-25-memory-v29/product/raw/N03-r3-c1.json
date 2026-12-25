@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N03",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "A purchase order is a document a buyer sends a supplier to order goods, listing ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5340,
+   "cacheReadTokens": 21849,
+   "outputTokens": 100,
+   "cacheCreation1hTokens": 5340
+  },
+  "turnId": "t_cACV3qIGWmdYK-dveZWg5w",
+  "askedAs": "eval-51728579489-1-n03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 127,
+   "cacheCreationTokens": 5340,
+   "cacheReadTokens": 21849,
+   "outputTokens": 100,
+   "cacheCreation1hTokens": 5340
+  },
+  "costUsd": 0.025,
+  "answer": "A purchase order is a document a buyer sends a supplier to order goods, listing ",
+  "toolCalls": []
+ }
+}

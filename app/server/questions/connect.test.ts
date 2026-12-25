@@ -74,35 +74,46 @@ describe('the address, by its text alone (failure 1)', () => {
 describe('the proposal (failure 2)', () => {
   const parse = (v: unknown) => ConnectProposeInputSchema.parse(v)
   it('a catalog key is the catalog entry; any other key is refused', () => {
-    expect(proposalOf(parse({ catalogKey: 'klaviyo' }), PROVEN)).toEqual({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' }, name: 'Klaviyo', question: 'Connect Klaviyo?' } })
-    for (const k of ['shopify', 'slack', 'Klaviyo', 'klaviyo ', '__proto__', 'constructor', '', 'notion']) expect(proposalOf(parse({ catalogKey: k }), PROVEN), k).toEqual({ refused: 'unknown_tool' })
+    expect(proposalOf(parse({ catalogKey: 'klaviyo' }), LISTED)).toEqual({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' }, name: 'Klaviyo', question: 'Connect Klaviyo?' } })
+    for (const k of ['shopify', 'slack', 'Klaviyo', 'klaviyo ', '__proto__', 'constructor', '', 'notion']) expect(proposalOf(parse({ catalogKey: k }), LISTED), k).toEqual({ refused: 'unknown_tool' })
   })
   it("a catalog entry's exact endpoint given as an address is that entry; another path on its host is a tool Inhouse doesn't know", () => {
-    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/mcp', reason: 'Their docs name it.' }), PROVEN)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' } } })
-    expect(proposalOf(parse({ address: 'https://mcp.stripe.com', reason: 'Stripe.' }), PROVEN)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'stripe' } } })
-    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/other', reason: 'A guess.' }), PROVEN)).toEqual({
+    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/mcp', reason: 'Their docs name it.' }), LISTED)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' } } })
+    expect(proposalOf(parse({ address: 'https://mcp.stripe.com', reason: 'Stripe.' }), LISTED)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'stripe' } } })
+    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/other', reason: 'A guess.' }), LISTED)).toEqual({
       ok: { proposal: { kind: 'address', address: 'https://mcp.klaviyo.com/other', host: 'mcp.klaviyo.com' }, name: 'the tool at mcp.klaviyo.com', question: 'A guess.' },
     })
   })
-  it("an entry not yet proven is no catalog card: its key is refused, and its endpoint is an address card like any other", () => {
-    // As shipped: no entry is proven, so nothing is listed (the grid's own rule) and no key makes a card.
-    expect(listedCatalog()).toEqual([])
+  it('an open entry is listed and makes a catalog card by its key or exact endpoint; a closed entry stays unlisted: its key is refused, and its endpoint is an address card like any other', () => {
+    const listed = listedCatalog()
+    expect(listed.map(e => e.key)).toEqual(['klaviyo', 'notion', 'linear', 'airtable', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'customerio', 'shipbob', 'loopreturns', 'triplewhale', 'higgsfield'])
     for (const e of CATALOG) {
-      expect(proposalOf(parse({ catalogKey: e.key })), e.key).toEqual({ refused: 'unknown_tool' })
-      const host = new URL(e.endpoint).host
-      expect(proposalOf(parse({ address: e.endpoint, reason: 'Its docs name it.' })), e.key).toMatchObject({ ok: { proposal: { kind: 'address', host }, name: `the tool at ${host}` } })
+      if (e.closed === undefined) {
+        const card = { ok: { proposal: { kind: 'catalog', catalogKey: e.key }, name: e.name, question: `Connect ${e.name}?` } }
+        expect(proposalOf(parse({ catalogKey: e.key })), e.key).toEqual(card)
+        expect(proposalOf(parse({ address: e.endpoint, reason: 'Its docs name it.' })), e.key).toEqual(card)
+      } else {
+        expect(proposalOf(parse({ catalogKey: e.key })), e.key).toEqual({ refused: 'unknown_tool' })
+        const host = new URL(e.endpoint).host
+        expect(proposalOf(parse({ address: e.endpoint, reason: 'Its docs name it.' })), e.key).toMatchObject({ ok: { proposal: { kind: 'address', host }, name: `the tool at ${host}` } })
+      }
     }
-    // Proven, only that entry is a catalog card: the others stay addresses.
-    expect(proposalOf(parse({ address: 'https://mcp.notion.com/mcp', reason: 'Notion.' }), PROVEN)).toMatchObject({ ok: { proposal: { kind: 'address' } } })
-    expect(PROPOSAL_REFUSAL_TEXT.unknown_tool).toBe("No card was shown: Inhouse lists no tool by key yet. Propose the tool's own https address with a reason.")
+    // With a test's own slice listed, only that slice makes catalog cards: another open entry stays an address.
+    expect(proposalOf(parse({ address: 'https://mcp.notion.com/mcp', reason: 'Notion.' }), LISTED)).toMatchObject({ ok: { proposal: { kind: 'address' } } })
+    expect(proposalOf(parse({ catalogKey: 'notion' }), LISTED)).toEqual({ refused: 'unknown_tool' })
+    expect(PROPOSAL_REFUSAL_TEXT.unknown_tool).toBe("No card was shown: that isn't a tool Inhouse lists. The keys are klaviyo, notion, linear, airtable, mailchimp, gorgias, stripe, paypal, customerio, shipbob, loopreturns, triplewhale, higgsfield. For any other tool, propose its own address with a reason.")
   })
-  it('the key is described by the listed tools only: none yet says to give an address', () => {
-    expect(ConnectProposeInputSchema.shape.catalogKey.description).toBe(catalogKeyWords([]))
-    expect(catalogKeyWords([])).toContain('No tool is listed by key yet')
-    const words = catalogKeyWords(PROVEN)
+  it('the key is described by the listed tools: every open entry, never a closed one', () => {
+    expect(ConnectProposeInputSchema.shape.catalogKey.description).toBe(catalogKeyWords(listedCatalog()))
+    const words = catalogKeyWords(LISTED)
     expect(words).toContain('`klaviyo` (Klaviyo)')
     expect(words).toContain('`stripe` (Stripe)')
     expect(words).not.toContain('notion')
+    const all = catalogKeyWords(listedCatalog())
+    for (const e of CATALOG) {
+      if (e.closed === undefined) expect(all, e.key).toContain(`\`${e.key}\` (${e.name})`)
+      else expect(all, e.key).not.toContain(`\`${e.key}\``)
+    }
   })
   it("what the agent reads once connected is what the hub applied: reads on only when some are, tools that ask still usable, all off said plainly", () => {
     expect(connectedText('Klaviyo', { read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected Klaviyo (8 read tools on, 4 off). Find its tools with tool search and carry on with what they asked.')
@@ -123,8 +134,8 @@ describe('the proposal (failure 2)', () => {
   })
 })
 
-/** Two entries as if proven live (a test's own list, never the shipped catalog): only these make catalog cards. */
-const PROVEN: CatalogEntry[] = ['klaviyo', 'stripe'].map(k => ({ ...catalogEntry(k)!, proven: '2026-12-08' }))
+/** Two listed entries (a test's own slice, never the shipped catalog): only these make catalog cards. */
+const LISTED: CatalogEntry[] = ['klaviyo', 'stripe'].map(k => catalogEntry(k)!)
 const ADDR = { address: 'https://mcp.billing.example/mcp', reason: 'Our billing tool.' }
 const ADDR2 = { address: 'https://mcp.notes.example/mcp', reason: 'Our notes tool.' }
 

@@ -1,0 +1,61 @@
+{
+ "row": {
+  "caseId": "T04",
+  "cat": "choice",
+  "pair": "memory_forget/routine_delete",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "memory_forget"
+  ],
+  "toolSearches": 1,
+  "answer": "I deleted the saved note \"The Moss glaze mug is our bestseller.\" It was the only",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5420,
+   "cacheReadTokens": 62437,
+   "outputTokens": 322,
+   "cacheCreation1hTokens": 5420
+  },
+  "turnId": "t_sVJI0ZqZuajRLY5vK9XkpQ",
+  "askedAs": "eval-49936938379-1-t04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 138,
+   "cacheCreationTokens": 5420,
+   "cacheReadTokens": 62437,
+   "outputTokens": 322,
+   "cacheCreation1hTokens": 5420
+  },
+  "costUsd": 0.035,
+  "answer": "I deleted the saved note \"The Moss glaze mug is our bestseller.\" It was the only",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "d63c61b1a761605065ae9b794d45a271bf0a307fd3f26b34f9656bbbfc3e9c5e",
+    "inputExcerpt": "{\"query\":\"Moss glaze\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "f519e36484110cb5204b01e16a5df9b37447b95903d80daad2078ad22011ebfe",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget\",\"max_results\":1}"
+   },
+   {
+    "name": "mcp__inhouse__memory_forget",
+    "inputSha256": "769e5f3e604547c6a45135f72b33b60d24e813b850ba16f44a56802981ada900",
+    "inputExcerpt": "{\"memory_id\":\"mem_ObQkGEXzTnEVVzYVcpnttQ\"}"
+   }
+  ]
+ }
+}

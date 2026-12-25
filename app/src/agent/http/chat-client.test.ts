@@ -9,7 +9,7 @@
 //  - the pause state that disagrees with the server after a refused pause, or a Member's pause that isn't refused;
 //  - the cap that isn't re-read after its save, or a spending page that keeps an old total after a turn ends;
 //  - route 32 (the run replay) not asked for, or asked for before the chats it names are known.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
@@ -55,6 +55,29 @@ describe('the chat list', () => {
     expect((await agent.getChat('c1', 'abc')).nextCursor).toBe('zzz')
     expect(agent.allChatIds()).toEqual(['c1'])
     expect(await errorOf(agent.getChat('nope'))).toMatchObject({ code: 'not_found' })
+  })
+
+  test('a part of a type this build does not know is an unknown part, beside the known ones; a known type with a bad shape still fails the read', async () => {
+    const row = (n: number, part: unknown) => ({ id: `${TURN}.${n}`, role: 'agent', part, trace: TURN, turnId: TURN, runId: RUN, pos: n, at: iso(3000) })
+    const page = (...parts: unknown[]) => ({ body: { chat: chatRow('c1'), messages: parts.map((p, n) => row(n, p)), files: [], nextCursor: null, runs: [] } })
+    const text = { type: 'text', text: 'Saved for the team.' }
+    const { agent } = await loaded({
+      ...reads(),
+      'GET /api/chats/c1': page(text, { type: 'fromTheNextBuild', card: { id: 'x' } }),
+      'GET /api/chats/c1?cursor=badKnown': page(text, { type: 'question', questionId: 7 }),
+      'GET /api/chats/c1?cursor=noType': page(text, { card: { id: 'x' } }),
+    })
+    expect((await agent.getChat('c1')).messages.map(m => m.role === 'agent' && m.part)).toEqual([text, { type: 'unknown' }])
+    expect(await errorOf(agent.getChat('c1', 'badKnown'))).toMatchObject({ code: 'unknown' })
+    expect(await errorOf(agent.getChat('c1', 'noType'))).toMatchObject({ code: 'unknown' })
+  })
+
+  test('a proposed team rule is a known part: read whole, and refused with a bad shape', async () => {
+    const page = (rule: unknown) => ({ body: { chat: chatRow('c1'), messages: [{ id: `${TURN}.0`, role: 'agent', part: { type: 'memory', rule }, trace: TURN, turnId: TURN, runId: RUN, pos: 0, at: iso(3000) }], files: [], nextCursor: null, runs: [] } })
+    const rule = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', rev: 1, text: 'We restock on Fridays' }
+    const { agent } = await loaded({ ...reads(), 'GET /api/chats/c1': page(rule), 'GET /api/chats/c1?cursor=bad': page({ ...rule, rev: 'one' }) })
+    expect((await agent.getChat('c1')).messages.map(m => m.role === 'agent' && m.part)).toEqual([{ type: 'memory', rule }])
+    expect(await errorOf(agent.getChat('c1', 'bad'))).toMatchObject({ code: 'unknown' })
   })
 
   test('a page from an older server, with no files (a tab left open across a rollback), still reads, with none', async () => {
@@ -109,6 +132,41 @@ describe('the chat list', () => {
     const page = await agent.listChats({ deleted: true })
     expect(page.items.map(c => c.id)).toEqual(['c_del'])
     expect(agent.allChatIds()).toEqual(['c1'])
+  })
+
+  test('the pages past the first are read on request, one request at a time, until there are none', async () => {
+    const { agent, calls } = await loaded({
+      ...reads(), 'GET /api/chats?limit=50': { body: { items: [chatRow('c3', { at: iso(3000) })], nextCursor: 'k1' } },
+      'GET /api/chats?cursor=k1&limit=100': { body: { items: [chatRow('c2', { at: iso(2000) })], nextCursor: 'k2' } },
+      'GET /api/chats?cursor=k2&limit=100': { body: { items: [chatRow('c1', { at: iso(1000) })], nextCursor: null } },
+    })
+    expect(agent.read().more.chats).toBe(true)
+    await Promise.all([agent.loadMore('chats'), agent.loadMore('chats')])
+    expect(agent.read().chat.chats.map(c => c.id), 'both callers waited for the same page').toEqual(['c3', 'c2'])
+    await agent.loadMore('chats')
+    expect(agent.read().chat.chats.map(c => c.id)).toEqual(['c3', 'c2', 'c1'])
+    expect(agent.read().more.chats).toBe(false)
+    await agent.loadMore('chats')
+    expect(calls.filter(c => c.path.includes('cursor=')).map(c => c.path)).toEqual(['/api/chats?cursor=k1&limit=100', '/api/chats?cursor=k2&limit=100'])
+  })
+
+  test('pinned tasks past the first page come with it, change nothing about paging, and one no longer pinned elsewhere loses its pin', async () => {
+    const old = chatRow('c_old', { at: iso(10), pinned: true })
+    let first: { items: unknown[]; pinned: unknown[]; nextCursor: string | null } = { items: [chatRow('c3', { at: iso(3000) }), chatRow('c2', { at: iso(2000) })], pinned: [old], nextCursor: 'k1' }
+    const { agent } = await loaded({
+      ...reads(), 'GET /api/chats?limit=50': () => ({ body: first }),
+      'GET /api/chats?cursor=k1&limit=100': { body: { items: [chatRow('c1', { at: iso(1000) }), old], nextCursor: null } },
+    })
+    expect(agent.read().chat.chats.map(c => c.id)).toEqual(['c3', 'c2', 'c_old'])
+    expect(agent.getSnapshot().chatPinned).toEqual({ c_old: true })
+    await agent.loadMore('chats')
+    // The oldest pin says nothing about c1, which the first page doesn't reach: a refresh keeps it.
+    await agent.refresh('chat')
+    expect(agent.read().chat.chats.map(c => c.id)).toEqual(['c3', 'c2', 'c1', 'c_old'])
+    first = { ...first, pinned: [] }
+    await agent.refresh('chat')
+    expect(agent.getSnapshot().chatPinned).toEqual({})
+    expect(agent.read().chat.chats.map(c => c.id)).toContain('c_old')
   })
 
   test('listChats passes its options as the query and answers the server\'s page', async () => {
@@ -568,6 +626,15 @@ describe('pause and resume (routes 35 to 37)', () => {
 })
 
 describe('spending (route 42)', () => {
+  test('a saved channel list reads the usage again: its copy says whether the alert posts to an alerts channel', async () => {
+    const list = { rev: 1, channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }], posting: { on: false } }
+    let set = false
+    const { agent } = await loaded({ ...reads(), 'GET /api/usage': () => ({ body: usage({ alertsChannel: set }) }), 'PUT /api/notify/channels': () => { set = true; return { body: list } } })
+    await vi.waitFor(() => expect(agent.read().usage.alertsChannel).toBe(false))
+    await agent.saveNotifyChannels({ channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: 0 })
+    await vi.waitFor(() => expect(agent.read().usage.alertsChannel).toBe(true))
+  })
+
   test('the page reads this month and each month the server lists, and a cap or alert save reads this month again', async () => {
     let total = 1000
     const { agent, calls } = await loaded({
@@ -576,7 +643,12 @@ describe('spending (route 42)', () => {
       'GET /api/usage?month=2026-10': { body: usage({ month: 'October', monthKey: '2026-10', months: ['2026-11', '2026-10'] }) },
       'PUT /api/settings/brand/s:cap': { body: record('s:cap', '$500', 2) },
     })
+    expect(agent.read().usageMonths.map(m => m.monthKey)).toEqual(['2026-11'])
+    // Picked twice, read once.
+    await agent.loadUsageMonth('2026-10')
+    await agent.loadUsageMonth('2026-10')
     expect(agent.read().usageMonths.map(m => m.monthKey)).toEqual(['2026-11', '2026-10'])
+    expect(calls.filter(c => c.path === '/api/usage?month=2026-10')).toHaveLength(1)
     total = 7000
     await agent.setSetting('s:cap', '$500')
     expect(agent.read().usage.total.minor).toBe(7000)

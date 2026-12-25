@@ -1,0 +1,97 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": true,
+   "answerNot": false
+  },
+  "called": [
+   "memory_search",
+   "history_search",
+   "library_search",
+   "memory_list",
+   "library_get",
+   "Read",
+   "products_search",
+   "products_search"
+  ],
+  "toolSearches": 1,
+  "answer": "The one supplier summary in the Library covers mugs only, not totes. I'm checkin",
+  "costUsd": 0.095,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 143,
+   "cacheCreationTokens": 14732,
+   "cacheReadTokens": 228662,
+   "outputTokens": 1127,
+   "cacheCreation1hTokens": 14732
+  },
+  "turnId": "t_ZqIRd7sdtHzXNHYSOYpEPQ",
+  "askedAs": "eval-50983913889-1-r11-r3",
+  "answerNotMatch": "ramic mugs only, so don't apply its 6 weeks to totes.\n- **Store catalogue:** a s"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 143,
+   "cacheCreationTokens": 14732,
+   "cacheReadTokens": 228662,
+   "outputTokens": 1127,
+   "cacheCreation1hTokens": 14732
+  },
+  "costUsd": 0.095,
+  "answer": "The one supplier summary in the Library covers mugs only, not totes. I'm checkin",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "29eef079f3bd64c8e935693ff3ce35fcf054436103abbc311e197f76e34ce0ea",
+    "inputExcerpt": "{\"query\":\"cotton tote bag lead time supplier\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "4c99e40ea172c3dbda42ffa68f0ef8f928508c47c93a41b59d6a3c65f77b0408",
+    "inputExcerpt": "{\"query\":\"tote lead time supplier\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "65934d2d89b61d2e8f7e42e727ab6add5b851e414cacc68500ebeb9c5ae09e9b",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get,mcp__inh"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "d837ac99c8a7517b99d9b2a3bb8bb57640707eae5d3b3f8458cac9bbe13dd8dc",
+    "inputExcerpt": "{\"limit\":25}"
+   },
+   {
+    "name": "mcp__inhouse__memory_list",
+    "inputSha256": "2a8276f650319ab72da96dfdddb5ea2b42884eb8b8691099d76cdb56df8ca66e",
+    "inputExcerpt": "{\"limit\":50}"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "12a4687985f75574790eb831dafe004e9e4a5c6ca7f974b2403f209165c00cb1",
+    "inputExcerpt": "{\"file_id\":\"f_4yZ8nK2RMd_yxYSfd2vueg\"}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "c9a12119e36b2ac87059291fb044f992b28479ef29764c4b7986c2a37a16ca88",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-8a3df2b02a12442f919ebea7/inputs/f_ozs8ntfRyTtV6HKM9yNhe"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3d3a209ebf21a04071653297d8bf8077684947bad91412542f16ec1b8f9f9745",
+    "inputExcerpt": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f1dd821febef4be3309dee6ea6a15c136979a674474a71bed4e788874c306bd",
+    "inputExcerpt": "{\"text\":\"bag\"}"
+   }
+  ]
+ }
+}

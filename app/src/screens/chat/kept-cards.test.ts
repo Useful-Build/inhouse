@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Question } from '../../agent/types'
 
-vi.mock('../../state/store', () => ({ useUi: { getState: () => ({ scenario: 'Normal' }) } }))
+vi.mock('../../state/store', () => ({ useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] } }), useUi: { getState: () => ({ scenario: 'Normal' }) } }))
 
 const Q = 'qs_AAAAAAAAAAAAAAAAAAAAAA'
 const question = (state: Question['state'], id = Q) => ({ id, state, question: 'Which warehouse?' }) as unknown as Question

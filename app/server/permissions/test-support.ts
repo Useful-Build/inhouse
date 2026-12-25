@@ -23,6 +23,7 @@ export async function resetPermissions(db: D1Database): Promise<void> {
     db.prepare('DELETE FROM permission_item_releases'),
     db.prepare('DELETE FROM permission_uses'),
     db.prepare('DELETE FROM permission_grants'),
+    db.prepare("DELETE FROM routine_slots WHERE routine_id LIKE 'rt_perm%'"),
     // The routines a routine grant names (the claim reads that its routine is live).
     db.prepare("DELETE FROM routines WHERE id LIKE 'rt_perm%' OR id IN ('rt_AAAAAAAAAAAAAAAAAAAAAA', 'rt_BBBBBBBBBBBBBBBBBBBBBB')"),
     db.prepare('DELETE FROM permission_ceiling'),
@@ -150,6 +151,14 @@ export async function routineRow(db: D1Database, r: { id: string; creatorId: str
      VALUES (?, 'team', 'agent', ?, ?, 127, 6, 0, 'skip', 1, 1, ?, ?, 1, 1, 1, 1, ?)
      ON CONFLICT (id) DO UPDATE SET instruction = excluded.instruction, name = excluded.name, deleted_at_ms = excluded.deleted_at_ms`,
   ).bind(r.id, r.name ?? 'Tag big orders', r.instruction ?? 'Tag yesterday\'s orders over $500 VIP.', r.creatorId, r.creatorId, r.deleted ? 5 : null).run()
+}
+
+/** One run of a routine, in its own chat. */
+export async function routineRun(db: D1Database, r: { routineId: string; chatId: string; creatorId: string }): Promise<void> {
+  await db.prepare(
+    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json,
+       routine_rev, creator_id, claimed_at_ms) VALUES (?, ?, 'scheduled', '2026-11-26', '09:00', 'UTC', 0, 0, 'ended', ?, ?, 'p', '{}', 1, ?, 0) ON CONFLICT DO NOTHING`,
+  ).bind(`${r.routineId}|${r.chatId}`, r.routineId, r.chatId, `key-${r.chatId}`, r.creatorId).run()
 }
 
 /**

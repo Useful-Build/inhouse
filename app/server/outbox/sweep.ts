@@ -8,6 +8,7 @@
 //     (it was lost, or an item just went stale) is scheduled again, so it carries on or ends;
 //  4. expires a waiting card past its 7 days;
 //  5. lapses an approval not claimed within 10 minutes of being given (the approval age cap; the claim checks it too).
+import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../db/ids.ts'
 import { all, runBatch, stmt } from '../db/sql.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
@@ -18,10 +19,13 @@ import type { PauseState } from './gate.ts'
 import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotifier } from './notify.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
+import { APPROVAL_AGE_FROM, cardIdOf, STEP_SENDING } from './group/sql.ts'
+import { lapsedBy, lapseNotices, stopRestStmts } from './group/stop.ts'
+import { withdrawLapsed } from './fix-set-aside.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import { timing } from './timing.ts'
-import { isSwitchRow, SWITCH_APPROVED_SQL } from './switch.ts'
-import { LAPSE_TEXT, NEEDS_CHECK_TEXT, SWITCH_WITHDRAWN_TEXT } from './words.ts'
+import { LAPSE_WITHDRAWS_SQL } from './switch.ts'
+import { LAPSE_TEXT, NEEDS_CHECK_TEXT, ORDER_NEEDS_CHECK_TEXT } from './words.ts'
 import { setAttrs, withSpan } from '../trace/span.ts'
 
 export const SWEEP_ID = 'outbox-sweep'
@@ -65,7 +69,11 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
   // The approval age cap: an approval not claimed within `approvalMaxAgeMs` lapses back to waiting, its use released.
   const oldStamp = writeStamp(d.requestId)
   // Each row's approver before any hand-over below: the lapse notice still goes to the person who approved it.
-  const returning = stmt("UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND approved_at_ms <= ? RETURNING id, approver", oldStamp, d.nowMs - t.approvalMaxAgeMs)
+  // A step waiting behind one being sent isn't late: its age counts from that one's end (group/sql.ts).
+  const returning = stmt(
+    `UPDATE outbox_actions SET stamp = ? WHERE state = 'approved' AND ${APPROVAL_AGE_FROM} <= ? AND NOT ${STEP_SENDING} RETURNING id, approver`,
+    oldStamp, d.nowMs - t.approvalMaxAgeMs,
+  )
   const agedStmts = [
     returning,
     linesForStamped(
@@ -81,21 +89,20 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
     // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins', each
     // with its `action.handed_over` line.
     handedOverLines("state = 'approved' AND stamp = ?", [oldStamp], who),
-    // A switch row is withdrawn rather than sent back to wait (switch.ts); the CASE reads `approved_by` before it's cleared.
+    // A switch row (switch.ts) and what's left of a fix under way (group/sql.ts) are withdrawn rather than sent back to
+    // wait; the CASE reads `approved_by` before it's cleared.
     stmt(
-      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = CASE WHEN ${SWITCH_APPROVED_SQL} THEN 'withdrawn' ELSE 'waiting' END,
-         final_at_ms = CASE WHEN ${SWITCH_APPROVED_SQL} THEN ? ELSE final_at_ms END,
+      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = CASE WHEN ${LAPSE_WITHDRAWS_SQL} THEN 'withdrawn' ELSE 'waiting' END,
+         final_at_ms = CASE WHEN ${LAPSE_WITHDRAWS_SQL} THEN ? ELSE final_at_ms END,
          rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'stale_approval', updated_at_ms = ?
        WHERE state = 'approved' AND stamp = ?`,
       d.nowMs, d.nowMs, oldStamp,
     ),
+    withdrawLapsed(oldStamp, d.nowMs),
   ]
   const agedApprover = approversOf(resultOf(agedStmts, await runBatch(d.db, agedStmts), returning))
-  const tooOld = (await all<{ id: string; rev: number; operation: string; verdict: string }>(d.db, stmt(
-    "SELECT id, rev, operation, verdict FROM outbox_actions WHERE stamp = ? AND state IN ('waiting', 'withdrawn') AND lapsed_reason = 'stale_approval'", oldStamp,
-  )))
-    .map(r => ({ ...r, approver: approverBefore(agedApprover, r.id) }))
+  const tooOld = (await lapsedBy(d.db, oldStamp, 'stale_approval')).map(r => ({ ...r, to: approverBefore(agedApprover, r.id) }))
 
   const staleStamp = writeStamp(d.requestId)
   await runBatch(d.db, [
@@ -117,12 +124,15 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
        FROM outbox_items i WHERE i.stamp = ? ORDER BY i.action_id, i.n`,
       who.atMs, who.actorId, who.requestId, staleStamp,
     ),
+    // The steps queued behind one that is unclear now never go, in this same batch.
+    ...stopRestStmts(null, d, writeStamp(d.requestId)),
   ])
-  const stale = await all<{ id: string; attempt: number; approver: string }>(d.db, stmt('SELECT id, attempt, approver FROM outbox_actions WHERE stamp = ?', staleStamp))
+  const stale = await all<{ id: string; group_id: string | null; attempt: number; approver: string; operation: string }>(d.db, stmt('SELECT id, group_id, attempt, approver, operation FROM outbox_actions WHERE stamp = ?', staleStamp))
 
+  // One send task a card: a fix's steps go out under its first one's.
   const lost = await all<{ id: string }>(d.db, stmt(
-    `SELECT id FROM outbox_actions WHERE state = 'approved' AND send_at_ms <= ?
-     UNION SELECT id FROM outbox_actions WHERE state = 'sending' AND kind = 'batch' AND updated_at_ms <= ?
+    `SELECT COALESCE(group_id, id) AS id FROM outbox_actions WHERE state = 'approved' AND send_at_ms <= ? AND NOT ${STEP_SENDING}
+     UNION SELECT COALESCE(group_id, id) AS id FROM outbox_actions WHERE state = 'sending' AND kind = 'batch' AND updated_at_ms <= ?
      LIMIT 100`,
     d.nowMs - t.lostTaskMs, d.nowMs - t.lostTaskMs,
   ))
@@ -137,11 +147,12 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
     ),
     linesForStamped('action.lapsed', "json_object('actionId', a.id, 'reason', 'expired', 'released', json('false'))", [], who, expiredStamp),
   ])
-  const expired = await all<{ id: string; approver: string }>(d.db, stmt('SELECT id, approver FROM outbox_actions WHERE stamp = ?', expiredStamp))
+  // A fix's steps were made together, so they expire together: its first step tells of it.
+  const expired = await all<{ id: string; approver: string }>(d.db, stmt('SELECT id, approver FROM outbox_actions WHERE stamp = ? AND COALESCE(group_id, id) = id', expiredStamp))
 
   await notifyAll(d.notify, [
-    ...tooOld.map(r => ({ kind: 'approval_lapsed' as const, to: r.approver, actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: isSwitchRow(r) ? SWITCH_WITHDRAWN_TEXT.stale_approval : LAPSE_TEXT.stale_approval })),
-    ...stale.map(r => ({ kind: 'needs_check' as const, to: r.approver, actionId: r.id, key: `needs_check:${r.id}:${r.attempt}`, body: NEEDS_CHECK_TEXT })),
+    ...await lapseNotices(d.db, tooOld, 'stale_approval'),
+    ...stale.map(r => ({ kind: 'needs_check' as const, to: r.approver, actionId: cardIdOf(r), key: `needs_check:${cardIdOf(r)}:${r.attempt}`, body: r.operation === OWN_OPERATION ? ORDER_NEEDS_CHECK_TEXT : NEEDS_CHECK_TEXT })),
     ...expired.map(r => ({ kind: 'approval_expired' as const, to: r.approver, actionId: r.id, key: `expired:${r.id}`, body: LAPSE_TEXT.expired })),
   ])
   const result = { synced, rescheduled: lost.length, stale: stale.length, expired: expired.length, tooOld: tooOld.length }

@@ -214,7 +214,7 @@ describe('what a turn is resolved with (failure 4)', () => {
 })
 
 describe('the model route reads the brand switch (failure 5)', () => {
-  const searching = { model: 'claude-sonnet-5-5', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }], tools: [{ type: 'web_search_20250305', name: 'web_search' }] }
+  const searching = { model: 'claude-sonnet-5-6', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }], tools: [{ type: 'web_search_20250305', name: 'web_search' }] }
   it('off: a request with a web search tool never reaches the model; on: it does', async () => {
     expect((await adminSets('t:websearch', false)).status).toBe(200)
     const off = await harness({ settings: () => brandSettings(db) })

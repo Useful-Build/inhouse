@@ -23,8 +23,8 @@ describe('the S-45 spend-hold measurement', () => {
     expect(pick(at('Smart', 20_000))).toEqual([0.74, 0.75, 0.14, 0.25])
     expect(pick(at('Fast', 20_000))).toEqual([0.37, 0.4, 0.07, 0.25])
     expect(pick(at('Max', 200_000))).toEqual([3.28, 3.3, 2.08, 2.1])
-    // Web search is never clamped: its balance is the full worst case's.
-    expect(at('Fast', 20_000).minBalanceWithSearch).toBe(0.55)
+    // Web search is never clamped: its balance is the full worst case's (one search held at 25,000 tokens and its fee).
+    expect(at('Fast', 20_000).minBalanceWithSearch).toBe(0.45)
   })
 
   it("the script's start hold and extend unit are the ledger's", () => {

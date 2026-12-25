@@ -32,7 +32,7 @@ const env = (over: Partial<Env> = {}): Env => ({
   theme: 'system', setTheme: noop, toast: noop, forget: noop, download: noop, setRole: noop,
   me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null,
   exportDataFromServer: null,
-  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, retry: noop },
+  notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
   ...over,
 })
 const rows = (e: Env) => settingsPage('team-data', e).sections.flatMap(s => s.rows)

@@ -1,11 +1,11 @@
 // The chat's `question` part: the question the agent asked. While it waits, the composer asks it (ComposerQuestion.tsx),
 // so the thread shows nothing; once it leaves the open list (answered here or anywhere else, expired, withdrawn) it is
-// read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
+// read again and shows how it ended. A connect card or a Library delete card is the card the person answers here, as on Approvals. One that isn't
 // open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
 // Blue"); one that can't be read says only that it isn't waiting, except on a routine run's page (the team's to read),
 // where it was asked of someone else: its open read and its settled read are only for the person asked. The list of open questions is read once for every card
 // the thread mounts at the same time. A card read before in this tab (the chat opened again) draws as it was last read
-// (kept-cards.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
+// (kept-cards.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here, once it is slow (QuestionLoading.tsx).
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -18,10 +18,13 @@ import { openQuestions } from '../approvals/open-questions'
 import { isSkipped, useWaitingQuestions } from './waiting-questions'
 import { noteQuestion } from './card-fold'
 import { keepQuestion, lastQuestion } from './kept-cards'
+import { QuestionLoading } from './QuestionLoading'
 import { carryOn } from './carry-on'
 import { ComposerAsksContext } from './composer-asks'
+import { isChoiceCard } from '../../../shared/library-delete-card'
 
-type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
+/** `again`: read on the person's Try again. */
+type Read = { state: 'loading'; again?: true } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
 /** The card as last read in this tab, or loading for one never read here. */
 function lastRead(questionId: string): Read {
@@ -62,11 +65,11 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // Asked (or asked again after a retry) while this card shows something else: read it again.
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
 
-  // Open, not a connect card and not skipped: the composer asks it, on a page that has one (a routine run's has none: the
-  // card is drawn there). Once the live list no longer holds it, it is read again (settled).
+  // Open, not a card with its own body (a connect card, a Library delete card) and not skipped: the composer asks it, on a
+  // page that has one (a routine run's has none: the card is drawn there). Once the live list no longer holds it, it is read again (settled).
   const composerAsks = useContext(ComposerAsksContext)
   const waiting = useWaitingQuestions()
-  const inComposer = composerAsks && read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined && !isSkipped(questionId)
+  const inComposer = composerAsks && read.state === 'card' && read.question.state === 'open' && !isChoiceCard(read.question) && !isSkipped(questionId)
   useEffect(() => {
     if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
   }, [inComposer, waiting, questionId, load])
@@ -82,14 +85,14 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
     followActiveRuns()
   }
   if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} held={!reread} />
+  if (read.state === 'loading') return <QuestionLoading now={read.again} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>
-      {read.state === 'loading' && <span className="min-w-0 flex-1" role="status">Loading the question.</span>}
       {read.state === 'settled' && <span className="min-w-0 flex-1">{composerAsks ? "Your Inhouse agent asked a question here. It isn't waiting for an answer any more." : 'Your Inhouse agent asked someone else on your team a question here.'}</span>}
       {read.state === 'error' && (
         <>
           <span className="min-w-0 flex-1">Couldn't read the question.</span>
-          <Button variant="outline" size="sm" onClick={() => { setRead({ state: 'loading' }); load() }}>Try again</Button>
+          <Button variant="outline" size="sm" onClick={() => { setRead({ state: 'loading', again: true }); load() }}>Try again</Button>
         </>
       )}
     </div>

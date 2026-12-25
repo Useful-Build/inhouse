@@ -8,7 +8,7 @@ import type { AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChan
 import { AgentError } from './types'
 
 /** The demo's Slack channels (invented). */
-const DEMO_SLACK_CHANNELS = [
+export const DEMO_SLACK_CHANNELS = [
   { id: 'C0DEMO0001', name: 'ops-alerts', shared: false, member: true },
   { id: 'C0DEMO0002', name: 'warehouse', shared: false, member: true },
   { id: 'C0DEMO0003', name: 'supplier-kestrel', shared: true, member: true },
@@ -54,7 +54,10 @@ export function createDemoNotify() {
     if (alerts !== null && !ids.includes(alerts)) return refuse('invalid', 'The alerts channel must be one of the listed channels.')
     // The server's order: lowercase name, then id.
     const order = (a: NotifyChannel, b: NotifyChannel) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : a.channelId < b.channelId ? -1 : a.channelId > b.channelId ? 1 : 0)
-    listed = found.map(c => ({ channelId: c!.id, name: c!.name, alerts: c!.id === alerts })).sort(order)
+    const before = listed.find(c => c.summary)?.channelId ?? null
+    const summary = input.summaryChannelId === undefined ? before : input.summaryChannelId
+    if (input.summaryChannelId && !ids.includes(input.summaryChannelId)) return refuse('invalid', "The morning summary's channel must be one of the listed channels.")
+    listed = found.map(c => ({ channelId: c!.id, name: c!.name, alerts: c!.id === alerts, ...(c!.id === summary ? { summary: { on: true } } : {}) })).sort(order)
     rev += 1
     return self.list()
   },

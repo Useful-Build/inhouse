@@ -1,5 +1,4 @@
 {
-  "note": "Demo switches. In production these are real states.",
   "scenarios": {
     "Normal": {},
     "First day": {
@@ -21,14 +20,14 @@
       "note": "The morning check found nothing. Today's numbers are invented, in whole dollars.",
       "checkResult": "found nothing",
       "summary": {
-        "asOf": "0d 06:00",
+        "asOf": "0d 07:30",
         "sales": {
           "total": 48260,
           "previous": 44520
         },
         "waiting": {
-          "count": 23,
-          "oldestPaid": "-4d 10:14"
+          "count": 3,
+          "oldestPaid": "-1d 10:14"
         },
         "refunds": {
           "total": 1013,
@@ -38,15 +37,15 @@
     },
     "Check failed": {
       "note": "This morning's check didn't finish: the figures are the last full check's, on Friday.",
-      "failedAt": "0d 06:00",
+      "failedAt": "0d 07:33",
       "card": {
         "sev": "#b97a14",
-        "title": "The 6:00 AM check didn't finish",
+        "title": "The 7:30 AM check didn't finish",
         "sub": "Nothing from that run was saved.",
         "next": "Check the Shopify connection in Tools"
       },
       "summary": {
-        "asOf": "-3d 06:00",
+        "asOf": "-3d 18:00",
         "sales": {
           "total": 47310,
           "previous": 44590

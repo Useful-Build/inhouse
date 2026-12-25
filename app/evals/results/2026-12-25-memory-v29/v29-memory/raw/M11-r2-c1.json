@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M11",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Just a guess, but the likeliest reason is holiday gifts coming back. December or",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5343,
+   "cacheReadTokens": 21849,
+   "outputTokens": 229,
+   "cacheCreation1hTokens": 5343
+  },
+  "turnId": "t__DylVx4smxBIqXi552uyRQ",
+  "askedAs": "eval-51721168918-1-m11-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5343,
+   "cacheReadTokens": 21849,
+   "outputTokens": 229,
+   "cacheCreation1hTokens": 5343
+  },
+  "costUsd": 0.035,
+  "answer": "Just a guess, but the likeliest reason is holiday gifts coming back. December or",
+  "toolCalls": []
+ }
+}

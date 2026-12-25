@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "M11",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Just guessing, but the likeliest reason is timing: holiday purchases come back i",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5312,
+   "cacheReadTokens": 21849,
+   "outputTokens": 230,
+   "cacheCreation1hTokens": 5312
+  },
+  "turnId": "t_qYZ8vu2rnEBRj5YTOdxxzg",
+  "askedAs": "eval-51721168918-1-m11-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 126,
+   "cacheCreationTokens": 5312,
+   "cacheReadTokens": 21849,
+   "outputTokens": 230,
+   "cacheCreation1hTokens": 5312
+  },
+  "costUsd": 0.035,
+  "answer": "Just guessing, but the likeliest reason is timing: holiday purchases come back i",
+  "toolCalls": []
+ }
+}

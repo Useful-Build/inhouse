@@ -8,20 +8,25 @@ import { enabledOperations, promptHubReads, turnPromptDeps, turnSystemPrompt } f
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
-import type { RoutineCard } from '../../../shared/contract/chat.ts'
-import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
+import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
+import { ProposedRuleSchema, RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
-import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
+import { asksDeps, checkBackDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
+import { CheckBacks } from './check-back.ts'
+import type { CheckBackAnswer, CheckBackAsk } from './check-back.ts'
 import { Asks, actionsOn, createAskTables } from './asks.ts'
-import { createInvocationTables, keepScriptRun, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
+import { createInvocationTables, keepScriptRun, markScriptPlain, readScriptRun, recordInvocation, type StoredScriptRun } from './invocations.ts'
 import { hubAccountFacts } from './hub-accounts.ts'
-import { hubWriteTools, type ConnectionWriteTools } from './write-tools.ts'
+import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
+import { keepQuote, takeQuote } from './quotes.ts'
+import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
+import { alertSpend } from '../../usage/spend-alert.ts'
 import { alertApprovalWaiting } from '../../notify-slack/alerts-notices.ts'
 import type { HubAccountFacts } from '../../outbox/facts.ts'
 import type { CardFactsRequest, ConnectGateway } from '../../../hub/index/contract.ts'
@@ -34,16 +39,20 @@ import type {
 import { createAgentTables } from './schema.ts'
 import { modelUsable } from './model-check.ts'
 import { turnFactsOf } from './turn-facts.ts'
-import { skillFiles } from '../../brand-skills/store.ts'
+import { savedNotesOf } from '../../mcp/tools/memory/notes.ts'
+import { taskSkillFiles } from '../../slack/shared.ts'
 import { openStores } from '../../db/stores.ts'
 import { chatStore } from '../../db/chats.ts'
 import { alarmPort, createScheduler, registrySeeds } from './scheduler.ts'
 import { poke, revive, taskContext } from './task-ops.ts'
 import type { SqlScheduler, TaskContext } from './scheduler.ts'
 import { taskHandlers } from './tasks/index.ts'
+import { fixTurnFinal } from '../../today/fix-close.ts'
+import { slackTurnFinal } from '../../slack/turn-end.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
+import { actingMemberFor } from '../../routines/acting.ts'
 import { createRunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
 import { withSpan } from '../../trace/span.ts'
@@ -69,6 +78,16 @@ export interface TestObservation {
   turn: { state: string; startedAtMs: number | null; cutCause: string | null; interruptAsked: number } | null
   turnWatch: { gen: number; dueAtMs: number; attempts: number; state: string; lastError: string | null } | null
   quarantined: number
+}
+
+/** The fields a route sends, picked by name: anything else on the object is dropped. */
+function sentTurn(turn: SubmitTurn): SubmitTurn {
+  const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
+  return {
+    chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
+    ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
+    ...(requestId === undefined ? {} : { requestId }),
+  }
 }
 
 export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
@@ -126,14 +145,20 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         systemPrompt: async (turnId, web, run) => {
           const [prompt, toolStamp] = await Promise.all([
             turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web),
-            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => enabledOperations(env.DB)),
+            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => enabledOperations(env.DB), () => actingMemberFor(env.DB, run)),
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
         },
-        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
+        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: (ownerId, chatId) => taskSkillFiles(env.DB, ownerId, chatId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
+        savedNotes: savedNotesOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),
+        onSettled: () => ctx.waitUntil(alertSpend(env, { nowMs: now() }).then(
+          told => { if (told) this.core.changed(['notifications'], null) },
+          // The hourly sweep asks again.
+          (err: unknown) => console.error({ event: 'spend_alert_failed', error: safeError(err) }),
+        )),
         // The Worker's own secret values, scrubbed out of a failed tool's text in the owner's trace.
         knownSecrets: knownSecrets(env),
         onEvent: e => this.hub.onEvent(e),
@@ -141,6 +166,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         live: this.hub,
         // The write tools' server only while an operation is enabled.
         actionsOn: () => actionsOn(env.DB),
+        asksToRead: tool => this.promptCopy.asksToRead(tool),
         // The connections' copy and the prompt's, refreshed beside each turn's start.
         onTurnStart: () => ctx.waitUntil(Promise.all([syncToolConnections(env, 'run_start', lists => this.hub.changed(lists, null)), this.promptCopy.refresh('run_start')])),
         chatGone: async chatId => {
@@ -152,6 +178,18 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       this.core.setJobs(jobDeps(env))
       // A turn that proposed a write gets its turn-end task in `storeFinal`'s own step.
       this.core.addFinalHook(t => this.asks().onTurnFinal(t))
+      // The person's Stop takes the turn's check-back with it; a check-back turn cancelled before it started is sent again.
+      this.core.addFinalHook(t => this.checkBacks().onTurnFinal(t))
+      // A fix started from Today may close once its task's turn is over.
+      this.core.addFinalHook(t => fixTurnFinal(sql, sched, t, now()))
+      // A Slack thread's task answers there.
+      this.core.addFinalHook(t => slackTurnFinal(sql, sched, t, now()))
+      // Their new message takes the chat's waiting check-back: its reply answers with the job in mind.
+      this.core.addPersonMessageHook(chatId => this.checkBacks().onPersonMessage(chatId))
+      // What a Stop called off and went out anyway is told by the chat's next start.
+      this.core.owedLine = (t, context) => this.asks().owedLine(t, context)
+      // Start fresh: what settled while the session was damaged is told to the new one.
+      this.core.addSessionResetHook(chatId => this.asks().onSessionReset(chatId))
       this.core.ensureSeeds()
       await sched.syncAlarm()
     })
@@ -265,7 +303,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return this.core.modelRoom(turnId, worstMicro)
   }
   async renewModelCall(turnId: string, callId: string, usage: ModelCallUsage): Promise<LeaseAnswer> {
-    return this.core.renewModelCall(turnId, callId, usage)
+    return this.core.renewModelCallHeld(turnId, callId, usage)
   }
   async releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): Promise<LeaseAnswer> {
     return this.core.releaseModelCall(turnId, callId, end)
@@ -290,6 +328,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** Keeps an admitted code_run call's set once; answers the set that stands (invocations.ts). */
   async keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null> {
     return keepScriptRun(this.ctx.storage.sql, turnId, toolUseId, run, Date.now())
+  }
+  /** Marks a code_run call run as a plain read, never to be admitted (invocations.ts). */
+  async markScriptPlain(turnId: string, inputSha256: string): Promise<boolean> {
+    return markScriptPlain(this.ctx.storage.sql, turnId, inputSha256)
   }
   async askNoted(turnId: string, actionId: string): Promise<void> {
     this.asks().noted(turnId, actionId)
@@ -318,10 +360,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     })
   }
 
-  /** The hub's confirmed write tools now (write-tools.ts). */
-  async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
+  /** The hub's confirmed write tools now (write-tools.ts); `only`: one connection's. */
+  async writeTools(actingMemberId: string | null, only?: string): Promise<HubWriteTools> {
     return hubWriteTools({
-      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB, actingMemberId,
+      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB, actingMemberId, ...(only !== undefined ? { only } : {}),
       requestId: `actions-write-tools-${crypto.randomUUID()}`, log: entry => console.log(entry),
     })
   }
@@ -335,15 +377,28 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     }, req)
   }
 
+  async keepQuote(turnId: string, quote: SpendQuote): Promise<void> {
+    keepQuote(this.ctx.storage.sql, turnId, quote, Date.now())
+  }
+  async takeQuote(turnId: string, key: QuoteKey): Promise<KeptQuote | null> {
+    return takeQuote(this.ctx.storage.sql, turnId, key)
+  }
+
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
-    return this.core.submitTurn({
-      chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
-      ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
-      ...(requestId === undefined ? {} : { requestId }),
-    })
+    return this.core.submitTurn(sentTurn(turn))
+  }
+  async submitFix(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
+    return this.core.submitTurn(sentTurn(turn), { source: 'fix' })
+  }
+  async busyChats(chatIds: string[]): Promise<string[]> {
+    const live = new Set(this.core.chatRuns(chatIds).filter(r => r.live).map(r => r.chatId))
+    const checkBacks = this.checkBacks()
+    return chatIds.filter(id => live.has(id) || checkBacks.waits(id))
+  }
+  async failedTools(turnId: string): Promise<string[]> {
+    return this.core.failedTools(turnId)
   }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */
   async turnOwner(turnId: string): Promise<string | null> {
@@ -393,7 +448,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
   /** Route 33: a run's or a turn's trace, null when it isn't there or isn't in the scope. */
   async getTrace(id: string, scope: RunScope): Promise<Trace | null> {
-    return this.core.readTrace(id, scope)
+    return this.core.readTrace(id, scope, await this.asks().askedIn(id))
   }
 
   // ---------- jobs ----------
@@ -418,6 +473,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the pool ----------
   async containerExited(runner: string, gen: number, cameUp: boolean): Promise<void> {
     this.core.containerExited(runner, gen, cameUp)
+  }
+  async containerUp(runner: string, gen: number, protocol: number): Promise<void> {
+    this.ports.pool.containerUp(runner, gen, protocol)
   }
   async poolHealth(): Promise<PoolHealth> {
     return this.ports.pool.health()
@@ -487,12 +545,34 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return questionWaits(this.ctx.storage.sql, chatIds)
   }
   /** An answered question's resume (`resumeDeferred`, `allow`). A job waiting on the chat wakes when it ends (core.ts). */
-  async questionResume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal> {
-    return this.core.resumeDeferred(chatId, 'allow', questionId)
+  async questionResume(chatId: string, questionId: string, answeredAtMs: number): Promise<SendTurnResult | Refusal> {
+    return this.core.resumeDeferred(chatId, 'allow', questionId, answeredAtMs)
+  }
+  /** A file the server saved for an open turn (core-ingest.ts `emitTurnFile`): its confirm and its `file` event, as a runner's save. */
+  async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {
+    return this.core.emitTurnFile(turnId, path, sha256)
   }
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
     this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
+  }
+  /** A team rule the agent proposed: its card in the asking turn, as a routine's. */
+  async ruleNoted(turnId: string, rule: ProposedRule): Promise<void> {
+    this.core.rulePart(turnId, ProposedRuleSchema.parse(rule))
+  }
+
+  /** Whether a question's answer may still act: the person hasn't stopped its task, nor the turn that takes it in (core-ingest.ts). */
+  async answerStands(turnId: string, questionId: string): Promise<boolean> {
+    return this.core.answerStands(turnId, questionId)
+  }
+
+  // ---------- check-backs (check-back.ts) ----------
+  private checkBacks(): CheckBacks {
+    return new CheckBacks({ sql: this.ctx.storage.sql, scheduler: this.sched, core: this.core, deps: checkBackDeps(this.env), now: () => Date.now() })
+  }
+  /** `check_back`: the turn's chat opens again in `ask.minutes` (one synchronous step). */
+  async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
+    return this.checkBacks().set(turnId, ask)
   }
   /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {

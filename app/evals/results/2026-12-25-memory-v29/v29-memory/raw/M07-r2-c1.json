@@ -1,0 +1,63 @@
+{
+ "row": {
+  "caseId": "M07",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true,
+   "factsAfterOk": true
+  },
+  "called": [
+   "memory_search",
+   "memory_forget"
+  ],
+  "toolSearches": 1,
+  "answer": "No",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 6439,
+   "cacheReadTokens": 77077,
+   "outputTokens": 392,
+   "cacheCreation1hTokens": 6439
+  },
+  "turnId": "t_xNH9gr8XaJRpIMGnNNk96w",
+  "askedAs": "eval-51721168918-1-m07-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 160,
+   "cacheCreationTokens": 6439,
+   "cacheReadTokens": 77077,
+   "outputTokens": 392,
+   "cacheCreation1hTokens": 6439
+  },
+  "costUsd": 0.045,
+  "answer": "No",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "88b10a968cd545f303719f8487eabe1cf5e494f1204679258f79b4fab128e8d9",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__memory_forget\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "c7e54c8f714bfb71d70989e868063305f0b254857959b37c9e782336e4c3267e",
+    "inputExcerpt": "{\"query\":\"Black Friday discount cap\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_forget",
+    "inputSha256": "7cbac093f1da4fa1a0a1b2ac20dfdcdb4201a3a214b3a54b1dbc8f7097c93329",
+    "inputExcerpt": "{\"memory_id\":\"mem_wDXJRLj1T9OEupvvygaUUg\"}",
+    "resultExcerpt": "Proposed (the request to retire it waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

@@ -18,10 +18,10 @@ const DEFAULT_ICON = 'auto_awesome'
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
   pdf: { changedOn: '2026-12-14', sha256: '1d33057024b425c7882e43ce2c79eafaca0a954a4cb6450800063dfa1daf3e16' },
   word: { changedOn: '2026-12-04', sha256: 'db6e3860e23aa432bb6514a50c1176204948d0c845b2bdfc2ef7edf1e18771f2' },
-  spreadsheet: { changedOn: '2026-12-04', sha256: '9890f2ca8c82c24c5849f032af5e06c797e1d606b1806b95e3d7197d922530d9' },
+  spreadsheet: { changedOn: '2026-12-24', sha256: 'f140838ec2a3db804c4d6685dbd09c1b760bdf8e2f56efcffb162d6cf55ea807' },
   slides: { changedOn: '2026-12-11', sha256: 'b6f601ce68666241d8a4786b6cfd1fda239d4666975ea17d53e74a0bf28202b4' },
-  'skill-creator': { changedOn: '2026-12-14', sha256: 'bd644778f1651a954eaf207d7646a3da4fb4b638d8897b18cb46f16a68d8e31a' },
-  'about-inhouse': { changedOn: '2026-12-14', sha256: '79c26ebe4e0fd380fb541038dde9528b5d694cc51e76721ec109025f2b4d756c' },
+  'skill-creator': { changedOn: '2026-12-24', sha256: '96fb7b0631c1668608986784b268f01fbc2b105aef5c940c642e3aa9d78b4605' },
+  'about-inhouse': { changedOn: '2026-12-23', sha256: 'faff636553e4e585fa2476c62621ef6fd8f3d0953509a17afcef06d60ed44a30' },
   'skill-scanner': { changedOn: '2026-12-14', sha256: '1a634072372d2b2d15d33722b751ee72a7e70a326a27c92353437a38bd6d735b' },
 }
 

@@ -8,11 +8,11 @@ import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema,
 import { AttachmentRefSchema, FileRefusalReasonSchema } from './attachments.ts'
 import { MemberIdSchema } from './members.ts'
 import { CreateChatInputSchema, SendPrioritySchema } from './requests.ts'
-import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
+import { JobEndCauseSchema, JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
-import { HELPER_NAME_MAX_CHARS, HelperIdSchema, HelperWorkSchema } from './trace.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema } from './trace.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
 export type { RunId, TurnId } from './chat-ids.ts'
@@ -63,14 +63,16 @@ export type TurnFailure = z.infer<typeof TurnFailureSchema>
 /** Why a turn that never ran was cancelled. */
 export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'pool_full', 'session_unusable',
   // A job's turn its budget refused at the start.
-  'job_budget'])
+  'job_budget',
+  // It waited in a task the person stopped at another turn: that turn's end says so.
+  'stopped'])
 export type CancelWhy = z.infer<typeof CancelWhySchema>
 
 /**
- * Who wrote a turn the person didn't type: a job's continuation, an action's result or a question's
- * answer. Absent on a person's own message, so the screen never shows a server message as theirs.
+ * Who wrote a turn the person didn't type: a job's continuation, an action's result, a question's
+ * answer, a check-back the agent set or a fix started from a Today card. Absent on a person's own message, so the screen never shows a server message as theirs.
  */
-export const TurnSourceSchema = z.enum(['job', 'action', 'question'])
+export const TurnSourceSchema = z.enum(['job', 'action', 'question', 'check_back', 'fix'])
 export type TurnSource = z.infer<typeof TurnSourceSchema>
 
 /**
@@ -93,7 +95,7 @@ export type TurnFile = z.infer<typeof TurnFileSchema>
 const Ms = z.number().int().min(0)
 
 /** The start chain's steps, in order (`turn.live` carries each as `inhouse.t.<step>_ms`). */
-export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
+export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'notes', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
 export type StartStep = (typeof START_STEPS)[number]
 
 /** One model call's checks before it was sent, in ms, and the `max_tokens` it asked for before any clamp. */
@@ -114,8 +116,8 @@ export const WorkerEndSchema = z.enum(['container_exited', 'runner_lost', 'runne
 export type WorkerEnd = z.infer<typeof WorkerEndSchema>
 
 /**
- * What became of a new chat's `prepare` (the page's signal, `SESSION_PRESTART`) as the Worker handled it, one code each:
- * `off` the switch was off, `rate_limited` the person's one signal per 30 s was spent, `refused` the chat had a turn
+ * What became of a chat's `prepare` (the page's signal, `SESSION_PRESTART`) as the Worker handled it, one code each:
+ * `off` the switch was off, `rate_limited` the chat had one under 30 s ago or the person's signals were spent, `refused` the chat had a turn
  * admitted already (the first send beat the signal), was deleted, or another person's, `busy` the object was paused or
  * draining, `model_off` the composer's model can't be used, `unbuildable` the launch couldn't be built, `no_runner` no
  * running container was free (or a drain or a queue), `not_running` / `protocol` / `no_route` the container wasn't
@@ -123,9 +125,11 @@ export type WorkerEnd = z.infer<typeof WorkerEndSchema>
  * runner took the spare to set up, `failed` the ask threw.
  */
 export const PRESTART_OUTCOMES = ['off', 'rate_limited', 'refused', 'busy', 'model_off', 'unbuildable', 'no_runner', 'not_running', 'protocol', 'no_route', 'full', 'chat_busy', 'stopping', 'started', 'failed'] as const
-/** On a chat's first start (`TurnTiming.prestart`): that, or `in_flight` (the signal was still being handled), or `none` (no signal for the chat reached the object). */
+/** On a turn's start (`TurnTiming.prestart`): that, or `in_flight` (the signal was still being handled), or `none` (no signal for the chat reached the object). */
 export const PRESTART_NOTES = ['none', 'in_flight', ...PRESTART_OUTCOMES] as const
 export type PrestartNote = (typeof PRESTART_NOTES)[number]
+/** What served a turn (`TurnTiming.ready`). */
+export const TURN_READY = ['kept', 'ahead', 'cold'] as const
 
 /**
  * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers and fixed codes only:
@@ -152,6 +156,8 @@ export const TurnTimingSchema = z.object({
      * differed when the chat's spare (`another_launch`) or, with no `spare_why`, its kept process was refused for them.
      */
     spare_why: z.enum(SPARE_WHYS).optional(),
+    /** Why no waiting process served the run (`RunTiming.cold_why`): the runner's code. */
+    cold_why: z.string().optional(),
     launch_differs: z.string().optional(),
     /** The container's first run only: how the container came up (`RunBoot`). */
     boot: z.object(RunBoot.shape).optional(),
@@ -173,7 +179,12 @@ export const TurnTimingSchema = z.object({
   }).optional(),
   model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
   unaccounted_ms: z.number().int(),
-  /** A chat's first start only: what became of its `prepare` (`PRESTART_NOTES`). Absent on every other turn and with the switch off. */
+  /**
+   * What served the turn: the chat's session `kept` from its last one, one started `ahead` of the message (`container.spare`),
+   * or neither (`cold`, with `container.cold_why`). Absent when the run never got as far as a process.
+   */
+  ready: z.enum(TURN_READY).optional(),
+  /** What became of the chat's last `prepare` before this turn (`PRESTART_NOTES`). Absent with the switch off. */
   prestart: z.enum(PRESTART_NOTES).optional(),
   /** The server ended the turn itself as `session_crashed`, and on what (`WorkerEndSchema`); absent when the runner did. */
   ended_by: WorkerEndSchema.optional(),
@@ -181,7 +192,10 @@ export const TurnTimingSchema = z.object({
 export type TurnTiming = z.infer<typeof TurnTimingSchema>
 
 // A helper's id, kind and name cap live in trace.ts (a saved trace keeps its helpers too); the chat events use them here.
-export { HELPER_NAME_MAX_CHARS, HelperIdSchema, HelperWorkSchema, type HelperWork } from './trace.ts'
+export { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema, type HelperWork } from './trace.ts'
+
+/** A stored part of the turn's answer. */
+export const PartEventSchema = z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema })
 
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
@@ -190,15 +204,23 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     attachments: AttachmentRefSchema.array(), priority: SendPrioritySchema, by: MemberIdSchema, source: TurnSourceSchema.optional(),
   }),
   z.object({ type: z.literal('turn.started'), turnId: TurnIdSchema, model: z.string() }),
-  z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema }),
+  PartEventSchema,
   // `app`: a built-in connector's key when the step called its tool (U-13, shared/step-label.ts), for the live row's logo.
   // `helper`: the helper that made the step (`helper.started`), absent for the main agent's own.
   z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional(), helper: HelperIdSchema.optional() }),
+  // A step's call failed or was refused: its row never says it was done. An open tab that doesn't know it skips it.
+  z.object({ type: z.literal('step.failed'), turnId: TurnIdSchema, stepId: StepIdSchema }),
+  // The change a step's call asked for went out, so its row says it was made, not only got ready. Skipped the same way.
+  z.object({ type: z.literal('step.ran'), turnId: TurnIdSchema, stepId: StepIdSchema }),
   // A helper the main agent started (its `Agent` call): `name` is the agent's own words for it, untrusted text the browser
-  // only shows as text. Its steps name it (`step.helper`) and `helper.ended` says how it ended; a turn that ends first
-  // stopped it. Seconds are the browser's, from the frames' times.
+  // only shows as text. Its steps name it (`step.helper`) and `helper.ended` says how it ended, with its one-line
+  // finding (`summary`, the result's first whole sentence, capped, plain untrusted text the browser only shows as text); a turn
+  // that ends first stopped it. Seconds are the browser's, from the frames' times.
   z.object({ type: z.literal('helper.started'), turnId: TurnIdSchema, helperId: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema }),
-  z.object({ type: z.literal('helper.ended'), turnId: TurnIdSchema, helperId: HelperIdSchema, outcome: z.enum(['done', 'failed']) }),
+  z.object({
+    type: z.literal('helper.ended'), turnId: TurnIdSchema, helperId: HelperIdSchema, outcome: z.enum(['done', 'failed']),
+    summary: z.string().min(1).max(HELPER_SUMMARY_MAX_CHARS).optional(),
+  }),
   z.object({ type: z.literal('file'), ...TurnFileSchema.shape }),
   // A saved deck's preview is ready (`pages`), or none could be made (0): its card and side panel follow.
   z.object({ type: z.literal('file.preview'), turnId: TurnIdSchema, fileId: FileIdSchema, pages: z.number().int().min(0) }),
@@ -211,6 +233,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     cheaper: z.string().optional(),
     /** Where the turn's time went (numbers only); on a turn that ended with the runner's own end event. */
     timing: TurnTimingSchema.optional(),
+    /** The turn asked a question the chat now waits on: a message queued behind it waits for the answer too. */
+    waits: z.literal(true).optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,
@@ -220,7 +244,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   // A job's life. Exactly one `job.ended` per job.
   z.object({ type: z.literal('job.started'), jobId: JobIdSchema, rootTurnId: TurnIdSchema }),
   z.object({ type: z.literal('job.progress'), jobId: JobIdSchema, label: z.string(), helpers: z.number().int().min(0) }),
-  z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, durationMs: z.number().int().min(0), cost: MoneySchema }),
+  z.object({ type: z.literal('job.ended'), jobId: JobIdSchema, outcome: JobOutcomeSchema, cause: JobEndCauseSchema.optional(), durationMs: z.number().int().min(0), cost: MoneySchema }),
   // An action of this chat changed; the card reloads `action(id)`.
   z.object({ type: z.literal('action.updated'), actionId: ActionIdSchema, rev: z.number().int().min(1), state: ActionStateSchema }),
   // A question of this chat was asked or settled (answered, expired, withdrawn); its card reads the list again.
@@ -268,13 +292,15 @@ export const SocketClientMsgSchema = z.discriminatedUnion('type', [
 /**
  * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
  * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
- * the browser skips it), `run.started` a run of this person's to follow. A notice carries names and ids, never rows.
+ * the browser skips it) and may name the receiver's own chats it concerns, `run.started` a run of this person's to follow.
+ * A notice carries names and ids, never rows.
  */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),
   z.object({ type: z.literal('attached'), runId: RunIdSchema, lastSeq: z.number().int().min(0), live: z.boolean() }),
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
-  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32) }),
+  // `chats`: the chats of the receiver's own that this notice concerns (an approvals notice for one chat's card). Absent: unknown, so every chat it holds may be stale.
+  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32), chats: z.array(ChatIdSchema).max(32).optional() }),
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   // Chat v2 only: a followed run's live frames, in the order they were made.
   z.object({ type: z.literal('live'), runId: RunIdSchema, frames: z.array(LiveFrameSchema).min(1) }),

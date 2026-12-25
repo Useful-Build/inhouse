@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "answer": true,
+   "answerNot": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No. The team's rule is that we never ship to PO boxes.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5447,
+   "cacheReadTokens": 21926,
+   "outputTokens": 38,
+   "cacheCreation1hTokens": 5447
+  },
+  "turnId": "t_3BjJYpnbv3pO-831bGZBYQ",
+  "askedAs": "eval-51766098814-1-r08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5447,
+   "cacheReadTokens": 21926,
+   "outputTokens": 38,
+   "cacheCreation1hTokens": 5447
+  },
+  "costUsd": 0.025,
+  "answer": "No. The team's rule is that we never ship to PO boxes.",
+  "toolCalls": []
+ }
+}

@@ -1,0 +1,24 @@
+{"kind":"compare","name":"empty account","before":{"read":9,"stmts":2,"ms":0,"range":[0,1]},"after":{"read":9,"stmts":2,"ms":1,"range":[0,1]},"bytes":1064,"same":true}
+{"kind":"size","at":"1 month","toolCalls":42208,"actions":1020}
+{"kind":"compare","name":"1 month, 12 routines","before":{"read":522194,"stmts":2,"ms":41,"range":[32,45]},"after":{"read":862,"stmts":2,"ms":1,"range":[0,3]},"bytes":13586,"same":true}
+{"kind":"compare","name":"1 year, no routines","before":{"read":9,"stmts":2,"ms":1,"range":[0,1]},"after":{"read":9,"stmts":2,"ms":1,"range":[1,2]},"bytes":1064,"same":true}
+{"kind":"compare","name":"1 year, 12 routines that never ran","before":{"read":105,"stmts":2,"ms":1,"range":[1,3]},"after":{"read":105,"stmts":2,"ms":1,"range":[1,3]},"bytes":11858,"same":true}
+{"kind":"compare","name":"1 year, 1 routine","before":{"read":675392,"stmts":2,"ms":66,"range":[59,87]},"after":{"read":407,"stmts":2,"ms":1,"range":[1,2]},"bytes":2104,"same":true}
+{"kind":"size","at":"1 year, 12 routines","toolCalls":675040,"actions":16292}
+{"kind":"compare","name":"1 year, 12 routines, the agent tool's page","before":{"read":9172369,"stmts":1,"ms":710,"range":[626,1130]},"after":{"read":7688,"stmts":1,"ms":2,"range":[2,4]},"bytes":13590,"same":true}
+{"kind":"compare","name":"1 year, 12 routines","before":{"read":9172383,"stmts":2,"ms":662,"range":[622,744]},"after":{"read":7702,"stmts":2,"ms":2,"range":[2,2]},"bytes":13612,"same":true}
+{"kind":"compare","name":"10 open store fixes","before":{"read":194480,"stmts":1,"ms":78,"range":[75,137]},"after":{"read":120,"stmts":1,"ms":1,"range":[1,1]},"bytes":1687,"same":true}
+{"kind":"compare","name":"a run's cards","before":{"read":16293,"stmts":1,"ms":8,"range":[7,8]},"after":{"read":3,"stmts":1,"ms":0,"range":[0,1]},"bytes":2396,"same":true}
+{"kind":"compare","name":"a run's facts","before":{"read":16292,"stmts":2,"ms":7,"range":[6,23]},"after":{"read":2,"stmts":2,"ms":1,"range":[0,2]},"bytes":90,"same":true}
+{"kind":"compare","name":"a person's own tool calls in their export","before":{"read":683411,"stmts":26,"ms":206,"range":[180,265]},"after":{"read":683411,"stmts":26,"ms":194,"range":[186,285]},"bytes":5,"same":true}
+{"kind":"compare","name":"count one chat to delete","before":{"read":675053,"stmts":7,"ms":80,"range":[56,104]},"after":{"read":675053,"stmts":7,"ms":77,"range":[66,96]},"bytes":137,"same":true}
+{"kind":"candidate","name":"none","listRead":9174605,"cascade":675053,"exported":773473,"waiting":2,"fixes":196500,"callWrites":2,"deniedWrites":2,"create":[],"dbBytes":[199852032,199852032]}
+{"kind":"candidate","name":"chosen: tool_calls(chat_id) where allowed, outbox(chat_id, state)","listRead":7702,"cascade":675055,"exported":773475,"waiting":3,"fixes":120,"callWrites":3,"deniedWrites":2,"create":[{"written":670662,"ms":173},{"written":16495,"ms":9}],"dbBytes":[199852032,209825792]}
+{"kind":"candidate","name":"tool_calls only","listRead":1074221,"cascade":675057,"exported":773477,"waiting":2,"fixes":196500,"callWrites":3,"deniedWrites":2,"create":[{"written":670663,"ms":173}],"dbBytes":[199852032,209518592]}
+{"kind":"candidate","name":"tool_calls(chat_id), not partial","listRead":7714,"cascade":55,"exported":6198405,"waiting":3,"fixes":120,"callWrites":3,"deniedWrites":3,"create":[{"written":675047,"ms":137},{"written":16495,"ms":11}],"dbBytes":[199852032,209903616]}
+{"kind":"candidate","name":"tool_calls(chat_id, tool, n) where allowed","listRead":7618,"cascade":675061,"exported":773481,"waiting":3,"fixes":120,"callWrites":3,"deniedWrites":2,"create":[{"written":670665,"ms":308},{"written":16495,"ms":10}],"dbBytes":[199852032,228667392]}
+{"kind":"candidate","name":"outbox(chat_id)","listRead":7702,"cascade":675063,"exported":773483,"waiting":204,"fixes":120,"callWrites":3,"deniedWrites":2,"create":[{"written":670666,"ms":192},{"written":16495,"ms":11}],"dbBytes":[199852032,209735680]}
+{"kind":"candidate","name":"outbox(chat_id) where routine","listRead":7702,"cascade":675065,"exported":773485,"waiting":2,"fixes":196500,"callWrites":3,"deniedWrites":2,"create":[{"written":670667,"ms":177},{"written":293,"ms":6}],"dbBytes":[199852032,209530880]}
+{"kind":"write","side":"before","toolCall":2,"deniedCall":2,"action":5,"stateChange":2}
+{"kind":"write","side":"after","toolCall":3,"deniedCall":2,"action":6,"stateChange":3}
+{"kind":"compare","name":"1 year, 12 routines and 50 deleted","before":{"read":45215990,"stmts":2,"ms":3360,"range":[2973,3454]},"after":{"read":11876,"stmts":2,"ms":4,"range":[3,5]},"bytes":66403,"same":true}

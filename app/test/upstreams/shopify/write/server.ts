@@ -39,6 +39,12 @@ export const SHOPIFY_WRITE_API_VERSION = '2026-10'
 export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'write_inventory'] as const
 /** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
+/** The optional permissions this store has granted. A store without it: set `scope`. */
+export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders'] as const
+type OptionalScope = (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number]
+/** What a grant lists while the store gives every permission but these. */
+const scopesWithout = (withheld: readonly OptionalScope[]): string[] =>
+  [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES, ...SHOPIFY_WRITE_GRANTED_OPTIONAL.filter(s => !withheld.includes(s))]
 export const SHOPIFY_WRITE_TOKEN_LIFETIME_S = 86399
 
 export type WriteFault = 'succeed' | 'refuse' | 'timeout' | 'broken_body' | 'throttle'
@@ -75,6 +81,50 @@ export const WRITE_PRODUCTS: ReadonlyMap<string, FakeProduct> = new Map([
   ['gid://shopify/ProductVariant/7003', { product: 'Canvas tote', variant: 'Default Title', sku: 'TOTE-1' }],
 ])
 
+/**
+ * What sells and how: each product's title and status, each variant's product and whether it sells past zero stock.
+ * Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft with no variant here.
+ */
+export type FakeSelling = {
+  products: Map<string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }>
+  variants: Map<string, { productId: string; policy: 'DENY' | 'CONTINUE' }>
+}
+const startSelling = (): FakeSelling => ({
+  products: new Map([
+    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE' }],
+    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED' }],
+    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT' }],
+  ]),
+  variants: new Map([
+    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE' }],
+    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY' }],
+    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE' }],
+  ]),
+})
+
+/**
+ * One part of an order as Shopify splits it by who ships it. `units` are still to ship; `holds` name who placed each
+ * (`ours`: the write app). A part whose permission the grant lacks is left out of every answer, as Shopify does.
+ */
+export type FakePart = {
+  id: string
+  orderId: string
+  shipper: 'merchant' | 'third_party'
+  status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
+  units: number
+  holds: { id: string; handle: string; ours: boolean }[]
+  /** Shopify no longer has its location, so who ships it can't be told. */
+  locationGone?: true
+}
+/** Order 9001 is one part of ours, 9002 one of ours and one a third party ships, 9003 has shipped, 9005 is on hold by us (a store order only the parts know). */
+const startParts = (): FakePart[] => [
+  { id: 'gid://shopify/FulfillmentOrder/1001', orderId: 'gid://shopify/Order/9001', shipper: 'merchant', status: 'OPEN', units: 3, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1002', orderId: 'gid://shopify/Order/9002', shipper: 'merchant', status: 'OPEN', units: 1, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1003', orderId: 'gid://shopify/Order/9002', shipper: 'third_party', status: 'OPEN', units: 2, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1004', orderId: 'gid://shopify/Order/9003', shipper: 'merchant', status: 'CLOSED', units: 0, holds: [] },
+  { id: 'gid://shopify/FulfillmentOrder/1005', orderId: 'gid://shopify/Order/9005', shipper: 'merchant', status: 'ON_HOLD', units: 1, holds: [{ id: 'gid://shopify/FulfillmentHold/500', handle: 'inhouse', ours: true }] },
+]
+
 export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
   { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
@@ -99,10 +149,15 @@ export const INITIAL_STOCK: readonly { item: string; location: string; available
 export type FakeRefundOrder = {
   id: string
   presentmentCurrency: string
-  lines: { id: string; priceMinor: number; quantity: number; refunded: number; unfulfilled: number }[]
+  /** `discountMinor` and `taxMinor`: a unit's share of each, both in what Shopify suggests refunding. */
+  lines: { id: string; title: string; variantTitle: string | null; sku: string | null; priceMinor: number; discountMinor?: number; taxMinor?: number; quantity: number; refunded: number; unfulfilled: number }[]
   shippingMinor: number
   shippingRefunded: number
-  transactions: { id: string; gateway: string; amountMinor: number }[]
+  /**
+   * The order's payments. `manual`: paid by a manual method (cash on delivery, a bank transfer, "Mark as paid"), so a refund
+   * to it is only recorded. `formattedGateway`: the name Shopify shows for it, the gateway's own when absent.
+   */
+  transactions: { id: string; gateway: string; formattedGateway?: string; manual?: boolean; amountMinor: number; refundedMinor?: number }[]
 }
 export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean }
 
@@ -119,8 +174,8 @@ export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
     id: 'gid://shopify/Order/9001',
     presentmentCurrency: 'USD',
     lines: [
-      { id: 'gid://shopify/LineItem/90011', priceMinor: 1245, quantity: 2, refunded: 0, unfulfilled: 0 },
-      { id: 'gid://shopify/LineItem/90012', priceMinor: 500, quantity: 3, refunded: 0, unfulfilled: 3 },
+      { id: 'gid://shopify/LineItem/90011', title: 'Linen shirt', variantTitle: 'M', sku: 'LIN-M', priceMinor: 1245, quantity: 2, refunded: 0, unfulfilled: 0 },
+      { id: 'gid://shopify/LineItem/90012', title: 'Canvas tote', variantTitle: null, sku: null, priceMinor: 500, quantity: 3, refunded: 0, unfulfilled: 3 },
     ],
     shippingMinor: 500,
     shippingRefunded: 0,
@@ -129,7 +184,7 @@ export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
   {
     id: 'gid://shopify/Order/9003',
     presentmentCurrency: 'CAD',
-    lines: [{ id: 'gid://shopify/LineItem/90031', priceMinor: 1000, quantity: 1, refunded: 0, unfulfilled: 0 }],
+    lines: [{ id: 'gid://shopify/LineItem/90031', title: 'Linen shirt', variantTitle: 'L', sku: 'LIN-L', priceMinor: 1000, quantity: 1, refunded: 0, unfulfilled: 0 }],
     shippingMinor: 0,
     shippingRefunded: 0,
     transactions: [{ id: 'gid://shopify/OrderTransaction/70003', gateway: 'bogus', amountMinor: 1000 }],
@@ -137,7 +192,7 @@ export const INITIAL_REFUND_ORDERS: readonly FakeRefundOrder[] = [
   {
     id: 'gid://shopify/Order/9004',
     presentmentCurrency: 'USD',
-    lines: [{ id: 'gid://shopify/LineItem/90041', priceMinor: 1000, quantity: 5, refunded: 0, unfulfilled: 3 }],
+    lines: [{ id: 'gid://shopify/LineItem/90041', title: 'Canvas tote', variantTitle: null, sku: 'TOTE', priceMinor: 1000, quantity: 5, refunded: 0, unfulfilled: 3 }],
     shippingMinor: 0,
     shippingRefunded: 0,
     transactions: [{ id: 'gid://shopify/OrderTransaction/70004', gateway: 'bogus', amountMinor: 5000 }],
@@ -171,8 +226,8 @@ export type WriteLogName = (typeof WRITE_LOG_NAMES)[number]
 
 /**
  * What requests and the test hook change, as plain data (no Map or Set), so a store can hold it as it is: the stores,
- * the faults, the idempotency keys and the tokens. Everything else (the API version, the credentials, the scope, the
- * currency, the products and order facts) is the code's: never kept, never restored. `version` names the code
+ * the faults, the idempotency keys, the tokens and the permissions withheld. Everything else (the API version, the
+ * credentials, the rest of the scope, the currency, the products and order facts) is the code's: never kept, never restored. `version` names the code
  * that wrote it (`WRITE_STATE_VERSION`): a kept copy from other code is dropped, not restored.
  */
 export type FakeShopifyWriteCore = {
@@ -181,12 +236,17 @@ export type FakeShopifyWriteCore = {
   drafts: FakeDraftOrder[]
   stock: [string, number][]
   adjustments: number
+  selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
+  parts: FakePart[]
+  holdsPlaced: number
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
   faults: WriteFaults
   idempotent: [string, IdempotentEntry][]
   issuedTokens: string[]
   tokens: string[]
+  /** The optional permissions the store doesn't give; the rest of the scope is the code's. */
+  withheld: OptionalScope[]
   issued: number
 }
 
@@ -194,7 +254,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 2
+const WRITE_STATE_SCHEMA = 4
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -211,6 +271,10 @@ export class FakeShopifyWriteUpstream {
   orderFacts = new Map<string, FakeOrderFacts>(WRITE_ORDER_FACTS)
   stock = copyStock()
   adjustments = 0
+  selling = startSelling()
+  parts = startParts()
+  /** Holds placed so far, for the next one's id. */
+  holdsPlaced = 0
   refundOrders = copyRefundOrders()
   refunds: FakeRefund[] = []
   currency = FAKE_SHOP_CURRENCY
@@ -224,10 +288,11 @@ export class FakeShopifyWriteUpstream {
   /** Idempotency keys seen: the variables sent with each and the first answer (null while the first is in progress). */
   #idempotent = new Map<string, IdempotentEntry>()
   issuedTokens: string[] = []
-  scope: string[] = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES]
+  scope = scopesWithout([])
   credentials = { clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
   apiVersion = SHOPIFY_WRITE_API_VERSION
   #tokens = new Set<string>()
+  #withheld: OptionalScope[] = []
   #issued = 0
   /** Runs after each request is answered (and before a `timeout` fault starts to hang), so a store can keep the state. */
   onChange: (() => void) | null = null
@@ -243,12 +308,16 @@ export class FakeShopifyWriteUpstream {
       drafts: this.drafts,
       stock: [...this.stock],
       adjustments: this.adjustments,
+      selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
+      parts: this.parts,
+      holdsPlaced: this.holdsPlaced,
       refundOrders: [...this.refundOrders.values()],
       refunds: this.refunds,
       faults: this.faults,
       idempotent: [...this.#idempotent],
       issuedTokens: this.issuedTokens,
       tokens: [...this.#tokens],
+      withheld: this.#withheld,
       issued: this.#issued,
     }
     return JSON.parse(JSON.stringify(kept)) as Omit<FakeShopifyWriteCore, 'version'>
@@ -276,18 +345,33 @@ export class FakeShopifyWriteUpstream {
     this.drafts = c.drafts
     this.stock = new Map(c.stock)
     this.adjustments = c.adjustments
+    this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
+    this.parts = c.parts
+    this.holdsPlaced = c.holdsPlaced
     this.refundOrders = new Map(c.refundOrders.map(o => [o.id, o]))
     this.refunds = c.refunds
     this.faults = c.faults
     this.#idempotent = new Map(c.idempotent)
     this.issuedTokens = c.issuedTokens
     this.#tokens = new Set(c.tokens)
+    this.#withheld = c.withheld
+    this.scope = scopesWithout(c.withheld)
     this.#issued = c.issued
     this.requests = l.requests
     this.writes = l.writes
     this.reads = l.reads
     this.documentErrors = l.documentErrors
     return true
+  }
+
+  /**
+   * The store's owner takes these optional permissions back (an empty list: gives them all). Every token ends with it, so
+   * the hub's next request is refused and the one after asks for a grant, which no longer lists them.
+   */
+  withhold(scopes: readonly OptionalScope[]): void {
+    this.#withheld = [...scopes]
+    this.scope = scopesWithout(scopes)
+    this.#tokens.clear()
   }
 
   reset(): void {
@@ -298,6 +382,9 @@ export class FakeShopifyWriteUpstream {
     this.orderFacts = new Map(WRITE_ORDER_FACTS)
     this.stock = copyStock()
     this.adjustments = 0
+    this.selling = startSelling()
+    this.parts = startParts()
+    this.holdsPlaced = 0
     this.refundOrders = copyRefundOrders()
     this.refunds = []
     this.currency = FAKE_SHOP_CURRENCY
@@ -307,7 +394,8 @@ export class FakeShopifyWriteUpstream {
     this.reads = []
     this.documentErrors = []
     this.#idempotent = new Map()
-    this.scope = [...SHOPIFY_WRITE_SCOPES, ...SHOPIFY_WRITE_CARD_SCOPES]
+    this.#withheld = []
+    this.scope = scopesWithout([])
     this.credentials = { clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
     this.apiVersion = SHOPIFY_WRITE_API_VERSION
   }
@@ -392,8 +480,8 @@ export class FakeShopifyWriteUpstream {
       return gqlError(`${op}: ${wrong}`, 'GRAPHQL_VALIDATION_FAILED', this.apiVersion)
     }
 
-    // A query the grant has no scope for runs nothing, as Shopify's ACCESS_DENIED.
-    if (handler.needs !== undefined && !this.scope.includes(handler.needs)) {
+    // What the grant has no scope for runs nothing, as Shopify's ACCESS_DENIED. A write scope includes its read.
+    if (handler.needs !== undefined && !this.scope.includes(handler.needs) && !this.scope.includes(handler.needs.replace(/^read_/, 'write_'))) {
       return gqlError(`Access denied for ${handler.root} field. Required access: \`${handler.needs}\` access scope.`, 'ACCESS_DENIED', this.apiVersion)
     }
     const fault = this.faults[handler.key] ?? 'succeed'

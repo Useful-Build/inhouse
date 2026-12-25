@@ -80,6 +80,9 @@ if (testBuildRemote) {
 }
 const testBuildPortNumber = testBuildPort()
 const visualMatch = noVisual ? { testIgnore: /.*/ } : { testMatch: /visual\.spec/, testIgnore: [ship, product, testBuild] }
+// E2E_NO_VISUAL=1: the visual-desktop project matches no test. ci.yml's e2e shards set it, since its visual job runs that
+// project on its own (on a push to fleet/** a changed shot there warns and leaves a baseline patch instead of failing).
+const visualDesktopMatch = process.env.E2E_NO_VISUAL === '1' ? { testIgnore: /.*/ } : visualMatch
 // Visual shots draw text with greyscale anti-aliasing only. Chromium uses LCD (subpixel) anti-aliasing for text on a
 // layer it doesn't composite and greyscale on one it does, and which elements it composites can differ from run to run
 // (a chat's composer came out greyscale in some full-shard runs, LCD in the baseline). One mode makes the text the same
@@ -219,7 +222,7 @@ export default defineConfig({
     // The frozen phone specs (PHONE=1 only), and the smoke spec, which always runs (see phoneOn above).
     { name: 'phone', use: phoneUse, testMatch: /phone/, testIgnore: [phoneSmoke, ship, product, testBuild], ...phoneGate },
     { name: 'phone-smoke', use: phoneUse, testMatch: phoneSmoke },
-    { name: 'visual-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, ...greyscaleText }, ...visualMatch },
+    { name: 'visual-desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, ...greyscaleText }, ...visualDesktopMatch },
     { name: 'visual-phone', use: { ...phoneUse, ...greyscaleText }, ...visualMatch, ...phoneGate },
     { name: 'a11y', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testMatch: /a11y\.spec/, testIgnore: [ship, product, testBuild] },
     ...engineProjects,

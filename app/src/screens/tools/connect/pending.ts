@@ -167,3 +167,19 @@ export function takeNeedsApp(slug: string): boolean {
   if (yes) needsAppFor = null
   return yes
 }
+
+// A sign-in again that the connect dialog has to start (a host to name, an app to register): the dialog opens at its
+// sign-in step for this slug, even for a tool that is connected. In memory, for this page load.
+let signInAgainFor: string | null = null
+
+/** Remembers that the dialog is opened for this slug to sign in again. */
+export function rememberSignInAgain(slug: string): void {
+  signInAgainFor = slug
+}
+
+/** Whether the dialog was opened for this slug to sign in again, once. */
+export function takeSignInAgain(slug: string): boolean {
+  const yes = signInAgainFor === slug
+  signInAgainFor = null
+  return yes
+}
