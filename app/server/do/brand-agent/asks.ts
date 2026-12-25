@@ -63,7 +63,7 @@ import { asksDeps } from './compose.ts'
 
 // ---------- numbers ----------
 
-/** The egress reads the action row this often while it waits. */
+/** The egress reads the action row this often while a person decides, and at most this far apart once it's going out. */
 export const WAIT_POLL_MS = 2_000
 /** The longest wait for a person's answer. */
 export const WAIT_MAX_MS = 120_000

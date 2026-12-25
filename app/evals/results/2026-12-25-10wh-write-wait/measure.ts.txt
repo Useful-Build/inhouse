@@ -1,0 +1,169 @@
+// The wait for a write's answer, before and after: main's actions.ts against this branch's, on the real route, outbox, claim,
+// dispatcher and D1. BrandAgent's alarm is a 20 ms delay and the tool a timer. A .txt so the test run, lint and typecheck
+// leave it alone. Run from app/: sh evals/results/2026-12-25-10wh-write-wait/run.sh
+import { env } from 'cloudflare:workers'
+import { expect, it } from 'vitest'
+import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
+import type { Admitted } from '../do/brand-agent/invocations.ts'
+import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { sendAction } from '../outbox/dispatch.ts'
+import { cardRow } from '../outbox/group/read.ts'
+import { drain, FIX, fixWorld, ME, port, rowsOf, stepHub } from '../outbox/group/test-support.ts'
+import { ADMIN, ASKER, HUB_FACTS, copiedConnection, fakeHub, fresh, notices, sendNow, tagArgs, world } from '../outbox/test-support.ts'
+import { callAction as after, type ActionsRouteDeps } from './actions.ts'
+import { FIX_STEPS_TOOL } from './fix-steps.ts'
+import { taintStore } from './taint.ts'
+import { callAction as before } from './zz-actions-main.ts'
+
+const real = env.DB
+const SIDES = { before, after, control: before } as const
+type Side = keyof typeof SIDES
+const notes = (mode: 'write' | 'ask'): ConnectionWriteTools => ({
+  accountId: 'mcp:notes', label: 'Notes desk', generation: 7, policyRev: 3, paused: false, live: true, trusted: true,
+  writeTools: [{ name: 'notes_write', mode, hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
+})
+const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+const sorted = (a: number[]) => [...a].sort((x, y) => x - y)
+const stat = (a: number[]) => `${sorted(a)[Math.floor(a.length / 2)]} (${Math.min(...a)}-${Math.max(...a)})`
+const print = (o: unknown) => console.log(`@@${JSON.stringify(o)}`)
+
+/** The D1 with `rttMs` before each statement, adding up the wait's own reads (cardRow, stepsOfOne) and the rows they read. */
+function metered(rttMs: number) {
+  const n = { reads: 0, rows: 0 }
+  const inner = new WeakMap<object, D1PreparedStatement>()
+  const wrap = (s: D1PreparedStatement, counted: boolean): D1PreparedStatement => {
+    const all = async () => {
+      if (rttMs > 0) await wait(rttMs)
+      const r = await s.all()
+      if (counted) { n.reads++; n.rows += r.meta.rows_read }
+      return r
+    }
+    const w = { bind: (...p: unknown[]) => wrap(s.bind(...p), counted), all, run: all, first: async (c?: string) => { const row = (await all()).results[0] as Record<string, unknown> | undefined; return row === undefined ? null : c === undefined ? row : row[c] } } as unknown as D1PreparedStatement
+    inner.set(w, s)
+    return w
+  }
+  const db = {
+    prepare: (q: string) => wrap(real.prepare(q), q.includes('AS card_state') || q.includes('AS unclear')),
+    batch: async (l: D1PreparedStatement[]) => { if (rttMs > 0) await wait(rttMs); return real.batch(l.map(s => inner.get(s)!)) },
+  } as unknown as D1Database
+  return { db, n }
+}
+
+function rig(owner: string, chatId: string, mode: 'write' | 'ask', now: () => number) {
+  const turnId = `t_h_${fresh('t')}`
+  const rpc = new FakeBrandAgentRpc()
+  rpc.admitActionAnswer = (): Admitted => ({ toolUseId: fresh('toolu'), turnId, runId: 'r_h', chatId, ownerId: owner, jobId: null, replay: false })
+  rpc.askWaitAnswer = { wait: true, untilMs: now() + 300_000 }
+  rpc.askTurnLiveAnswer = true
+  rpc.hubAccountsAnswer = [...HUB_FACTS]
+  rpc.writeToolsAnswer = [notes(mode)]
+  const grant: RunGrant = { turnId, runId: 'r_h', chatId, memberId: owner, sessionId: '00000000-0000-4000-8000-0000000000e2', model: 'm', sideModel: 's', expiresAtMs: now() + 3_600_000 }
+  return { rpc, grant }
+}
+
+/** One On write on the real clock. */
+async function one(side: Side, toolMs: number, rttMs = 0) {
+  const { rpc, grant } = rig(ADMIN, 'c_h', 'write', Date.now)
+  const m = metered(rttMs)
+  let sentAt = 0
+  const sends: Promise<unknown>[] = []
+  rpc.poke = async p => {
+    sends.push((async () => {
+      await wait(20)
+      const hub = fakeHub(real, () => 'ok')
+      await sendAction(p.id.slice('outbox-send:'.length), {
+        db: real, nowMs: Date.now(), hub: { async runAction(r) { const a = await hub.gateway.runAction(r); await wait(toolMs); return a.ok ? { ok: true, value: { ...a.value, result: 'Saved' } } : a } },
+        notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 60_000,
+      })
+      sentAt = Date.now()
+    })())
+  }
+  const deps: ActionsRouteDeps = { db: m.db, rpc, now: () => Date.now(), requestId: () => fresh('req'), log: () => {}, argGuard: taintStore(real, 'measure-key-measure-key-key'), sleep: wait }
+  const t0 = Date.now()
+  const r = await SIDES[side](grant, 'notes_notes_write', { text: fresh('n') }, deps)
+  const told = Date.now()
+  await Promise.all(sends)
+  return { total: told - t0, sent: sentAt - t0, idle: told - sentAt, reads: m.n.reads, answer: JSON.stringify({ ...r.structuredContent, approval_id: 0 }).replace(/approval_id: [^)]+/, '') }
+}
+
+it('real clock', { timeout: 900_000 }, async () => {
+  await world(real); await copiedConnection(real, 'mcp:notes')
+  await one('before', 0); await one('after', 0)
+  for (const [toolMs, rtt] of [[100, 0], [300, 0], [800, 0], [2_100, 0], [5_000, 0], [300, 100]] as const) {
+    const got: Record<Side, Awaited<ReturnType<typeof one>>[]> = { before: [], after: [], control: [] }
+    for (let i = 0; i < 5; i++) for (const side of ['before', 'after', 'control'] as const) got[side].push(await one(side, toolMs, rtt))
+    expect(new Set(Object.values(got).flat().map(r => r.answer)).size).toBe(1)
+    for (const side of ['before', 'after', 'control'] as const) {
+      const g = got[side]
+      print({ part: 'one', toolMs, d1RttMs: rtt, side, wholeCallMs: stat(g.map(r => r.total)), sentAtMs: stat(g.map(r => r.sent)), idleMs: stat(g.map(r => r.idle)), reads: stat(g.map(r => r.reads)) })
+    }
+  }
+})
+
+it('many writes', { timeout: 900_000 }, async () => {
+  await world(real); await copiedConnection(real, 'mcp:notes')
+  const row: Record<string, number[]> = { before: [], after: [] }
+  const three: Record<string, number[]> = { before: [], after: [] }
+  for (let i = 0; i < 5; i++) for (const side of ['before', 'after'] as const) {
+    // One day's volume cap is 100 switch calls a connection: past it a call is a card.
+    await real.prepare('DELETE FROM outbox_actions').run()
+    let t = Date.now()
+    for (let k = 0; k < 10; k++) await one(side, 300)
+    row[side]!.push(Date.now() - t)
+    t = Date.now()
+    await Promise.all([one(side, 300), one(side, 300), one(side, 300)])
+    three[side]!.push(Date.now() - t)
+  }
+  for (const side of ['before', 'after'] as const) print({ part: 'many', side, tenInARowMs: stat(row[side]!), threeAtOnceMs: stat(three[side]!) })
+})
+
+/** A wait on a clock only it moves: approved at `okAt` (null: On, no card; Infinity: never), its tool done `toolMs` later. */
+async function counted(side: Side, steps: number, okAt: number | null, toolMs: number) {
+  if (steps > 1) await fixWorld(real)
+  else await world(real)
+  await copiedConnection(real, 'mcp:notes')
+  const T0 = 1_800_000_000_000
+  let now = T0
+  let approved = okAt === null ? 0 : -1
+  let sentAt = -1
+  const owner = steps > 1 ? ASKER : ADMIN
+  const { rpc, grant } = rig(owner, steps > 1 ? FIX : 'c_h', okAt === null ? 'write' : 'ask', () => now)
+  const m = metered(0)
+  const deps: ActionsRouteDeps = {
+    db: m.db, rpc, now: () => now, requestId: () => fresh('req'), log: () => {}, argGuard: taintStore(real, 'measure-key-measure-key-key'),
+    sleep: async ms => {
+      now += ms
+      const id = (await real.prepare('SELECT id FROM outbox_actions WHERE group_id IS NULL OR group_id = id').first<string>('id'))!
+      if (approved < 0 && now - T0 >= okAt!) {
+        const card = (await cardRow(real, id))!
+        const who = steps > 1 ? ME : { memberId: ADMIN, role: 'admin' as const }
+        expect(await port(real, () => now).answer(who, id, { choice: 'approve', ifRev: card.rev, ...(steps > 1 ? { steps: (await rowsOf(real, id)).length } : {}) })).toHaveProperty('action')
+        approved = now - T0
+      }
+      if (approved >= 0 && sentAt < 0 && now - T0 >= approved + toolMs) {
+        if (steps > 1) await drain(real, id, stepHub(real, () => 'ok').gateway, () => now)
+        else await sendNow(real, id, now, { result: 'Saved' })
+        sentAt = approved + toolMs
+      }
+    },
+  }
+  const r = steps > 1
+    ? await SIDES[side](grant, FIX_STEPS_TOOL, { steps: Array.from({ length: steps }, (_, i) => ({ tool: 'shopify_order_tag_add', args: tagArgs(i + 1) })) }, deps)
+    : await SIDES[side](grant, 'notes_notes_write', { text: 'n' }, deps)
+  return { status: r.structuredContent?.status, lateMs: sentAt < 0 ? null : now - T0 - sentAt, waitedMs: now - T0, d1Queries: m.n.reads, d1Rows: m.n.rows }
+}
+
+it('counts', { timeout: 300_000 }, async () => {
+  for (const [what, steps, okAt] of [['on', 1, null], ['card OK at 10 s', 1, 10_000], ['fix of 2 steps, OK at 10 s', 2, 10_000], ['fix of 10 steps, OK at 10 s', 10, 10_000]] as const) {
+    for (const toolMs of [100, 1_000, 5_000, 30_000, 90_000]) {
+      const b = await counted('before', steps, okAt, toolMs); const a = await counted('after', steps, okAt, toolMs)
+      expect(a.status).toBe(b.status)
+      print({ part: 'counts', what, toolMs, before: b, after: a })
+    }
+  }
+  // The longest wait there is: the OK in the last read before two minutes, then a tool that never answers.
+  for (const [what, steps, okAt] of [['left waiting', 1, Infinity], ['fix of 10, left waiting', 10, Infinity], ['OK at 118 s, never answers', 1, 118_000]] as const) {
+    print({ part: 'counts', what, before: await counted('before', steps, okAt, Infinity), after: await counted('after', steps, okAt, Infinity) })
+  }
+})
