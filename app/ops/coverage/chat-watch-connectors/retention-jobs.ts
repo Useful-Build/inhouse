@@ -208,7 +208,10 @@ export const toolCallsSteps: RetentionJob = {
 // ---------- expired chat trash, including marks whose file row is gone ----------
 
 const FILES_ROUND = 50
-const CHAT_TRASH = "FROM library_marks m LEFT JOIN chat_files f ON f.id = m.file_id WHERE m.source = 'chat' AND m.deleted_at_ms < ?"
+// The `+` keeps `library_marks_deleted` (0951) out of these reads and the delete below: off it, a round of 50 ids walks
+// every expired mark instead of looking its own up by key (https://www.sqlite.org/optoverview.html, "disqualifying WHERE
+// clause terms using unary +").
+const CHAT_TRASH = "FROM library_marks m LEFT JOIN chat_files f ON f.id = m.file_id WHERE +m.source = 'chat' AND m.deleted_at_ms < ?"
 type ChatTrashRow = { id: string; r2_key: string | null; preview_key: string | null }
 
 export const chatFilesTrash: RetentionJob = {
@@ -234,7 +237,7 @@ export const chatFilesTrash: RetentionJob = {
       const markIds = trash.map(row => row.id)
       const rows = await deleted(ctx.db, [
         { store: 'chat_files', stmt: stmt(`DELETE FROM chat_files WHERE id IN (${marks(fileIds.length)})`, ...fileIds) },
-        { store: 'library_marks', stmt: stmt(`DELETE FROM library_marks WHERE source = 'chat' AND deleted_at_ms < ? AND file_id IN (${marks(markIds.length)})
+        { store: 'library_marks', stmt: stmt(`DELETE FROM library_marks WHERE +source = 'chat' AND deleted_at_ms < ? AND file_id IN (${marks(markIds.length)})
           AND NOT EXISTS (SELECT 1 FROM chat_files WHERE id = library_marks.file_id)`, c, ...markIds) },
       ])
       add(removed, { ...rows, 'files/': keys.length })

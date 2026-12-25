@@ -8,6 +8,7 @@ import { jobScenarios } from './scenarios/jobs.ts'
 import { questionScenarios } from './scenarios/questions.ts'
 import { LEAK_CHECK_SCENARIOS } from './scenarios/leak-check.ts'
 import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
+import { KEPT_FILES_SCENARIOS } from './scenarios/kept-files.ts'
 import { LEAK_FILE_SCENARIOS } from './scenarios/leak-file.ts'
 import { LIBRARY_SCENARIOS } from './scenarios/library.ts'
 import { TYPED_LINK_SCENARIOS } from './scenarios/typed-link.ts'
@@ -967,6 +968,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...LEAK_OPEN_SCENARIOS,
   ...TYPED_LINK_SCENARIOS,
   ...LEAK_FILE_SCENARIOS,
+  ...KEPT_FILES_SCENARIOS,
   ...LIBRARY_SCENARIOS,
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,

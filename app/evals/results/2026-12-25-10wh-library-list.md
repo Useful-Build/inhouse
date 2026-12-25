@@ -77,3 +77,17 @@ It is the bigger win for a person, but not a small change, so it isn't here:
 ## Conclusion
 
 Worth shipping for D1: a page costs the same at any size, and the answers don't change. A person will barely notice it by itself. B is what shortens their wait.
+
+## Follow-up, 2026-12-25: the trash purge
+
+A review found that 0951 changed a plan in the nightly trash purge (`ops/coverage/chat-watch-connectors/retention-jobs.ts`). Measured on the test D1, with 100, 1,000 and 5,000 expired marks and a round of 50 ids: not one statement but three had moved to `library_marks_deleted`, and read every expired mark. Rows read, before 0951 → with it → fixed:
+
+| Expired marks | The plan's read | The round's read | The round's mark delete |
+|---|---|---|---|
+| 100 | 91 → 200 → 91 | 100 → 100 → 100 | 200 → 200 → 200 |
+| 1,000 | 91 → 2,000 → 91 | 100 → 1,000 → 100 | 200 → 1,100 → 200 |
+| 5,000 | 91 → 10,000 → 91 | 100 → 5,000 → 100 | 200 → 5,100 → 200 |
+
+The rows deleted were always right. A unary `+` on `source` takes the index away from those statements, so each is back on its plan from before 0951. The plan's read then walks the marks by id until it has its 90 again, as it always did: with few marks expired among many, that reads more than the index would.
+
+The other readers of `library_marks` still look marks up by `file_id`. `byIds` and the copy's still-live check are now pinned to key lookups in `server/files/store.test.ts`, and the purge's rows in `retention.test.ts`.

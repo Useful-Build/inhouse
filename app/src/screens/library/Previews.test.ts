@@ -61,6 +61,7 @@ describe('an HTML preview', () => {
 })
 
 describe('a picture on a gallery card', () => {
+  beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} }))
   const photo = (small?: string) => ({
     id: 'p1', rev: 1, name: 'p1.jpg', type: 'JPG', kind: 'images', size: '6 MB', at: 0, from: 'You', src: '/api/library/p1/download', ...(small ? { small } : {}),
   }) as unknown as LibraryFile

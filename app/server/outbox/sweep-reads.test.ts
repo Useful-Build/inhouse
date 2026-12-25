@@ -3,8 +3,10 @@
 // still answers right, and only the rows read show it.
 import { env } from 'cloudflare:workers'
 import { beforeEach, expect, it } from 'vitest'
+import { ActionStateSchema } from '../../shared/contract/actions.ts'
 import { inAgent } from '../testing/brand-agent/core-harness.ts'
 import { asksOf } from '../testing/brand-agent/stop-kit.ts'
+import { FINAL_STATES } from './sql.ts'
 import { sweepOutbox } from './sweep.ts'
 import { world } from './test-support.ts'
 
@@ -71,3 +73,22 @@ it('a turn that ended finds its own actions, not everyone’s', () => inAgent(as
   expect(await reads(d => asksOf(h, d).turnEnded('t_7'))).toBeLessThan(FEW)
   expect(h.dueTasks().map(t => t.id)).toContain('action-deliver:ac_7')
 }))
+
+// The open states are spelled out twice, in the asks sweep's query and in its partial index. A state added to the contract
+// and not to both would be taken for a finished one: asked about every minute, and enough of them would fill the page.
+it('the asks sweep reports every final state and no open one', () => inAgent(async h => {
+  await db.batch(ActionStateSchema.options.map((state, i) =>
+    db.prepare("UPDATE outbox_actions SET state = ?, report = 'later' WHERE id = ?").bind(state, `ac_${i + 1}`)))
+  const last = await db.prepare('SELECT MAX(id) AS id FROM outbox_actions').first<string>('id')
+  h.sql.exec("INSERT INTO flags (key, value) VALUES ('asks_cursor_ms', 1), ('asks_cursor_id', ?)", last)
+  await asksOf(h, db).sweep()
+  const due = new Set(h.dueTasks().map(t => t.id))
+  expect(ActionStateSchema.options.filter((_, i) => due.has(`action-deliver:ac_${i + 1}`)).toSorted()).toEqual([...FINAL_STATES].toSorted())
+}))
+
+it('the index of unreported actions leaves out exactly the open states', async () => {
+  const sql = await db.prepare("SELECT sql FROM sqlite_master WHERE name = 'outbox_actions_unreported'").first<string>('sql')
+  const named = [...sql!.match(/state NOT IN \(([^)]*)\)/)![1]!.matchAll(/'(\w+)'/g)].map(m => m[1])
+  const final: readonly string[] = FINAL_STATES
+  expect(named.toSorted()).toEqual(ActionStateSchema.options.filter(s => !final.includes(s)).toSorted())
+})

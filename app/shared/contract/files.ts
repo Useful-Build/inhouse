@@ -7,6 +7,12 @@ import { PageRequestSchema, pageOf } from './paging.ts'
 
 /** Route 62, `GET /api/library?cursor&limit&deleted`: newest first, 50 a page; `deleted=1` lists the deleted files only, last deleted first. */
 export const LibraryQuerySchema = PageRequestSchema.extend({ deleted: z.enum(['0', '1']).optional() }).strict()
+/**
+ * Route 62: `none` in this header leaves the files' text (`text`, `textCut`) out of the list, for a client whose cards
+ * read their own through the download. A header, not a query: the query is strict, so a Worker from before this would
+ * answer 400 to a new parameter, while it ignores a header and sends the text. Without it the list carries the text.
+ */
+export const LIBRARY_TEXT_HEADER = 'x-inhouse-library-text'
 export const LibraryPageSchema = pageOf(LibraryFileSchema)
 export type LibraryPage = z.infer<typeof LibraryPageSchema>
 

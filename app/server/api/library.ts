@@ -3,7 +3,7 @@
 // is on the object: each id resolves to a listed file first (server/files/store.ts), and anything else answers 404,
 // never 403, so ids can't be probed; a batch with one such id changes nothing.
 import { FileIdSchema } from '../../shared/contract/chat-ids.ts'
-import { LIBRARY_FILE_NAME_HEADER, LIBRARY_SHA256_HEADER, LibraryFilesSchema, LibraryPageSchema, LibraryQuerySchema, LibraryWriteSchema } from '../../shared/contract/files.ts'
+import { LIBRARY_FILE_NAME_HEADER, LIBRARY_SHA256_HEADER, LIBRARY_TEXT_HEADER, LibraryFilesSchema, LibraryPageSchema, LibraryQuerySchema, LibraryWriteSchema } from '../../shared/contract/files.ts'
 import type { LibraryFiles, LibraryWrite } from '../../shared/contract/files.ts'
 import { decodeCursor, encodeCursor, readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
@@ -18,14 +18,14 @@ import { fileResponse } from '../files-io/range.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
 const SHA256 = /^[0-9a-f]{64}$/
-async function view(c: ApiCtx, rows: readonly LibraryRow[]): Promise<LibraryFiles['items']> {
+async function view(c: ApiCtx, rows: readonly LibraryRow[], text = true): Promise<LibraryFiles['items']> {
   const library = storesOf(c).library
   const viewer = viewerOf(c.principal)
   // A deleted file gets no preview: its bytes aren't read at all.
-  return Promise.all(rows.map(async r => libraryFile(r, viewer, r.deleted_at_ms === null ? await library.textPreview(r) : undefined, library.hasSmallPicture(r))))
+  return Promise.all(rows.map(async r => libraryFile(r, viewer, text && r.deleted_at_ms === null ? await library.textPreview(r) : undefined, library.hasSmallPicture(r))))
 }
 
-/** Row 62, `GET /api/library?cursor&limit&deleted`: a page of listed files, newest first (deleted ones: last deleted first). */
+/** Row 62, `GET /api/library?cursor&limit&deleted`: a page of listed files, newest first (deleted ones: last deleted first), without their text when `LIBRARY_TEXT_HEADER` says `none`. */
 export async function listLibrary(c: ApiCtx): Promise<Response> {
   const q = readQuery(c.request, LibraryQuerySchema)
   if ('error' in q) return q.error
@@ -36,7 +36,8 @@ export async function listLibrary(c: ApiCtx): Promise<Response> {
     before = { atMs: Number(m[1]), id: m[2] }
   }
   const { rows, last } = await storesOf(c).library.page({ deleted: q.ok.deleted === '1', limit: q.ok.limit, before })
-  return apiJson(LibraryPageSchema.parse({ items: await view(c, rows), nextCursor: last === null ? null : encodeCursor(`${last.atMs}.${last.id}`) }))
+  const text = c.request.headers.get(LIBRARY_TEXT_HEADER) !== 'none'
+  return apiJson(LibraryPageSchema.parse({ items: await view(c, rows, text), nextCursor: last === null ? null : encodeCursor(`${last.atMs}.${last.id}`) }))
 }
 
 /** Row 63, `POST /api/library/uploads` (the bytes, `X-File-Name`, optional `x-inhouse-sha256`): the file as kept, 201. */
