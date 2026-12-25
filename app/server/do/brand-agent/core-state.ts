@@ -694,11 +694,12 @@ export abstract class AgentCoreState extends AgentCoreStatics {
    * Cancel; never a `now` message), in the step that ends the turn (`ending`) or the job, before `advance` claims the next
    * message: that one would carry the stopped task on first. Not while another turn runs on the session or waits to take
    * the answer in, nor while a long job lives in the chat: it would carry on in a session it never saw, so its next step
-   * takes the answer in instead.
+   * takes the answer in instead. Nor once a turn from this checkpoint got past the call and then crashed: a checkpoint comes
+   * only at a turn's end, and the store holds what it did (the answer stays called off, should the call run again).
    */
   private dropAnswered(chatId: string, ending: string | null) {
     const answer = this.answeredCall(chatId)
-    if (answer?.person_stop !== 1 || this.jobs.liveJobOf(chatId) !== null) return
+    if (answer?.person_stop !== 1 || this.jobs.liveJobOf(chatId) !== null || this.gotPast(chatId)) return
     const asked = parkedTurnIdOf((JSON.parse(answer.resume_json!) as Resume).questionId)
     const others = this.count(`chat_id = ? AND turn_id NOT IN (?, ?) AND (state IN ${ACTIVE} OR (state = 'queued' AND resume_json IS NOT NULL))`,
       chatId, ending ?? '', asked)
@@ -706,6 +707,13 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     // The asking turn may not have let go yet: the checkpoint its `released` brings must not put that session back.
     this.sql.exec("UPDATE turns SET abandoned = 'answer_stopped' WHERE turn_id = ? AND state NOT IN ('ended', 'cancelled')", asked)
     this.freshSession(chatId)
+  }
+
+  /** A turn begun from the chat's checkpoint did something after the call it ends in: the call run again adds no part or step of its own. */
+  private gotPast(chatId: string): boolean {
+    return this.sql.exec(`SELECT 1 FROM turns t JOIN chat_state c ON c.chat_id = t.chat_id AND c.session_id = t.session_id
+      WHERE t.chat_id = ? AND t.query_ran = 1 AND t.parts_n + t.steps_n > 0
+        AND json_extract(t.start_json, '$.expect.mainEntries') = c.checkpoint_main_entries LIMIT 1`, chatId).toArray().length > 0
   }
 
   private freshSession(chatId: string) {

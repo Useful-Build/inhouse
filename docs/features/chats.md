@@ -22,11 +22,12 @@ Chat: ask a question
             time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
             whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. An
             answered question's task stopped before the agent took the answer in (Stop, or Cancel on its job; on the
-            answer's own turn, or on a later one that was to take it in after a crash) stays ended for the next message
+            answer's own turn, or on a later one that was to take it in after a crash, waiting for money included) stays ended for the next message
             too, one already queued or one typed later: that message gets its own answer, in a fresh session (the chat
-            keeps its messages, and the agent is told it was restarted and gets the saved notes again). A message sent
+            keeps its messages, and the agent is told it was restarted and gets the saved notes again). When a
+            turn had already worked on past the answer and then crashed, the session stays, so that work isn't lost. A message sent
             meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
-            nothing once its task is stopped or cancelled. A
+            nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
             card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
@@ -38,7 +39,7 @@ Chat: ask a question
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
             damaged session; a Stop on a turn that carries a task on; the message after a Stop on an answered question's
-            turn, or on a later one that was to take the answer in, and beside a long job; a shared card), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
+            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),

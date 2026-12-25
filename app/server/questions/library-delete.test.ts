@@ -9,7 +9,8 @@
 //     at its expiry;
 //  4. the person's Delete doesn't resume the turn, or the resumed call deletes other files than the card's;
 //  5. Delete, then Stop (or an interrupt, or a job's Cancel) before the call's delete: the call, or the chat's next
-//     message, deletes the files all the same; the same when a later turn had picked the call up.
+//     message, deletes the files all the same; the same when a later turn had picked the call up;
+//     or a Delete chosen after an earlier Stop of the task is refused.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
@@ -22,7 +23,8 @@ import type { ToolResult } from '../mcp/server/tool.ts'
 import { SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import { wireJobs } from '../testing/brand-agent/job-kit.ts'
-import { cp, maxTurns } from '../testing/brand-agent/stop-kit.ts'
+import { asked, asksOf, cp, liveTurn, maxTurns, results, stopped } from '../testing/brand-agent/stop-kit.ts'
+import { ASKER, world } from '../outbox/test-support.ts'
 import { questionWaits, waitingQuestionOf } from './agent.ts'
 import { questionOnDeferred } from './ask.ts'
 import { answerQuestion } from './flow.ts'
@@ -272,6 +274,18 @@ describe("the person's answer", () => {
   const byStep: Taking = async (h, chat, _owner, resumed) => { crash(h, resumed); await settle(); await h.tick(0); return liveIn(h, chat) }
   /** The person's next message did. */
   const byMessage: Taking = async (h, chat, owner, resumed) => { crash(h, resumed); await settle(); ok(await h.submit(chat, `key-took-${chat}`, { member: owner })); await settle(); return liveIn(h, chat) }
+  /** The person's next message was claimed, then put back to wait for money. */
+  const byWaiting: Taking = async (h, chat, owner, resumed) => {
+    crash(h, resumed)
+    await settle()
+    const free = h.usage.reserveAnswer
+    h.usage.reserveAnswer = { refused: 'budget_busy' }
+    const mine = ok(await h.submit(chat, `key-took-${chat}`, { member: owner }))
+    await settle()
+    h.usage.reserveAnswer = free
+    expect(h.turn(mine.turnId)).toMatchObject({ state: 'queued', start_json: null, claimed_at_ms: h.clock.now })
+    return mine.turnId
+  }
   /** `takes`: the later turn (null: none yet) that is to run the answered call. `end`: the person ends it, or its job. */
   const laterTurns: { at: string; job: boolean; takes: Taking; end: 'stop' | 'interrupt' | 'cancel' }[] = [
     { at: "Cancel during the job's next step, after a crash", job: true, takes: byStep, end: 'cancel' },
@@ -295,12 +309,14 @@ describe("the person's answer", () => {
     } },
     { at: 'Stop on the next message, after a crash', job: false, takes: byMessage, end: 'stop' },
     { at: 'an interrupt on the next message, after a crash', job: false, takes: byMessage, end: 'interrupt' },
+    { at: 'Stop on the next message as it waits for money, after a crash', job: false, takes: byWaiting, end: 'stop' },
+    { at: 'an interrupt on the next message as it waits for money, after a crash', job: false, takes: byWaiting, end: 'interrupt' },
   ]
   it.each(laterTurns)('Delete, then $at: neither that turn nor the next message deletes', ({ at: when, job, takes, end }) => inAgent(async h => {
     const [chat, owner] = [`c-del-later-${laterTurns.findIndex(l => l.at === when)}`, 'm_dmember10']
     const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job })
     const taking = await takes(h, chat, owner, resumed.turn_id)
-    if (taking !== null) expect((JSON.parse(h.turn(taking).start_json!) as { expect: unknown }).expect).toMatchObject({ mainEntries: 2 })
+    if (taking !== null && h.turn(taking).start_json !== null) expect((JSON.parse(h.turn(taking).start_json!) as { expect: unknown }).expect).toMatchObject({ mainEntries: 2 })
     if (end === 'cancel') h.core.cancelJob(resumed.job_id!, by)
     else expect(h.core[end](taking!, by)).toEqual({ ok: true })
     // The call of the turn that took it up, in flight or yet to come.
@@ -328,6 +344,82 @@ describe("the person's answer", () => {
     await h.tick(61_000)
     expect(h.turns().findLast(t => t.chat_id === chat)).toMatchObject({ job_id: resumed.job_id, state: 'live' })
     expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ answer: 'Delete' })
+  }))
+
+  /** The person presses Delete on the card `asking` left. */
+  const pressDelete = async (h: Harness, asking: string, owner: string) => {
+    expect(await answerQuestion(store, agentOf(h), { id: qid(asking), answer: { choice: 'Delete' }, viewer: { memberId: owner, role: 'member' }, at: at(h, owner) })).toMatchObject({ ok: { answer: 'Delete' } })
+    await settle()
+  }
+
+  it('a Delete chosen after an earlier Stop of the task deletes: "Change something" on a card that Stop left open, then a delete card', () => inAgent(async h => {
+    await world(db)
+    h.core.setOnDeferred(questionOnDeferred)
+    const { turnId, chat } = await liveTurn(h)
+    const card = await asked(h, turnId, chat)
+    await stopped(h, turnId, 2)
+    await asksOf(h).turnEnded(turnId)
+    h.clock.now += SEC
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', change_note = 'make it 12', change_note_by = ?, final_at_ms = ? WHERE id = ?").bind(ASKER, h.clock.now, card).run()
+    await asksOf(h).deliver(card)
+    await settle()
+    const redraft = results(h, chat)[0]!
+    expect(redraft.state).toBe('live')
+    const ids = [await upload(ASKER, 'after a change.csv', 'c,1\n')]
+    h.push(redraft.turn_id, ev.started(), { type: 'deferred', toolUseId: 'tu_delete', toolName: LIBRARY_DELETE_TOOL, input: { file_ids: ids } }, ev.checkpoint(3, 'u3', 2), ev.success(), ev.released(cp(3)))
+    await h.tick(SEC)
+    await pressDelete(h, redraft.turn_id, ASKER)
+    expect((await rerun(h, chat, ASKER, ids)).structuredContent).toMatchObject({ answer: 'Delete' })
+    expect(await live(ids)).toEqual([])
+  }))
+
+  it.each([{ how: 'Stop', end: 'stop' }, { how: 'an interrupt', end: 'interrupt' }] as const)('a Delete chosen after $how that landed as the turn asked deletes', ({ end }) => inAgent(async h => {
+    const [chat, owner] = [`c-del-asked-${end}`, 'm_dmember13']
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat(chat, owner)
+    const ids = [await upload(owner, `${chat}.csv`, 'a,1\n')]
+    const a = ok(await h.submit(chat, `key-${chat}`, { member: owner }))
+    await settle()
+    h.push(a.turnId, ev.started(), { type: 'deferred', toolUseId: 'tu_delete', toolName: LIBRARY_DELETE_TOOL, input: { file_ids: ids } })
+    expect(h.core[end](a.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+    h.push(a.turnId, ev.checkpoint(2, 'u2', 1), ev.released(cp(2)))
+    await h.tick(60 * SEC)
+    await pressDelete(h, a.turnId, owner)
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ answer: 'Delete' })
+    expect(await live(ids)).toEqual([])
+  }))
+
+  it.each([{ how: 'Stop', end: 'stop' }, { how: 'an interrupt', end: 'interrupt' }] as const)("Delete, then $how on the turn that asked, still ending with the answer's turn queued behind it: nothing is deleted", ({ end }) => inAgent(async h => {
+    const [chat, owner] = [`c-del-ending-${end}`, 'm_dmember14']
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat(chat, owner)
+    const ids = [await upload(owner, `${chat}.csv`, 'e,1\n')]
+    const a = ok(await h.submit(chat, `key-${chat}`, { member: owner }))
+    await settle()
+    h.push(a.turnId, ev.started(), { type: 'deferred', toolUseId: 'tu_delete', toolName: LIBRARY_DELETE_TOOL, input: { file_ids: ids } }, ev.checkpoint(2, 'u2', 1))
+    await h.tick(SEC)
+    await pressDelete(h, a.turnId, owner)
+    expect(h.turns().filter(t => t.chat_id === chat)).toMatchObject([{ state: 'live' }, { client_key: `resume_${qid(a.turnId)}`, state: 'queued' }])
+    expect(h.core[end](a.turnId, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+    h.push(a.turnId, ev.released(cp(2)))
+    await settle()
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    expect(await live(ids)).toEqual(ids)
+  }))
+
+  it('Delete, then a Pause that ends the long job: after Resume the next message deletes nothing', () => inAgent(async h => {
+    const [chat, owner] = ['c-del-pause', 'm_dmember15']
+    const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job: true })
+    await h.core.pause(by)
+    h.push(resumed.turn_id, ev.released(null, false))
+    await settle()
+    await h.core.resume(by)
+    const next = ok(await h.submit(chat, 'key-after-pause', { member: owner }))
+    await settle()
+    expect(h.turn(next.turnId).state).toBe('live')
+    expect(h.turn(resumed.turn_id).person_stop).toBe(0)
+    expect((await rerun(h, chat, owner, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    expect(await live(ids)).toEqual(ids)
   }))
 
   it('a message sent while the turn of a Delete starts is no Stop: the call it takes up deletes the files', () => inAgent(async h => {

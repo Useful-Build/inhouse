@@ -519,7 +519,7 @@ export interface BrandAgentRpc {
   askNoted(turnId: string, actionId: string): Promise<void>
   /** A routine the agent made or changed in this turn: its `routine` part, while the turn is open. */
   routineNoted(turnId: string, card: RoutineCard): Promise<void>
-  /** Whether the answer to this question of the turn's chat may still act: false once the person stopped the turn that carries it on. */
+  /** Whether the answer to this question of the turn's chat may still act: false once the person stopped the turn that takes it in, or its job was cancelled. */
   answerStands(turnId: string, questionId: string): Promise<boolean>
   /**
    * A file the server saved for this turn (a connected tool's picture or video): confirmed and shown as the runner's

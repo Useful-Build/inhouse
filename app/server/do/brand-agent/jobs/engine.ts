@@ -284,9 +284,16 @@ export class JobEngine {
     const task = taskOf(this.h.sql, t)
     for (const u of task) this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', u.turn_id)
     // The turn was taking in an earlier answer (its own turn crashed, say): that answer is called off with it. Not when the
-    // answer is a living job's and the turn isn't: the job carries on. Nor for a waiting message taken back.
+    // answer is a living job's and the turn isn't: the job carries on. Nor for a waiting message taken back, one never
+    // claimed: one put back in the queue after its claim (for the budget, a drain, a lost placement) was taking it in.
     const answer = this.h.answeredCall(t.chat_id)
-    if (answer !== null && isFinal(answer) && (answer.job_id !== null && !this.endedJob(answer.job_id) ? t.job_id === answer.job_id : t.state !== 'queued')) this.callOffAnswer(answer)
+    if (answer !== null && isFinal(answer)) {
+      const itsJobLives = answer.job_id !== null && !this.endedJob(answer.job_id)
+      if (itsJobLives ? t.job_id === answer.job_id : t.state !== 'queued' || t.claimed_at_ms !== null) this.callOffAnswer(answer)
+    } else if (answer !== null && taskOf(this.h.sql, answer).some(u => u.turn_id === t.turn_id)) {
+      // The turn that asked is still ending, its answer's turn queued behind it: the Stop came after the answer.
+      this.callOffAnswer(answer)
+    }
     // A job of the task may have been cancelled before this Stop: its turns are of the task all the same.
     const ended = [...task, ...task.flatMap(u => (u.job_id === null ? [] : this.turnsOf(u.job_id)))]
     this.callOff(t.chat_id, "state = 'queued'", ended)
@@ -307,7 +314,7 @@ export class JobEngine {
     }
   }
 
-  /** The person ended the task an answer belongs to after its own turn was over: marked as if they had stopped that turn. */
+  /** The person ended the task an answer belongs to from another of its turns: marked as if they had stopped the answer's own. */
   private callOffAnswer(answer: TurnRow): void {
     this.h.sql.exec('UPDATE turns SET person_stop = 1 WHERE turn_id = ?', answer.turn_id)
   }

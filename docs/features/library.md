@@ -271,7 +271,8 @@ Library: the agent deletes Library files, on the person's Delete
             (the audit line and Activity say they did it; the Library's restore brings a file back). A file someone
             deleted, restored or replaced after the card was made stops the whole delete, and the agent is told to look
             again. A Stop after Delete, or Cancel on the long job that asked, wins until the delete itself is being
-            written, also when a later turn had picked the call up after a crash or a message: the files stay, and the chat's next message doesn't bring the delete back. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
+            written, also when a later turn had picked the call up after a crash or a message: the files stay, and the chat's next message doesn't bring the delete back (nor after a Pause that ended the long job).
+            Delete chosen after an earlier Stop of the task goes ahead. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
             chose to delete these files. Your Inhouse agent says in this task if it worked." (the answer alone doesn't
             prove the delete) or "You kept these files." ("this file" for one). Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
             call names, and a call run again after its delete all delete nothing more. Never in a routine's run (said
@@ -283,7 +284,7 @@ Library: the agent deletes Library files, on the person's Delete
             another person's answer, other files, all or none on a changed file, the exact bulk delete with its audit
             and Activity lines, a second run, restore, a paused `library_get` copy, and a property over the answers),
             server/questions/library-delete.test.ts (the card the deferred call makes, who may answer it and with
-            what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
+            what, the resume, a Stop, an interrupt or a Cancel after Delete, on its own turn or a later one, a Pause, and a Delete chosen after an earlier Stop), server/migrations/0916.test.ts, runner/test/guards/defer.test.ts (the call is deferred
             only on its own, from the main agent), src/screens/approvals/LibraryDeleteBody.test.ts (the card,
             and its folded step naming each file), src/screens/approvals/question-words.test.ts (the outcome's words),
             src/agent/mock.library-delete.test.ts (demo), server/freeze/tools.test.ts and prompts.test.ts (the tool's

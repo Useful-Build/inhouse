@@ -521,6 +521,104 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     startsFresh(h, turnId, await send(h, chat))
   }))
 
+  /** The same, after it took the answer in and worked: only a turn's end sends a checkpoint, so the chat's still names the call. */
+  const worked = [ev.started(), init, ev.tool('Bash'), ev.text('half way')]
+  const sessionOf = (h: Harness, chat: string) => h.sql.exec('SELECT session FROM chat_state WHERE chat_id = ?', chat).one().session
+  /** The next message carries on the session that holds the work; the answer itself stays called off. */
+  const carriesOn = async (h: Harness, asking: string, chat: string) => {
+    const next = await send(h, chat)
+    expect(startOf(h, next)).toMatchObject({ sessionId: h.turn(asking).session_id, expect: { mainEntries: 2 } })
+    expect(h.core.answerStands(next, `q_${asking.slice(2)}`)).toBe(false)
+  }
+  /** A long job's step asked, and the answer's turn is live. */
+  async function jobAnswered(h: Harness) {
+    wireJobs(h)
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...maxTurns(1))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    h.push(step, ...asksLast, ev.released(cp(2)))
+    await settle()
+    return { chat, step, resumed: await answer(h, step, chat), jobId: jobsOf(h)[0]!.job_id }
+  }
+
+  it("Cancel in the last seconds of an answer's turn that worked on and lost its container keeps the session", () => inAgent(async h => {
+    const { chat, step, resumed, jobId } = await jobAnswered(h)
+    h.push(resumed, ...worked)
+    h.pool.runnerTurns.set('runner-0', [resumed])
+    h.core.containerExited('runner-0', 1, true)
+    expect(h.turn(resumed)).toMatchObject({ state: 'ending', failure: 'session_crashed' })
+    h.core.cancelJob(jobId, by)
+    await h.tick(61_000)
+    await carriesOn(h, step, chat)
+  }))
+
+  it("Cancel as the job's next step starts, after an answer's turn that worked on and crashed, keeps the session", () => inAgent(async h => {
+    const { chat, step, resumed, jobId } = await jobAnswered(h)
+    h.push(resumed, ...worked, ev.failed('session_crashed'), ev.released(null))
+    await settle()
+    await h.tick(0)
+    const retry = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    h.core.cancelJob(jobId, by)
+    h.push(retry, ev.released(null, false))
+    await settle()
+    await carriesOn(h, step, chat)
+  }))
+
+  it("Stop on the message after an answer's turn that worked on and crashed keeps the session", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast, ev.released(cp(2)))
+    await settle()
+    h.push(await answer(h, turnId, chat), ...worked, ev.failed('session_crashed'), ev.released(null))
+    await settle()
+    const mine = await send(h, chat)
+    expect(h.core.stop(mine, by)).toEqual({ ok: true })
+    h.push(mine, ev.released(null, false))
+    await settle()
+    await carriesOn(h, turnId, chat)
+  }))
+
+  it('Cancel while a message works on past the answer keeps the session when that message then crashes', () => inAgent(async h => {
+    const { chat, step, resumed, jobId } = await jobAnswered(h)
+    const mine = await h.submit(chat, 'key-works-past', { member: by.memberId, priority: 'now' })
+    if ('refused' in mine) throw new Error(`submit refused: ${JSON.stringify(mine)}`)
+    h.push(resumed, ev.failed('interrupted'), ev.released(null, false))
+    await settle()
+    h.push(mine.turnId, ...worked)
+    h.core.cancelJob(jobId, by)
+    h.push(mine.turnId, ev.failed('session_crashed'), ev.released(null))
+    await settle()
+    expect(h.turn(mine.turnId)).toMatchObject({ person_stop: 0, recovered: 1 })
+    await carriesOn(h, step, chat)
+  }))
+
+  it("a Stop on an answer's turn that had worked on, ending with no checkpoint, leaves the session damaged as ever", () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast, ev.released(cp(2)))
+    await settle()
+    const resumed = await answer(h, turnId, chat)
+    h.push(resumed, ...worked)
+    expect(h.core.stop(resumed, by)).toEqual({ ok: true })
+    h.push(resumed, ev.released(null))
+    await settle()
+    expect(sessionOf(h, chat)).toBe('damaged')
+  }))
+
+  it('a message that fails by itself with no checkpoint, after its job was cancelled, leaves the session damaged as ever', () => inAgent(async h => {
+    const job = await jobAnswered(h)
+    const mine = await h.submit(job.chat, 'key-fails-itself', { member: by.memberId, priority: 'now' })
+    if ('refused' in mine) throw new Error(`submit refused: ${JSON.stringify(mine)}`)
+    h.push(job.resumed, ev.failed('interrupted'), ev.released(null, false))
+    await settle()
+    h.push(mine.turnId, ev.started(), init)
+    h.core.cancelJob(job.jobId, by)
+    h.push(mine.turnId, ev.failed('sdk_error'), ev.released(null))
+    await settle()
+    expect(h.turn(mine.turnId)).toMatchObject({ person_stop: 0, failure: 'sdk_error' })
+    expect(sessionOf(h, job.chat)).toBe('damaged')
+  }))
+
   it('a waiting message taken back leaves the answer to the turn that takes it in', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     h.push(turnId, ...asksLast, ev.released(cp(2)))
