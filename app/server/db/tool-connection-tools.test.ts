@@ -305,7 +305,9 @@ describe('one batch per connection (failure 3)', () => {
     await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
     const since = await lastLineId(db)
     const changed = [conn(s, [tool(s, 'a', { mode: 'read', defHash: H2, hidden: 'changed' })], { state: 'live', policyRev: 2 })]
-    await expect(sync(changed, T + 1, { extend: () => [{ sql: 'INSERT INTO no_such_table VALUES (1)', params: [] }] })).rejects.toThrow()
+    // A second tool under the first one's hub name breaks the table's unique index, late in the batch.
+    const broken = [{ ...changed[0]!, tools: [...changed[0]!.tools, tool(s, 'b', { hubName: `${s}_a` })] }]
+    await expect(sync(broken, T + 1)).rejects.toThrow('D1 failed')
     expect(await toolRows(id)).toMatchObject([{ def_hash: H1, hidden: null }])
     expect(await lines(since, id)).toEqual([])
     expect(await notices()).toEqual([])
