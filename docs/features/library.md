@@ -31,7 +31,11 @@ Library: gallery cards
             written), CSV a table (header and first rows) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
-            (keys, strings, numbers) and laid out, text and code as written, a picture filling the tile (a drawing, SVG
+            (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:
+            a Markdown, CSV, JSON or text card reads its file's first 16 KB from the download once it is within a screen of the view,
+            six at a time, kept for the visit; until then it's a blank sheet of the same size, a card scrolled away before its
+            text came gives its place up, and one that can't be read shows its type's icon and is tried again the next time
+            it comes near), a picture filling the tile (a drawing, SVG
             or chart sits whole on a white card), audio and video their poster or waveform, a PDF the app drew its
             first page, an HTML page its own miniature (the viewer's frame at 1280px wide with its script only, no downloads, tabs or forms, scaled down,
             `inert`, aria-hidden and out of the pointer's reach, loaded once the card is within a screen of the view and asked
@@ -54,11 +58,14 @@ Library: gallery cards
             that loads in time keeps its miniature, and one that errors shows the icon),
             src/screens/library/RenderedFace.test.ts (the card's picture source is a data:image/png URL; a list read
             again keeps the card's one fetch),
+            src/screens/library/TextCard.test.ts (which cards read their text, how many at once, a card scrolled away, a
+            list read again, a failed read), server/api/library.test.ts (the list without text reads no file; a card's
+            read is the text the list sent), e2e/real/library-text-card.spec.ts (a saved note's card after a reload),
             src/screens/library/in-turn.test.ts (two at a time, a card that left gives its place up, two stalled
             previews give theirs back at the deadline), e2e/real/library-pdf-card.spec.ts (a real PDF's card shows its
             first page with no CSP violation)
-  Gaps:     a stalled read is left running after its deadline (the queue stops waiting for it; the fetch isn't
-            cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
+  Gaps:     a PDF's, deck's or workbook's stalled read is left running after its deadline (the queue stops waiting for it; the fetch
+            isn't cancelled until the card leaves); the deck and workbook previews read real bytes, which the demo's Library doesn't keep (its PDFs and
             sheets are drawn from their `doc` and `table` data), so no spec draws a deck or workbook yet; the keyboard focus ring on a
             tile has no assertion of its own (the visual baselines show it only if a run focuses a card); Word text
             isn't extracted (the fallback sheet)

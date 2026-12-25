@@ -14,7 +14,7 @@
 //     without its sandboxing CSP, `nosniff`, `frame-ancestors 'self'` or same-origin only, or loses them in the API's wrap.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/principal.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, lastLineId, linesSince, personPrincipal } from '../db/test-support.ts'
@@ -26,6 +26,8 @@ import { withSecurityHeaders } from '../../shared/security-headers.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
 import { HTML_PREVIEW_STAMP, HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { deleteLibraryFiles, downloadLibraryFile, listLibrary, previewLibraryFile, restoreLibraryFiles, uploadLibraryFile } from './library.ts'
+import { LIBRARY_TEXT_HEADER } from '../../shared/contract/files.ts'
+import { readTextHead } from '../../src/screens/library/text-head.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const db = env.DB
@@ -557,6 +559,62 @@ describe('the text preview of a long file (S-17)', () => {
     const pdf = await previewOf(`${uniq()}.pdf`, '%PDF-1.7\n'.padEnd(LIMIT + 500, 'x'), 'application/pdf')
     expect(pdf.text).toBeUndefined()
     expect(pdf.textCut).toBeUndefined()
+  })
+})
+
+describe('the list without its text, for a client whose cards read their own', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+  /** The first page as this viewer reads it, and the R2 reads it cost. */
+  const page = async (headers: Record<string, string>) => {
+    let gets = 0
+    const bucket = new Proxy(env.FILES, { get(t, k) {
+      if (k === 'get') return (...a: Parameters<R2Bucket['get']>) => { gets++; return t.get(...a) }
+      const v: unknown = Reflect.get(t, k)
+      return typeof v === 'function' ? v.bind(t) : v
+    } })
+    const { c } = ctx({ ...stores, library: libraryStore({ db, bucket }) }, personPrincipal(A, 'member'), { method: 'GET', path: '/api/library?limit=100' })
+    const res = await listLibrary({ ...c, request: new Request(c.request, { headers }) })
+    expect(res.status).toBe(200)
+    return { items: ((await res.json()) as { items: LibraryFile[] }).items, gets }
+  }
+  /** What the client's card reads of a file, through the real download as this person. */
+  const cardReads = async (p: Principal, id: string) => {
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const { c } = ctx(stores, p, { method: 'GET', path: url, params: { id } })
+      return downloadLibraryFile({ ...c, request: new Request(`https://brand.example.test${url}`, { headers: init.headers }) })
+    })
+    return readTextHead(`/api/library/${id}/download`, new AbortController().signal)
+  }
+
+  it('reads no file from R2 and is the same list but for the text; without the header the text is there', async () => {
+    const chat = await newChat(A)
+    for (const [name, type] of [['a.csv', 'text/csv'], ['b.md', 'text/markdown'], ['c.txt', 'text/plain'], ['d.json', 'application/json'], ['e.pdf', 'application/pdf']] as const) await output(chat, name, `body of ${name}`, type)
+    const [full, short] = [await page({}), await page({ [LIBRARY_TEXT_HEADER]: 'none' })]
+    const withText = full.items.filter(f => f.text !== undefined).length
+    expect(withText).toBeGreaterThanOrEqual(4)
+    expect(full.gets).toBe(withText)
+    expect(short.gets).toBe(0)
+    expect(short.items).toEqual(full.items.map(({ text: _, textCut: __, ...f }) => f))
+  })
+
+  it("a card's own read is the text and the cut the list sent, at the limit, past it and inside a character", async () => {
+    const chat = await newChat(A)
+    const LIMIT = 16 * 1024
+    const bodies = ['', 'a', '\ufeffsku,qty\n', 'a'.repeat(LIMIT), 'a'.repeat(LIMIT + 1),
+      ...[1, 2, 3].flatMap(back => ['é', '€', '😀'].map(ch => `${'a'.repeat(LIMIT - back)}${ch} and more`))]
+    const ids: string[] = []
+    for (const [i, body] of bodies.entries()) ids.push(await output(chat, `h${i}.txt`, body, 'text/plain'))
+    const listed = new Map((await listAll(personPrincipal(A, 'member'))).map(f => [f.id, f]))
+    for (const [i, id] of ids.entries()) {
+      const f = listed.get(id)!
+      expect(await cardReads(personPrincipal(C, 'member'), id), `body ${i}`).toEqual({ text: f.text, cut: f.textCut === true })
+    }
+  })
+
+  it("a deleted file's card gets nothing: the download's own rule answers", async () => {
+    const id = await output(await newChat(A), 'gone.md', 'the secret plan', 'text/markdown')
+    expect((await del(personPrincipal(A, 'member'), [{ id, ifRev: 1 }])).status).toBe(200)
+    await expect(cardReads(personPrincipal(A, 'member'), id)).rejects.toThrow('answered 404')
   })
 })
 
