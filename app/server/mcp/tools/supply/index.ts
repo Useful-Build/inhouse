@@ -16,7 +16,6 @@ import { nameFlags, nameShown } from '../../../people/fold.ts'
 import { brandZone } from '../../../today/result.ts'
 import { openRules } from '../../../today/rules-store.ts'
 import type { PinnedRule } from '../../../today/rules.ts'
-import { recordActivity } from '../../../activity/store.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { InhouseToolName, ToolHandler } from '../../server/tool.ts'
 
@@ -145,7 +144,9 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const products = found.slice(from, from + (a.limit ?? (a.skus === undefined ? 50 : GET_MAX))).map(({ v }) => rowOf(read.today, v, rules))
       const next = from + products.length
       const more = products.length > 0 && next < found.length
-      const notFound = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
+      const unmatched = (a.skus ?? []).filter(s => !found.some(({ v }) => same(v.sku, s)))
+      const notFound = unmatched.filter(s => !read.variants.some(v => same(v.sku, s)))
+      const notFromSupplier = read.variants.filter(v => unmatched.some(s => same(v.sku, s))).map(v => ({ sku: v.sku, supplier: v.supply.supplier }))
       // The newest read may be days old: the store check was off, paused or refused since.
       const age = Math.max(0, daysBetween(read.today, checkDay(tz, scope.nowMs)))
       const text = (age === 0 ? '' : `This stock is ${age} ${age === 1 ? 'day' : 'days'} old: what sold or came in since isn't in it, and every date counts from ${read.today}. Say so when you give the plan. `)
@@ -153,12 +154,13 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         + (products.some(p => 'pace_may_be_low' in p) ? " A product with pace_may_be_low went a day or more without a sale, as when it's sold out or not on sale yet, so it may sell faster than the plan says: tell the person, and agree with them how many before you order it." : '')
         + (more ? ` There are ${found.length - next} more: read on with \`skip\` ${next}.` : '')
         + (notFound.length === 0 ? '' : ` No product sold in that time with these SKUs: ${notFound.join(', ')}.`)
+        + (notFromSupplier.length === 0 ? '' : ` These SKUs sold in that time but aren't known to come from ${a.supplier}: ${[...new Set(notFromSupplier.map(v => v.sku))].join(', ')}. \`not_from_supplier\` has the supplier of each, null when it isn't known.`)
         + (read.orders.some(o => o.lines.some(l => l.cameIn === null)) ? ' An open order line with no came_in can\'t be counted, since it overlaps another order of the product, was made on a later day than its stock was read or has no newer read: the person says when it came in, and you close it.' : '')
       const orders = read.orders.map(o => ({
         order: orderName(o.number), supplier: o.supplier, expected_on: o.expectedOn, lines: o.lines.map(l => ({ variant_id: l.variantId, quantity: l.quantity, ...(l.cameIn === null ? {} : { came_in: l.cameIn }) })),
       }))
       const people = await peopleOf(deps.db, products.flatMap(p => p.saved_by.map(s => s.by)))
-      return answer(text, { as_of: read.today, total: found.length, products, people, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }) })
+      return answer(text, { as_of: read.today, total: found.length, products, people, ...(more ? { next_skip: next } : {}), ...(orders.length === 0 ? {} : { open_orders: orders }), ...(notFound.length === 0 ? {} : { not_found: notFound }), ...(notFromSupplier.length === 0 ? {} : { not_from_supplier: notFromSupplier }) })
     },
   }),
   supply_save: tool({
@@ -193,7 +195,6 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('forbidden', "Not closed: only a person can say what became of an order, so a routine can't close one.")
       const number = Number(a.order.slice('PO-'.length))
       if (!(await closeOrder(deps.db, number, a.why, scope))) return refusal('not_found', `Nothing was changed: ${a.order} isn't an open order. supply_get lists the open ones.`)
-      await deps.db.batch([recordActivity(deps.db, { template: 'purchase_order_closed', kind: 'change', fields: { number }, actorId: scope.memberId, atMs: scope.nowMs }, { source: 'supply', key: a.order })])
       return answer(`${a.order} is closed. Its units no longer count as on their way, and the next store check works out what to order without them.`, { order: a.order, why: a.why })
     },
   }),
