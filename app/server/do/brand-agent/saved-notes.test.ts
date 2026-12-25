@@ -103,6 +103,26 @@ describe('the saved notes on a turn', () => {
     }, { savedNotes: async () => { if (fails) throw new Error('D1 down'); return facts('Orders ship on Tuesdays.') } })
   })
 
+  it("come again, with the restart line, in the session after a Stop on an answered question's turn", async () => {
+    await inAgent(async h => {
+      const chat = 'c-notes-answered'
+      await d1Chat(chat, MEMBER)
+      const a = await send(h, 'key-asked01', chat)
+      h.push(a.turnId, ev.started(), ev.deferred(), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+      await settle()
+      const answer = ok(await h.core.resumeDeferred(chat, 'allow', `q_${a.turnId.slice(2)}`))
+      await settle()
+      expect(h.core.stop(answer.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+      h.push(answer.turnId, ev.released(null, false))
+      await settle()
+      const b = await send(h, 'key-asked02', chat)
+      expect(b.prompt).toContain(said(facts('Orders ship on Tuesdays.')))
+      expect(b.prompt).toContain(restartLine(chat, false))
+      await answered(h, b.turnId)
+      expect((await send(h, 'key-asked03', chat)).prompt).not.toContain('saved notes')
+    }, { savedNotes: async () => facts('Orders ship on Tuesdays.') })
+  })
+
   it('are left out and logged when the read fails, and the turn starts', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     await inAgent(async h => {

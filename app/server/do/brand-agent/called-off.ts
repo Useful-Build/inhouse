@@ -63,7 +63,8 @@ export function taskOf(sql: SqlStorage, t: TaskTurn): TaskTurn[] {
   return [...task.values()]
 }
 
-const jobOff = (sql: SqlStorage, jobId: string | null): boolean =>
+/** The job was cancelled (a Pause cancels it too). */
+export const jobOff = (sql: SqlStorage, jobId: string | null): boolean =>
   jobId !== null && sql.exec("SELECT 1 FROM jobs WHERE job_id = ? AND outcome = 'cancelled'", jobId).toArray().length > 0
 
 /** The person ended this turn's task: they stopped the turn, its job was cancelled, or every turn it carries on is off. */

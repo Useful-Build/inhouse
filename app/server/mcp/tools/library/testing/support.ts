@@ -18,7 +18,7 @@ export const OTHER = 'm_libt_other'
 export const SYSTEM = 'm_system'
 let n = 0
 export const uniq = () => `${++n}${Math.random().toString(36).slice(2, 8)}`
-export const deps: ToolDeps = { db, bucket }
+export const deps: ToolDeps = { db, bucket, answerStands: async () => true }
 
 /** The three people every test file here acts as; a file calls it in its `beforeAll`. */
 export async function seedMembers() {
@@ -86,6 +86,6 @@ export function gatedBucket(o: { deleteThrows?: boolean } = {}) {
   const b = new Proxy(bucket, {
     get: (t, p) => (p === 'put' ? put : p === 'delete' && o.deleteThrows ? del : typeof Reflect.get(t, p) === 'function' ? (Reflect.get(t, p) as (...a: unknown[]) => unknown).bind(t) : Reflect.get(t, p)),
   })
-  return { deps: { db, bucket: b } as ToolDeps, entered, release, keys }
+  return { deps: { ...deps, bucket: b } as ToolDeps, entered, release, keys }
 }
 export const errorOf = (r: ToolResult) => r.structuredContent?.error

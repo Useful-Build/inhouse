@@ -20,7 +20,15 @@ Chat: ask a question
             never the rest of the task, and a Stop on that turn ends it and what's queued behind it. When that turn can't
             start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
             time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
-            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. A
+            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. An
+            answered question's task stopped before the agent took the answer in (Stop, or Cancel on its job, also when the turn
+            of that job's settled change had asked; on the answer's own turn, or on a later one that was to take it in after a
+            crash, a settled change's turn or one waiting for money included) stays ended for the next message
+            too, one already queued or one typed later: that message gets its own answer, in a fresh session (the chat
+            keeps its messages, and the agent is told it was restarted and gets the saved notes again). When a
+            turn had already worked on past the answer and then crashed, the session stays, so that work isn't lost. A message sent
+            meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
+            nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
             card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
@@ -31,11 +39,17 @@ Chat: ask a question
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and history.test.ts (the words of each
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
-            damaged session; a Stop on a turn that carries a task on; a shared card), asks-owed.test.ts beside it (what the
+            damaged session; a Stop on a turn that carries a task on; the message after a Stop on an answered question's
+            turn, or on a later one that was to take the answer in, after one that worked past it and crashed, and beside a long job; a shared card), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
+            server/questions/library-delete.test.ts (Delete on a card, then Stop),
             src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
-  Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept
+  Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept; a Stop on the
+            answer to a side question while a long job works in the task keeps the job's session, so the job's next step
+            takes that answer in first (a Delete among them still deletes nothing); the same for a message that was
+            already running when the job was cancelled, and for the next message after a Stop on a settled change's turn that
+            still waits behind the answer to its long job's question
 
 Chat: its title in the top bar
   Path:     Today or New Task -> ask a question -> the chat's top bar
