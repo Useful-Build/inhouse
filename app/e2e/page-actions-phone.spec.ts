@@ -1,16 +1,11 @@
 // Page actions on a phone (390 px, PR 6): the Usage breakdown stacks so nothing is cut off, and small controls get a 44px hit area.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
+import { noSidewaysScroll } from './support/checks.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always', animateMark: true } })
   await page.goto('/?demo' + hash)
-}
-
-async function noSidewaysScroll(page: Page) {
-  // Polled: right after a resize or a navigation the layout may not have settled yet. A real overflow still fails.
-  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
-    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
 }
 
 /**

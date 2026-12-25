@@ -18,7 +18,6 @@
 // Route 165 (the sign-in's start) is M4-X's and still answers `not built` on main: the sign-in tests answer it at the browser with the
 // fixture login server's address, so the screen's own behavior is proven now; M4-X's spec proves the real round trip. A built
 // connector's real run is M4-J's: only its card is shown here (its choice is component-tested).
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { CONNECT_REASON_TEXT } from '../../shared/connect-reasons.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
@@ -26,6 +25,7 @@ import { actor, call } from '../api/kit.ts'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 600
 const main = (page: Page) => page.getByRole('main')
@@ -39,22 +39,6 @@ const HELPDESK = `https://${HOSTS.helpdesk}/mcp`
 const HELPDESK_KEY = 'test-only-helpdesk-key-8a2c'
 const unique = () => `E2e ${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`
 const slugOf = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
-
-/** axe on the page as it is, then in dark; a named screenshot of each for the run's artifacts. */
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    // Radix and the toasts animate in; axe reads colours mid-animation as low contrast (as a11y.spec.ts waits).
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`), fullPage: true })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who: Who, hash: string) {
   await signInAs(context, who)

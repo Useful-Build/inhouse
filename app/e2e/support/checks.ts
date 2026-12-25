@@ -1,0 +1,51 @@
+// The page checks several specs make at the same moments: axe, no sideways scroll and a named screenshot of the run.
+import AxeBuilder from '@axe-core/playwright'
+import type { Locator, Page } from '@playwright/test'
+import { expect, fxFor, test, type Theme } from './fx.js'
+import { settleAnimations } from './settle-animations.js'
+
+async function axeClean(page: Page, name: string) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
+}
+const pageFits = (page: Page, name: string) =>
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), { message: `${name} scrolls sideways` }).toBe(true)
+
+/** The demo on a controllable page clock, seeded Normal in the theme, at `hash`. */
+export async function startDemo(page: Page, hash: string, theme: Theme) {
+  await page.clock.install()
+  await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
+  await page.goto('/?demo' + hash)
+}
+
+/** The settled page passes axe and doesn't scroll sideways; `also` runs before the screenshot. */
+export async function checked(page: Page, name: string, { fullPage = false, also }: { fullPage?: boolean; also?: () => Promise<void> } = {}) {
+  await settleAnimations(page)
+  await axeClean(page, name)
+  await pageFits(page, name)
+  await also?.()
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage })
+}
+
+export async function noSidewaysScroll(page: Page) {
+  // Polled: right after a resize or a navigation the layout may not have settled yet. A real overflow still fails.
+  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
+    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
+}
+
+/** axe and no sideways scroll in light, then in dark, with a screenshot of each: the page, or `shot` when given. */
+export async function checkBothThemes(page: Page, name: string, { fullPage = true, shot }: { fullPage?: boolean; shot?: Locator } = {}) {
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+    // Radix and the toasts animate in; axe reads colours mid-animation as low contrast (as a11y.spec.ts waits).
+    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
+    await axeClean(page, `${name} ${scheme}`)
+    await pageFits(page, `${name} ${scheme}`)
+    const path = test.info().outputPath(`${name}-${scheme}.png`)
+    if (shot) await shot.screenshot({ path })
+    else await page.screenshot({ path, fullPage })
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+}

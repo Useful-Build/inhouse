@@ -9,7 +9,6 @@
 //  - (desktop) what reached the tool after the admin's Approve wasn't, byte for byte, what the card showed;
 //  - any state failed axe (WCAG 2.1 A and AA) or scrolled sideways, in light or dark.
 // No ceiling row or switch stands in for the admin's OK (one-door slice 4): the confirmed tool and the card decide.
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -18,6 +17,7 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook, connectMcp } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { openRequest } from '../support/approvals.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -39,20 +39,6 @@ const writesOf = async (request: APIRequestContext, text: string) => {
   const r = await hook(request, { op: 'state' })
   expect(r.status, r.text).toBe(200)
   return ((r.json.fixtures as { modern: { writes: { tool: string; args: Record<string, unknown> }[] } }).modern.writes).filter(x => x.args.text === text)
-}
-
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`) })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
 }
 
 test.beforeAll(async ({ request }) => {
@@ -97,7 +83,7 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     const value = panel.locator('[data-arg-value]').nth(1)
     await expect(value).toHaveAttribute('data-arg-folded', '')
     expect(await value.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-    await checkBothThemes(page, `connected-write-folded-${phone(page) ? 'phone' : 'desktop'}`)
+    await checkBothThemes(page, `connected-write-folded-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
     await panel.getByRole('button', { name: 'Show all of Text' }).click()
     await expect(value).not.toHaveAttribute('data-arg-folded')
     // The same button stays, as Show less, and keeps the focus.
@@ -106,7 +92,7 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     await expect(less).toBeFocused()
     expect(await value.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
     await expect(value).toHaveText(text)
-    await checkBothThemes(page, `connected-write-open-${phone(page) ? 'phone' : 'desktop'}`)
+    await checkBothThemes(page, `connected-write-open-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
 
     if (phone(page)) {
       // The phone checks the card; the desktop run sends it. The asker takes hers back so nothing is left waiting.

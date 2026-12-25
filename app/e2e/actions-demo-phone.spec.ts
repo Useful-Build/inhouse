@@ -1,26 +1,13 @@
 // Stage 1 M3-U in the demo, on a phone (390px): the batch card in its chat and its full list, a bottom sheet, in both
 // themes. It would fail if the card or the sheet scrolled sideways or clipped, the sheet didn't list every change, its
 // Approve didn't name and cover what it showed, or axe (WCAG 2.1 A and AA) found anything. Desktop: src/agent/mock-actions.test.ts and e2e/real/batch-ui.spec.ts.
-import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
-import { expect, fxFor, test, type Theme } from './support/fx.js'
-import { settleAnimations } from './support/settle-animations.js'
+import { expect, test } from './support/fx.js'
+import { checked, startDemo } from './support/checks.js'
 
 const BATCH = 'Tag 450 orders as “VIP”'
 const APPROVE = 'Approve all 450'
 
-async function start(page: Page, hash: string, theme: Theme) {
-  await page.clock.install()
-  await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
-  await page.goto('/?demo' + hash)
-}
-async function checked(page: Page, name: string) {
-  await settleAnimations(page)
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), name).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(true)
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
-}
 /** Scrolls the full list to its end until every row is read (it reads 100 more each time its end shows). */
 async function readAll(sheet: Locator, n: number) {
   const list = sheet.locator('[data-sheet-list]')
@@ -30,7 +17,7 @@ const batchCard = (page: Page) => page.locator('[data-action-card]').filter({ ha
 
 for (const theme of ['light', 'dark'] as const) {
   test(`the batch card fits a phone in its chat, and its full list is a bottom sheet (${theme})`, async ({ page }) => {
-    await start(page, '#/chats/vip-tags', theme)
+    await startDemo(page, '#/chats/vip-tags', theme)
     const card = batchCard(page)
     await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
     await card.scrollIntoViewIfNeeded()

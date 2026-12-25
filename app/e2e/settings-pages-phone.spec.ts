@@ -5,6 +5,7 @@
 // settings-agent-data.spec.ts and help-account-menu.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { noSidewaysScroll } from './support/checks.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({})
@@ -24,12 +25,6 @@ async function expectRow(page: Page, title: string, value: string | RegExp, neig
   await expect(row).not.toContainText(neighbour)
 }
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-async function noSidewaysScroll(page: Page) {
-  // Polled: right after a resize or a navigation the layout may not have settled yet. A real overflow still fails.
-  await expect.poll(() => page.evaluate(() => Math.max(...[document.documentElement, document.querySelector('main')!].map(e => e.scrollWidth - e.clientWidth))),
-    { message: 'horizontal overflow in px (page or main)' }).toBeLessThanOrEqual(1)
-}
-
 /** On a phone Settings shows its menu first: pick a page from it. */
 async function openFromMenu(page: Page, name: string) {
   await page.evaluate(() => { location.hash = '#/settings' })

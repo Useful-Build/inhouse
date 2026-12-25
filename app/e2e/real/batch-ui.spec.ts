@@ -11,7 +11,6 @@
 // Seeding: with no permission, the first 5 calls in the chat are waiting single cards; every call after them joins the
 // chat's one collecting batch (N22, a 6th waiting card). The ceiling is set only through the hook and turned off again
 // after (and before, in case a killed run left it on); the cards this spec leaves waiting are answered No at the end.
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -20,6 +19,7 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { openRequest, said } from '../support/approvals.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const TAG_ADD = 'shopify.order.tag_add'
 const dana = actor('memberA')
@@ -76,20 +76,6 @@ test.afterAll(async ({ request }) => {
   await setCeiling(request, TAG_ADD, false)
 })
 
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`) })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
-
 /** Scrolls the full list to its end until every row is read (it reads 100 more each time its end shows). */
 async function readAll(sheet: Locator, n: number) {
   const list = sheet.locator('[data-sheet-list]')
@@ -112,7 +98,7 @@ test('Approvals shows the 450-item batch: what it does, 2 rows, See all and Appr
   await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'Change something', 'No'])
   await card.scrollIntoViewIfNeeded()
-  await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`)
+  await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
 })
 
 test('See all reads the 450 in full; items joining while it is open go to a new card, and the approval covers the 450 shown', async ({ page, context, request }) => {
@@ -129,7 +115,7 @@ test('See all reads the 450 in full; items joining while it is open go to a new 
   await expect(items.first()).toContainText(`add “${prefix}-6”`)
   await expect(items.last()).toContainText(`add “${prefix}-455”`)
   await items.nth(220).scrollIntoViewIfNeeded()
-  await checkBothThemes(page, `batch-sheet-${phone(page) ? 'phone' : 'desktop'}`)
+  await checkBothThemes(page, `batch-sheet-${phone(page) ? 'phone' : 'desktop'}`, { fullPage: false })
 
   // Three more calls join the batch while the sheet is open: the card reads itself and the sheet says so, but its
   // Approve still names the 450 it showed.

@@ -7,12 +7,11 @@
 // into the stopped card or dropped the focus; the row or the card wasn't said aloud (the status line); a finished job's
 // card didn't say how it ended and how long it ran, or showed what it cost (DESIGN.md section 1); or either failed axe
 // (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
-import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
+import { checkBothThemes } from '../support/checks.js'
 
 const JOB_ID = 'j_Cardaaaaaaaaaaaaaaaaaa'
 const ROOT = 't_Rootaaaaaaaaaaaaaaaaaa'
@@ -22,21 +21,6 @@ const job = (chatId: string, o: Record<string, unknown>) => ({
   jobId: JOB_ID, chatId, rootTurnId: ROOT, state: 'running', outcome: null, startedAt: at(START), deadlineAt: at(START + 8 * 3_600_000),
   endedAt: null, progress: null, cost: null, ...o,
 })
-
-/** axe on the page as it is, then the same in dark; a named screenshot of each for the run's artifacts. */
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.locator('[data-job-status]').screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`) })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 test('a running job shows its progress with Cancel, and Cancel turns it into the stopped card', async ({ page, context, request }) => {
   const chatId = await createChat(request, actor('memberA'), undefined, 'Count the orders')
@@ -53,7 +37,7 @@ test('a running job shows its progress with Cancel, and Cancel turns it into the
   await expect(row.getByRole('heading', { name: 'Working on a long job' })).toBeVisible()
   await expect(row).toContainText("Reading this year's orders · 2 helpers working")
   await expect(page.locator('[data-job-said]')).toHaveText("Working on a long job. Reading this year's orders")
-  await checkBothThemes(page, 'job-running')
+  await checkBothThemes(page, 'job-running', { shot: page.locator('[data-job-status]') })
 
   await row.getByRole('button', { name: 'Cancel job' }).click()
   const card = page.locator('[data-job-status="ended"]')
@@ -82,5 +66,5 @@ test('a finished job shows its result card: how it ended and how long it ran, ne
   await expect(card).toContainText('Ran for 2 h 5 min.')
   await expect(card).not.toContainText('$')
   await expect(page.locator('[data-job-status="running"]')).toHaveCount(0)
-  await checkBothThemes(page, 'job-finished')
+  await checkBothThemes(page, 'job-finished', { shot: page.locator('[data-job-status]') })
 })

@@ -12,7 +12,6 @@
 //  - (desktop) any state fails axe (WCAG 2.1 A and AA) or scrolls sideways, in light or dark.
 // No ceiling row or switch stands in for an OK (one-door slice 4); the mark is cleared after, and the test build runs one
 // spec file at a time.
-import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -21,6 +20,7 @@ import { createChat } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { openRequest } from '../support/approvals.js'
+import { checkBothThemes } from '../support/checks.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -78,20 +78,6 @@ async function danaWrites(request: APIRequestContext, slug: string, text: string
   expect(r.status, r.text).toBe(200)
   expect(r.json.result.outcome).toBe('waiting')
   return r.json.result.action as { id: string; rev: number; approver_kind: 'person' | 'admins'; guardrail: string }
-}
-
-async function checkBothThemes(page: Page, name: string) {
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme })
-    if (scheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
-    else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
-    await page.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getTiming().iterations === Infinity))
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), `${name} ${scheme}`).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name} ${scheme} scrolls sideways`).toBe(true)
-    await page.screenshot({ path: test.info().outputPath(`${name}-${scheme}.png`), fullPage: true })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
 }
 
 test.beforeAll(async ({ request }) => {
