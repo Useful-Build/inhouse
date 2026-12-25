@@ -76,6 +76,8 @@ export interface MemoryDoor {
    * (T11 failed 3/3 because routines an earlier run made were already on the brand). Routines go the product's own way, a
    * soft delete (store.ts deleteRoutine: `deleted_at_ms` set, so no list, tick or team cap counts them; their slots keep
    * their rows), and are read back: a team routine still live is a DoorRefusal. System routines (the morning check) stay.
+   * Every Library file (an upload, or what a chat made) is marked deleted the same way, so no later repeat's search finds
+   * it, and one still listed is a DoorRefusal.
    */
   clear(): Promise<void>
   /**
@@ -154,6 +156,12 @@ export function assertSandboxDatabase(name: string | undefined, env: Record<stri
 }
 
 
+/** The files the Library lists now (server/files/store.ts LISTED, those not deleted). */
+const LIVE_LIBRARY = `SELECT x.id, x.source FROM (
+  SELECT id, 'chat' AS source FROM chat_files WHERE kind = 'output' AND state = 'saved' AND replaced_at_ms IS NULL
+  UNION ALL SELECT id, 'upload' FROM library_uploads WHERE state = 'saved'
+) x LEFT JOIN library_marks m ON m.file_id = x.id AND m.source = x.source WHERE m.deleted_at_ms IS NULL`
+
 /** `nowSql` is the SQL for "now" in ms (default D1_NOW_MS; tests give a fixed integer to step a clock). */
 export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS): MemoryDoor {
   return {
@@ -198,6 +206,11 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
       await run(`UPDATE routines SET deleted_at_ms = ${now}, updated_at_ms = ${now}, rev = rev + 1, req_id = 'eval' WHERE origin = 'team' AND deleted_at_ms IS NULL`)
       const live = await run("SELECT id FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL")
       if (live.length !== 0) throw new DoorRefusal(`${live.length} team routines are still live after the clear`)
+      await run(`INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by, rev, req_id)
+        SELECT l.id, l.source, ${now}, NULL, 2, 'eval' FROM (${LIVE_LIBRARY}) l WHERE true
+        ON CONFLICT (file_id) DO UPDATE SET deleted_at_ms = excluded.deleted_at_ms, deleted_by = NULL, rev = library_marks.rev + 1, req_id = 'eval'`)
+      const files = await run(LIVE_LIBRARY)
+      if (files.length !== 0) throw new DoorRefusal(`${files.length} Library files are still listed after the clear`)
       await run('DELETE FROM memories')
       // A supplier one repeat saved answers the question the next one is graded on asking.
       await run('DELETE FROM product_supply')
