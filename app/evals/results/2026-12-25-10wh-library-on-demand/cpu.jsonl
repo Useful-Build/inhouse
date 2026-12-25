@@ -1,0 +1,14 @@
+{"run": 1, "side": "before", "openMs": 41, "focusMs": 20}
+{"run": 1, "side": "after", "openMs": 4, "focusMs": 4}
+{"run": 2, "side": "before", "openMs": 29, "focusMs": 21}
+{"run": 2, "side": "after", "openMs": 3, "focusMs": 5}
+{"run": 3, "side": "before", "openMs": 63, "focusMs": 22}
+{"run": 3, "side": "after", "openMs": 2, "focusMs": 4}
+{"run": 4, "side": "before", "openMs": 28, "focusMs": 26}
+{"run": 4, "side": "after", "openMs": 3, "focusMs": 4}
+{"run": 5, "side": "before", "openMs": 40, "focusMs": 27}
+{"run": 5, "side": "after", "openMs": 2, "focusMs": 3}
+{"run": 6, "side": "before", "openMs": 18, "focusMs": 16}
+{"run": 6, "side": "after", "openMs": 3, "focusMs": 3}
+{"run": 7, "side": "before", "openMs": 17, "focusMs": 20}
+{"run": 7, "side": "after", "openMs": 2, "focusMs": 3}

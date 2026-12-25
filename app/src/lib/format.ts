@@ -124,6 +124,8 @@ export const fmtMonth = (at: At, d: Display, withYear: boolean): string => {
   const month = namesOf(d.locale).months[c.month - 1]
   return withYear ? `${month} ${c.year}` : month
 }
+/** "November 2026" from a month's key ("2026-11"): the server's own words for it (its month names are English). */
+export const fmtMonthKey = (key: string): string => `${dtf('en-US', { month: 'long', timeZone: 'UTC' }).format(Date.parse(`${key}-15`))} ${key.slice(0, 4)}`
 /** "Mon, Nov 16", or "Mon, Nov 16, 2026" with the year (as `fmtDay`) */
 export const fmtWeekday = (at: At, d: Display, withYear = false): string => `${namesOf(d.locale).weekdays[calendarOf(at, d).weekday]}, ${fmtDay(at, d, withYear)}`
 /** "Monday, December 14": the day Today's header names, in full. */

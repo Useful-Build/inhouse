@@ -18,6 +18,7 @@ import { postLibraryWrite, reconcileSides } from './library'
 import { postFix, putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
 import { readResults } from './results'
+import { readUsage } from './usage'
 import type { RoutineRunChat } from '../read-parts'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
 import { setPause } from './pause'
@@ -393,6 +394,17 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     })
   })
 
+  /**
+   * The Library's page is on screen until the returned function runs. Its files are read as it opens (what was read before
+   * stays on screen meanwhile) and again when they change; with the page closed nothing reads them, as a brand's Library
+   * can be many pages. A read still out when the page closes finishes, so the next visit has it.
+   */
+  showLibrary = (): (() => void) => {
+    this.libraryShown = true
+    void this.whenLoaded()
+    void (this.s.res.library.status === 'ready' ? this.refresh('library') : this.retry('library'))
+    return () => { this.libraryShown = false }
+  }
   listFiles = () => this.s.files
   private deletedFor: Slices['gone'] | null = null
   private deleted: LibraryFile[] = []
@@ -469,7 +481,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     const finish = () => {
       for (const id of ids) { const n = (flight.get(id) ?? 1) - 1; if (n > 0) flight.set(id, n); else flight.delete(id) }
       this.libraryWritesDone++
-      if (this.libraryRelist) { this.libraryRelist = false; void this.loadLibrary() }
+      if (this.libraryRelist) { this.libraryRelist = false; if (this.libraryShown) void this.loadLibrary() }
     }
     void run.then(finish, finish)
     return run
@@ -550,6 +562,19 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       const theirs = e instanceof AgentError && e.code === 'conflict' ? k.ANSWERS.todayFix.safeParse(e.current) : null
       if (theirs?.success) show(theirs.data)
       else if (e instanceof AgentError && e.code === NOT_FOUND) void this.refreshList('problems', true)
+      throw e
+    }
+  }
+
+  /** Route 42, an earlier month: read when the Usage page's picker first asks for it. */
+  loadUsageMonth = async (month: string): Promise<void> => {
+    if (this.s.usageMonths.some(m => m.monthKey === month)) return
+    try {
+      const read = await readUsage(this.http, month)
+      this.patch({ usageMonths: [...this.s.usageMonths.filter(m => m.monthKey !== month), read] })
+    } catch (e) {
+      // The page says so in place, so no notice.
+      if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
       throw e
     }
   }

@@ -1,5 +1,5 @@
 // A fake `fetch` for the real client's tests: answers by "METHOD path" (query included); a request nobody answers is a test
-// mistake and throws. `reads` is what a brand Admin's first load asks, with every read answered.
+// mistake and throws. `reads` is what a brand Admin's first load and the Library's page ask, with every read answered.
 import { CAN_KEYS } from '../../../../shared/contract/keys'
 
 export const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
@@ -63,3 +63,9 @@ export const reads = (o: { chats?: unknown[]; models?: unknown; usage?: unknown;
   // Routes 79 and 80.
   'GET /api/skills': { body: [] },
 })
+/** Opens the Library's page over `agent` and waits for the first reads and the page's own (a `retry` while it's out joins it). */
+export async function openLibrary(agent: { showLibrary(): () => void; whenLoaded(): Promise<void>; retry(list: 'library'): Promise<void> }): Promise<() => void> {
+  const close = agent.showLibrary()
+  await Promise.all([agent.whenLoaded(), agent.retry('library')])
+  return close
+}

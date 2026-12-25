@@ -428,6 +428,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
     moved.current = true
     readOnOpen(page, agent.refresh)
   }, [page, frame])
+  // From the frame on, so a link straight to the Library doesn't wait for who is signed in before its first read leaves.
+  useEffect(() => (page === 'library' ? agent.showLibrary() : undefined), [page])
   // The top of Recent tasks is read ahead once the chat list is in and the page is idle, so a tap, a shortcut or the search
   // opens those chats from memory as a resting pointer would.
   const chatsIn = useAgentData().resources.chat.status === 'ready'
@@ -444,8 +446,9 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()
-  // The speed marks (lib/marks.ts): the shell shows and every first read has settled (loaded or failed).
-  const settled = Object.values(shellData.resources).every(r => r.status !== 'loading')
+  // The speed marks (lib/marks.ts): the shell shows and every first read has settled (loaded or failed). The Library isn't
+  // one of them: it's read when its page opens.
+  const settled = Object.entries(shellData.resources).every(([list, r]) => list === 'library' || r.status !== 'loading')
   useEffect(() => { if (settled) painted('app-ready') }, [settled])
   const route = toolRoute(shellData.tools, appKey, shellData.resources.tools.status)
   const toolKnown = route === 'known'

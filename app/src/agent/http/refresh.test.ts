@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from './client'
 import type { SocketLike } from './stream/socket'
-import { chatRow, iso, reads, server } from './testing/fake-server'
+import { chatRow, iso, openLibrary, reads, server } from './testing/fake-server'
 import type { Routes } from './testing/fake-server'
 
 const NOW = 10_000
@@ -47,6 +47,7 @@ async function loaded(routes: Routes) {
   const s = server(routes)
   const agent = new HttpAgent({ fetch: s.fetch, now: () => NOW })
   await agent.whenLoaded()
+  await openLibrary(agent)
   return { agent, ...s }
 }
 /**
@@ -115,10 +116,11 @@ describe('a list page opened reads its list again', () => {
       return s.fetch(input, init)
     }
     const early = new HttpAgent({ fetch: slow, now: () => NOW })
+    early.showLibrary()
     await new Promise(r => setTimeout(r, 0))
     const opened = early.refresh('library')
     release()
-    await Promise.all([early.whenLoaded(), opened])
+    await Promise.all([early.whenLoaded(), opened, early.retry('library')])
     expect(countReads(s.calls, '/api/library?limit=100')).toBe(1)
   })
 })
@@ -295,6 +297,7 @@ describe('a refresh never undoes a write, never turns a list into an error, neve
     const h = held(routes, '/api/library?limit=100')
     const agent = new HttpAgent({ fetch: h.fetch, now: () => NOW, origin: '', openSocket: () => { const s = new FakeSocket(); sockets.push(s); return s }, after: () => {} })
     await agent.whenLoaded()
+    await openLibrary(agent)
     agent.attach(RUN, () => {})
     await settle()
     sockets[0].onopen?.()
@@ -339,6 +342,7 @@ async function attached(routes: Routes) {
   const s = server(routes)
   const agent = new HttpAgent({ fetch: s.fetch, now: () => NOW, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: () => {} })
   await agent.whenLoaded()
+  await openLibrary(agent)
   agent.attach(RUN, () => {})
   await settle()
   sockets[0].onopen?.()

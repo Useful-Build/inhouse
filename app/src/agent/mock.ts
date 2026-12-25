@@ -105,6 +105,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   checkDataExport = (): Promise<void> => Promise.resolve()
   refreshMemory = (): Promise<void> => Promise.resolve()
   refresh = (): Promise<void> => Promise.resolve()
+  showLibrary = (): (() => void) => () => undefined
+  /** Every month's usage comes with the sample data. */
+  loadUsageMonth = (): Promise<void> => Promise.resolve()
   uploadsFiles = (): boolean => false
   uploadFile = (): Promise<{ fileId: string; name: string }> => this.rejected('unknown', 'Files are not kept in the demo.', false)
   /**

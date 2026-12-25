@@ -215,7 +215,7 @@ export interface Slices {
   /** Route 38 as the server last said it, and the models the picker and the Models page list (`listedModels`). */
   served: ServedModels | null
   modelList: ModelMode[]
-  /** Route 42: this month's usage, and each month the server lists (this one first). */
+  /** Route 42: this month's usage, and the months read so far (this one first, then each earlier one the Usage page picked). */
   usage: UsageData | null
   usageMonths: UsageData[]
   /** Route C (`GET /api/tools`): null until read. The pause in `state.toolPaused` follows it. */

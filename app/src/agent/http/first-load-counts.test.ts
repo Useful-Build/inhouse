@@ -2,7 +2,8 @@
 // many reads the first load makes and that they all leave before any answers (one round trip, `me` first), so a read
 // added to the load, or one that waits for another, fails here with the path named.
 // Ways it can go wrong, written first:
-//  - the first load asks for a new read, or for one twice;
+//  - the first load asks for a new read, or for one twice (the Library's pages, or an earlier month's spending, which only
+//    their own pages show);
 //  - a read waits for the answer to another (the load is two round trips again, or three as it was);
 //  - a read starts after the app and the chat list show (the load is not over when the person looks);
 //  - the app state (state/store.ts) adds a read of its own to the first load, or asks for the active runs before the
@@ -11,16 +12,16 @@
 import { describe, expect, test, vi } from 'vitest'
 import { countGuard } from '../../../shared/testing/count-guard'
 import { HttpAgent } from './client'
-import { reads, server } from './testing/fake-server'
+import { reads, server, usage } from './testing/fake-server'
 
 const FILE = 'src/agent/http/first-load-counts.test.ts'
 const PATH = 'on the first load of the app'
-/** The requests of a brand Admin's first load (client-reads.ts): me, the settings tables and the lists. */
-const FIRST_LOAD_REQUESTS = 18
+/** The requests of a brand Admin's first load (client-reads.ts): me, the settings tables and the lists, but the Library. */
+const FIRST_LOAD_REQUESTS = 17
 
 describe('the first load', () => {
   test(`makes ${FIRST_LOAD_REQUESTS} requests, all started before any answer, me first, and none after`, async () => {
-    const routes = reads()
+    const routes = reads({ usage: usage({ months: ['2026-11', '2026-10', '2026-09'] }) })
     const s = server(routes)
     const started: string[] = []
     const open: (() => void)[] = []

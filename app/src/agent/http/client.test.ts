@@ -106,6 +106,9 @@ async function loaded(routes: Record<string, Answer | ((r: Req) => Answer)>) {
   return { agent, heard, ...s }
 }
 const errorOf = (p: Promise<unknown>): Promise<unknown> => p.then(() => 'resolved', (e: unknown) => e)
+/** Every read the app starts with: all but the Library's, which its page asks for. */
+const firstReads = () => Object.keys(reads()).filter(k => !k.startsWith('GET /api/library'))
+const unread = (agent: HttpAgent) => Object.entries(agent.read().resources).filter(([, r]) => r.status !== 'ready').map(([k]) => k)
 
 describe('reads', () => {
   test('before anything is read: the same loading objects every time, in the product shape, and nothing asked of the server', () => {
@@ -123,12 +126,12 @@ describe('reads', () => {
   test('the first reads: me first, one fetch per resource, same origin, no cookie leaving it, and read() stays stable', async () => {
     const { agent, calls } = await loaded(reads({ settings: { personal: [record('g:theme', 'Dark', 3), record('m:learn', true, 2)], brand: [record('g:tz', 'Europe/London', 1)] } }))
     expect(calls[0].path).toBe('/api/me')
-    expect(calls.map(c => `${c.method} ${c.path}`).sort()).toEqual(Object.keys(reads()).sort())
+    expect(calls.map(c => `${c.method} ${c.path}`).sort()).toEqual(firstReads().sort())
     for (const c of calls) { expect(c.credentials).toBe('same-origin'); expect(c.path.startsWith('/api/')).toBe(true) }
     expect(AgentDataSchema.parse(agent.read())).toMatchObject({ status: 'ready', people: { members: [{ id: ME_ID }, { id: 'm_dana' }] }, meta: { currentUser: { id: ME_ID, role: 'Admin', initials: 'SM' } } })
     expect(MeSchema.parse(agent.me()).memberId).toBe(ME_ID)
     expect(agent.getSnapshot()).toMatchObject({ settings: { 'g:theme': 'Dark', 'g:tz': 'Europe/London' }, toggles: { 'm:learn': true } })
-    expect(Object.values(agent.read().resources).every(r => r.status === 'ready')).toBe(true)
+    expect(unread(agent)).toEqual(['library'])
     expect(agent.read()).toBe(agent.read())
     expect(agent.auditExportUrl()).toBe('/api/audit/export.csv')
     expect(agent.dataExportUrl()).toBe('/api/data-access/export')
@@ -196,15 +199,16 @@ describe('reads', () => {
   }
 
   test('the first reads all start before any answer: one round trip, `me` first', async () => {
-    const h = held(reads(), Object.keys(reads()).map(k => k.replace('GET ', '').split('?')[0]!))
+    const first = firstReads().map(k => k.replace('GET ', '').split('?')[0]!)
+    const h = held(reads(), first)
     const agent = new HttpAgent({ fetch: h.fetch })
     const done = agent.whenLoaded()
-    await vi.waitFor(() => expect(h.started).toHaveLength(Object.keys(reads()).length))
+    await vi.waitFor(() => expect(h.started).toHaveLength(first.length))
     expect(h.started[0]).toBe('/api/me')
     expect(agent.read().resources.meta.status).toBe('loading')
     for (const path of new Set(h.started)) h.let(path)
     await done
-    expect(Object.values(agent.read().resources).every(r => r.status === 'ready')).toBe(true)
+    expect(unread(agent)).toEqual(['library'])
   })
 
   test('the app and the chat list show while the slowest list is still on its way', async () => {

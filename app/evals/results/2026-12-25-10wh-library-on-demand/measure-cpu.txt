@@ -1,0 +1,32 @@
+// The main thread's work for the Library's list, on a big account: the real HttpAgent (main's, and this branch's) over
+// canned answers (1,600 files, 4 in 10 with 6 KB of text), JSON and schema parsing included, no React. Setup as in
+// measure-requests.txt; from app/:
+//   cp evals/results/2026-12-25-10wh-library-on-demand/measure-cpu.txt src/zz-measure-cpu.test.ts
+//   taskpolicy -b npx vitest run --silent=false src/zz-measure-cpu.test.ts | grep '^RESULT'      (`-b`: efficiency cores, a proxy for an old laptop)
+import { it } from 'vitest'
+import { HttpAgent as After } from './agent/http/client'
+import { HttpAgent as BeforeAgent } from '../zz-before/src/agent/http/client'
+import { chatRow, iso, reads, server } from './agent/http/testing/fake-server'
+
+const N = 1600
+const text = 'sku,title,on_hand,reorder_point,supplier,lead_time_days\n'.repeat(120).slice(0, 6000)
+const file = (i: number) => ({ id: `f_${String(i).padStart(22, '0')}`, name: `report-${i}.csv`, type: 'CSV', kind: 'documents', place: 'chats', from: 'From a task by Ann Lee', by: 'Inhouse agent', madeByAgent: true, size: '6 KB', at: iso(1e12 - i * 1000), rev: 1, canDelete: true, ...(i % 10 < 4 ? { text } : {}) })
+const routes: any = reads({ chats: [chatRow('c1')] })
+for (let p = 0; p * 100 < N; p++) {
+  const body = JSON.stringify({ items: Array.from({ length: 100 }, (_, i) => file(p * 100 + i)), nextCursor: (p + 1) * 100 < N ? `c${p + 1}` : null })
+  routes[`GET /api/library?limit=100${p ? `&cursor=c${p}` : ''}`] = { text: body }
+}
+it('cpu', async () => {
+  // Run 0 warms the code up on both sides and isn't reported.
+  for (let run = 0; run <= 7; run++) for (const [side, Agent] of [['before', BeforeAgent as unknown as typeof After], ['after', After]] as const) {
+    const s = server(routes)
+    let now = 1e12
+    const agent = new Agent({ fetch: s.fetch, now: () => now, origin: '', openSocket: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }), after: () => 0 })
+    const quiet = async () => { let n = -1; while (n !== s.calls.length) { n = s.calls.length; for (let i = 0; i < 40; i++) await new Promise(r => setTimeout(r, 0)) } }
+    const cpu = async (act: () => unknown) => { const t = process.cpuUsage(); await act(); await quiet(); const d = process.cpuUsage(t); return Math.round((d.user + d.system) / 1000) }
+    const open = await cpu(() => agent.whenLoaded())
+    now += 60_000
+    const focus = await cpu(() => agent.catchUp())
+    if (run) console.log(`RESULT ${JSON.stringify({ run, side, openMs: open, focusMs: focus })}`)
+  }
+}, 600_000)

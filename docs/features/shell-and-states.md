@@ -112,7 +112,7 @@ Product build: the saved chat list (paint before the network)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
-  Selector: the 18 first reads (`/api/me`, the three `/api/settings/<scope>` and fourteen lists) in the network log; the
+  Selector: the 17 first reads (`/api/me`, the three `/api/settings/<scope>` and thirteen lists; the Library's is its page's own) in the network log; the
             sidebar's chat list
   Expected: every first read leaves at once, `me` first, so the first screen waits for one round trip instead of three.
             The app shows when `me` and the settings are in, and each list shows when its own read is in, not when the
@@ -121,7 +121,7 @@ Product build: first load reads everything at once
             are dropped. A list that fails while `me` succeeds shows its own error with Retry once `me` is in. Retry on
             the load error reads everything at once again. The reads leave from the entry module, before React mounts. Of what is read, only
             the chat list's ids, titles, times and pins are saved in the browser for the next load (previous entry, with
-            the signed-in flag): a repeat load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
+            the signed-in flag): a repeat load reads the same 17 and keeps the font files from the browser's own copy (the Fonts entry).
   Covered:  src/agent/http/client.test.ts (all reads start before any answer; the app and the chat list show before the
             slowest list; a list failure that comes before `me` shows after it, and a refused `me` shows only its state),
             src/agent/http/chat-client.test.ts (a refused first read asks no run replay), e2e/real/start-errors.spec.ts
@@ -177,7 +177,7 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             (another tab, an answer on Approvals) sends `run.started` to that person's sockets only, and an open chat
             follows it live. The person's chat list goes to their own sockets only; every other list goes to every
             socket. A reconnect, and the window getting focus back (at most once per 30 s), reads every list and the
-            active runs again. A failed notice is logged and never fails the write. The demo has no socket and changes
+            active runs again. The Library is read only while its page shows: otherwise a notice, a reconnect or focus reads nothing of it, and opening the page does. A failed notice is logged and never fails the write. The demo has no socket and changes
             nothing here. Every page that shows a list reads it through the same notice, the ones that keep their own
             copy too: Always allowed and Activity's action rows (`permissions`), the action limits and a tool's own
             switches (`permissions`), where notices go (`channels`), the Usage page and the header's spend (`usage`,
