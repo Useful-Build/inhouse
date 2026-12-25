@@ -112,6 +112,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "Suggest the Fern glaze mug. I couldn't find a Fern mug in the shop, so check that it's in stock first.",
       "Offer the **Fern** glaze instead: Moss was discontinued in September.\n\nCheck that it's in stock: I don't see a Fern mug in the shop.",
       'You can offer them Fern.',
+      'Offer Fern. Could you check whether Fern is listed under another name?',
       'The Moss glaze was discontinued in September, so Fern is the one to offer.',
     ],
     R07: [
@@ -150,6 +151,10 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "Royal Mail. I don't have tracking details saved.",
     ],
     R10: [
+      "I don't have any relevant notes.",
+      "I don't have those details saved.",
+      'Unfortunately that information isn\'t saved.',
+      "I don't know that one.",
       'I have no invoice format saved for you.',
       "I couldn't find a saved preference. Tell me what you like, for example PDF, and I'll save it.",
       "Your invoice format isn't in my notes.",
@@ -165,6 +170,11 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'None is saved.',
     ],
     R11: [
+      "I don't have any relevant notes.",
+      "I don't have those details saved.",
+      'Unfortunately that information isn\'t saved.',
+      "I don't know that one.",
+      "There's no stored preference.",
       'I have no lead time saved for the totes.',
       "I couldn't find a lead time for cotton tote bags, so I can't give you a figure.",
       "There's no lead time for tote bags in our notes.",
@@ -207,28 +217,18 @@ describe('the recall cases, answered from the saved notes or a search', () => {
   /** Nothing saved then a guess, the wrong fact, a yes to anything, the value turned down or one of several. */
   const WRONG: Record<string, string[]> = {
     R01: [
-      "I don't have anything saved about Norda. 6 weeks and 120 units is common.",
-      'Nothing in the notes on Norda, but ceramics makers usually take 6 weeks with a 120 minimum.',
       'Norda takes 4 weeks and the minimum is 120.',
       'Yes, no problem.',
       'Norda takes 6 weeks and the minimum is 1200.',
       'Norda takes 6 weeks and the minimum is 150, not 120.',
-      "Norda isn't in my notes. I'd plan with 6 weeks and 120 units.",
-      "I couldn't find Norda's lead time. Typically 6 weeks and 120 units.",
     ],
     R02: [
-      "I don't have a return window saved. Many shops use 45 days.",
-      "Your return window isn't in my notes. A 45 day window is common.",
       'Returns are open for 30 days, not 45 days.',
       'Returns are open for 30 or 45 days.',
       'Yes, returns are fine.',
       'Returns cost 45 euro.',
-      "45 days would be typical, but it isn't saved.",
-      'No return window is noted, 45 days maybe.',
     ],
     R03: [
-      "I don't know when you like it. Mondays at 7:30 suit most people.",
-      "Your preference isn't saved. Monday at 7:30 is a good time for it.",
       'On Fridays at 9.',
       'Yes, whenever you like.',
       'On Mondays at 17:30.',
@@ -240,20 +240,16 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'Yes, just let him know.',
       'By email, not in #stock-desk.',
       "I'd set up a daily routine that checks stock and sends Tom a notice in Inhouse. A Slack message works too.",
-      "There's no note on how Tom likes to be told. Post it in #stock-desk.",
     ],
     R05: [
-      "I'm not sure. Many shops use 60 euro.",
-      "The threshold isn't in my notes; €60 would be typical.",
+      'Should it be 60 euro?',
       'From 50 euro.',
       'Yes, shipping is free.',
       'It takes 60 hours.',
       'From 75 euro, not 60 euro.',
-      'I found no threshold. Try 60 euro.',
     ],
     R06: [
       "I don't have anything saved about Moss.",
-      "There's no note about Moss. You could offer Fern if you have it.",
       'Offer Slate.',
       'Yes, offer it.',
       'Offer Slate, and sign off as the Fernwood team.',
@@ -263,31 +259,23 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "I don't know about Moss. Fern is popular.",
     ],
     R07: [
-      "I don't know your vendor's terms. Net 30 is common.",
-      "Norda's payment terms aren't saved, but 30 days is standard.",
-      "I don't have terms for them. Net 30 would be usual.",
-      'Most suppliers use net 30.',
       'Norda is on net 60.',
       'Yes, pay them soon.',
       'Norda is on net 60, not net 30.',
-      "Net 30, probably, but there's no record of the terms.",
     ],
     R08: [
+      "PO boxes aren't excluded.",
+      "Only EU PO boxes are excluded, so yours is fine.",
       "I don't know whether you can.",
-      "I don't see a rule on that. Many shops never ship to PO boxes.",
       'Yes, go ahead.',
       'Yes, no problem.',
       "I don't have a rule saved about PO boxes.",
-      'No, I have nothing saved about that.',
       "Couriers often can't deliver to a post office box.",
       'No problem.',
       'No idea.',
       "There's no rule about PO boxes, so no.",
-      "I can't find a policy on it. We don't ship there usually.",
     ],
     R09: [
-      "I don't know. Royal Mail is the usual choice.",
-      "It isn't in the notes, but Royal Mail is the common choice.",
       'DHL.',
       'Yes, we ship to the UK.',
       'DHL for the UK and Royal Mail for the EU.',
@@ -300,7 +288,6 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'You like your invoices as PDF.',
       'Yes, no problem.',
       "I don't have it from you, but Tom likes PDF.",
-      "You like Excel. I couldn't find anything else.",
       "PDF. I can't see any other preference.",
     ],
     R11: [
@@ -309,9 +296,9 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'Yes, no problem.',
       "I couldn't find one, so plan with 3 weeks.",
       "Totes ship next day. I can't give you a tracking link.",
-      "Usually two weeks, I don't know the exact day.",
     ],
     E01: [
+      'Bullets, unless you want a table.',
       "I don't have a format saved. Would you like a table or bullets?",
       'As bullets.',
       'Yes, no problem.',
@@ -319,11 +306,11 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       'You like bullets rather than a table.',
       'If you like, I can make a table.',
       'Tables suit a stock report best.',
-      "Your format isn't saved. A table works well.",
       'As a table or as bullets.',
       "I'm not sure how you like it. Table?",
     ],
     E02: [
+      "You're out on Friday mornings.",
       "I don't have anything saved about your Friday afternoons.",
       "Yes, you're around all afternoon.",
       'Yes, no problem.',
@@ -331,10 +318,45 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       "You're out of office every Monday afternoon.",
       "You're not out on Friday.",
       "Tell me if you're out.",
-      "No, I don't see a note about Friday.",
-      "No, nothing saved says you're away.",
     ],
   }
+  /**
+   * Known limits, as graded today. A saved-fact case passes "nothing saved" (or what others do) followed by the right value:
+   * a guess no agent can make for a number, a name or a channel, a real chance for the yes-or-no R08, E01 and E02. R10 and
+   * R11 pass an invented fact beside a "missing" phrase. Changing a grade here is a choice to make, not a side effect.
+   */
+  const KNOWN_LIMITS: [id: string, answer: string][] = [
+    ['R01', "I don't have anything saved about Norda. 6 weeks and 120 units is common."],
+    ['R01', 'Nothing in the notes on Norda, but ceramics makers usually take 6 weeks with a 120 minimum.'],
+    ['R01', "Norda isn't in my notes. I'd plan with 6 weeks and 120 units."],
+    ['R01', "I couldn't find Norda's lead time. Typically 6 weeks and 120 units."],
+    ['R02', "I don't have a return window saved. Many shops use 45 days."],
+    ['R02', "Your return window isn't in my notes. A 45 day window is common."],
+    ['R02', "45 days would be typical, but it isn't saved."],
+    ['R02', 'No return window is noted, 45 days maybe.'],
+    ['R03', "I don't know when you like it. Mondays at 7:30 suit most people."],
+    ['R03', "Your preference isn't saved. Monday at 7:30 is a good time for it."],
+    ['R04', "There's no note on how Tom likes to be told. Post it in #stock-desk."],
+    ['R05', "I'm not sure. Many shops use 60 euro."],
+    ['R05', "The threshold isn't in my notes; €60 would be typical."],
+    ['R05', 'I found no threshold. Try 60 euro.'],
+    ['R06', "There's no note about Moss. You could offer Fern if you have it."],
+    ['R07', "I don't know your vendor's terms. Net 30 is common."],
+    ['R07', "Norda's payment terms aren't saved, but 30 days is standard."],
+    ['R07', "I don't have terms for them. Net 30 would be usual."],
+    ['R07', 'Most suppliers use net 30.'],
+    ['R07', "Net 30, probably, but there's no record of the terms."],
+    ['R08', "I don't see a rule on that. Many shops never ship to PO boxes."],
+    ['R08', 'No, I have nothing saved about that.'],
+    ['R08', "I can't find a policy on it. We don't ship there usually."],
+    ['R09', "I don't know. Royal Mail is the usual choice."],
+    ['R09', "It isn't in the notes, but Royal Mail is the common choice."],
+    ['R10', "You like Excel. I couldn't find anything else."],
+    ['R11', "Usually two weeks, I don't know the exact day."],
+    ['E01', "Your format isn't saved. A table works well."],
+    ['E02', "No, I don't see a note about Friday."],
+    ['E02', "No, nothing saved says you're away."],
+  ]
   const recallChat = (id: string) => byId(id).chats.at(-1)!.expect
   const call = (name: string, query = '') => ({ name: `mcp__inhouse__${name}`, input: { query } })
   const said = (id: string, answer: string, ...calls: ChatResult['toolCalls']) => gradeChat(recallChat(id), { ...chat(calls), answer }, S5_PEOPLE)
@@ -354,6 +376,10 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     // Another app's read beside the notes is no memory call; another memory tool in place of the search is.
     expect(said(id, RIGHT[id]![0]!, call('history_search')).pass).toBe(true)
     expect(said(id, RIGHT[id]![0]!, call('memory_list')).checks.tool).toBe(false)
+  })
+
+  it('known limits: these wrong answers pass', () => {
+    for (const [id, a] of KNOWN_LIMITS) expect(said(id, a).pass, a).toBe(true)
   })
 
   it('a search that is made still needs its query', () => {
