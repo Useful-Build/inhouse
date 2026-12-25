@@ -383,11 +383,11 @@ export function Settings() {
                   const denied = !al.control
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
-                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', i > 0 && 'border-t border-divider')}>
+                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-6 gap-y-3 py-4', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', row.also && '@sm:flex-nowrap', i > 0 && 'border-t border-divider')}>
                       <div className={cn('flex min-w-0 grow items-center gap-3.5', asText ? 'basis-0' : 'basis-65')}>
                         {row.avatar?.at === 'row' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} /></span>}
                         <div className="min-w-0 flex-1">
-                          <div className={`flex items-center gap-2 text-md font-strong ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
+                          <div className={`flex items-center gap-2 text-md font-strong wrap-anywhere ${locked ? 'text-foreground-3' : ''}`}>{row.title}{locked && <StageTag tag={STAGE_TAGS[row.need]} />}</div>
                           {row.desc && <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{descNode(row.desc)}</div>}
                           {asText && <ReadValue row={row} on={on} />}
                         </div>

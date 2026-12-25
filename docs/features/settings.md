@@ -228,7 +228,7 @@ Settings: Team memory
   Path:     Settings -> Team memory
   Selector: buttons "Forget", button "Add in a task"
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin
-            (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
+            (Approve and Reject side by side, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
             an email, phone or street address carry a "Has contact details" note). A team rule changes only when an admin
             presses Approve on the exact words, whoever proposed it: a save, a change or a retirement from any task (an
             admin's own, a routine's, a shared Slack channel's) waits here, and the agent says who approves it, with a
