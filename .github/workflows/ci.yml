@@ -284,9 +284,11 @@ jobs:
           FULL: ${{ inputs.full }}
           GH_TOKEN: ${{ github.token }}
         run: node app/scripts/ci-proof.mjs
-      # The proving run's test ids, as this run's own: a later run whose base is this commit reads them from here
-      # (app/scripts/inventory-base.mjs), and they're the same tree's ids. The lookup only accepts a run that has them.
-      # A carry that fails (an API error, an artifact expired since the lookup) makes the run a miss below, never red.
+      # The proving run's test ids, as this run's own, for the scorecard's flake ledger (the ids on main). Never read as a
+      # base's ids: the proving run may have passed on a re-run, whose list can be short, so a later run whose base is
+      # this commit goes to the proving run itself (app/scripts/ci-proof.mjs listRefusal). The lookup only accepts a run
+      # that has them. A carry that fails (an API error, an artifact expired since the lookup) makes the run a miss
+      # below, never red.
       - name: Fetch the proving run's test ids
         id: fetch
         if: steps.lookup.outputs.proven == 'true'
@@ -687,7 +689,7 @@ jobs:
   # The base, by event (the proof job works it out, so a proof's base is this one): a PR's merge commit's first parent (its target branch as GitHub merged it); a merge-queue group's
   # base_sha (the entry ahead, or main); a push or dispatch, the merge base with main. The base's ids come from the passed
   # merge-queue run that put the base on main, the passed push run of that fleet tip, or a passed PR run that tested exactly
-  # the base's tree (its test-ids artifact; app/scripts/inventory-base.mjs says when and why not). Otherwise, and the
+  # the base's tree (its test-ids artifact, when the run made it itself on its first attempt; app/scripts/inventory-base.mjs says when and why not). Otherwise, and the
   # log says which path ran and why, the base is listed here with the head's scripts (about 8 more minutes), and with
   # the head's install of each package (app, hub, runner) whose lockfile matches, else with its own. Every run but a
   # docs-only one, the fast set included.
@@ -836,7 +838,8 @@ jobs:
           node scripts/test-inventory.mjs removed "${args[@]}" --declared "$RUNNER_TEMP/ids/declared.txt" --markdown "$RUNNER_TEMP/ids/removed.md" || rc=$?
           { echo "### Test inventory"; cat "$RUNNER_TEMP/ids/removed.md"; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
-      # What a later run reuses as its base's ids (head/), and what a layout diff compares.
+      # What a later run reuses as its base's ids (head/), and what a layout diff compares. app/scripts/ci-proof.mjs
+      # LIST_JOB names this job: only a run whose own pass of it made the list lends it.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

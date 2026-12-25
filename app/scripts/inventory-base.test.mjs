@@ -20,7 +20,7 @@ describe('sourceRun: the queue run that put the base on main', () => {
     expect(sourceRuns([run(1, { path: '.github/workflows/deep.yml' })], BASE)).toEqual([])
   })
   test('an expired or other artifact is not the ids', async () => {
-    const look = (artifacts, over) => listRefusal(run(7, over), async () => ({ artifacts }))
+    const look = (artifacts, over) => listRefusal(run(7, over), async route => (route.includes('/jobs?') ? { jobs: [{ name: 'inventory', conclusion: 'success' }] } : { artifacts }))
     expect(await look([ids({ expired: true }), ids({ name: 'unit-inventory' })])).toContain('no unexpired test-ids')
     expect(await look([ids()])).toBeNull()
     expect(await look([ids({ id: 10 }), ids({ id: 20 })])).toContain('2 unexpired test-ids artifacts')
@@ -29,11 +29,12 @@ describe('sourceRun: the queue run that put the base on main', () => {
 })
 
 describe('decide: reuse, or collect here and say why', () => {
-  /** GitHub's answers: the base's runs, any other run by id, and per run id its artifacts (or one list for all). */
-  const reader = (runs, artifacts, others = []) => async route => {
+  /** GitHub's answers: the base's runs, any other run by id, per run id its artifacts (or one list for all), and its jobs. */
+  const reader = (runs, artifacts, others = [], jobs = {}) => async route => {
     if (route.startsWith('actions/workflows/')) return { workflow_runs: runs }
-    const [, id, list] = route.match(/^actions\/runs\/(\d+)(\/artifacts\?.*)?$/)
-    if (list) return { artifacts: Array.isArray(artifacts) ? artifacts : artifacts[id] ?? [] }
+    const [, id, sub] = route.match(/^actions\/runs\/(\d+)(?:\/(artifacts|jobs)\?.*)?$/)
+    if (sub === 'artifacts') return { artifacts: Array.isArray(artifacts) ? artifacts : artifacts[id] ?? [] }
+    if (sub === 'jobs') return { jobs: jobs[id] ?? [{ name: 'inventory-lists', conclusion: 'success' }, { name: 'inventory', conclusion: 'success' }] }
     return others.find(r => String(r.id) === id)
   }
 
@@ -58,6 +59,17 @@ describe('decide: reuse, or collect here and say why', () => {
     for (const run_attempt of [2, undefined]) {
       expect(await decide(BASE, { read: reader([run(7, { run_attempt })], [ids()]) })).toMatchObject({ run: null, why: expect.stringContaining("a re-run's test ids can mix two attempts") })
     }
+  })
+  test("a base its queue run only proved lends no list from that run: the list is its proof's, carried", async () => {
+    // The proving PR run can have passed on a re-run, and the carried copy looks like a first-attempt pass with one list.
+    const proven = { 7: [{ name: 'proof', conclusion: 'success' }, { name: 'inventory-lists', conclusion: 'skipped' }, { name: 'inventory', conclusion: 'skipped' }] }
+    const d = await decide(BASE, { read: reader([run(7)], [ids()], [], proven) })
+    expect(d).toMatchObject({ run: null, why: expect.stringContaining("merge_group run 7: its inventory job didn't pass, so its test ids are another run's") })
+    // The proving run itself, when the proof job found it and it passed on its first attempt.
+    const viaPr = await decide(BASE, { read: reader([run(7)], [ids()], [run(9, { event: 'pull_request' })], proven), idsRun: '9' })
+    expect(viaPr.run.id).toBe('9')
+    const rerun = await decide(BASE, { read: reader([run(7)], [ids()], [run(9, { event: 'pull_request', run_attempt: 2 })], proven), idsRun: '9' })
+    expect(rerun).toMatchObject({ run: null, why: expect.stringContaining("pull_request run 9: it's on attempt 2") })
   })
   test("the PR run the proof job named is reused when the base's own run has no ids, under the same check", async () => {
     const pr = (over = {}) => run(9, { event: 'pull_request', ...over })
@@ -90,7 +102,7 @@ test("a test this change deletes is still caught when the base's ids come from t
   const dir = mkdtempSync(join(tmpdir(), 'inventory-base-test-'))
   const inv = titles => JSON.stringify({ format: 'test-inventory/1', errors: [], tests: titles.map(title => ({ project: 'node', file: 'a.test.ts', title, status: 'passed' })) })
   const lists = { 9: inv(['kept', 'deleted by this change']) }
-  const read = async route => (route.startsWith('actions/workflows/') ? { workflow_runs: [] } : route.includes('/artifacts?') ? { artifacts: [ids()] } : run(9, { event: 'pull_request' }))
+  const read = async route => (route.startsWith('actions/workflows/') ? { workflow_runs: [] } : route.includes('/artifacts?') ? { artifacts: [ids()] } : route.includes('/jobs?') ? { jobs: [{ name: 'inventory', conclusion: 'success' }] } : run(9, { event: 'pull_request' }))
   const { run: source } = await decide(BASE, { read, idsRun: '9' })
   writeFileSync(join(dir, 'base.json'), lists[source.id])
   writeFileSync(join(dir, 'declared.txt'), '')

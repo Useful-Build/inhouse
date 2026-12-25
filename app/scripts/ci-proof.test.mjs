@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { CARRY_STEP, FULL_JOBS, artifactName, decide, gitAt, idsRun, notFull, underTest } from './ci-proof.mjs'
+import { CARRY_STEP, FULL_JOBS, LIST_JOB, answers, artifactName, decide, gitAt, idsRun, notFull, underTest } from './ci-proof.mjs'
 
 // A real repository, so trees and merges are git's own:
 //   main: c0 (a) -> c1 (a, b), with origin/main at c1
@@ -173,11 +173,13 @@ describe('decide: a hit only on a verified whole-suite pass of this tree and bas
     const jobs = { 7: fullJobs().map(j => (j.name === 'test-build (real)' ? { ...j, conclusion: 'failure' } : j)) }
     expect(await refused([ghRun(7)], { jobs })).toContain('its test-build (real) job is failure')
   })
-  test('a run without its test-ids artifact is refused (later runs read it as their base ids)', async () => {
+  test('a run without its test-ids artifact is refused (the proven run carries it as its own)', async () => {
     expect(await refused([ghRun(7)], { ids: { 7: [{ name: 'test-ids', expired: true }] } })).toContain('no unexpired test-ids')
   })
-  test('a run that passed on a re-run is refused: the queue would carry its test ids', async () => {
-    expect(await refused([ghRun(7, { run_attempt: 2 })])).toContain("it's on attempt 2")
+  test("a run that passed on a re-run still proves the suite, with each attempt's list: none is read as a base's", async () => {
+    const list = { name: 'test-ids', expired: false }
+    const d = await decide('merge_group', want(), fake([art(7, want().tree)], [ghRun(7, { run_attempt: 2 })], { ids: { 7: [list, list] } }))
+    expect(d.run.id).toBe(7)
   })
   test('a merge_group run is never a proof', async () => {
     expect(await refused([ghRun(7, { event: 'merge_group', head_sha: c.q })])).toContain('a merge_group run is never a proof')
@@ -291,9 +293,38 @@ describe("idsRun: only a passed PR run that tested exactly the base's tree lends
     await refused('no unexpired test-ids', {}, { ids: { 7: [{ ...list, expired: true }] } })
     await refused('2 unexpired test-ids', {}, { ids: { 7: [list, list] } })
   })
+  test("a list the run didn't make itself is refused: a proven run carries the list of its proof, which may have been re-run", async () => {
+    const proven = fleetJobs().map(j => (j.name === 'inventory' ? { ...j, conclusion: 'skipped' } : j))
+    await refused("its inventory job didn't pass, so its test ids are another run's", {}, { jobs: proven })
+    await refused("its inventory job didn't pass", {}, { jobs: fleetJobs().filter(j => j.name !== 'inventory') })
+  })
   test('no record is no run; an API error is no run with a warning', async () => {
     expect((await idsRun(tree(), fake([], []))).why).toMatch(/no run has recorded/)
     expect(await idsRun(tree(), { ...fake([], []), read: async () => { throw new Error('GET x: 502') } })).toEqual({ run: null, why: 'the lookup failed (GET x: 502)', warn: true })
+  })
+})
+
+describe('answers: what the proof job writes for the jobs after it', () => {
+  // Run 7 recorded a pass on the tree of m and q (PR head h on c1). Run 9 recorded one on c1's tree: a PR whose head is
+  // c0, merged into c1 by GitHub as ofC0.
+  const gh = () => fake([art(7, git.tree(c.m)), art(9, git.tree(c.c1))], [ghRun(7), ghRun(9, { head_sha: c.c0 })], { records: { 9: { token: jwt(claims(9, c.ofC0)) } } })
+  const quiet = () => {}
+
+  test("a PR run names the PR run that tested its base's tree, never the one that tested its own", async () => {
+    sh('checkout', '-q', '--detach', c.m)
+    expect(await answers({ event: 'pull_request', mqBase: '', sha: c.m }, gh(), quiet)).toBe(`tree=${git.tree(c.m)}\nbase=${c.c1}\nproven=false\nrun=\nrun_url=\nids_run=9\n`)
+  })
+  test('a miss with no such run still says so, with an empty ids_run', async () => {
+    sh('checkout', '-q', '--detach', c.m)
+    expect(await answers({ event: 'pull_request', mqBase: '', sha: c.m }, fake([art(7, git.tree(c.m))], [ghRun(7)]), quiet)).toMatch(/\nproven=false\nrun=\nrun_url=\nids_run=\n$/)
+  })
+  test('a proven queue group names its proof, and asks for no ids: its inventory jobs skip', async () => {
+    sh('checkout', '-q', '--detach', c.q)
+    expect(await answers({ event: 'merge_group', mqBase: c.c1, sha: c.q }, gh(), quiet)).toBe(`tree=${git.tree(c.q)}\nbase=${c.c1}\nproven=true\nrun=7\nrun_url=u/7\n`)
+  })
+  test("a checkout that isn't this run's commit fails loud", async () => {
+    sh('checkout', '-q', '--detach', c.q)
+    await expect(answers({ event: 'merge_group', mqBase: c.c1, sha: c.m }, gh(), quiet)).rejects.toThrow(/the checkout is at/)
   })
 })
 
@@ -333,6 +364,16 @@ test('every job ci needs is gated on the proof, but changes, proof and fast', ()
   const needs = yml.slice(yml.indexOf('\n  ci:\n')).match(/^ {4}needs: \[(.*)\]$/m)[1].split(', ')
   const byId = Object.fromEntries(ciJobIds().map(j => [j.id, j]))
   for (const id of needs.filter(n => !['changes', 'proof', 'fast'].includes(n))) expect(byId[id]?.gated, id).toBe(true)
+})
+
+// listRefusal reads a pass of LIST_JOB as "this run made its own list": true only while that job uploads test-ids.
+test('LIST_JOB is the ci.yml job that uploads test-ids', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const uploads = id => {
+    const body = yml.slice(yml.indexOf(`\n  ${id}:\n`) + 1).split(/\n {2}[a-z0-9-]+:\n/)[0]
+    return /uses: actions\/upload-artifact@[^\n]*\n +with:\n +name: test-ids\n/.test(body)
+  }
+  expect(ciJobs().filter(j => uploads(j.id)).map(j => j.name)).toEqual(['proof', LIST_JOB])
 })
 
 // The scorecard counts a run as proven by this step's success.
