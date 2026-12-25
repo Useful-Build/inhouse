@@ -129,7 +129,7 @@ function canaries({ files }) {
 }
 
 /** 2. Modules that must not be in the graph. Ids are relative to app/ with forward slashes, maybe with a ?query. */
-const FORBIDDEN = /(^|\/)src\/agent\/(sample-data\/|(mock(-[a-z]+)?|demo-controls|demo-clock|client\.demo)\.[cm]?[jt]sx?($|\?))/
+const FORBIDDEN = /(^|\/)src\/agent\/(sample-data\/|(mock(-[\w-]+)?|demo-controls|demo-clock|client\.demo)\.[cm]?[jt]sx?($|\?))/
 function moduleGraph({ modules }) {
   return modules.filter(id => FORBIDDEN.test(id)).map(id => `module ${id}`)
 }

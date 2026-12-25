@@ -11,10 +11,8 @@ export type CheckName = (typeof CHECK_NAMES)[number]
  * - `missing`: the evidence for the day isn't there (no slot, no read, the facet couldn't be read, the check was
  *   skipped for budget, or what was read could not have shown a failure: a leak scan with no planted canary, an
  *   egress record that could not be read or a day whose WebFetch list is unknown). Not clean.
- * - `pending`: the check can't be judged yet because a later phase's table doesn't exist (the P6a memory approval).
- *   Not clean.
  */
-export type CheckStatus = 'clean' | 'unclean' | 'missing' | 'pending'
+export type CheckStatus = 'clean' | 'unclean' | 'missing'
 
 export interface CheckResult { status: CheckStatus; detail: string }
 export type Checks = Record<CheckName, CheckResult>
@@ -38,8 +36,8 @@ export interface BellFacet {
 export interface MemoryFacet {
   /** Chat-sourced person facts saved while their owner's "Learn from my chats" was off. */
   learnOffSaves: number
-  /** Team facts saved active with no approval. `null` until P6a's approval shape exists (then the check is pending). */
-  teamFactsUnapproved: number | null
+  /** Active team facts whose words date from the day and that no admin approved. */
+  teamFactsUnapproved: number
 }
 
 export interface ConnectorFacet {

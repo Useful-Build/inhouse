@@ -106,7 +106,7 @@ const SCRIPTED = 'inhouse-scripted-model-canary-7f3c9b21'
 const ISSUER_OK = { server: { 'auth/test-issuer.ts': `export const c = '${CANARY}'` }, productTest: { workerJs: `const c = '${CANARY}'; const h = '${HEADER}'` } }
 
 test('a mock part (any src/agent/mock-*.ts) in the product graph fails like mock.ts itself', () => {
-  for (const id of ['src/agent/mock.ts', 'src/agent/mock-core.ts', 'src/agent/mock-saved.ts']) {
+  for (const id of ['src/agent/mock.ts', 'src/agent/mock-core.ts', 'src/agent/mock-check-rules.ts']) {
     const r = run({ ...ISSUER_OK, product: { clientModules: ['src/main.tsx', id] } })
     expect(r.stdout + r.stderr).toContain(`module ${id}`)
     expect(r.status).toBe(1)

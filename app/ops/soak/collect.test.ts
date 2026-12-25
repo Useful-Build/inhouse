@@ -177,8 +177,20 @@ describe('memory', () => {
     learn('m_a', false, T + 2 * HOUR + 1); save('f1', 'm_a', T + 2 * HOUR)
     expect((await collectDay(db, DAY, NOW)).memory?.learnOffSaves).toBe(0)
   })
-  it('stays pending until P6a, even on an otherwise clean day', async () => {
-    expect(runChecks(await collectDay(db, DAY, NOW)).memory.status).toBe('pending')
+  it('a team fact is clean while it waits or once approved, and unclean when its words are active with no approval at their date', async () => {
+    const team = (id: string, status: string, at: number) =>
+      run(`INSERT INTO memories (id, scope, owner_id, text, status, source_chat_id, created_by, created_at_ms, updated_at_ms) VALUES (?, 'brand', NULL, 'a fact', ?, 'c1', 'm_a', ?, ?)`, id, status, T - HOUR, at)
+    const approve = (id: string, at: number) =>
+      run(`INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) VALUES (?, 'm_b', 'memory.approved', 'memory', ?, '{}', 'r')`, at, id)
+    team('waits', 'waiting', T + HOUR)
+    team('approved', 'active', T + HOUR); approve('approved', T + HOUR)
+    team('another-day', 'active', T - 1); team('next-day', 'active', T + 24 * HOUR)
+    expect(runChecks(await collectDay(db, DAY, NOW)).memory.status).toBe('clean')
+    team('never-approved', 'active', T)
+    team('changed-after', 'active', T + 3 * HOUR); approve('changed-after', T + 2 * HOUR)
+    const e = await collectDay(db, DAY, NOW)
+    expect(e.memory?.teamFactsUnapproved).toBe(2)
+    expect(runChecks(e).memory.status).toBe('unclean')
   })
 })
 

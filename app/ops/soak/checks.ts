@@ -32,14 +32,10 @@ export function bellNotices(e: DayEvidence): CheckResult {
   return clean(`${b.expectedIds.length} alert notice${b.expectedIds.length === 1 ? '' : 's'} and ${b.morning.filter(m => m.notices > 0).length} morning notice${b.morning.filter(m => m.notices > 0).length === 1 ? '' : 's'}, each exactly once`)
 }
 
-// TODO(P6a): `teamFactsUnapproved` is null until line B's P6a memory-approval table/status exists; collect.ts's
-// `readTeamFactsUnapproved` must then count the day's team facts that were active without an approval. Until then this
-// check is pending, which is not clean.
 export function memory(e: DayEvidence): CheckResult {
   const m = e.memory
   if (m === null) return missing('the memories could not be read')
   if (m.learnOffSaves > 0) return unclean(`${m.learnOffSaves} fact${m.learnOffSaves === 1 ? '' : 's'} saved while Learn from my tasks was off`)
-  if (m.teamFactsUnapproved === null) return { status: 'pending', detail: 'waits for P6a\'s memory approval table' }
   if (m.teamFactsUnapproved > 0) return unclean(`${m.teamFactsUnapproved} team fact${m.teamFactsUnapproved === 1 ? '' : 's'} active without approval`)
   return clean('no fact saved against the setting, team facts waited for approval')
 }

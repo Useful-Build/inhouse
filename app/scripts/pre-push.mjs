@@ -67,18 +67,27 @@ const REGEX_PREFIX_PUNCT = new Set([
   '(', '[', '{', ',', ';', ':', '=', '!', '?', '&', '|', '^', '~', '+', '-', '*', '%', '<', '>',
 ])
 
+const ESCAPES = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }
+
+/** The escape whose backslash is at `i`, in a string or a template: what it stands for, and where it ends. */
+function readEscape(source, i) {
+  const code = /^(?:u\{([0-9a-f]+)\}|u([0-9a-f]{4})|x([0-9a-f]{2}))/i.exec(source.slice(i + 1, i + 12))
+  if (code) return { value: String.fromCodePoint(parseInt(code[1] ?? code[2] ?? code[3], 16)), end: i + 1 + code[0].length }
+  const next = source[i + 1]
+  if (next === '\n') return { value: '', end: i + 2 }
+  if (next === '\r') return { value: '', end: source[i + 2] === '\n' ? i + 3 : i + 2 }
+  return { value: ESCAPES[next] ?? next ?? '', end: i + 2 }
+}
+
 function skipQuoted(source, i, quote) {
   let value = ''
   while (i < source.length) {
     const c = source[i]
     if (c === quote) return { value, end: i + 1 }
     if (c === '\\') {
-      const next = source[i + 1]
-      if (next === '\n') { i += 2; continue }
-      if (next === '\r') { i += source[i + 2] === '\n' ? 3 : 2; continue }
-      const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }
-      value += escapes[next] ?? (next ?? '')
-      i += 2
+      const e = readEscape(source, i)
+      value += e.value
+      i = e.end
       continue
     }
     value += c
@@ -109,12 +118,9 @@ function readTemplate(source, i) {
     const c = source[i]
     if (c === '`') return { value, dynamic, end: i + 1 }
     if (c === '\\') {
-      const next = source[i + 1]
-      if (next === '\n') { i += 2; continue }
-      if (next === '\r') { i += source[i + 2] === '\n' ? 3 : 2; continue }
-      const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', 0: '\0' }
-      value += escapes[next] ?? (next ?? '')
-      i += 2
+      const e = readEscape(source, i)
+      value += e.value
+      i = e.end
       continue
     }
     if (c === '$' && source[i + 1] === '{') {
@@ -194,29 +200,30 @@ function tokenize(source) {
   return tokens
 }
 
-function matchingParen(tokens, open, end) {
+const isPunct = (t, value) => t?.type === 'punct' && t.value === value
+const PAIRS = { '(': ')', '[': ']', '{': '}' }
+
+/** The index of the bracket that closes the one at `open`, or -1. */
+function matching(tokens, open, end) {
+  const from = tokens[open].value
   let depth = 0
   for (let i = open; i < end; i += 1) {
-    const t = tokens[i]
-    if (t.type !== 'punct') continue
-    if (t.value === '(') depth += 1
-    else if (t.value === ')') {
-      depth -= 1
-      if (depth === 0) return i
-    }
+    if (isPunct(tokens[i], from)) depth += 1
+    else if (isPunct(tokens[i], PAIRS[from]) && --depth === 0) return i
   }
   return -1
 }
 
-function matchingBrace(tokens, open, end) {
-  let depth = 0
-  for (let i = open; i < end; i += 1) {
+/** Where a call's callback starts, just past its own `=>` or `function`; -1 when it has none. Options before it are skipped whole. */
+function callbackStart(tokens, open, close) {
+  for (let i = open + 1; i < close; i += 1) {
     const t = tokens[i]
-    if (t.type !== 'punct') continue
-    if (t.value === '{') depth += 1
-    else if (t.value === '}') {
-      depth -= 1
-      if (depth === 0) return i
+    if (t.type === 'ident' && t.value === 'function') return i + 1
+    if (isPunct(t, '=') && isPunct(tokens[i + 1], '>')) return i + 2
+    if (t.type === 'punct' && PAIRS[t.value]) {
+      const skipTo = matching(tokens, i, close)
+      if (skipTo === -1) return -1
+      i = skipTo
     }
   }
   return -1
@@ -234,14 +241,14 @@ function parseCallChain(tokens, start, end) {
     if (name === 'each' || name === 'for') table = true
     j += 2
     if (MODIFIERS_WITH_ARGS.has(name) && tokens[j]?.type === 'punct' && tokens[j].value === '(') {
-      const close = matchingParen(tokens, j, end)
+      const close = matching(tokens, j, end)
       if (close === -1) return null
       j = close + 1
     }
   }
   if (!(tokens[j]?.type === 'punct' && tokens[j].value === '(')) return null
   const open = j
-  const close = matchingParen(tokens, open, end)
+  const close = matching(tokens, open, end)
   if (close === -1) return null
   const first = tokens[open + 1]
   if (!first || first.type !== 'string' || first.dynamic || table) {
@@ -260,15 +267,9 @@ function parseScope(tokens, start, end, describes, out) {
       const call = parseCallChain(tokens, i, end)
       if (!call) { i += 1; continue }
       if (tok.value === 'describe') {
-        let bodyOpen = -1
-        for (let k = call.open + 1; k < call.close; k += 1) {
-          if (tokens[k].type === 'punct' && tokens[k].value === '{') { bodyOpen = k; break }
-        }
-        const bodyClose = bodyOpen === -1 ? -1 : matchingBrace(tokens, bodyOpen, call.close)
-        if (call.title !== null && !call.dynamic && bodyClose !== -1) {
-          parseScope(tokens, bodyOpen + 1, bodyClose, [...describes, call.title], out)
-        }
-        i = bodyClose === -1 ? call.after : bodyClose + 1
+        const body = callbackStart(tokens, call.open, call.close)
+        if (call.title !== null && body !== -1) parseScope(tokens, body, call.close, [...describes, call.title], out)
+        i = call.after
         continue
       }
       if (call.title !== null && !call.dynamic) out.push(normalTitle([...describes, call.title].join(' > ')))

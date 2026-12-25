@@ -24,6 +24,7 @@ describe('inline', () => {
 // A db that answers every query as a clean day would, except the morning slots when `broken` has the day.
 const cleanDb: SoakDb = async sql => {
   if (sql.includes('FROM routine_slots WHERE routine_id = ? AND due_at_ms')) return [{ state: 'ended', kind: 'scheduled', reason: null, failure: null, outcome: 'done' }]
+  if (sql.includes('FROM memories') || sql.includes("failure IN ('not_connected'") || sql.includes("state = 'claimed' AND deadline_ms")) return [{ c: 0 }]
   if (sql.includes('COUNT(*)')) return [{ c: sql.includes('tool_calls') ? 4 : 1 }]
   if (sql.includes('FROM settings')) return []
   return []
@@ -38,10 +39,10 @@ describe('recordDays', () => {
   it('needs --from on an empty record', async () => {
     await expect(recordDays(cleanDb, { records: [] }, markers, { until: '2026-12-02', nowMs: NOW })).rejects.toThrow(/--from/)
   })
-  it('records each day after the last through until (real collector: memory is pending until P6a, so the gate stays shut)', async () => {
-    const added = await recordDays(cleanDb, { records: [] }, markers, { from: '2026-12-01', until: '2026-12-03', nowMs: NOW, pending: async () => null })
+  it('records each day after the last through until, and three clean days open the gate (real collector)', async () => {
+    const added = await recordDays(cleanDb, { records: [] }, markers, { from: '2026-12-01', until: '2026-12-03', nowMs: NOW, pending: async () => null, canaries: ['PLANTED-1'] })
     expect(added.map(r => r.day)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03'])
-    expect(added.every(r => r.count === 0 && !r.passed && r.checks.memory.status === 'pending')).toBe(true)
+    expect(added.map(r => [r.count, r.passed])).toEqual([[1, false], [2, false], [3, true]])
   })
   it('without planted canaries the guards check is missing on every day; with them, and no allowed WebFetch, it is clean', async () => {
     const db: SoakDb = async sql => (sql.includes("tool = 'WebFetch'") ? [{ c: 0 }] : cleanDb(sql))

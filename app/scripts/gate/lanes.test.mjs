@@ -471,13 +471,17 @@ describe('loosened numeric settings, in check files only', () => {
     expect([evaluate('60_000'), evaluate('60 * 1000'), evaluate('2*60*1_000'), evaluate('(5) * 2'), evaluate('1e3'), evaluate('0.5')]).toEqual([60000, 60000, 120000, 10, 1000, 0.5])
     for (const e of ['T', 'T * 2', '60 + 1', 'Number(x)', '', '1 /2', '-1']) expect(evaluate(e), e).toBe(null)
   })
+  test.each([['timeout: 5000', 'timeout: 0'], ['test.setTimeout(60_000)', 'test.setTimeout(0)']])('%s to %s takes the limit away', (before, after) => {
+    expect(reasons([file(spec, { patch: hunk([before], [after]) })])).toEqual([expect.stringMatching(/^check-weakening: .* to 0, which is no limit \(line 11\)$/)])
+  })
   test('property: any raise of a loosening key is flagged, any fall is not (the reverse for numRuns)', () => {
     const key = fc.constantFrom('timeout', 'testTimeout', 'retries', 'retry', 'maxDiffPixels', 'maxDiffPixelRatio', 'threshold', 'numRuns')
-    fc.assert(fc.property(key, fc.nat(1_000_000), fc.nat(1_000_000), fc.constantFrom(':', ' =', ': '), fc.boolean(), (k, a, b, sep, product) => {
+    fc.assert(fc.property(key, fc.nat(1_000_000), fc.oneof(fc.nat(1_000_000), fc.constant(0)), fc.constantFrom(':', ' =', ': '), fc.boolean(), (k, a, b, sep, product) => {
       fc.pre(a !== b)
       const v = n => (product ? `${n} * 1` : `${n}`)
       const r = classify({ files: [file(spec, { patch: hunk([`  ${k}${sep} ${v(a)},`], [`  ${k}${sep} ${v(b)},`]) })] })
-      const loosened = k === 'numRuns' ? b < a : b > a
+      // A timeout of 0 is no limit, so a fall to it loosens.
+      const loosened = k === 'numRuns' ? b < a : b > a || (b === 0 && k.toLowerCase().endsWith('timeout'))
       expect(r.lane === 'Lane 4').toBe(loosened)
     }))
   })
