@@ -21,12 +21,10 @@ import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
 import { AgentCoreState, type ReserveAnswer } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
-import { SPEED_SWITCHES, toolListCacheOn } from '../../speed-switches.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { eager, once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
 import { reservedByOther, takeReserved } from './prestart-hold.ts'
-
-declare const __INHOUSE_EVAL_BUILD__: boolean
 
 export class AgentCoreStart extends AgentCoreState {
   // ---------- submit (4.3) ----------
@@ -275,8 +273,6 @@ export class AgentCoreStart extends AgentCoreState {
   startParallel: boolean = SPEED_SWITCHES.START_PARALLEL
   /** One check per model call (`ADMIT_ONE_CALL`): the model check settles the turn's models and web search, before the mint. */
   admitOneCall: boolean = SPEED_SWITCHES.ADMIT_ONE_CALL
-  /** Whether a session starting now sends its tool list in `system` (`TOOL_LIST_CACHE`); one already started keeps its form. */
-  toolListCache: boolean = toolListCacheOn(__INHOUSE_EVAL_BUILD__)
 
   /** A start step that began at `since` ended now (turn-timing.ts; a test seam's wait is never in it). */
   private timed(turnId: string, step: StartStep, since: number): void {
