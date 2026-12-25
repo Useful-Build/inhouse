@@ -17,7 +17,7 @@
 //   PHONE=1 npx playwright test e2e/ship/watch.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Browser, BrowserContext, Page } from '@playwright/test'
 import { needsContainer } from '../api/chat-kit.ts'
-import { actor, call, putSetting } from '../api/kit.ts'
+import { ensureFastDefault } from '../api/kit.ts'
 import { originFor, people, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, signIn, test } from '../support/test-build/index.js'
@@ -121,30 +121,6 @@ async function attachRunDiagnostics(page: Page) {
     traces[line.trace!] = { status: r.status, body: r.json }
   }
   await attachJson('morning-check-failure', { activity, traces })
-}
-
-/**
- * The brand's Default model must be Fast (Sonnet) before any run: the routine's turn takes the brand default, which nothing
- * seeds, so it is Opus; the scripted model answers only claude-sonnet-5-6, so an Opus request is a 400 miss and the run ends
- * `sdk_error`. (Its model check is not loosened for this: chats work around it by picking Fast in the composer.) Technical
- * settings are written by an Admin (a Member never writes them): it writes
- * g:mode, and the setting is read back as a Member.
- * Left as is, by design: g:mode stays Fast on the sandbox brand for the specs that run after this one.
- */
-let defaultModelFast = false
-async function ensureFastDefault(request: APIRequestContext) {
-  if (defaultModelFast) return
-  const read = async () => {
-    const r = await call(request, actor('memberA'), 'GET', '/api/settings/technical')
-    expect(r.status, r.text).toBe(200)
-    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
-  }
-  if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
-    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-  }
-  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
-  defaultModelFast = true
 }
 
 /**

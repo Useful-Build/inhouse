@@ -35,15 +35,14 @@ let danaId = ''
 let adminId = ''
 // The helpers use the running test's `request`, which each test stores first.
 let holder: Parameters<typeof call>[0]
-const request0 = () => holder
-const approve = (who: Actor, id: string, approved: boolean, ifRev: number, proposal?: 'change' | 'retire'): Promise<Reply> => call(request0(), who, 'PUT', `/api/memory/brand/${id}/approved`, { json: { approved, ifRev, ...(proposal && { proposal }) } })
+const approve = (who: Actor, id: string, approved: boolean, ifRev: number, proposal?: 'change' | 'retire'): Promise<Reply> => call(holder, who, 'PUT', `/api/memory/brand/${id}/approved`, { json: { approved, ifRev, ...(proposal && { proposal }) } })
 const waiting = async (who: Actor = admin): Promise<{ facts: { key: string; text: string; source: string; rev: number; kind: string; at: { ms: number } }[] }> => {
-  const r = await call(request0(), who, 'GET', '/api/memory/waiting')
+  const r = await call(holder, who, 'GET', '/api/memory/waiting')
   expect(r.status, r.text).toBe(200)
   return r.json
 }
 const teamKeys = async (who: Actor): Promise<string[]> => {
-  const r = await call(request0(), who, 'GET', '/api/memory')
+  const r = await call(holder, who, 'GET', '/api/memory')
   expect(r.status, r.text).toBe(200)
   return (r.json.team as { lines: { key: string }[] }[]).flatMap(g => g.lines.map(l => l.key))
 }

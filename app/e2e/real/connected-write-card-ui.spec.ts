@@ -15,7 +15,7 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { actor, call, me } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
-import { hook } from '../api/fakes-kit.ts'
+import { hook, connectMcp } from '../api/fakes-kit.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { openRequest } from '../support/approvals.js'
 
@@ -34,23 +34,6 @@ const TAGS = Array.from({ length: 150 }, (_, k) => `tag-${k}`)
 let danaId = ''
 let danaChat = ''
 
-/** A connection on the open address with `notes_write` confirmed as a write; its id. */
-async function connect(request: APIRequestContext, slug: string): Promise<string> {
-  const id = `mcp:${slug}`
-  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
-    slug, name: 'Notes desk', about: 'Team notes',
-    binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
-  } })
-  expect(made.status, made.text).toBe(201)
-  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-  expect(snap.status, snap.text).toBe(200)
-  const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-    generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode: 'write' }],
-  } })
-  expect(confirmed.status, confirmed.text).toBe(200)
-  return id
-}
 /** What the fixture received for this test's draft. */
 const writesOf = async (request: APIRequestContext, text: string) => {
   const r = await hook(request, { op: 'state' })
@@ -79,7 +62,7 @@ test.beforeAll(async ({ request }) => {
 
 test('a big connected write: the admin\'s card shows every value, folds the draft behind Show all, notes the joiners, and sends exactly that', async ({ page, context, request }) => {
   const slug = unique()
-  const id = await connect(request, slug)
+  const id = await connectMcp(request, slug, OPEN, { notes_write: 'write' })
   const text = draft(slug)
   const args = { folder: 'ops', text, tags: TAGS }
   try {

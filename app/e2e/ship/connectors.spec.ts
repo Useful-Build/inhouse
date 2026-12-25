@@ -32,7 +32,7 @@ import {
   CHANNEL, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT,
   slackShown, slackTool, slackToolsIn, turnPrompt,
 } from '../api/fakes-kit.ts'
-import { actor, call, putSetting } from '../api/kit.ts'
+import { actor, call, ensureFastDefault } from '../api/kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -126,27 +126,6 @@ function namedApps(prompt: string): string[] {
 }
 /** Whether a prompt's connections line names the brand's Slack connection (its name and its tools' start). */
 const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
-
-/**
- * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-6, and an Opus
- * request is a 400 miss. Technical settings are written by an Admin: it writes g:mode, and the setting is read back as a
- * Member. Left as is, by design: g:mode stays Fast on the sandbox brand.
- */
-let defaultModelFast = false
-async function ensureFastDefault(request: APIRequestContext) {
-  if (defaultModelFast) return
-  const read = async () => {
-    const r = await call(request, actor('memberA'), 'GET', '/api/settings/technical')
-    expect(r.status, r.text).toBe(200)
-    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
-  }
-  if ((await read()) !== 'Fast') {
-    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
-    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
-  }
-  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
-  defaultModelFast = true
-}
 
 /** Chooses the Fast model (Sonnet): the composer's default is Opus, and the scripted model answers only for Sonnet. */
 async function pickFast(page: Page) {

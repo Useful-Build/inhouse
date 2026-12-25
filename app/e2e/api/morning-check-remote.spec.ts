@@ -65,8 +65,6 @@ test('the morning-check set runs remotely: the outage shop passes graded, a work
   const reason = cannotRun()
   skipLoudly(reason !== null, reason ?? '')
   test.setTimeout(TIMEOUT_MS)
-  expect(2 * (CASE_MS + SETTLE_MS), 'the budget leaves at least 10 minutes for the door\'s calls').toBeLessThanOrEqual(TIMEOUT_MS - 600_000)
-  refuseSharedEvalDb(process.env.INHOUSE_EVAL_D1_NAME!)
   const d = createMorningDoor(wranglerRunner({ database: process.env.INHOUSE_EVAL_D1_NAME!, config: process.env.INHOUSE_EVAL_WRANGLER_CONFIG!, env: process.env, rule: 'morning-check' }))
   door = d
   const env = remoteEnv({

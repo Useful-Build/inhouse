@@ -308,3 +308,46 @@ export function expectNoRunnerPathToDelivery(): void {
     expect(text, `${file} names no delivery or connect binding`).not.toMatch(/HUB_DELIVERY|HUB_CONNECT|DeliveryGateway|ConnectGateway/)
   }
 }
+
+export type McpTool = { name: string; defHash: string; readOnlyHint: boolean }
+export type McpMode = 'read' | 'write' | 'off'
+
+/** The body of a connection on an open MCP address. */
+export const mcpConnectionBody = (slug: string, mcp: string) => ({
+  slug, name: 'Notes desk', about: 'Team notes',
+  binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
+})
+
+/** Lists a prepared connection's tools (route 168) and confirms the ones given at what was listed; answers the list. */
+export async function confirmTools(request: APIRequestContext, id: string, modes: Record<string, McpMode>): Promise<McpTool[]> {
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
+  expect(snap.status, snap.text).toBe(200)
+  const tools = snap.json.tools as McpTool[]
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
+    generation: snap.json.generation, ifRev: snap.json.rev,
+    tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode })),
+  } })
+  expect(confirmed.status, confirmed.text).toBe(200)
+  return tools
+}
+
+/** Prepares `mcp:<slug>` on an open address and confirms the tools given; answers its id. */
+export async function connectMcp(request: APIRequestContext, slug: string, mcp: string, modes: Record<string, McpMode>): Promise<string> {
+  const id = `mcp:${slug}`
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: mcpConnectionBody(slug, mcp) })
+  expect(made.status, made.text).toBe(201)
+  await confirmTools(request, id, modes)
+  return id
+}
+
+export async function removeConnection(request: APIRequestContext, id: string) {
+  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
+  expect([200, 404], r.text).toContain(r.status)
+}
+
+/** A brand admin saves the list with the alerts mark on `alertsChannelId` (route H): off and back on gives a fresh brand grant. */
+export async function markAlerts(request: APIRequestContext, alertsChannelId: string | null) {
+  const cur = await call(request, admin, 'GET', '/api/notify/channels')
+  const r = await call(request, admin, 'PUT', '/api/notify/channels', { json: { channelIds: (cur.json.channels as { channelId: string }[]).map(c => c.channelId), alertsChannelId, ifRev: cur.json.rev } })
+  expect(r.status, r.text).toBe(200)
+}

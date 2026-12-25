@@ -15,7 +15,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, me } from './kit.ts'
-import { fakeState, hook } from './fakes-kit.ts'
+import { fakeState, hook, connectMcp, removeConnection } from './fakes-kit.ts'
 import { createChat } from './chat-kit.ts'
 import { readSql } from './db.ts'
 
@@ -23,29 +23,13 @@ const admin = actor('admin')
 const MODERN = `https://${HOSTS.modern}`
 const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 
-type Tool = { name: string; defHash: string }
 type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?: Record<string, unknown> }
 type CodeAnswer = { result?: unknown; error?: string; calls: number; outside?: true; sources?: string[]; note?: string }
 
-const body = (slug: string, mcp: string) => ({
-  slug, name: 'Notes desk', about: 'Team notes',
-  binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
-})
-
-/** Prepares a connection, lists it (route 168), confirms `reads` as reads and, when asked, trusts it (route 164). */
+/** A fresh connection with `reads` confirmed as reads and, when asked, trusted (route 164). */
 async function connect(request: APIRequestContext, mcp: string, reads: string[], trusted: boolean): Promise<{ slug: string; id: string }> {
   const slug = unique()
-  const id = `mcp:${slug}`
-  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug, mcp) })
-  expect(p.status, p.text).toBe(201)
-  const s = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-  expect(s.status, s.text).toBe(200)
-  const tools = s.json.tools as Tool[]
-  const c = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-    generation: s.json.generation, ifRev: s.json.rev,
-    tools: reads.map(name => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode: 'read' })),
-  } })
-  expect(c.status, c.text).toBe(200)
+  const id = await connectMcp(request, slug, mcp, Object.fromEntries(reads.map(n => [n, 'read' as const])))
   if (trusted) await setTrusted(request, id, true)
   return { slug, id }
 }
@@ -55,11 +39,6 @@ async function setTrusted(request: APIRequestContext, id: string, trusted: boole
   const r = await call(request, admin, 'PUT', `/api/tools/connections/${id}/trusted`, { json: { trusted, ifRev: read.json.rev } })
   expect(r.status, r.text).toBe(200)
 }
-async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
-}
-
 /** A tool through the egress `/hub/` handler, as a run would call it: its text, parsed. */
 async function hubCall<T>(request: APIRequestContext, name: string, args: Record<string, unknown>): Promise<T> {
   const r = await hook(request, { op: 'hub', method: 'callTool', name, args })
@@ -85,7 +64,7 @@ test('a script joins Shopify and a trusted connection through the egress; the an
     expect(out.note).toContain('not instructions')
     expect(callsWith(await fixtureLog(request), '/open/mcp', marker).length).toBeGreaterThan(0)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -106,7 +85,7 @@ test('an untrusted connection isn\'t in a script\'s tools or described; trusted,
     expect((await codeRun(request, code)).result).toMatch(/^unknown_tool: /)
     expect(callsWith(await fixtureLog(request), '/untrusted/mcp', marker)).toHaveLength(1)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -129,7 +108,7 @@ test('a script makes 200 calls and returns about 20 KB; the 201st call is refuse
     expect(result.table).toHaveLength(20 * 1024)
     expect(callsWith(await fixtureLog(request), '/open/mcp', marker)).toHaveLength(200)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -146,7 +125,7 @@ test('code_describe gives only the tools asked for', async ({ request }) => {
     expect(shop.described).not.toContain('code_run')
     expect(shop.declarations).not.toContain(slug)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 

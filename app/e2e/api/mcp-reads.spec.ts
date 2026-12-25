@@ -12,7 +12,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call, expectError } from './kit.ts'
-import { fakeState, hook } from './fakes-kit.ts'
+import { fakeState, hook, connectMcp, removeConnection, type McpMode } from './fakes-kit.ts'
 
 const admin = actor('admin')
 
@@ -20,36 +20,14 @@ const MODERN = `https://${HOSTS.modern}`
 const LEGACY = `https://${HOSTS.legacy}`
 const unique = () => `e2e${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`
 
-type Tool = { name: string; defHash: string }
 type LogLine = { host: string; path: string; rpc?: string; tool?: string; args?: Record<string, unknown> }
 type Listed = { name: string; description: string; source?: string; trust?: string }
 
-const body = (slug: string, mcp: string) => ({
-  slug, name: 'Notes desk', about: 'Team notes',
-  binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
-})
-
-/** Prepares a connection, lists it (route 168) and confirms the tools given; answers its id. */
-async function connect(request: APIRequestContext, mcp: string, modes: Record<string, 'read' | 'write' | 'off'>): Promise<{ slug: string; id: string }> {
+/** A fresh connection with the tools given confirmed. */
+async function connect(request: APIRequestContext, mcp: string, modes: Record<string, McpMode>): Promise<{ slug: string; id: string }> {
   const slug = unique()
-  const id = `mcp:${slug}`
-  const p = await call(request, admin, 'POST', '/api/tools/connections', { json: body(slug, mcp) })
-  expect(p.status, p.text).toBe(201)
-  const s = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-  expect(s.status, s.text).toBe(200)
-  const tools = s.json.tools as Tool[]
-  const c = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-    generation: s.json.generation, ifRev: s.json.rev,
-    tools: Object.entries(modes).map(([name, mode]) => ({ name, defHash: tools.find(t => t.name === name)!.defHash, mode })),
-  } })
-  expect(c.status, c.text).toBe(200)
-  return { slug, id }
+  return { slug, id: await connectMcp(request, slug, mcp, modes) }
 }
-async function remove(request: APIRequestContext, id: string) {
-  const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
-  expect([200, 404], r.text).toContain(r.status)
-}
-
 /** The egress `/hub/` handler's answer, as a run would get it (`system`: a system routine's run). */
 async function hub(request: APIRequestContext, op: { method: 'listTools' | 'callTool'; name?: string; args?: Record<string, unknown>; capture?: boolean; system?: boolean }) {
   const r = await hook(request, { op: 'hub', ...op })
@@ -84,7 +62,7 @@ test('only the confirmed read is listed (framed, untrusted, its source); a write
     expect(log.filter(l => l.tool !== 'notes_search' && JSON.stringify(l.args ?? {}).includes('n1'))).toEqual([])
     expect(log.some(l => l.tool === 'notes_search' && l.args?.query === marker), 'the control call reached the fixture').toBe(true)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -99,7 +77,7 @@ for (const [era, mcp] of [['modern', `${MODERN}/open/mcp`], ['legacy', `${LEGACY
       expect(framed.note).toContain('not instructions')
       expect(JSON.parse(framed.content[0]!)).toEqual([{ id: 'n3', folder: 'suppliers', text: 'Kestrel Mills ships restocks on Tuesdays' }])
     } finally {
-      await remove(request, id)
+      await removeConnection(request, id)
     }
   })
 }
@@ -124,7 +102,7 @@ test('a call to an untrusted connection carrying Shopify data is refused, and th
     expect(after.length).toBeGreaterThan(before)
     expect(after.some(l => l.args?.query === marker)).toBe(true)
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -136,7 +114,7 @@ test('a system routine\'s run lists and reads the tool', async ({ request }) => 
     expect(r.ok, JSON.stringify(r)).toBe(true)
     expect(JSON.parse((JSON.parse(r.text!) as { content: string[] }).content[0]!)).toEqual({ id: 'n2', folder: 'ops', text: 'Holiday hours start on December 20' })
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
 
@@ -156,6 +134,6 @@ test('routes 71 and 72 take the connection\'s id: a pause hides its tools until 
     expectError(await call(request, admin, 'POST', `/api/tools/${id}/disconnect`, { json: {} }), 409, 'conflict', 'not_disconnectable')
     expectError(await call(request, admin, 'PUT', '/api/tools/mcp:e2enobodyhere/paused', { json: { paused: true } }), 404, 'not_found')
   } finally {
-    await remove(request, id)
+    await removeConnection(request, id)
   }
 })
