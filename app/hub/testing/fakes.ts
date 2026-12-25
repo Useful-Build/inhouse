@@ -34,8 +34,7 @@ export const HUB_FAKES_CANARY = 'INHOUSE_HUB_FAKES_CANARY_3a6f'
 
 /** The FakeMcpServer switches the hook may set (the fake's own field names). `deliver` and `now` are functions: not settable. */
 export const MCP_SWITCHES = [
-  'cumulative', 'sameToken', 'rotation', 'refreshModes', 'missingScope', 'revokeFails', 'sse', 'prmResource', 'noS256',
-  'headerMetadata', 'retryAfterS', 'asIssuer', 'exportAfterLists', 'expiresInS',
+  'sameToken', 'rotation', 'missingScope', 'revokeFails', 'exportAfterLists',
 ] as const
 /** The FakeSlackWeb switches the hook may set (the fake's own field names). */
 export const WEB_SWITCHES = ['rateLimitNextPost', 'failNextPost', 'throwNextPost', 'pageSize', 'padBytes'] as const
@@ -43,21 +42,11 @@ export const WEB_SWITCHES = ['rateLimitNextPost', 'failNextPost', 'throwNextPost
 const McpSwitchesSchema = z.strictObject({
   /** Which fake MCP server; both when absent. */
   profile: z.enum(['slack', 'notes']).optional(),
-  cumulative: z.boolean().optional(),
   sameToken: z.boolean().optional(),
   rotation: z.boolean().optional(),
-  refreshModes: z.array(z.enum(['ok', 'unreachable', 'ratelimited', 'lost', 'invalid'])).max(50).optional(),
   missingScope: z.enum(['hide', 'fail']).optional(),
   revokeFails: z.boolean().optional(),
-  sse: z.boolean().optional(),
-  prmResource: z.string().min(1).max(500).nullable().optional(),
-  noS256: z.boolean().optional(),
-  headerMetadata: z.boolean().optional(),
-  retryAfterS: z.number().int().min(0).max(3600).optional(),
-  asIssuer: z.string().min(1).max(500).nullable().optional(),
   exportAfterLists: z.number().int().min(0).max(1000).optional(),
-  /** A rotation token's lifetime in seconds (the hub refreshes proactively at half of it). */
-  expiresInS: z.number().int().min(1).max(86_400).optional(),
   /** Not a switch: calls the fake's `staleSessions()` once (every current session's next request gets a 401). */
   staleSessions: z.literal(true).optional(),
 })
@@ -94,13 +83,11 @@ const ShopifyWriteSwitchesSchema = z.strictObject({
 /**
  * M4's fixtures. `revokeKey` revokes one fixture key (the modern server's two, the helpdesk's or Path C's
  * REST API's). `toolsVersion` switches one connection's plant (`/changing/mcp`, `/list-fails/mcp`, by its address with
- * any query) to its second state or back: a test, not a list count, decides when a tool changes. `revokeLogins`
- * ends every login at the fixture login server. `clockMs` moves the fixtures' clock (codes, tokens, requestState).
+ * any query) to its second state or back: a test, not a list count, decides when a tool changes. `clockMs` moves the fixtures' clock (codes, tokens, requestState).
  */
 const FixturesSwitchesSchema = z.strictObject({
   revokeKey: z.enum(Object.keys(FIXTURE_KEYS) as [FixtureKeyName, ...FixtureKeyName[]]).optional(),
   toolsVersion: z.strictObject({ address: z.string().url().max(500), version: z.union([z.literal(1), z.literal(2)]) }).optional(),
-  revokeLogins: z.literal(true).optional(),
   clockMs: z.number().int().min(0).max(8_640_000_000_000_000).optional(),
 })
 
@@ -300,7 +287,6 @@ function applySet(op: Extract<HubFakesOp, { op: 'set' }>): HubResult<{ set: true
   if (op.shopifyWrite?.withhold) shopifyWrite.withhold(op.shopifyWrite.withhold)
   if (op.fixtures?.revokeKey) mcpFixtures.revokeKey(op.fixtures.revokeKey)
   if (tv) mcpFixtures.setToolsVersion(tv.address, tv.version)
-  if (op.fixtures?.revokeLogins) mcpFixtures.revokeLogins()
   if (op.fixtures?.clockMs !== undefined) mcpFixtures.setClock(op.fixtures.clockMs)
   return { ok: true, value: { set: true } }
 }
