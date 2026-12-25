@@ -31,6 +31,7 @@ const nothing = async () => {
   expect(await inbox()).toEqual([])
   expect(w.slack.requests).toEqual([])
 }
+const NOT_HERE = 'Inhouse isn’t on in this channel. An Admin can add it, or you can message Inhouse directly.'
 const LINK = 'Link your Slack account first, so Inhouse knows it’s you. Then ask again.'
 
 describe('the signature', () => {
@@ -123,6 +124,21 @@ describe('who is asking', () => {
     Object.assign(w.slack.channels.get('C0TEST0001')!, now)
     await w.deliver('events', w.message())
     expect(said()).toEqual([['C0TEST0001', 'U0TESTADA1', expect.stringMatching(/isn’t on in this channel|channels shared with another company/)]])
+  })
+
+  it.each(['missing_scope', 'channel_not_found'])('a channel Slack won’t show the bot (%s) is one it isn’t on in: the person is told', async refusal => {
+    await linked()
+    w.slack.failNext.set('conversations.info', refusal)
+    await w.deliver('events', w.message({ channel: 'C0TEST0002' }))
+    expect(said()).toEqual([['C0TEST0002', 'U0TESTADA1', NOT_HERE]])
+  })
+
+  it('a picked channel that has become private sends only the mention, and the person is told', async () => {
+    await linked()
+    w.slack.channels.get('C0TEST0001')!.is_private = true
+    await w.deliver('events', w.message({ type: 'app_mention', channel_type: undefined }))
+    expect(said()).toEqual([['C0TEST0001', 'U0TESTADA1', NOT_HERE]])
+    expect(await inbox()).toMatchObject([{ payload_json: null, done_at_ms: expect.any(Number) }])
   })
 
   it('while it is off, nothing is kept or said', async () => {

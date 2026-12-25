@@ -182,7 +182,7 @@ describe('runSession', () => {
     })
     expect(options.env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL_FORCE')
     expect(options.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_1M_CONTEXT')
-    expect(options.systemPrompt).toBe(c.systemPrompt)
+    expect(options.systemPrompt).toEqual({ type: 'custom', prompt: c.systemPrompt, snapshot: false })
     // No proxy in this env: no inhouse server (production's sessionEnv always sets it; the next test).
     expect(options.mcpServers).toBeUndefined()
     expect(options.sessionStore).toBeDefined()
@@ -197,7 +197,7 @@ describe('runSession', () => {
     await h.done
     const { options } = q.calls[0]!
     expect(options.mcpServers).toEqual({ inhouse: { type: 'http', url: 'http://127.0.0.1:8081/mcp/' }, apps: { type: 'http', url: 'http://127.0.0.1:8081/hub/' } })
-    expect(options.systemPrompt).toBe('You answer for the brand.')
+    expect(options.systemPrompt).toEqual({ type: 'custom', prompt: 'You answer for the brand.', snapshot: false })
   })
 
   // The `actions` server is there only when the run config's `actions` is true; absent or false, the

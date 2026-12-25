@@ -2,7 +2,8 @@
 // the hub's bundle can include it as well as the server. A link is never parsed out of model text: it comes from a typed
 // `{ kind, id? }` and this table alone turns it into a path (Slack) or the bell's link.
 // The bell link has no approval or routine id, so those go to
-// their page on the bell while Slack keeps the id in its path.
+// their page on the bell while Slack keeps the id in its path. The app routes by the hash alone (src/App.tsx `fromHash`),
+// so a path without `/#` would open whatever page was last shown.
 
 export const LINK_KINDS = ['approval', 'chat', 'today', 'activity', 'routine'] as const
 export type LinkKind = (typeof LINK_KINDS)[number]
@@ -30,11 +31,11 @@ const APP_ID = /^[A-Za-z0-9_-]{1,64}$/
 type Row = { needsId: boolean; path: (id: string) => string; bell: (id: string) => BellLink }
 
 const TABLE: Readonly<Record<LinkKind, Row>> = {
-  approval: { needsId: true, path: id => `/approvals/${id}`, bell: () => ({ to: 'page', page: 'approvals' }) },
-  chat: { needsId: true, path: id => `/chats/${id}`, bell: id => ({ to: 'chat', id }) },
+  approval: { needsId: true, path: id => `/#/approvals/${id}`, bell: () => ({ to: 'page', page: 'approvals' }) },
+  chat: { needsId: true, path: id => `/#/chats/${id}`, bell: id => ({ to: 'chat', id }) },
   today: { needsId: false, path: () => '/', bell: () => ({ to: 'page', page: 'today' }) },
-  activity: { needsId: false, path: () => '/activity', bell: () => ({ to: 'page', page: 'activity' }) },
-  routine: { needsId: true, path: id => `/routines/${id}`, bell: () => ({ to: 'page', page: 'routines' }) },
+  activity: { needsId: false, path: () => '/#/activity', bell: () => ({ to: 'page', page: 'activity' }) },
+  routine: { needsId: true, path: id => `/#/routines/${id}`, bell: () => ({ to: 'page', page: 'routines' }) },
 }
 
 export const isLinkKind = (v: unknown): v is LinkKind => typeof v === 'string' && (LINK_KINDS as readonly string[]).includes(v)
@@ -66,7 +67,7 @@ function checkRun(link: RunLinkInput): RunLinkInput | null {
 /** The app path for a run (Slack composes `APP_ORIGIN + path`); null for an unusable one. */
 export function runLinkPath(link: RunLinkInput): string | null {
   const ok = checkRun(link)
-  return ok ? `/routines/${ok.routineId}/runs/${ok.chatId}` : null
+  return ok ? `/#/routines/${ok.routineId}/runs/${ok.chatId}` : null
 }
 
 /** The bell's link for a run: Routines, with the run named. Throws on ids the app never makes (a server bug). */

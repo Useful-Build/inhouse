@@ -948,7 +948,9 @@ Chat: a task in Slack (product; the demo shows one)
             does an earlier ask that never reached the task, such as one from before its writer linked their account.
             Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
             linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
-            public channels an Admin picked that no other company shares, asked of Slack again before each answer. A
+            public channels an Admin picked that no other company shares, asked of Slack again before each answer. Tagged
+            in any other channel it was invited to, a private one or a picked one made private since included, it tells the
+            person privately that it isn't on there. A
             channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
             ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
@@ -958,7 +960,7 @@ Chat: a task in Slack (product; the demo shows one)
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
             A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
             no later step saved. A job the monthly spending limit ended says so, not the per-job limit.
-  Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat), server/slack/conversation.test.ts,
+  Covered:  server/slack/webhooks.test.ts (forged and old requests, a repeat, a private channel), server/slack/conversation.test.ts,
             server/slack/shared.test.ts (what a channel task can't reach), server/slack/render.test.ts,
             server/api/chats.test.ts, server/api/runs.test.ts, src/screens/chat/from-slack.test.ts, e2e/api/slack.spec.ts,
             e2e/slack-teammate.spec.ts, e2e/ship/slack-teammate.spec.ts (the reel)

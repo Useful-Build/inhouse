@@ -188,7 +188,8 @@ Settings: Slack notifications
             and daily limit; moving the mark off takes it back; a mark while the operation is off or Slack isn't
             connected gives none), and the server's own fixed notices (an approval is waiting: a new card; a routine
             failed; monthly spending reached the alert level) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
-            a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack). Stage 1 M3-C (N27):
+            a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack); "Open in Inhouse" on any Slack
+            notice opens the page it names (the chat, the routine, Approvals or Activity). Stage 1 M3-C (N27):
             the list says whether posting is on (`posting`, with the daily limit a mark would give: the smaller of the
             grant's own 50 and the ceiling's daily maximum); in the product, while posting is on, the Alerts channel
             dropdown says "Marking this channel lets the agent post here without asking, up to N posts a day. Approvals,
@@ -214,7 +215,8 @@ Settings: Slack notifications
             src/screens/settings/slack-disclosure.test.ts, src/agent/http/notifications.test.ts,
             server/notify-slack/routes.test.ts, server/notify-slack/send.test.ts,
             server/notify-slack/alerts-notices.test.ts, server/mcp/tools/notifications/send.test.ts,
-            server/outbox/write-safety.property.test.ts (the notice steps), e2e/api/notify-slack.spec.ts,
+            server/outbox/write-safety.property.test.ts (the notice steps), shared/notify/bound.test.ts and
+            hub/connectors/slack/delivery.test.ts (where each link goes), e2e/api/notify-slack.spec.ts,
             e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the disclosure, the question
             and the standing permission row, desktop and phone, axe in both themes),
             src/agent/mock.questions-ceiling.test.ts (the demo's disclosure, the mark and the permission it gives;
