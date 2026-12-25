@@ -41,7 +41,7 @@ const THE_20 = [
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.
-const ALWAYS_LOADED = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
+const ALWAYS_LOADED = ['memory_search', 'memory_save', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back']
 const BUILT = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list', 'history_search', 'history_read',
   // The routine tools.
   'routine_create', 'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',

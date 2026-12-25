@@ -304,9 +304,9 @@ export const SLOW_TOOL_MS = 150_000
 export const SLOW_TOOL_ANSWER = 'slow-done'
 
 /** The `inhouse` tools the probe serves, as the product's registry marks them: the always loaded, then those found on demand. */
-export const INHOUSE_ALWAYS = ['memory_search', 'memory_save', 'memory_update', 'memory_forget', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back'] as const
+export const INHOUSE_ALWAYS = ['memory_search', 'memory_save', 'question_ask', 'routine_create', 'history_search', 'notification_send', 'check_back'] as const
 export const INHOUSE_ON_DEMAND = [
-  'memory_list',
+  'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
   'connect_propose',
   'routine_list', 'routine_update', 'routine_delete', 'routine_run_now',

@@ -1962,7 +1962,8 @@ Chat: the saved notes a task starts with (prompt v29)
             never the message. When the facts can't be read the turn starts without them and the agent searches. A
             question's resume and the store check get none. A chat whose session began again tells the agent so once: the
             person still sees the earlier messages, so it reads them with `history_read` (in a Slack channel it asks
-            the person to say it again). `memory_update` and `memory_forget` are always loaded, beside `memory_save`
+            the person to say it again). A fact for the team is told as proposed, with the link where an admin approves it,
+            never as saved; until then the agent goes by the person's words in that task only
   Covered:  server/mcp/tools/memory/notes.test.ts (who gets which facts, what is left out and counted, one line for each,
             the limit), server/do/brand-agent/saved-notes.test.ts (when they are sent and sent again, a failed read, the
             store check, a routine, a check-back in a shared chat, a long message, the restart line),

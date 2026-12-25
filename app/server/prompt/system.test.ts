@@ -28,9 +28,9 @@ describe('the system prompt v1', () => {
     // changed, not doubled; live data and the person's words now win over a saved fact.
     expect(SYSTEM_PROMPT_V1).toContain('apply the ones that fit the task without being reminded')
     expect(SYSTEM_PROMPT_V1).toContain("Use `memory_search` when the notes say more facts aren't shown, when you can't see any notes, or when you need a fact's id to change it.")
-    // A rule saved in other words than the person typed waits for an admin, and so does one they only said yes to.
-    expect(SYSTEM_PROMPT_V1).toContain("Save a fact for the team as the person's own sentence, changed as little as you can: don't tidy, extend, translate or merge it, and keep every number and every \"not\". In any other words it waits for an admin, and so does something you offered to save, even when an admin says yes.")
-    expect(SYSTEM_PROMPT_V1).toContain("A fact for the team counts only once the tool's answer says so. When the answer says it's proposed, it isn't the team's rule yet: go by the person's words in this task only, and tell them in a few plain words that it waits for an admin's OK in Settings > Team memory (they can give it there themselves if they're an admin). Never say it's saved for the team.")
+    // A team fact is a proposal whoever says it; the person hears that, with the link that lets an admin approve it.
+    expect(SYSTEM_PROMPT_V1).toContain("A fact for the team is always a proposal: saving, changing or retiring one waits until an admin approves it, whoever asked for it. Write it the way the person said it, so the admin recognises it. Then tell the person in a few words that it's proposed, with the link exactly as the tool's answer gives it, and never say it's saved for the team or in force before an answer says it counts. Until then it isn't the team's rule: in this task, go by what the person just told you. A person's own preferences count at once.")
+    expect(SYSTEM_PROMPT_V1).toContain("If they contradict a team rule, use their words in this task and propose the change with `memory_update`: the approved rule still counts for everyone else until an admin approves the new one.")
     expect(SYSTEM_PROMPT_V1).toContain("One subject, one fact. When the person's words replace a saved fact, change that fact with `memory_update`")
     expect(SYSTEM_PROMPT_V1).toContain("An app's live data beats a saved figure, and what the person says now beats their saved preference.")
     expect(SYSTEM_PROMPT_V1).toContain("Never save secrets or a customer's personal data")
