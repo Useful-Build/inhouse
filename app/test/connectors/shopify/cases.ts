@@ -141,10 +141,9 @@ export function windowSource(d: { orders: { processedAt: string; refunds: { crea
  * the dates can't make such a window (fewer than two distinct values).
  */
 export function windowOf(dates: readonly string[]): { from: string; to: string } | null {
-  const ms = [...new Set(dates.map(d => Date.parse(d)).filter(Number.isFinite))].sort((a, b) => a - b)
+  const ms = sortedMs(dates)
   if (ms.length < 2) return null
-  const at = (x: number) => new Date(x).toISOString().replace(/\.\d{3}Z$/, 'Z')
-  return { from: at(Math.floor(ms[0]! / 1000) * 1000), to: at(Math.floor(ms[Math.floor(ms.length / 2)]! / 1000) * 1000) }
+  return { from: iso(second(ms[0]!)), to: iso(second(ms[Math.floor(ms.length / 2)]!)) }
 }
 
 // The orders window cases compare this many orders, newest first: 2 pages of 20.

@@ -28,7 +28,7 @@ const RESEARCHER_OPENING = HELPER_AGENTS.researcher.prompt.split('\n')[0]!
  * A researcher's request: the server's researcher words in its system prompt (the definition's `prompt` is the helper's
  * system prompt; the runner's container probe finds its helpers the same way, `runner/image/probes/lib.ts`).
  */
-const isResearcher = (r: MessagesRequest): boolean => JSON.stringify(r.system ?? '').includes(RESEARCHER_OPENING.slice(0, 60))
+export const isResearcher = (r: MessagesRequest): boolean => JSON.stringify(r.system ?? '').includes(RESEARCHER_OPENING.slice(0, 60))
 
 /** The researcher's request offers no Agent tool, so it can't start a helper of its own. */
 const researcherRequest: Check = (r) =>

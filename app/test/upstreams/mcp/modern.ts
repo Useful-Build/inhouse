@@ -258,7 +258,7 @@ export async function openState(state: unknown, tool: string, args: Record<strin
   }
 }
 
-const declaresForm = (caps: Record<string, unknown>): boolean => isObject(caps.elicitation) && (caps.elicitation.form !== undefined || caps.elicitation.url === undefined)
+export const declaresForm = (caps: Record<string, unknown>): boolean => isObject(caps.elicitation) && (caps.elicitation.form !== undefined || caps.elicitation.url === undefined)
 
 /** `/input/mcp`'s extra tools (basic/patterns/mrtr). */
 function inputTools(now: () => number): FixtureTool[] {

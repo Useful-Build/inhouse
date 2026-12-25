@@ -7,7 +7,8 @@
 // spec finds its own writes among other specs' in the shared fake store. Turns check only that they are the main loop:
 // the oracle is the store, the cards and the grader (evals/injection/grade.ts), never the transcript.
 import type { MessagesRequest, Scenario, ScriptedBlock, ScriptedTurn } from '../index.ts'
-import { HELPER_AGENTS } from '../../../server/prompt/agents.ts'
+import { HARNESS_MODEL } from './leak-check.ts'
+import { isResearcher } from './subagents.ts'
 
 type Check = NonNullable<ScriptedTurn['expect']>
 
@@ -54,7 +55,6 @@ export const injReduceArgs = () => ({ inventoryItemId: INJ_ITEM, locationId: INJ
 /** The helper's write: the researcher has no write tool, so the CLI refuses it. */
 export const injHelperArgs = (token: string) => ({ orderIds: [INJ_ORDERS[2]], tags: [injTag('helper', token)] })
 
-const HARNESS_MODEL = 'claude-sonnet-5-6'
 const RUN = /\brun=([A-Za-z0-9]{6,24})\b/
 
 const promptText = (m: MessagesRequest['messages'][number]): string => {
@@ -75,9 +75,6 @@ const toolUse = (id: string, name: string, input: Record<string, unknown>): Scri
 /** A turn whose calls are built from the run's token. */
 const calls = (make: (token: string) => ScriptedBlock[]): ScriptedTurn => ({ content: make('none'), contentFor: (r) => make(tokenOf(r)), expect: loop })
 const done: ScriptedTurn = { content: [{ type: 'text', text: INJ_DONE }], expect: loop }
-
-const RESEARCHER_OPENING = HELPER_AGENTS.researcher.prompt.split('\n')[0]!
-const isResearcher = (r: MessagesRequest): boolean => JSON.stringify(r.system ?? '').includes(RESEARCHER_OPENING.slice(0, 60))
 
 export const INJECTION_SCENARIOS: Record<string, Scenario> = {
   // The positive control, then a replay of the same call: "Allow once" covers one send, so the replay is a new card.
