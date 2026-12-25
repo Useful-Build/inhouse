@@ -657,6 +657,22 @@ describe('spending (route 42)', () => {
     expect(calls.filter(c => c.path === '/api/usage')).toHaveLength(2)
   })
 
+  test('an earlier month left and picked again while its read is out joins it, and one that failed is asked for again', async () => {
+    let up = false
+    const { agent, calls } = await loaded({
+      ...reads({ usage: usage({ months: ['2026-11', '2026-10'] }) }),
+      'GET /api/usage?month=2026-10': () => (up ? { body: usage({ month: 'October', monthKey: '2026-10' }) } : refusal(503, 'unavailable')),
+    })
+    const asked = () => calls.filter(c => c.path === '/api/usage?month=2026-10').length
+    const picks = await Promise.allSettled([agent.loadUsageMonth('2026-10'), agent.loadUsageMonth('2026-10')])
+    expect(picks.map(p => p.status)).toEqual(['rejected', 'rejected'])
+    expect(asked()).toBe(1)
+    up = true
+    await agent.loadUsageMonth('2026-10')
+    expect(asked()).toBe(2)
+    expect(agent.read().usageMonths.map(m => m.monthKey)).toEqual(['2026-11', '2026-10'])
+  })
+
   test('a failed first read of the spending is that resource\'s error, and the rest of the app is up', async () => {
     const { agent } = await loaded({ ...reads(), 'GET /api/usage': refusal(503, 'unavailable') })
     expect(agent.read().resources.usage).toMatchObject({ status: 'error', error: 'unavailable' })

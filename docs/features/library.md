@@ -11,10 +11,12 @@ Library: browse and filter
             In the product the files are read when the page opens and again on each change while it shows; with the page
             closed no tab reads them. The first visit shows the skeleton while they're read; a later one shows the list
             it had at once and what changed when the read is in. A link to a file waits for that read before it says the
-            file isn't available. A first read that fails shows Retry, and the next visit reads again
+            file isn't available. A first read that fails shows Retry, and the next visit reads again. Each visit reads
+            the list once, however late the page's own code arrives
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
             with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
+            e2e/real/library-on-demand.spec.ts (the reads a real browser makes: none on Today, one each visit),
             server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
             holds, in order with ties by id)
 
