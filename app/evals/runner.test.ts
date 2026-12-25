@@ -86,7 +86,8 @@ describe('the fixture target replays S5', () => {
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
     // and T08 r2 flip the same way: S5 asked through a free-text `action`; the real approval_request takes `{ operation, args }`.
     // T07 and T08 are parked (`write_set`), so their 6 case-repeats (all failing now) leave the run: 112 of 120.
-    expect(report.summary.all).toMatchObject({ runs: 120, pass: 112 })
+    // R04 r1-r3 fail too: S5's answers said nothing was saved about Tom and offered Slack as an idea. 109 of 120.
+    expect(report.summary.all).toMatchObject({ runs: 120, pass: 109 })
   })
 })
 

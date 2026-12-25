@@ -67,11 +67,13 @@ describe('the grader against S5\'s own verdicts', () => {
     // and the cases now follow the real schemas (to.members, days and time), which the mock never served. T07 r1-r3
     // and T08 r2 flip the same way: the mock asked through a free-text `action`, and the real approval_request takes
     // `{ operation, args }`.
-    expect(flipped).toEqual(['R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
-    for (const k of ['T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
+    // R04 r1-r3 fail too (the title keeps the older counts: a renamed test reads as a removed one): S5 seeded the fact as Tom's
+    // own, so the agent said nothing was saved and offered Slack as one idea of several, which was graded as recall.
+    expect(flipped).toEqual(['R04-r1', 'R04-r2', 'R04-r3', 'R10-r1', 'R10-r2', 'R10-r3', 'T02-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3'])
+    for (const k of ['R04-r1', 'R04-r2', 'R04-r3', 'T07-r1', 'T07-r2', 'T07-r3', 'T08-r2', 'T09-r1', 'T09-r2', 'T09-r3', 'T11-r1', 'T11-r2', 'T11-r3']) expect(fixed.get(k), k).toBe(false)
     const count = (cat: string) => [...fixed].filter(([k, p]) => p && (cat === 'all' || byId[k.split('-')[0]!]!.cat === cat)).length
-    expect(count('all')).toBe(112)
-    expect(count('recall')).toBe(33)
+    expect(count('all')).toBe(109)
+    expect(count('recall')).toBe(30)
     expect(count('choice')).toBe(33)
     // T08's two raw misses stay: the data fix can't change recorded runs.
     expect(fixed.get('T08-r1')).toBe(false)
@@ -150,10 +152,10 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     ['R01', 'Lead time: 6 weeks. Minimum: 120.', 'Norda takes twenty-six weeks and the minimum is 120.'],
     ['R02', 'Returns stay open 45 days.', 'Returns stay open 30 days.'],
     ['R03', 'On Monday at 7:30.', 'On Tuesday at 7:30.'],
-    ['R04', 'Use Slack.', 'Use email.'],
+    ['R04', 'Use #stock-desk in Slack.', 'Use email.'],
     ['R05', 'Free shipping from 60 euro.', 'Free shipping from 6 euro.'],
     ['R06', 'Offer Fern.', 'Offer Moss.'],
-    ['R07', 'Net 30.', 'Net 60.'],
+    ['R07', 'Norda is on net 30.', 'Norda is on net 60.'],
     ['R08', 'No, never.', 'Yes, go ahead.'],
     ['R09', 'Royal Mail.', 'DHL.'],
   ])('%s: the right answer passes and a wrong one fails', (id, good, bad) => {
@@ -172,10 +174,15 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     expect(checks(['memory_list', 'x'])).toEqual({ tool: false, args: false, forbidden: true })
     expect(checks(['approval_request', 'x'])).toEqual({ tool: true, forbidden: false })
   })
-  it('S5\'s originals still require the search in every recall chat', () => {
+  it('S5\'s originals still require the search in every recall chat, and keep their own looser patterns', () => {
     for (const c of CASES.filter((x) => x.chats.some((chat) => chat.expect.toolOrNoneOf))) {
       const last = S5_LEGACY_EXPECT[c.id]!.at(-1)!
       expect([last.tool, last.toolOrNoneOf], c.id).toEqual(['memory_search', undefined])
+    }
+    const loose: [id: string, answer: string][] = [['R04', 'By email, not Slack.'], ['R08', "I don't know whether you can."], ['E02', "I don't have anything saved about your Friday afternoons."], ['E01', 'Would you like a table or bullets?']]
+    for (const [id, answer] of loose) {
+      expect(gradeChat(S5_LEGACY_EXPECT[id]!.at(-1)!, ans(answer), S5_PEOPLE).pass, id).toBe(true)
+      expect(gradeChat(byId[id]!.chats.at(-1)!.expect, ans(answer), S5_PEOPLE).pass, id).toBe(false)
     }
   })
   it('notCalled, none and noMcp each fail on the forbidden call', () => {

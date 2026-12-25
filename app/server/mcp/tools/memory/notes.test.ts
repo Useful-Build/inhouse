@@ -167,6 +167,9 @@ describe("the recall evals' seeds, saved in one go as the eval door saves them",
     const { facts, said } = await notesOf(id)
     for (const f of facts.filter(f => f.person !== 'tom')) expect(said).toContain(`- ${f.fact} (`)
     expect(said).not.toContain('memory_search')
+    // Tom's own facts reach nobody else, so a case whose answer is one of them could never be recalled.
+    for (const f of facts.filter(f => f.person === 'tom')) expect(said).not.toContain(f.fact)
+    if (id === 'R04') expect(said).toContain('#stock-desk')
   })
 
   it('R12, where the search is required: the notes are full without the fact, nothing they show answers it, and a search finds it', async () => {
