@@ -1,0 +1,354 @@
+// The idle sweeps, before and after 0950: rows read and written, and the two versions run on the same random tables.
+// A .txt so the test run, lint and typecheck leave it alone. It needs the test D1, so it runs as a server test, from app/:
+//   cp evals/results/2026-12-25-10wh-idle-sweeps/measure.ts.txt server/zz-measure.test.ts
+//   git show f49f41ea8:app/server/do/brand-agent/asks.ts > server/do/brand-agent/zz-asks-main.ts
+//   ~/.agents/tools/light-lock.sh npx vitest run server/zz-measure.test.ts --project server --silent=false
+//   rm server/zz-measure.test.ts server/do/brand-agent/zz-asks-main.ts
+// "before" is main's asks.ts with 0950's indexes dropped (sweep.ts itself didn't change); "after" is this branch's.
+import type { D1Migration } from 'cloudflare:test'
+import { env } from 'cloudflare:workers'
+import { expect, it, vi } from 'vitest'
+import { Asks as AsksAfter, d1Reports } from './do/brand-agent/asks.ts'
+import { Asks as AsksBefore } from './do/brand-agent/zz-asks-main.ts'
+import type { AsksParts } from './do/brand-agent/asks.ts'
+import { inAgent } from './testing/brand-agent/core-harness.ts'
+import { sweepOutbox } from './outbox/sweep.ts'
+import { ASKER, ADMIN, OTHER, outbox, requestCtx, sendNow, tagArgs, world } from './outbox/test-support.ts'
+
+const db = env.DB
+const NOW = 1_800_000_000_000
+const DAY = 86_400_000
+const print = console.log.bind(console)
+const say = (s: string) => print(`@@ ${s}`)
+type Side = 'before' | 'after'
+
+// ---------- the two versions ----------
+
+const migration = (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS.find(m => m.name.startsWith('0950_'))!
+const CREATES = migration.queries.map(q => q.replace(/^\s*--.*$/gm, '').trim()).filter(q => q.startsWith('CREATE'))
+const NAMES = CREATES.map(q => /INDEX (\w+)/.exec(q)![1]!)
+async function use(side: Side) {
+  for (const n of NAMES) await db.prepare(`DROP INDEX IF EXISTS ${n}`).run()
+  if (side === 'after') for (const q of CREATES) await db.prepare(q).run()
+}
+
+// ---------- D1 with a meter, and a hook around each round trip ----------
+
+interface Meter { read: number; written: number; trips: number; rewrite?: (q: string) => string; before?: (trip: number) => Promise<void>; after?: (trip: number) => Promise<void> }
+const meter = (o: Partial<Meter> = {}): Meter => ({ read: 0, written: 0, trips: 0, ...o })
+function on(m: Meter): D1Database {
+  const inner = new WeakMap<object, D1PreparedStatement>()
+  const trip = async (run: () => Promise<D1Result[]>): Promise<D1Result[]> => {
+    const n = m.trips++
+    await m.before?.(n)
+    const rs = await run()
+    for (const r of rs) { m.read += r.meta.rows_read; m.written += r.meta.rows_written }
+    await m.after?.(n)
+    return rs
+  }
+  const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
+    const one = async () => (await trip(async () => [await s.all()]))[0]!
+    const w = { bind: (...p: unknown[]) => wrap(s.bind(...p)), all: one, run: one, first: async (c?: string) => { const x = (await one()).results[0] as Record<string, unknown> | undefined; return x === undefined ? null : c === undefined ? x : x[c] } } as unknown as D1PreparedStatement
+    inner.set(w, s)
+    return w
+  }
+  return { prepare: (q: string) => wrap(db.prepare(m.rewrite ? m.rewrite(q) : q)), batch: (list: D1PreparedStatement[]) => trip(() => db.batch(list.map(s => inner.get(s)!))) } as unknown as D1Database
+}
+
+const asksOn = (side: Side, d1: D1Database, sql: SqlStorage, now: number, scheduled: (id: string) => void) =>
+  new (side === 'before' ? AsksBefore : AsksAfter)({ sql, db: d1, now: () => now, scheduler: { schedule: (t: { id: string; dueAtMs: number }) => scheduled(`${t.id}@${t.dueAtMs}`) }, core: {}, deps: {} } as unknown as AsksParts)
+
+// ---------- the same random tables ----------
+
+type Row = Record<string, string | number | null>
+function rng(seed: number) {
+  let a = seed * 2_654_435_761 >>> 0
+  const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296 }
+  const int = (n: number) => Math.floor(next() * n)
+  const pick = <T,>(xs: readonly T[]): T => xs[int(xs.length)]!
+  return { next, int, pick, hex: () => Array.from({ length: 10 }, () => int(16).toString(16)).join('') }
+}
+const FINAL = ['sent', 'failed', 'undone', 'denied', 'withdrawn', 'expired']
+
+function table(seed: number) {
+  const r = rng(seed)
+  // One table in five has more than a page (200) of changes and of unreported actions.
+  const n = r.int(5) === 0 ? 450 + r.int(250) : 5 + r.int(110)
+  const actions: Row[] = [], items: Row[] = [], uses: Row[] = []
+  const times = [NOW - DAY, NOW - 600_000, NOW - 31_000, NOW - 30_000, NOW - 2_000, NOW - 1_999, NOW - 1, NOW]
+  const idle = r.int(8) === 0
+  const make = (group: { id: string; step: number; chat: string; approver: string } | null): Row => {
+    const id = group?.step === 1 ? group.id : `ac_${r.hex()}`
+    const state = idle ? r.pick(FINAL) : r.pick([...FINAL, 'sent', 'sent', 'waiting', 'waiting', 'approved', 'approved', 'approved', 'sending', 'sending', 'needs_check'])
+    const op = group ? r.pick(['shopify.order.tag_add', 'shopify.refund.create']) : r.pick(['shopify.order.tag_add', 'shopify.order.tag_add', 'shopify.refund.create', 'mcp.tool.call'])
+    const sw = op === 'mcp.tool.call' && r.int(2) === 0
+    const kind = op === 'shopify.order.tag_add' && r.int(5) === 0 ? 'batch' : 'single'
+    const rev = 1 + r.int(4)
+    const approvedAt = NOW - r.pick([1_000, 29_999, 30_000, 40_000, 540_000, 600_000, 600_001, 700_000, DAY])
+    const final = FINAL.includes(state)
+    const row: Row = {
+      id, rev, state, verdict: sw ? 'run' : 'ask', origin: r.pick(['chat', 'job', 'routine']), via: 'tool', asked_by: r.pick([ASKER, ADMIN, OTHER]),
+      approver: group?.approver ?? r.pick([ASKER, ADMIN, OTHER]), approver_kind: r.int(6) === 0 ? 'admins' : 'person', chat_id: group?.chat ?? `c_${r.int(6)}`,
+      turn_id: r.int(6) === 0 ? null : `t_${r.int(8)}`, tool_use_id: `tu_${id}`, account_id: op === 'mcp.tool.call' ? 'mcp:notes' : 'shopify:store', account_gen: 1, operation: op, policy_rev: 1,
+      scope_json: '{}', scope_key: 'k', args_json: '{}', payload_hash: 'h', records: 1, units: 1, card_json: '{}', grant_id: state === 'approved' && r.int(2) === 0 ? 'g_1' : null,
+      approved_by: ['approved', 'sending', 'sent'].includes(state) ? (sw ? 'switch' : ASKER) : null, approved_rev: rev, approved_at_ms: approvedAt, send_at_ms: approvedAt,
+      claimed_at_ms: ['sending', 'sent', 'failed', 'needs_check'].includes(state) ? NOW - r.pick([1_000, 149_999, 150_000, 150_001, 3_600_000]) : null, attempt: r.int(3),
+      result_json: r.pick([null, '{}', '{"toolError":1}', '{"already":1}']), report: r.pick([null, null, 'later', 'tool', 'resume', 'none']),
+      expires_at_ms: NOW + r.pick([-DAY, -1, 0, 1, DAY]), final_at_ms: final ? r.pick(times) : null, created_at_ms: NOW - DAY, updated_at_ms: r.pick(times),
+      stamp: r.int(10) === 0 ? null : `s_${r.int(40)}`, kind, items_n: 0, coalesce_key: kind === 'batch' && state === 'waiting' && r.int(2) === 0 ? `ck_${id}` : null,
+      group_id: group?.id ?? null, group_step: group?.step ?? null,
+    }
+    if (kind === 'batch') {
+      const k = row.items_n = 1 + r.int(4)
+      for (let i = 1; i <= k; i++) items.push({
+        item_id: `oi_${r.hex()}`, action_id: id, n: i, chat_id: row.chat_id!, args_json: '{}', payload_hash: 'h', line: 'x', records: 1, units: 1, attempt: 1, created_at_ms: NOW - DAY,
+        state: r.pick(['pending', 'sending', 'sending', 'sent', 'failed', 'needs_check']), claimed_at_ms: NOW - r.pick([1_000, 150_000, 3_600_000]), updated_at_ms: r.pick(times), final_at_ms: row.final_at_ms!, stamp: `s_${r.int(40)}`,
+      })
+    }
+    if (row.grant_id !== null) uses.push({ id: `${id}#${rev}`, action_id: id, action_rev: rev, grant_id: 'g_1', day: '2027-01-15', units: 1, at_ms: NOW - DAY, released_at_ms: r.int(4) === 0 ? NOW - 1 : null })
+    return row
+  }
+  while (actions.length < n) {
+    if (r.int(5) > 0) { actions.push(make(null)); continue }
+    const group = { id: `ac_${r.hex()}`, chat: `c_${r.int(6)}`, approver: r.pick([ASKER, OTHER]) }
+    const steps = 2 + r.int(3)
+    // Half in a likely order (done, then queued), half in any.
+    const rows = Array.from({ length: steps }, (_, i) => make({ ...group, step: i + 1 }))
+    if (r.int(2) === 0) rows.forEach((x, i) => { if (i > 0) { x.state = 'approved'; x.final_at_ms = null } })
+    actions.push(...rows)
+  }
+  const at = r.pick(actions)
+  return {
+    actions, items, uses,
+    cursor: r.int(4) === 0 ? { ms: 0, id: '' } : { ms: at.updated_at_ms as number, id: r.pick([at.id as string, '', 'zz']) },
+    paused: r.int(5) === 0,
+    fault: r.pick(['none', 'none', 'lost_before', 'lost_after', 'write_between', 'write_between'] as const), faultAt: r.int(16), write: r.int(4), target: r.pick(actions).id as string, seed,
+  }
+}
+
+const insert = (t: string, rows: Row[]) => {
+  if (rows.length === 0) return []
+  const cols = Object.keys(rows[0]!)
+  return [db.prepare(`INSERT INTO ${t} (${cols.join(', ')}) SELECT ${cols.map(c => `json_extract(value, '$.${c}')`).join(', ')} FROM json_each(?) ORDER BY key`).bind(JSON.stringify(rows))]
+}
+const fix = (id: string, chat: string, over: boolean) => db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, outcome) VALUES (?, ?, 'p', ?, ?, 1, ?, ?)")
+  .bind(id, `k_${id}`, chat, ASKER, over ? 2 : null, over ? 'set_aside' : null)
+
+/** What another request does to the table between two of the sweep's reads. */
+const WRITES = [
+  "INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, report, expires_at_ms, final_at_ms, created_at_ms, updated_at_ms, stamp) SELECT 'ac_!' || ?1, 'denied', 'ask', 'chat', 'tool', approver, approver, chat_id, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', 'h', 1, 1, '{}', NULL, ?2, ?2, ?2, ?2, 's_w' FROM outbox_actions WHERE id = ?1",
+  "UPDATE outbox_actions SET state = 'sent', final_at_ms = ?2, updated_at_ms = ?2, rev = rev + 1, stamp = 's_w' WHERE id = ?1",
+  "UPDATE outbox_actions SET report = 'none' WHERE id = ?1 AND ?2 > 0",
+  "UPDATE outbox_actions SET state = 'approved', final_at_ms = NULL, approved_at_ms = ?2, send_at_ms = ?2, updated_at_ms = ?2, rev = rev + 1, stamp = 's_w' WHERE id = ?1",
+]
+
+/** One table through both sweeps, twice a minute apart; everything they left and did, as text. Stamps are named by first sight. */
+async function play(side: Side, seed: number, sql: SqlStorage, rewrite?: (q: string) => string) {
+  const t = table(seed)
+  await db.batch([
+    ...['outbox_actions', 'outbox_items', 'permission_uses', 'today_fixes'].map(x => db.prepare(`DELETE FROM ${x}`)),
+    db.prepare("UPDATE outbox_gate SET paused = 0, restore_hold = 0, epoch = 1, do_gen = 0, updated_at_ms = 0, stamp = NULL WHERE id = 1"),
+    ...insert('outbox_actions', t.actions), ...insert('outbox_items', t.items), ...insert('permission_uses', t.uses), fix('f0', 'c_0', true), fix('f1', 'c_1', false),
+  ])
+  sql.exec("DELETE FROM flags WHERE key LIKE 'asks_cursor%'")
+  sql.exec("INSERT INTO flags (key, value) VALUES ('asks_cursor_ms', ?), ('asks_cursor_id', ?)", t.cursor.ms, t.cursor.id)
+  const mark = (await db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM audit_log').first<number>('m'))!
+  const log: unknown[] = []
+  const flags = () => sql.exec("SELECT key, value FROM flags WHERE key LIKE 'asks_cursor%' ORDER BY key").toArray()
+  let fired = false, nowMs = NOW
+  const m = meter({
+    ...(rewrite ? { rewrite } : {}),
+    before: async n => {
+      if (fired || n !== t.faultAt) return
+      if (t.fault === 'lost_before') { fired = true; throw new Error('lost') }
+      if (t.fault === 'write_between') { fired = true; await db.prepare(WRITES[t.write]!).bind(t.target, nowMs).run() }
+    },
+    after: async n => { if (!fired && n === t.faultAt && t.fault === 'lost_after') { fired = true; throw new Error('lost') } },
+  })
+  const d1 = on(m)
+  const counts = { synced: 0, rescheduled: 0, stale: 0, expired: 0, tooOld: 0, page: 0 }
+  const pass = async (name: string, run: () => Promise<unknown>) => {
+    // A dropped pass is run again, as the scheduler does.
+    for (let i = 0; i < 2; i++) {
+      try { log.push([name, await run(), flags()]); return } catch (e) {
+        const lost = String((e as { cause?: unknown }).cause ?? e).includes('lost')
+        log.push([name, 'threw', String(e), lost, flags()])
+        if (!lost) return
+      }
+    }
+  }
+  for (let round = 0; round < 3; round++) {
+    await pass(`outbox ${round}`, async () => {
+      const r = await sweepOutbox({ db: d1, nowMs, state: () => ({ paused: t.paused, pauseGen: t.paused ? 1 : 0 }), scheduler: { ensure: x => { log.push(['ensure', x.id, x.dueAtMs]) } }, notify: async x => { log.push(['notice', x]) }, requestId: `req_${round}` })
+      for (const k of ['rescheduled', 'stale', 'expired', 'tooOld'] as const) counts[k] += r[k]
+      counts.synced += r.synced ? 1 : 0
+      return r
+    })
+    await pass(`asks ${round}`, async () => {
+      const ids: string[] = []
+      await asksOn(side, d1, sql, nowMs, id => ids.push(id)).sweep()
+      if (ids.length >= 200) counts.page++
+      return ids
+    })
+    nowMs += round === 0 ? 1_000 : 60_000
+  }
+  const dump = async (q: string) => (await db.prepare(q).all()).results
+  const names = new Map<string, string>()
+  const left = [
+    await dump('SELECT rowid AS rid, * FROM outbox_actions ORDER BY id'), await dump('SELECT * FROM outbox_items ORDER BY item_id'), await dump('SELECT * FROM permission_uses ORDER BY id'),
+    await dump('SELECT * FROM outbox_gate'), await dump(`SELECT at_ms, actor_id, action, target_kind, target_id, args_json, req_id FROM audit_log WHERE id > ${mark} ORDER BY id`), await dump('SELECT * FROM today_fixes ORDER BY id'),
+  ]
+  const text = JSON.stringify([log, left]).replace(/req_\d#[0-9a-f]{12}/g, s => names.get(s) ?? (names.set(s, `stamp${names.size}`), names.get(s)!))
+  return { text, counts, fault: fired ? t.fault : 'none', trips: m.trips }
+}
+
+const TABLES = Number(import.meta.env.VITE_TABLES ?? 600)
+it('both versions leave the same tables', { timeout: 800_000 }, async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  await world(db)
+  const digest = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16)).join('')
+  const got: Record<string, string[]> = {}
+  const total: Record<string, number> = {}
+  const add = (k: string, v: number) => { total[k] = (total[k] ?? 0) + v }
+  const broken: [string, (q: string) => string][] = [
+    ['cursor drops ties', q => q.replace('(updated_at_ms, id) > (?, ?)', "updated_at_ms > ? AND ? IS NOT 'x'")],
+    ['unreported misses NULL', q => q.replace("(report IS NULL OR report = 'later')", "report = 'later'")],
+    ['unreported counts needs_check', q => q.replace("'sending', 'needs_check')", "'sending')")],
+  ]
+  await inAgent(async h => {
+    for (const side of ['before', 'after'] as const) {
+      await use(side)
+      got[side] = []
+      for (let s = 1; s <= TABLES; s++) {
+        const r = await play(side, s, h.sql)
+        got[side]!.push(await digest(r.text))
+        if (side === 'after') { add(`fault ${r.fault}`, 1); add('threw', r.text.includes('"threw"') ? 1 : 0); for (const [k, v] of Object.entries(r.counts)) { add(`tables with ${k}`, v > 0 ? 1 : 0); add(k, v) } }
+      }
+    }
+    // The comparison can fail: three wrong versions of the new queries, on the first 100 tables.
+    for (const [name, rewrite] of broken) {
+      let differ = 0
+      for (let s = 1; s <= 100; s++) if (await digest((await play('after', s, h.sql, rewrite)).text) !== got.before![s - 1]) differ++
+      say(`planted "${name}": ${differ} of 100 tables differ`)
+      expect(differ).toBeGreaterThan(0)
+    }
+  })
+  const differ = got.before!.flatMap((x, i) => (x === got.after![i] ? [] : [i + 1]))
+  say(`${TABLES} random tables, ${differ.length} differ ${differ.slice(0, 10).join(',')}`)
+  say(JSON.stringify(total))
+  expect(differ).toEqual([])
+})
+
+// ---------- rows read and written ----------
+
+/** `n` sent and reported actions, 2 KB each, a second apart (or all at one time). */
+async function seed(n: number, o: { tied?: boolean } = {}) {
+  await world(db)
+  for (let at = 0; at < n; at += 2_000) await db.prepare(
+    `WITH RECURSIVE s(i) AS (SELECT ?1 UNION ALL SELECT i + 1 FROM s WHERE i + 1 < ?2)
+     INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, turn_id, tool_use_id, account_id, account_gen, operation, policy_rev, scope_json, scope_key, args_json, payload_hash,
+       records, units, card_json, report, approved_at_ms, claimed_at_ms, expires_at_ms, final_at_ms, created_at_ms, updated_at_ms, stamp)
+     SELECT printf('ac_%08d', i), CASE i % 10 WHEN 0 THEN 'denied' ELSE 'sent' END, 'ask', 'chat', 'tool', 'm_ob_asker', 'm_ob_asker', 'c_' || (i / 3), 't_' || (i / 2), 'tu_' || i, 'shopify:store', 1,
+       'shopify.order.tag_add', 1, '{}', 'k', '{"a":"' || hex(zeroblob(250)) || '"}', hex(randomblob(32)), 1, 1, '{"t":"' || hex(zeroblob(500)) || '"}', 'none', ?3, ?3, ?3, ?3, ?3 - i * 1000,
+       CASE WHEN ?4 = 1 THEN ?3 ELSE ?3 - i * 1000 END, hex(randomblob(16)) FROM s`).bind(at, Math.min(n, at + 2_000), NOW - DAY, o.tied ? 1 : 0).run()
+}
+const num = (id: string) => `CAST(substr(${id}, 4) AS INTEGER)`
+/** 400 rows with something due (100 of each kind) and 100 more to report. */
+const makeDue = () => db.batch([
+  `UPDATE outbox_actions SET state = 'sending', claimed_at_ms = ${NOW - DAY}, final_at_ms = NULL, report = NULL WHERE ${num('id')} < 100`,
+  `UPDATE outbox_actions SET state = 'waiting', expires_at_ms = ${NOW - 1}, final_at_ms = NULL, report = NULL WHERE ${num('id')} BETWEEN 100 AND 199`,
+  `UPDATE outbox_actions SET state = 'approved', approved_by = 'm_ob_asker', approved_at_ms = ${NOW - DAY}, send_at_ms = ${NOW - DAY}, final_at_ms = NULL, report = NULL WHERE ${num('id')} BETWEEN 200 AND 299`,
+  `UPDATE outbox_actions SET state = 'approved', approved_by = 'm_ob_asker', approved_at_ms = ${NOW - 60_000}, send_at_ms = ${NOW - 60_000}, final_at_ms = NULL, report = NULL WHERE ${num('id')} BETWEEN 300 AND 399`,
+  `UPDATE outbox_actions SET report = 'later' WHERE ${num('id')} BETWEEN 400 AND 499`,
+].map(q => db.prepare(q)))
+
+interface Cell { read: Set<number>; written: Set<number>; ms: number[] }
+const cells = new Map<string, Cell>()
+async function timed(key: string, run: (d: D1Database) => Promise<unknown>) {
+  const m = meter()
+  const d = on(m)
+  const t = Date.now()
+  await run(d)
+  const ms = Date.now() - t
+  const c = cells.get(key) ?? { read: new Set(), written: new Set(), ms: [] }
+  c.read.add(m.read); c.written.add(m.written); c.ms.push(ms)
+  cells.set(key, c)
+}
+const outboxPass = (paused = false) => (d: D1Database) => sweepOutbox({ db: d, nowMs: NOW, state: () => ({ paused, pauseGen: paused ? 1 : 0 }), scheduler: { ensure: () => {} }, notify: async () => {}, requestId: 'req_m' })
+
+const oneAction = async (d: D1Database): Promise<void> => {
+  const r = await outbox(d, () => NOW).request(requestCtx({ nowMs: NOW }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
+  if (r.outcome === 'refused') throw new Error(r.reason)
+  await outbox(d, () => NOW).answer({ memberId: ASKER, role: 'member' }, r.action.id, { choice: 'once', ifRev: r.action.rev })
+  await sendNow(d, r.action.id, NOW)
+  await d1Reports(d).set(r.action.id, 'later', [null])
+  await d1Reports(d).set(r.action.id, 'none', ['later'])
+  const end = await db.prepare('SELECT state, report FROM outbox_actions WHERE id = ?').bind(r.action.id).first()
+  if (end?.state !== 'sent' || end.report !== 'none') throw new Error(JSON.stringify(end))
+}
+
+it('rows read and written, 5 runs a side, alternating', { timeout: 800_000 }, async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  await inAgent(async h => {
+    const cursorAt = async () => {
+      const last = (await db.prepare('SELECT updated_at_ms AS ms, id FROM outbox_actions ORDER BY updated_at_ms DESC, id DESC LIMIT 1').first<{ ms: number; id: string }>())!
+      h.sql.exec("DELETE FROM flags WHERE key LIKE 'asks_cursor%'")
+      h.sql.exec("INSERT INTO flags (key, value) VALUES ('asks_cursor_ms', ?), ('asks_cursor_id', ?)", last.ms, last.id)
+    }
+    for (const n of [0, 1_000, 4_000, 16_000]) for (let run = 0; run < 5; run++) for (const side of ['before', 'after'] as const) {
+      await use(side)
+      await seed(n)
+      if (n > 0) await cursorAt()
+      const key = (what: string) => `${String(n).padStart(5)} ${what} | ${side}`
+      const asks = (d: D1Database) => asksOn(side, d, h.sql, NOW, () => {}).sweep()
+      await timed(key('outbox sweep, nothing due'), outboxPass())
+      await timed(key('asks sweep, nothing due'), asks)
+      await timed(key('trace export, a turn\'s actions'), d => d.prepare('SELECT id, turn_id, tool_use_id, verdict, state, created_at_ms, approved_at_ms, resolved_at_ms, final_at_ms, error_code FROM outbox_actions WHERE turn_id = ? ORDER BY created_at_ms, id LIMIT ?').bind('t_7', 50).all())
+      await timed(key('one action: asked, approved, sent, reported'), oneAction)
+      if (n === 16_000) {
+        await seed(n)
+        await makeDue()
+        await timed(key('outbox sweep, 400 due'), outboxPass())
+        await timed(key('asks sweep after it'), asks)
+        await seed(n)
+        await makeDue()
+        await timed(key('outbox sweep, a Pause to sync'), outboxPass(true))
+        await seed(n, { tied: true })
+        await cursorAt()
+        await timed(key('asks sweep, every row at one time'), asks)
+      }
+    }
+  })
+  for (const [k, c] of cells) {
+    const ms = c.ms.sort((a, b) => a - b)
+    say(`${k} | read ${[...c.read].join('/')} | written ${[...c.written].join('/')} | ms ${ms[2]} [${ms[0]}-${ms[4]}]`)
+  }
+  for (const side of ['before', 'after'] as const) {
+    await use(side)
+    await seed(16_000)
+    const size = (await db.prepare('SELECT 1').all()).meta.size_after
+    say(`database size, 16000 actions, ${side}: ${size}`)
+  }
+  await use('before')
+  await seed(16_000)
+  const t = Date.now()
+  let w = 0, rd = 0
+  for (const q of CREATES) { const r = await db.prepare(q).run(); w += r.meta.rows_written; rd += r.meta.rows_read }
+  say(`the migration on 16000 actions: read ${rd}, written ${w}, ${Date.now() - t} ms`)
+})
+
+it('what each index saves and costs: 16000 actions, all four but one', { timeout: 800_000 }, async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  await inAgent(async h => {
+    h.sql.exec("INSERT INTO flags (key, value) VALUES ('asks_cursor_ms', ?), ('asks_cursor_id', 'zz')", NOW - DAY)
+    for (const without of ['', ...NAMES]) {
+      await use('after')
+      if (without) await db.prepare(`DROP INDEX ${without}`).run()
+      await seed(16_000)
+      const cost = async (run: (d: D1Database) => Promise<unknown>) => { const m = meter(); await run(on(m)); return m }
+      const idle = (await cost(outboxPass())).read + (await cost(d => asksOn('after', d, h.sql, NOW, () => {}).sweep())).read
+      const turn = (await cost(d => d.prepare('SELECT id FROM outbox_actions WHERE turn_id = ?').bind('t_7').all())).read
+      say(`without ${without || 'none'}: both idle sweeps read ${idle}, a turn's actions read ${turn}, one action writes ${(await cost(oneAction)).written}`)
+    }
+  })
+})
