@@ -10,13 +10,12 @@
 //  4. `pokeTick` doesn't make the BrandAgent's own tick run (the hook isn't wired into the real object's pass);
 //  5. the off stand-in arms or seeds instead of refusing, or its tick hook throws.
 // Expected bodies and statuses are literals here.
-import { env as baseEnv } from 'cloudflare:workers'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { alarmNowHandler } from './alarm-now.ts'
 import * as off from './test-controls-off.ts'
 import { opsRouteHarness } from '../testing/ops-route-harness.ts'
 import type { BuildMode } from '../testing/ops-route-harness.ts'
-import { MIN, addPerson, db, fresh, harness, insertRoutine, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
+import { MIN, addPerson, db, fresh, harness, insertRoutine, routine, setZone, slotsOf } from '../routines/test-kit.ts'
 
 const CREATOR = 'm_test_controls_creator'
 beforeAll(async () => {
@@ -25,7 +24,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   await fresh()
   await setZone('UTC')
-  await setStage('Act')
 })
 afterEach(() => { vi.restoreAllMocks() })
 

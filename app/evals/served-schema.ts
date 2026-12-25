@@ -1,5 +1,5 @@
-// Which tools the product serves with an open input schema (no fields). None does today. A case expecting one doesn't grade its args (the model has no field names to follow),
-// and says so on its row and in the README. Derived from what the server serves: the real composition (TOOL_HANDLERS)
+// Which tools the product serves with an open input schema (no fields). None does today. A case expecting one
+// doesn't grade its args (the model has no field names to follow), and says so on its row and in the README. Derived from what the server serves: the real composition (TOOL_HANDLERS)
 // and the same `z.toJSONSchema(input, { io: 'input' })` the server lists tools with (server/mcp/server/index.ts:53), so
 // when a tool's schema gains or loses its fields, its cases follow with no harness edit.
 //

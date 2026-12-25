@@ -110,7 +110,6 @@ afterAll(() => {
 beforeEach(async () => {
   await fresh()
   await setZone('America/New_York')
-  await setStage('Act')
   pokes = 0
 })
 

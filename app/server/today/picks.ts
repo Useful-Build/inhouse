@@ -65,21 +65,13 @@ export async function brandConnections(hub: Pick<ConnectGateway, 'listConnection
   })
 }
 
-/** The brand's connections the server can read now (`brandConnections`), by account and logo. */
-export async function readableConnections(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<ReadableConnection[]> {
-  return readableOf(await brandConnections(hub, requestId))
-}
+/** The connections the server can read now, by account and logo. */
 export const readableOf = (connections: readonly BrandConnection[]): ReadableConnection[] =>
   connections.flatMap(c => (c.readable ? [{ accountId: c.accountId, logo: c.logo }] : []))
 
 /** The tools with starter questions among readable connections, by vendor. */
 export const starterToolsOf = (connections: readonly ReadableConnection[]): string[] =>
   connections.flatMap(c => (c.logo !== null && (STARTER_TOOLS as readonly string[]).includes(c.logo) ? [c.logo] : []))
-
-/** The tools with starter questions that the brand's connections let the server read now, by vendor. */
-export async function readableConnectionTools(hub: Pick<ConnectGateway, 'listConnections'>, requestId: string): Promise<string[]> {
-  return starterToolsOf(await readableConnections(hub, requestId))
-}
 
 /** D1 binds at most 100 parameters a statement: the custom tools a run's picks ask about are this many at most. */
 const CUSTOM_MAX = 90

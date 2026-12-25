@@ -10,8 +10,7 @@
 //  5. the test build's undrain (`DELETE /api/ops/drain`) answers anything but 404 outside the test build (compiled out,
 //     or compiled in but not switched on), or inside it doesn't clear the drain.
 // Expected bodies and statuses are literals here.
-import { env as baseEnv } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { undrainHandler } from './drain.ts'
 import { opsRouteHarness } from '../testing/ops-route-harness.ts'
 

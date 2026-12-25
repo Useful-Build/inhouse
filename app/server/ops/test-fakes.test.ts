@@ -15,7 +15,7 @@
 //  8. the off stand-in runs an op instead of refusing, or carries the canary.
 // Expected bodies and statuses are literals here.
 import { env as baseEnv } from 'cloudflare:workers'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { compiledIn, testFakesHandler } from './fakes-hook.ts'
 import { installLogCapture, runTestFakes, TEST_FAKES_CANARY, type TestFakesEnv } from './test-fakes.ts'
 import { runTestFakes as offRun, TEST_FAKES_CANARY as OFF_CANARY } from './test-fakes-off.ts'

@@ -16,28 +16,20 @@ import type { ToolInfo } from '../../hub/index/contract.ts'
 import { ITEMS_MAX, KIND_KEYS, PROBLEM_KINDS, TodayAnswerSchema } from '../../shared/contract/today.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
 import { STRUCTURED_OUTPUT_MAX_BYTES } from '../../shared/protocol/index.ts'
-import type { DueTask } from '../do/brand-agent/scheduler.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
-import { endTaskId } from '../routines/keys.ts'
-import { routineEnd } from '../routines/end.ts'
 import { FakeScheduler } from '../routines/test-kit.ts'
-import { quietStock } from '../stock/testing/support.ts'
-import { STORE_READS, STORE_TOOLS } from './test-kit.ts'
+import { DAY, STORE_READS, STORE_TOOLS, addSlot as kitSlot, deliverEnd, hubTool, hubWith } from './test-kit.ts'
 import { todayStore } from './store.ts'
 import { addDays } from './figures.ts'
 import { todayFigures } from './figures-task.ts'
 
 const db = env.DB
-const ROUTINE = 'routine-morning-check'
-const DAY = '2026-06-01'
 const at = (iso: string) => Date.parse(iso)
 const NOW = at('2026-06-01T15:00:00Z') // 11:00 on June 1 in New York (the default zone)
 
-const hubTool = (name: string, connector: string): ToolInfo => ({ name, connector, description: 'x', inputSchema: {} })
 const DISPUTES = hubTool('payments_list_disputes', 'mcp:payments')
 const FLOWS = hubTool('email_get_flows', 'mcp:email')
 type Hub = { listTools: () => Promise<unknown> }
-const hubWith = (tools: ToolInfo[]): Hub => ({ listTools: async () => ({ ok: true as const, value: tools }) })
 
 /** A connection as the hub lists it: everyone's, live, at this address, with one read tool offered. */
 const connection = (slug: string, mcp: string, over: Record<string, unknown> = {}) => ({
@@ -63,31 +55,12 @@ const LATE = item('late-orders', 'Orders')
 const DISPUTE = item('dispute-deadline', 'Money')
 const result = (items: unknown[], over: Record<string, unknown> = {}) => ({ coverage: 'complete', gaps: [], items, leads: [], ...over })
 
-let n = 0
-/** A Run now of the check, with the hub calls its turn made (each an allowed PreToolUse row, in order) and the tools it was made to leave out. */
-async function addSlot(claimed: number, calls: string[], off: readonly string[] = [], localDate = DAY) {
-  const id = ++n
-  const key = `now|${ROUTINE}|multi${String(id).padStart(8, '0')}`
-  const turnId = `t_multi_${id}`
-  const chatId = `rc_multi${id}`
-  await db.prepare(
-    `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key, prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, turn_id)
-     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'started', ?, ?, 'p', ?, 1, 'm_system', ?, ?)`,
-  ).bind(key, ROUTINE, localDate, claimed, claimed + 600_000, chatId, `rs_multi${id}`, JSON.stringify(off.length > 0 ? { toolsOff: off } : {}), claimed, turnId).run()
-  for (const [i, tool] of calls.entries()) {
-    await db.prepare("INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms) VALUES (?, ?, ?, 'm_system', 'PreToolUse', ?, 'allow', 1, 'x', ?)")
-      .bind(turnId, i, chatId, `mcp__apps__${tool}`, claimed + i).run()
-  }
-  await quietStock(claimed)
-  return { key, turnId, runId: `r_multi_${id}`, chatId }
-}
+/** A Run now of the check, with the hub calls its turn made and the tools it was made to leave out. */
+const addSlot = (claimed: number, calls: string[], toolsOff: readonly string[] = [], localDate = DAY) => kitSlot({ claimed, kind: 'manual', calls, toolsOff, localDate })
 
 const scheduler = new FakeScheduler()
-const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, hub: Hub, connections: Connections, e: Partial<TurnEndPayload> = {}) => {
-  const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
-  const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: db, HUB: hub, HUB_CONNECT: connections } as unknown as Env, scheduler, agent: { changed: () => {} } })
-}
+const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, hub: Hub, connections: Connections, end: Partial<TurnEndPayload> = {}) =>
+  deliverEnd(s, structured, nowMs, { hub, connections, end, scheduler })
 const read = async (store = todayStore({ db }), nowMs = NOW) => TodayAnswerSchema.parse(await store.read(nowMs))
 const slotRow = (key: string) => db.prepare('SELECT failure, result_text, failed_step, read_areas_json, skipped_tools_json FROM routine_slots WHERE slot_key = ?').bind(key).first()
 const reportText = (key: string) => db.prepare('SELECT report_text FROM routine_slots WHERE slot_key = ?').bind(key).first<string>('report_text')
@@ -602,11 +575,8 @@ describe('a connected tool the turn never read (failure 9)', () => {
     async checkChannel() { throw new Error('not used') },
   }
   /** The end, with an alerts channel listed and the hub's delivery faked, so a post to it is seen. */
-  const end = (s: { key: string; turnId: string; runId: string }, structured: unknown, hub: Hub, connections: Connections) => {
-    const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured }
-    const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: at('2026-06-01T12:03:00Z'), payload, attempts: 0 }
-    return routineEnd(task, { nowMs: at('2026-06-01T12:03:00Z'), env: { DB: db, HUB: hub, HUB_CONNECT: connections, HUB_DELIVERY: delivery } as unknown as Env, scheduler, agent: { changed: () => {} } })
-  }
+  const end = (s: { key: string; turnId: string; runId: string }, structured: unknown, hub: Hub, connections: Connections) =>
+    deliverEnd(s, structured, at('2026-06-01T12:03:00Z'), { hub, connections, scheduler, delivery })
   const rung = () => db.prepare("SELECT audience FROM notices WHERE template = 'routine_failed' ORDER BY audience").all<{ audience: string }>().then(r => r.results.map(n => n.audience))
   /** A hub whose whole list answers each of `answers` in turn (the last one again after), counting its reads. */
   const hubAnswering = (...answers: { value: ToolInfo[]; partial?: true }[]) => {

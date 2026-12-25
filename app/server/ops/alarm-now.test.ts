@@ -10,7 +10,7 @@
 // Expected bodies and statuses are literals here.
 import { env as baseEnv } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { alarmNowHandler } from './alarm-now.ts'
 import { runAlarmNow as offRunAlarmNow, TEST_CONTROLS_CANARY as OFF_CANARY } from './test-controls-off.ts'
 import { loadTestControls, resetTestControls, setTimings, timing, TIMINGS_FLAG, TIMINGS_TTL_MS } from '@test-controls'

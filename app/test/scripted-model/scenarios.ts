@@ -803,8 +803,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   },
 
   /**
-   * Asks the person with `question_ask`, then answers its result. The
-   * call is deferred, so turn 1 is the resumed turn (the run resumed with `""`, the last user message holding the
+   * Asks the person with `question_ask`, then answers its result. The call is deferred, so turn 1 is the resumed turn (the run resumed with `""`, the last user message holding the
    * person's answer); if the CLI adds an assistant message of its own on that resume (as it does after a cut turn), the
    * resume lands on turn 2 and is a loud miss.
    */
