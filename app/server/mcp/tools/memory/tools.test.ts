@@ -96,9 +96,9 @@ describe('updating and forgetting (failures 2 and 3)', () => {
     await db.prepare("UPDATE memories SET status = 'active' WHERE id = ?").bind(team).run()
     const memberRef = await call(A, 'memory_forget', { memory_id: team })
     expect(memberRef.isError).toBeUndefined()
-    expect(memberRef.content[0].text).toBe(`Proposed to the admins (memory_id: ${team}). The fact still counts until one agrees. Tell the person so in a few words.`)
+    expect(memberRef.content[0].text).toBe(`Proposed to the admins (memory_id: ${team}). The fact still counts until one agrees. Tell the person so in a few words. An admin approves it in [Settings > Team memory](#/settings/team-memory).`)
     expect(await status(team)).toMatchObject({ status: 'active', rev: 2 })
-    // An admin's turn that isn't their own message leaves the member's request as it is.
+    // An admin's turn leaves the member's request as it is.
     const adminRef = await call(ADMIN, 'memory_forget', { memory_id: team })
     expect(dataOf(adminRef)).toEqual({ error: 'waiting_for_admin' })
     expect(await status(team)).toMatchObject({ status: 'active', rev: 2 })

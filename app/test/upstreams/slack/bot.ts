@@ -110,7 +110,8 @@ export class FakeSlackBot {
     if (c && /^(chat\.|files\.complete)/.test(method) && !c.is_member) return no('not_in_channel')
     switch (method) {
       case 'auth.test': return yes({ team_id: BOT_TEAM, user_id: BOT_USER })
-      case 'conversations.info': return yes({ channel: c })
+      // The app asks for no private-channel scope, so Slack won't show it one.
+      case 'conversations.info': return c!.is_private ? no('missing_scope') : yes({ channel: c })
       case 'conversations.list': {
         const all = [...this.channels.values()].filter(x => !x.is_private && !(p.exclude_archived === 'true' && x.is_archived))
         const start = Number((p.cursor ?? 'page_0').replace('page_', ''))

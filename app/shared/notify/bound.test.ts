@@ -147,11 +147,11 @@ describe('literal cases, written by hand', () => {
 
 describe('the link table', () => {
   it.each([
-    [{ kind: 'approval', id: 'ap_1' }, '/approvals/ap_1', { to: 'page', page: 'approvals' }],
-    [{ kind: 'chat', id: 'c1' }, '/chats/c1', { to: 'chat', id: 'c1' }],
+    [{ kind: 'approval', id: 'ap_1' }, '/#/approvals/ap_1', { to: 'page', page: 'approvals' }],
+    [{ kind: 'chat', id: 'c1' }, '/#/chats/c1', { to: 'chat', id: 'c1' }],
     [{ kind: 'today' }, '/', { to: 'page', page: 'today' }],
-    [{ kind: 'activity' }, '/activity', { to: 'page', page: 'activity' }],
-    [{ kind: 'routine', id: 'r-2' }, '/routines/r-2', { to: 'page', page: 'routines' }],
+    [{ kind: 'activity' }, '/#/activity', { to: 'page', page: 'activity' }],
+    [{ kind: 'routine', id: 'r-2' }, '/#/routines/r-2', { to: 'page', page: 'routines' }],
   ])('%o: Slack path %s, bell %o', (link, path, bell) => {
     expect(linkPath(link)).toBe(path)
     expect(bellLink(link)).toEqual(bell)
@@ -165,7 +165,7 @@ describe('the link table', () => {
 
   it("a run: its own path, and on the bell the Routines page with the run beside it (a client that doesn't know it opens Routines)", () => {
     const run = { kind: 'run', routineId: 'rt_1', chatId: 'rc_2' } as const
-    expect(runLinkPath(run)).toBe('/routines/rt_1/runs/rc_2')
+    expect(runLinkPath(run)).toBe('/#/routines/rt_1/runs/rc_2')
     expect(runBellLink(run)).toEqual({ to: 'page', page: 'routines', run: { routineId: 'rt_1', chatId: 'rc_2' } })
     // Never a kind the agent may pick, nor one the table takes.
     expect(LINK_KINDS).not.toContain('run')

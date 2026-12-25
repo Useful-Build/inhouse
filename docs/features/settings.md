@@ -188,7 +188,8 @@ Settings: Slack notifications
             and daily limit; moving the mark off takes it back; a mark while the operation is off or Slack isn't
             connected gives none), and the server's own fixed notices (an approval is waiting: a new card; a routine
             failed; monthly spending reached the alert level) post to the alerts channel without a card (a Slack copy with the template's title and a link, never
-            a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack). Stage 1 M3-C (N27):
+            a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack); "Open in Inhouse" on any Slack
+            notice opens the page it names (the chat, the routine, Approvals or Activity). Stage 1 M3-C (N27):
             the list says whether posting is on (`posting`, with the daily limit a mark would give: the smaller of the
             grant's own 50 and the ceiling's daily maximum); in the product, while posting is on, the Alerts channel
             dropdown says "Marking this channel lets the agent post here without asking, up to N posts a day. Approvals,
@@ -214,7 +215,8 @@ Settings: Slack notifications
             src/screens/settings/slack-disclosure.test.ts, src/agent/http/notifications.test.ts,
             server/notify-slack/routes.test.ts, server/notify-slack/send.test.ts,
             server/notify-slack/alerts-notices.test.ts, server/mcp/tools/notifications/send.test.ts,
-            server/outbox/write-safety.property.test.ts (the notice steps), e2e/api/notify-slack.spec.ts,
+            server/outbox/write-safety.property.test.ts (the notice steps), shared/notify/bound.test.ts and
+            hub/connectors/slack/delivery.test.ts (where each link goes), e2e/api/notify-slack.spec.ts,
             e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the disclosure, the question
             and the standing permission row, desktop and phone, axe in both themes),
             src/agent/mock.questions-ceiling.test.ts (the demo's disclosure, the mark and the permission it gives;
@@ -224,44 +226,36 @@ Settings: Slack notifications
 
 Settings: Team memory
   Path:     Settings -> Team memory
-  Selector: buttons "Forget", switch "Require approval for all team rules", button "Add in a task"
+  Selector: buttons "Forget", button "Add in a task"
   Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin
             (Approve, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
-            an email, phone or street address always wait and carry a "Has contact details" note). A proposed change
-            waits beside the approved words, which count for everyone until an admin decides: its row reads "Now: ..."
+            an email, phone or street address carry a "Has contact details" note). A team rule changes only when an admin
+            presses Approve on the exact words, whoever proposed it: a save, a change or a retirement from any task (an
+            admin's own, a routine's, a shared Slack channel's) waits here, and the agent says who approves it, with a
+            link to this page. A proposed change waits beside the approved words, which count for everyone until an admin decides: its row reads "Now: ..."
             with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
             the rule as it was. A decision counts only for what the page showed: if the proposal changed first, the page
-            says so and shows it again. In a task, only whoever proposed a change, in a chat nobody else reads, or
-            an admin's own words can replace it or take it back, and that leaves an audit line; anyone else, and an
-            admin's check-back, job or message without the rule, hears that a change waits, without its words. Each rule
+            says so and shows it again. In a task, only whoever proposed a change, in a chat nobody else reads, can
+            replace it or take it back, and that leaves an audit line; anyone else, an admin included, hears that a
+            change waits, without its words. Each rule
             names who last changed it and when, and the words before the last change are kept. The admins get one bell a
             day while something waits (it opens this page and turns read once nothing does), and whoever proposed a rule
-            gets one with the decision, also when an admin's Forget or own words settle it, or that a newer change
-            replaced theirs. No line says how often it
+            gets one with the decision, also when an admin's Forget settles it. No line says how often it
             was used. The demo has one change and one retirement waiting;
             Forget (an Admin's; a Member sees the rules with no button) removes a line at once, with an Undo toast once
             it's saved (an undone line waits under Pending approval again), and the Inhouse agent page's count follows;
-            the switch is off until an admin turns it on
-            (off, or reset: an admin's rule counts for the team at once when the admin typed it in that message;
-            anything the agent picked up elsewhere waits for an Approve. Typed means every number and every word that
-            means something in the rule, or in the rule being retired, is in the message, and a saved rule leaves out no
-            "not" the message holds, in their own chat, with
-            nothing read from outside before it, no file, no quote, no leading "/" and no "@" path. Contact details
-            always wait. Rules from members, routines, check-backs, long jobs and shared Slack channels always wait. On:
-            every rule waits. A brand that set the switch keeps its choice); both survive a reload and Reset demo clears
-            them; Add in a task opens a new task holding "Remember that "
+            it survives a reload and Reset demo clears it; the page says "A team rule counts once an admin approves it."
+            and has no switch for it (a brand's older choice stays stored and changes nothing); Add in a task opens a new
+            task holding "Remember that "
   Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
             e2e/support/memory-scenarios.test.ts, src/screens/settings/memory-waiting.test.ts,
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
-            server/mcp/tools/memory/typed.test.ts (which message carries a rule), server/mcp/tools/memory/pending.test.ts (the proposal, whose words count at once, who reads what, the bells),
+            server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
+            server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),
             src/agent/mock.memory-approval.test.ts (the demo)
-  Gaps:     on a phone a team page is read-only, so S5's phone run turns Ask off through the API and checks the page
-            shows Off; no browser test opens this page from the bell; the ship spec doesn't show a routine's team fact waiting while Ask is off (not recorded yet; the
-            store's tests prove it); the contact check reads common formats only; a rule the agent saves in another
-            language than the message, or in other words, waits; the "not" check knows English only, and a "not"
-            about something else ("Don't forget: ...") makes the rule wait; two typed numbers swapped inside a rule aren't
-            noticed; when an answer holds an address
-            the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
+  Gaps:     no browser test opens this page from the bell or from the agent's link; the ship spec doesn't show a
+            routine's team fact waiting (the store's tests prove it); the contact check reads common formats
+            only; when an answer holds an address the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
             so the lookup grows with the log
 
 Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)

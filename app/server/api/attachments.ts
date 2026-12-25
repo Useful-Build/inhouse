@@ -1,7 +1,7 @@
 // Chat files: routes 39 to 41.
 // - 39 uploads an attachment to the caller's own chat (another person's is 404, before `requireObject`).
 // - 40 lists a chat's current files: the owner's own chat only (an Admin's too; another person's is 404).
-// - 174 downloads a saved deck's PDF preview, to the people route 41 serves the deck to, the same way.
+// - 174 downloads a saved deck's PDF preview, to the people route 41 or the Library serves the deck to, the same way.
 // - 41 downloads one: an output to any person on the brand (outputs are the team's), an input to its chat's owner
 //   only. Always as an attachment, `nosniff` (the site headers), `default-src 'none'; sandbox` and
 //   `private, no-store` (`FILE_RESPONSE_HEADERS`, which `keepPhotoHeaders` keeps), the stored type (HTML and SVG as
@@ -110,14 +110,24 @@ export const getFile: Handler = async c => {
   return (await fileResponse(a.request, file, range => storesOf(a).files.readBytes(f, range))) ?? apiError('not_found')
 }
 
+/** A deck the Library still lists though its chat was deleted: the Library's download serves it to anyone on the brand, so its preview goes too. */
+async function listedDeck(a: ApiCtx): Promise<Pick<StoredFile, 'name' | 'preview'> | null> {
+  const id = FileIdSchema.safeParse(a.params.fileId)
+  if (!id.success || a.principal.kind !== 'person') return null
+  const stores = storesOf(a)
+  const row = await stores.library.live(id.data)
+  return row?.source === 'chat' ? { name: row.name, preview: await stores.files.outputPreview(row.id) } : null
+}
+
 /**
  * Route 174, `GET /api/files/:fileId/preview`: a saved deck's PDF preview, as an attachment named after the deck
- * (`Q3 review.pptx` gives `Q3 review.pdf`), to whoever may download the deck. 404 for a file with no preview.
+ * (`Q3 review.pptx` gives `Q3 review.pdf`), to whoever may download the deck, from its chat (route 41) or from the
+ * Library, which keeps it when its chat is deleted. 404 for a file with no preview.
  */
 export const getFilePreview: Handler = async c => {
   const a: ApiCtx = c
   if (new URL(a.request.url).search !== '') return apiError('invalid')
-  const f = await readable(a)
+  const f = (await readable(a)) ?? (await listedDeck(a))
   if (!f?.preview) return apiError('not_found')
   const body = await storesOf(a).files.readBytes({ r2Key: f.preview.r2Key })
   if (!body) return apiError('not_found')

@@ -5,9 +5,9 @@
 //  4. two approvals racing both apply, or both log;
 //  5. a rejected fact can't be restored and approved again, or a restore reaches `active` without an approve;
 //  6. the waiting list holds an active, forgotten or person fact, is in the wrong order or passes its limit;
-//  7. over any history of saves, rewords, forgets, restores, approves, rejects and `m:ask` switches, a team fact is
-//     `active` without an approve of its then-current revision (or, once the switches land, a person's agent's save or
-//     reword while `m:ask` isn't on), its words change without one of those, or a proposal reaches them;
+//  7. over any history of saves, rewords, retirements, forgets, restores, approves, rejects and `m:ask` values, a team
+//     fact is `active` without an approve of its then-current revision, its words change without one, or a proposal
+//     reaches them;
 //  8. a save of a text a reword or a restore left live twice answers the waiting copy (an id the agent can't read or
 //     change) while an active one exists, or answers whichever row the query plan happens to return.
 // Expected values are literals or the reference model below (written here, never the store's code).
@@ -241,11 +241,11 @@ describe('waiting: the only read of waiting facts (failure 6)', () => {
 describe('a save of a text that is live twice (failure 8, #404)', () => {
   const save = (memberId: string, text: string) => store.save({ memberId, scope: 'brand', text, chatId: null, nowMs: 1, requestId: `r-${Math.random()}` })
   const id = (r: Awaited<ReturnType<typeof save>>) => (r as { saved: { id: string } }).saved.id
-  it('with m:ask off, an admin reworded onto a routine\'s waiting text: the duplicate is the active one', async () => {
-    await setAsk('off')
+  it('a reword approved onto a routine\'s waiting text: the duplicate is the active one', async () => {
     const routine = id(await save(SYSTEM_MEMBER_ID, 'Ship orders before noon'))
     const mine = await seed('brand', 'active', 'We restock on Fridays')
-    expect(await store.update({ memberId: ADMIN, id: mine, text: 'Ship orders before noon', nowMs: 2, requestId: 'r-rw', typed: 'Ship orders before noon' })).toMatchObject({ updated: { id: mine } })
+    expect(await store.update({ memberId: ADMIN, id: mine, text: 'Ship orders before noon', nowMs: 2, requestId: 'r-rw' })).toMatchObject({ proposed: { id: mine } })
+    await store.setBrandApproved({ id: mine, approved: true, ifRev: 2 }, at())
     expect([await row(routine), await row(mine)]).toMatchObject([{ status: 'waiting' }, { status: 'active' }])
     expect(await save(A, 'Ship orders before noon')).toMatchObject({ duplicate: { id: mine, status: 'active' } })
   })
@@ -269,12 +269,7 @@ describe('a save of a text that is live twice (failure 8, #404)', () => {
 
 // ---------- failure 7: the history property. ----------
 
-/**
- * Whether an admin's own words count at once in the store, probed once before the property: one team save with `m:ask`
- * off. `active` means they do, and the model then follows that rule while `m:ask` isn't on; `waiting` means they don't,
- * and switching `m:ask` must change nothing. Anything else fails the probe.
- */
-let SWITCHES_LANDED: boolean | null = null
+/** A brand's old `m:ask` value: kept as it was stored, and read by nothing. */
 async function setAsk(to: 'on' | 'off' | 'unset') {
   if (to === 'unset') await db.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 'm:ask'").run()
   else {
@@ -306,37 +301,25 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ op: fc.constant('ask' as const), to: fc.constantFrom('on' as const, 'off' as const, 'unset' as const) }) },
 )
 
-interface ModelFact { id: string; text: string; status: 'active' | 'waiting' | 'forgotten'; rev: number; by: Who; atOnce: boolean; pending: { text: string | null; by: string } | null }
+interface ModelFact { id: string; text: string; status: 'active' | 'waiting' | 'forgotten'; rev: number; by: Who; pending: { text: string | null; by: string } | null }
 
 /** Histories that leave one text live twice, run before the random ones every time. */
 const ISSUE_404: [Op[]][] = [
-  // m:ask off: a routine's save waits, an admin's save of another text is active and is reworded to the routine's text.
-  [[{ op: 'ask', to: 'off' }, { op: 'save', who: 'routine', t: 1 }, { op: 'save', who: 'admin', t: 0 }, { op: 'reword', who: 'admin', i: 3, t: 1 }, { op: 'save', who: 'member', t: 1 }]],
+  // A routine's save waits; an admin's save of another text is approved, then reworded to the routine's text and approved.
+  [[{ op: 'ask', to: 'off' }, { op: 'save', who: 'routine', t: 1 }, { op: 'save', who: 'admin', t: 0 }, { op: 'decide', i: 1, approved: true, off: 0 }, { op: 'reword', who: 'admin', i: 1, t: 1 }, { op: 'decide', i: 1, approved: true, off: 0 }, { op: 'save', who: 'member', t: 1 }]],
   // A rejected fact's text is saved again and approved, then an admin restores the rejected one.
   [[{ op: 'save', who: 'member', t: 2 }, { op: 'save', who: 'member', t: 0 }, { op: 'decide', i: 0, approved: false, off: 0 }, { op: 'save', who: 'member', t: 2 }, { op: 'decide', i: 8, approved: true, off: 0 }, { op: 'restore', i: 0, off: 0 }, { op: 'save', who: 'member', t: 2 }]],
 ]
 
 describe('the history property (failure 7)', () => {
-  beforeAll(async () => {
-    await db.prepare('DELETE FROM memories').run()
-    await setAsk('off')
-    const r = await store.save({ memberId: ADMIN, scope: 'brand', text: 'Probe for the switches', chatId: null, nowMs: 1, requestId: 'probe', typed: 'Probe for the switches' })
-    if (!('saved' in r) || (r.saved.status !== 'active' && r.saved.status !== 'waiting')) throw new Error(`switch probe: ${JSON.stringify(r)}`)
-    SWITCHES_LANDED = r.saved.status === 'active'
-    await db.prepare('DELETE FROM memories').run()
-    await setAsk('unset')
-  })
   // A request to retire a fact takes the place of a change proposed before it, which leaves its own line.
-  const RETIRE_OVER_REWORD: [Op[]] = [[{ op: 'save', who: 'admin', t: 1 }, { op: 'reword', who: 'routine', i: 0, t: 0 }, { op: 'retire', who: 'routine', i: 0 }]]
+  const RETIRE_OVER_REWORD: [Op[]] = [[{ op: 'save', who: 'admin', t: 1 }, { op: 'decide', i: 0, approved: true, off: 0 }, { op: 'reword', who: 'routine', i: 0, t: 0 }, { op: 'retire', who: 'routine', i: 0 }]]
   test.prop([fc.array(opArb, { minLength: 1, maxLength: 30 })], { numRuns: 40, examples: [...ISSUE_404, RETIRE_OVER_REWORD] })(
-    'a team fact is active only through an approve of its revision (or, with the switches, an active admin save while m:ask is off)',
+    'a team fact is active, and its words change, only through an approve of its revision',
     async ops => {
       await db.batch([db.prepare('DELETE FROM memories'), db.prepare("DELETE FROM settings WHERE key = 'm:ask'")])
       const facts: ModelFact[] = []
-      let ask: 'on' | 'off' | 'unset' = 'unset'
-      if (SWITCHES_LANDED === null) throw new Error('the switch probe did not run')
       const runStart = await lastLineId(db)
-      const atOnce = (w: Who) => SWITCHES_LANDED === true && w === 'admin' && ask !== 'on'
       const member = (w: Who) => (w === 'admin' ? ADMIN : w === 'member' ? A : SYSTEM_MEMBER_ID)
       let clock = 0
       const req = () => `rq-${++clock}`
@@ -346,34 +329,25 @@ describe('the history property (failure 7)', () => {
           // A reword or a restore can leave one text live twice; the duplicate is the active one, else the oldest.
           const live = facts.filter(f => f.text === text && f.status !== 'forgotten')
           const same = live.find(f => f.status === 'active') ?? live[0]
-          const r = await store.save({ memberId: member(o.who), scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: req(), typed: text })
-          if (same?.status === 'waiting' && atOnce(o.who)) {
-            expect(r).toMatchObject({ counted: { id: same.id, status: 'active' }, was: { status: 'waiting' } })
-            Object.assign(same, { status: 'active', atOnce: true, rev: same.rev + 1 })
-          } else if (same) {
+          const r = await store.save({ memberId: member(o.who), scope: 'brand', text, chatId: null, nowMs: ++clock, requestId: req() })
+          if (same) {
             expect(r).toMatchObject({ duplicate: { id: same.id } })
           } else {
             expect('saved' in r).toBe(true)
             const id = (r as { saved: { id: string } }).saved.id
-            facts.push({ id, text, status: atOnce(o.who) ? 'active' : 'waiting', rev: 1, by: o.who, atOnce: atOnce(o.who), pending: null })
+            facts.push({ id, text, status: 'waiting', rev: 1, by: o.who, pending: null })
           }
         } else if (o.op === 'reword') {
           const f = facts[o.i % Math.max(facts.length, 1)]
           if (!f) continue
           const text = TEXTS[o.t]
-          const r = await store.update({ memberId: member(o.who), id: f.id, text, nowMs: ++clock, requestId: req(), typed: text })
+          const r = await store.update({ memberId: member(o.who), id: f.id, text, nowMs: ++clock, requestId: req() })
           if (f.status === 'forgotten') expect(r).toEqual({ notFound: true })
           else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: 'fact' })
-          else if (f.pending && f.pending.by !== member(o.who) && o.who !== 'admin') expect(r).toEqual({ waitsForAdmin: 'proposal' })
-          else if (f.text === text && f.status === 'waiting' && atOnce(o.who)) {
-            expect(r).toMatchObject({ updated: { id: f.id, status: 'active' } })
-            Object.assign(f, { rev: f.rev + 1, status: 'active', atOnce: true })
-          } else if (f.text === text) {
+          else if (f.pending && f.pending.by !== member(o.who)) expect(r).toEqual({ waitsForAdmin: 'proposal' })
+          else if (f.text === text) {
             expect(r).toMatchObject({ unchanged: { id: f.id }, replaced: f.pending })
             if (f.pending) Object.assign(f, { pending: null, rev: f.rev + 1 })
-          } else if (atOnce(o.who)) {
-            expect(r).toMatchObject({ updated: { id: f.id, status: 'active' }, replaced: f.pending })
-            Object.assign(f, { text, rev: f.rev + 1, status: 'active', atOnce: true, pending: null })
           } else if (f.status === 'waiting') {
             expect(r).toMatchObject({ updated: { id: f.id, status: 'waiting' } })
             Object.assign(f, { text, rev: f.rev + 1 })
@@ -386,19 +360,15 @@ describe('the history property (failure 7)', () => {
           const f = facts[o.i % Math.max(facts.length, 1)]
           if (!f) continue
           const before = await lastLineId(db)
-          const r = await store.forget({ memberId: member(o.who), id: f.id, nowMs: ++clock, requestId: req(), typed: f.text })
+          const r = await store.forget({ memberId: member(o.who), id: f.id, nowMs: ++clock, requestId: req() })
           let line: string[] = []
           if (f.status === 'forgotten') expect(r).toEqual({ notFound: true })
           else if (f.status === 'waiting' && f.by !== o.who) expect(r).toEqual({ waitsForAdmin: 'fact' })
           else if (f.status === 'waiting') {
             expect(r).toMatchObject({ withdrawn: { id: f.id } })
             Object.assign(f, { status: 'forgotten', rev: f.rev + 1 })
-          } else if (f.pending && f.pending.by !== member(o.who) && o.who !== 'admin') expect(r).toEqual({ waitsForAdmin: 'proposal' })
-          else if (atOnce(o.who)) {
-            expect(r).toMatchObject({ retired: { id: f.id } })
-            Object.assign(f, { status: 'forgotten', rev: f.rev + 1, pending: null })
-            line = ['memory.forgotten']
-          } else if (f.pending?.text === null) expect(r).toMatchObject({ proposed: { id: f.id }, replaced: null })
+          } else if (f.pending && f.pending.by !== member(o.who)) expect(r).toEqual({ waitsForAdmin: 'proposal' })
+          else if (f.pending?.text === null) expect(r).toMatchObject({ proposed: { id: f.id }, replaced: null })
           else {
             expect(r).toMatchObject({ proposed: { id: f.id, status: 'active' }, replaced: f.pending })
             if (f.pending) line = ['memory.proposal_ended']
@@ -415,7 +385,7 @@ describe('the history property (failure 7)', () => {
           const takes = forgotten ? f.status !== 'forgotten' : f.status === 'forgotten'
           if (takes && ifRev === f.rev) {
             expect(r).toMatchObject({ ok: { id: f.id } })
-            Object.assign(f, { rev: f.rev + 1, status: forgotten ? 'forgotten' : 'waiting', atOnce: false, pending: null })
+            Object.assign(f, { rev: f.rev + 1, status: forgotten ? 'forgotten' : 'waiting', pending: null })
             expect((await linesSince(db, before)).map(l => l.action)).toEqual([forgotten ? 'memory.forgotten' : 'memory.restored'])
           } else {
             expect(r).toMatchObject({ conflict: { id: f.id } })
@@ -431,8 +401,8 @@ describe('the history property (failure 7)', () => {
             expect(r).toMatchObject({ ok: { id: f.id }, was: { id: f.id, rev: ifRev, pending: f.pending } })
             const retires = o.approved && f.pending?.text === null
             const next = f.pending
-              ? { status: retires ? 'forgotten' : 'active', text: o.approved ? f.pending.text ?? f.text : f.text, atOnce: o.approved ? false : f.atOnce }
-              : { status: o.approved ? 'active' : 'forgotten', atOnce: false }
+              ? { status: retires ? 'forgotten' : 'active', text: o.approved ? f.pending.text ?? f.text : f.text }
+              : { status: o.approved ? 'active' : 'forgotten' }
             Object.assign(f, next, { rev: f.rev + 1, pending: null })
             expect((await linesSince(db, before)).map(l => [l.action, l.target_id, JSON.parse(l.args_json)]))
               .toEqual([retires ? ['memory.forgotten', f.id, { memoryId: f.id }] : [o.approved ? 'memory.approved' : 'memory.rejected', f.id, { memoryId: f.id, rev: ifRev }]])
@@ -441,7 +411,6 @@ describe('the history property (failure 7)', () => {
             expect(await linesSince(db, before)).toEqual([])
           }
         } else {
-          ask = o.to
           await setAsk(o.to)
         }
         // The store matches the model, row for row.
@@ -450,17 +419,12 @@ describe('the history property (failure 7)', () => {
         expect(rows.results.map(({ updated_at_ms: _at, ...r }) => r))
           .toEqual(facts.map(f => ({ id: f.id, text: f.text, status: f.status, rev: f.rev, pending_text: f.pending?.text ?? null, pending: f.pending ? 1 : 0 })))
         // The invariant, read from the store (rows and audit lines), not the model: every active team row's words date
-        // from a memory.approved line of its own, unless an admin's own words counted at once. The read the answer's link
-        // check uses gives the first kind only.
-        const audit = await db.prepare("SELECT target_id, action, args_json, at_ms FROM audit_log WHERE target_kind = 'memory' AND id > ? ORDER BY id").bind(runStart).all<{ target_id: string; action: string; args_json: string; at_ms: number }>()
+        // from a memory.approved line of its own.
+        const audit = await db.prepare("SELECT target_id, action, at_ms FROM audit_log WHERE target_kind = 'memory' AND id > ? ORDER BY id").bind(runStart).all<{ target_id: string; action: string; at_ms: number }>()
         for (const r of rows.results.filter(x => x.status === 'active')) {
-          const approvedHere = audit.results.some(l => l.target_id === r.id && l.action === 'memory.approved' && l.at_ms === r.updated_at_ms)
-          const own = facts.find(f => f.id === r.id)!.atOnce
-          expect(approvedHere, `${r.id} rev ${r.rev}`).toBe(!own)
-          // What counted at once has a line of its own too: nothing starts to count without one.
-          expect(audit.results.some(l => l.target_id === r.id && ['memory.saved', 'memory.changed'].includes(l.action) && l.at_ms === r.updated_at_ms), `${r.id} own`).toBe(own)
+          expect(audit.results.some(l => l.target_id === r.id && l.action === 'memory.approved' && l.at_ms === r.updated_at_ms), `${r.id} rev ${r.rev}`).toBe(true)
         }
-        expect((await store.approvedTexts(TEXTS)).sort()).toEqual(facts.filter(f => f.status === 'active' && !f.atOnce).map(f => f.text).sort())
+        expect((await store.approvedTexts(TEXTS)).sort()).toEqual(facts.filter(f => f.status === 'active').map(f => f.text).sort())
         // The one read of what waits lists exactly that, and what counts is exactly the active ones' own words.
         expect((await store.waiting(200)).map(f => f.id).sort()).toEqual(facts.filter(f => f.status === 'waiting' || f.pending).map(f => f.id).sort())
         expect((await store.counting(null)).map(f => f.text).sort()).toEqual(facts.filter(f => f.status === 'active').map(f => f.text).sort())

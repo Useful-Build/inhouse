@@ -361,7 +361,7 @@ export function settingsPage(tab: string, env: Env): Page {
     })
   const waitingMem = waitingRows.length > 0 ? [{ label: 'Pending approval', rows: waitingRows }] : []
   const memCount = teamMem.reduce((n, g) => n + g.rows.length, 0)
-  const teach = R('Add a team rule', 'Describe a rule in a task in your own words. It appears here once saved or approved by an admin.', 'button', 'Add in a task', 0, undefined, undefined, () => env.newChat('Remember that '))
+  const teach = R('Add a team rule', 'Describe a rule in a task in your own words. A team rule counts once an admin approves it.', 'button', 'Add in a task', 0, undefined, undefined, () => env.newChat('Remember that '))
   const auditRow = (e: AuditLine) => withAvatar(R(`${e.who} ${e.what}`, `${e.detail} · ${fmtWhen(e.at, now, d0)}`, 'value'), e.who)
   /** The audit log's two groups: changes made today, and earlier ones. */
   const auditDay = (e: AuditLine) => fmtAuditDay(e.at, now, d0)
@@ -453,7 +453,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-memory': { title: 'Team memory', sections: [
       ...waitingMem,
       ...teamMem,
-      { label: 'How team rules are saved', rows: [R('Require approval for all team rules', "When off, a team rule counts right away when an admin typed it in that message. Anything the agent picked up elsewhere waits for an Approve. So do rules from members, routines and shared Slack channels, and rules with contact details. When on, every rule waits.", 'toggle', '', 0, 'm:ask', false), teach] },
+      { label: 'How team rules are saved', rows: [teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {

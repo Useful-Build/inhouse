@@ -161,11 +161,6 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('emitTurnFile', turnId, path, sha256)
     return true
   }
-  saidAloneAnswer: string | null = null
-  async saidAlone(turnId: string, toolUseId: string): Promise<string | null> {
-    this.log('saidAlone', turnId, toolUseId)
-    return this.saidAloneAnswer
-  }
   async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
     this.log('checkBack', turnId, ask)
     return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer

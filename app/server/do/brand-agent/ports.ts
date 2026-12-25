@@ -476,8 +476,6 @@ export interface BrandAgentRpc {
   warmup(): Promise<{ ok: true } | Refusal>
   /** The egress's audit route (8.7): the redacted `tool_calls` row, keyed `(turnId, n)`. */
   writeToolCall(turnId: string, n: number, entry: AuditEntry): Promise<void>
-  /** What the person typed, when this memory write came from them alone, nothing from outside read before it (said.ts); else null. Given once. */
-  saidAlone(turnId: string, toolUseId: string): Promise<string | null>
   /**
    * Schedules `{ id, kind, dueAtMs: dueAtMs ?? now }` (a past `dueAtMs` means now; `schedule()`, so any payload the task
    * had is dropped). Throws for an unregistered kind, or an id another kind's task holds.

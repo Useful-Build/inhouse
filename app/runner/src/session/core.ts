@@ -114,7 +114,7 @@ export function baseOptions(config: Launch & Pick<RunConfig, 'resume'>, cwd: str
     cwd,
     env: { ...env, ...modelEnv(config) },
     abortController,
-    systemPrompt: config.systemPrompt,
+    systemPrompt: { type: 'custom', prompt: config.systemPrompt, snapshot: false }, // Recorded, a resume would send the first turn's prompt, not this turn's.
     // Structured output: the SDK adds its StructuredOutput tool (the guards let it through only with this set).
     ...(config.outputFormat ? { outputFormat: { type: config.outputFormat.type, schema: config.outputFormat.schema } } : {}),
     ...(proxy ? { mcpServers: mcpServers(proxy, config.actions === true) } : {}),

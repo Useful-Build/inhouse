@@ -23,7 +23,6 @@ import { syncToolConnections } from './connections-sync.ts'
 import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
 import { keepQuote, takeQuote } from './quotes.ts'
-import { noteToolCall, saidAlone } from './said.ts'
 import type { KeptQuote, QuoteKey, SpendQuote } from '../../outbox/spend.ts'
 import { taintStore } from '../../egress/taint.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
@@ -309,10 +308,6 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     await this.core.writeToolCall(turnId, n, entry)
     // A call that can propose a write is kept for admission, before the audit route's 204 lets it run.
     recordInvocation(this.ctx.storage.sql, turnId, entry, Date.now())
-    noteToolCall(this.ctx.storage.sql, turnId, n, entry)
-  }
-  async saidAlone(turnId: string, toolUseId: string): Promise<string | null> {
-    return saidAlone(this.ctx.storage.sql, turnId, toolUseId)
   }
 
   // ---------- Stage 1 M2-D: the ask flow (N14, asks.ts) ----------

@@ -80,7 +80,11 @@ export async function takeAsk(d: InboxDeps, delivery: string, ask: Ask): Promise
   const { on } = setup
   if (on === null) return
   const [person, thread] = await Promise.all([whoIs(d, on, setup.channels, ask), d.store.threadAt(ask.channelId, ask.threadTs)])
-  if (person === null) return
+  if (person === null) {
+    // An earlier try may have said it's being worked on, before the channel was closed to Inhouse.
+    if (thread !== null) await takeBackWorking(d, thread, p => p.key === WORKING + ask.ts && p.turnId === null)
+    return
+  }
   if (thread !== null && thread.ownerId !== person.memberId) return privately(d, ask, words.otherThreadText())
   const names = await namesOf(d, mentioned(ask.text))
   const text = plainAsk(ask.text, names)
