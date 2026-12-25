@@ -4,7 +4,7 @@
 // change behind; an error answered for a write that committed (a read after the commit).
 import fc from 'fast-check'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createRoutine, deleteRoutine, readRoutine, restoreRoutine, resultWords, routineRuns, runNow, runOutcome, updateRoutine } from './store.ts'
+import { allRoutines, createRoutine, deleteRoutine, readRoutine, restoreRoutine, resultWords, routineRuns, runNow, runOutcome, updateRoutine } from './store.ts'
 import type { SlotState } from './rows.ts'
 import { MIN, addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setStage, setZone } from './test-kit.ts'
 import { MAX_TEAM_ROUTINES, ROUTINE_RUN_OUTCOMES } from '../../shared/contract/keys.ts'
@@ -163,6 +163,45 @@ describe('a system routine', () => {
     expect(await audits(sys.id)).toEqual([])
     expect(await updateRoutine(db, sys.id, 1, { hour: 7, enabled: false }, by(admin))).toMatchObject({ ok: { rev: 2, hour: 7, enabled: 0 } })
     expect(await audits(sys.id)).toEqual(['routine.updated', 'routine.enabled'])
+  })
+})
+
+describe('the routines list (route 52)', () => {
+  it("reads the same rows however many tool calls and actions other tasks have", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const slot = await insertSlot({ routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - MIN })
+    await db.prepare('UPDATE routines SET last_slot_key = ? WHERE id = ?').bind(slot.slot_key, r.id).run()
+    /** `n` tool calls and `n` routine actions in `chatId`. */
+    const work = (chatId: string, n: number) => db.batch([
+      db.prepare(
+        `WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x + 1 FROM c WHERE x < ?1)
+         INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, decision, input_bytes, input_sha256, at_ms)
+         SELECT 't_' || ?2, x, ?2, ?3, 'PreToolUse', 'mcp__apps__shopify_orders_search', 'allow', 1, 'x', 1 FROM c`,
+      ).bind(n, chatId, ALEX),
+      db.prepare(
+        `WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x + 1 FROM c WHERE x < ?1)
+         INSERT INTO outbox_actions (id, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+           policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+         SELECT 'ac_' || ?2 || x, 'sent', 'ask', 'routine', 'tool', ?3, ?3, ?2, 'shopify:store', 1, 'shopify.order.tag_add', 1, '{}', 'k', '{}', 'h', 1, 1, '{}', 1, 1, 1 FROM c`,
+      ).bind(n, chatId, ALEX),
+    ])
+    let read = 0
+    const counted = {
+      prepare: (q: string) => db.prepare(q),
+      batch: async (stmts: D1PreparedStatement[]) => {
+        const results = await db.batch(stmts)
+        read = results.reduce((sum, x) => sum + x.meta.rows_read, 0)
+        return results
+      },
+    } as unknown as D1Database
+    await work(slot.chat_id!, 1)
+    await work('c_store_other', 1)
+    const before = await allRoutines(counted)
+    const small = read
+    await work('c_store_many', 500)
+    expect(await allRoutines(counted)).toEqual(before)
+    expect(before.live).toMatchObject([{ id: r.id, last_tools_json: '["mcp__apps__shopify_orders_search"]', drafted: 1 }])
+    expect(read).toBe(small)
   })
 })
 

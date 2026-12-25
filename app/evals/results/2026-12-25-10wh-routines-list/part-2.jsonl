@@ -1,0 +1,13 @@
+{"kind":"wait","side":"before","ms":3441,"range":[2860,4199]}
+{"kind":"wait","side":"after","ms":6,"range":[5,28]}
+{"kind":"concurrent","writes":20,"same":true}
+{"kind":"compare","name":"1 year, 50 routines","before":{"read":55162626,"stmts":2,"ms":3084,"range":[3027,4208]},"after":{"read":31945,"stmts":2,"ms":5,"range":[5,7]},"bytes":53518,"same":true}
+{"kind":"compare","name":"1 year, 12 routines at the most runs a day (6)","before":{"read":41170388,"stmts":2,"ms":1709,"range":[1650,3787]},"after":{"read":44200,"stmts":2,"ms":6,"range":[5,23]},"bytes":13630,"same":true}
+{"kind":"compare","name":"the look before a routine's write","before":{"read":30711,"stmts":1,"ms":3,"range":[2,4]},"after":{"read":32851,"stmts":1,"ms":3,"range":[2,4]},"bytes":2,"same":true}
+{"kind":"compare","name":"the look before a chat's write","before":{"read":3,"stmts":1,"ms":0,"range":[0,1]},"after":{"read":3,"stmts":1,"ms":1,"range":[0,1]},"bytes":2,"same":true}
+{"kind":"migration","toolCalls":640000,"actions":16000,"ms":246,"readBehindMs":246,"written":[640001,16001],"each":[185,8]}
+{"kind":"migration","toolCalls":640000,"actions":16000,"ms":246,"readBehindMs":246,"written":[640001,16001],"each":[193,8]}
+{"kind":"migration","toolCalls":640000,"actions":16000,"ms":243,"readBehindMs":243,"written":[640001,16001],"each":[190,8]}
+{"kind":"migration","toolCalls":3200000,"actions":80000,"ms":1083,"readBehindMs":1083,"written":[3200001,80001],"each":[785,45]}
+{"kind":"migration","toolCalls":3200000,"actions":80000,"ms":1056,"readBehindMs":1056,"written":[3200001,80001],"each":[743,48]}
+{"kind":"migration","toolCalls":3200000,"actions":80000,"ms":1079,"readBehindMs":1079,"written":[3200001,80001],"each":[781,41]}
