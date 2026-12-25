@@ -156,7 +156,7 @@ describe('route 166, the credential', () => {
       expect(await json(r)).toEqual(body)
       // One line, with the outcome the hub's code stands for, and never the value.
       const lines = (await linesSince(db, since)).filter(l => l.target_id === ID)
-      expect(lines.map(l => JSON.parse(l.args_json).kind), JSON.stringify(answer)).toEqual(['key'])
+      expect(lines.map(l => JSON.parse(l.args_json)), JSON.stringify(answer)).toEqual([{ accountId: ID, kind: 'key', outcome: answer.ok ? 'ok' : answer.error.code }])
     }
   })
 

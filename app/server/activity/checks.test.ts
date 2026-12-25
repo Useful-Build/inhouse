@@ -18,7 +18,6 @@ import { checkActivity } from './store.ts'
 import { checkNotice } from '../notices/store.ts'
 import type { NoticeInput } from '../notices/store.ts'
 import { NOTICE_TEMPLATES } from '../notices/templates.ts'
-import type { NoticeTemplate } from '../notices/templates.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 
 const numRuns = runs('default')
@@ -117,32 +116,27 @@ describe('checkActivity (failure 3)', () => {
 })
 
 describe('checkNotice (failures 3 and 4)', () => {
-  const body = (max: number): NoticeTemplate => ({ source: 'test', text: 'T', who: 'W', fields: {}, body: { max } })
-  // The body-carrying kinds and their maximums, as a literal list, plus the two older kinds.
-  const P5: [string, number][] = [
-    ['notify_message', 3122], ['notify_report', 3122],
-    ['notify_chat_message', 3122], ['notify_chat_report', 3122],
-    ['notify_routine_message', 3122], ['notify_routine_report', 3122],
-    ...['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed', 'spend_alert'].map(k => [k, 300] as [string, number]),
-  ]
-  // A stopped job's notice always says why (its own row's body, required).
-  const M1B: [string, number][] = [['job_stopped', 300]]
-  // An admin's decision on a team fact always says what was decided.
-  const MEMORY: [string, number][] = [['memory_decided', 2400]]
-  const table: Record<string, NoticeTemplate> = { ...NOTICE_TEMPLATES, ...Object.fromEntries(P5.map(([k, max]) => [k, body(max)])) }
+  // The kinds that carry a body and their maximums, as literal lists: the ones that need it, then the ones that may go without.
+  const NEEDS: Record<string, number> = {
+    notify_message: 3122, notify_report: 3122, notify_chat_message: 3122, notify_chat_report: 3122, notify_routine_message: 3122, notify_routine_report: 3122,
+    job_stopped: 300, memory_decided: 2400,
+  }
+  const MAY = ['approval_waiting', 'approval_lapsed', 'approval_sent', 'approval_failed', 'needs_check', 'approval_expired', 'restore_reconciled', 'question_waiting', 'question_closed', 'spend_alert']
+  const table = NOTICE_TEMPLATES
   const base: NoticeInput = { id: 'n1', audience: 'team', template: 'morning_check_found', fields: { items: 2 }, icon: 'x', link: { to: 'page', page: 'today' }, atMs: 1 }
 
-  it('accepts a body exactly on the eleven kinds, at the maximum, and refuses it everywhere else', () => {
+  it('accepts a body exactly on the listed kinds, at the maximum, and refuses it everywhere else', () => {
     for (const template of Object.keys(table)) {
-      const p5 = [...P5, ...M1B, ...MEMORY].find(([k]) => k === template)
+      const max = NEEDS[template] ?? (MAY.includes(template) ? 300 : undefined)
       // Each declared field at a valid value: a count of 1, a fixed code `x`, a routine's id.
       const fields = Object.fromEntries(Object.entries(table[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : type === 'routine' ? 'rt_a' : 'x']))
-      const n: NoticeInput = { ...base, template, fields }
-      if (p5) {
-        expect(() => checkNotice(table, { ...n, body: 'a'.repeat(p5[1]) }), template).not.toThrow()
-        expect(() => checkNotice(table, { ...n, body: 'a'.repeat(p5[1] + 1) }), template).toThrow(/code points/)
+      const n: NoticeInput = { ...base, template, fields, ...(template.startsWith('notify_chat_') ? { personId: 'm_dana' } : {}) }
+      if (max !== undefined) {
+        expect(() => checkNotice(table, { ...n, body: 'a'.repeat(max) }), template).not.toThrow()
+        expect(() => checkNotice(table, { ...n, body: 'a'.repeat(max + 1) }), template).toThrow(/code points/)
         expect(() => checkNotice(table, { ...n, body: '' }), template).toThrow(/code points/)
-        expect(() => checkNotice(table, n), template).toThrow(/needs a body/)
+        if (template in NEEDS) expect(() => checkNotice(table, n), template).toThrow(/needs a body/)
+        else expect(() => checkNotice(table, n), template).not.toThrow()
       } else {
         expect(() => checkNotice(table, { ...n, body: 'hello' }), template).toThrow(/takes no body/)
         expect(() => checkNotice(table, n), template).not.toThrow()
