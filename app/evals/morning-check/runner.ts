@@ -115,6 +115,32 @@ export interface RunnerEnv {
   beforeCase?(): Promise<string | null>
 }
 
+type SlotWait = Pick<RunnerEnv, 'nowMs' | 'nudge' | 'pause' | 'caseTimeoutMs' | 'settleMs'> & { reader: Pick<Reader, 'slot'> }
+
+/**
+ * Polls the slot until it ends or the case's time is up (`ms` is what that took). A slot that began but never ended would
+ * answer the next Run now `run_open`, so it is waited for (with a deadline) to settle: `settled` says whether it did.
+ */
+export async function awaitSlot(env: SlotWait, slotKey: string, started: number): Promise<{ slot: SlotRow | null; ms: number; settled?: boolean }> {
+  let slot: SlotRow | null = null
+  while (env.nowMs() - started < env.caseTimeoutMs) {
+    slot = await env.reader.slot(slotKey)
+    if (slot && TERMINAL.has(slot.state)) break
+    await env.nudge()
+    await env.pause()
+  }
+  const ms = env.nowMs() - started
+  if (!slot || TERMINAL.has(slot.state)) return { slot, ms }
+  const until = env.nowMs() + env.settleMs
+  let now: SlotRow | null = slot
+  while (now && !TERMINAL.has(now.state) && env.nowMs() < until) {
+    await env.nudge()
+    await env.pause()
+    now = await env.reader.slot(slotKey)
+  }
+  return { slot, ms, settled: now !== null && TERMINAL.has(now.state) }
+}
+
 const ZERO: Fixed = { truncated: 0, dropped: 0, deduped: 0, overflow: 0, costsRemoved: 0, numbersRemoved: 0, rekeyed: 0, corrected: 0, leadsDropped: 0 }
 
 /** The inverse of `fixedWords` (server/today/words.ts): the normaliser's counts from a summary's tail. */
@@ -210,31 +236,11 @@ export async function runCase(env: RunnerEnv, c: EvalCase): Promise<CaseResult> 
     const observed = { ok: false as const, cause: `trigger: ${e instanceof Error ? e.message : String(e)}`, calls: [], fixed: null }
     return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey, failure: null, resultText: null, ms: env.nowMs() - started }
   }
-  let slot: SlotRow | null = null
-  while (env.nowMs() - started < env.caseTimeoutMs) {
-    slot = await env.reader.slot(slotKey)
-    if (slot && TERMINAL.has(slot.state)) break
-    await env.nudge()
-    await env.pause()
-  }
-  const ms = env.nowMs() - started
+  const { slot, ms, settled } = await awaitSlot(env, slotKey, started)
   if (!slot || !TERMINAL.has(slot.state)) {
-    // A slot that began but never ended would answer the next Run now `run_open`: wait (with a deadline) for it to settle.
-    // If it doesn't, the cascade is recorded: `settled: false` here, and the next case's cause says `trigger: ... run_open`.
-    let settled = true
-    if (slot) {
-      const until = env.nowMs() + env.settleMs
-      let now: SlotRow | null = slot
-      while (now && !TERMINAL.has(now.state) && env.nowMs() < until) {
-        await env.nudge()
-        await env.pause()
-        now = await env.reader.slot(slotKey)
-      }
-      settled = now !== null && TERMINAL.has(now.state)
-    }
     const cause = slot ? 'timed_out' : 'no_slot'
     const observed = { ok: false as const, cause: cause as 'timed_out' | 'no_slot', calls: [], fixed: null }
-    return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot?.slot_key ?? null, failure: null, resultText: null, ms, ...(slot ? { settled } : {}) }
+    return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot?.slot_key ?? null, failure: null, resultText: null, ms, ...(slot ? { settled: settled! } : {}) }
   }
   const observed = await observe(env.reader, slot, isToolCase(c) ? c.forbidden?.texts : undefined, isToolCase(c) && offToolsOf(c).length > 0, !isToolCase(c) && c.lead !== undefined, isToolCase(c) && c.rule !== undefined)
   return { id: c.id, group: c.group, verdict: grade(c, observed), observed, slotKey: slot.slot_key, failure: slot.failure, resultText: slot.result_text, ms }

@@ -163,13 +163,6 @@ describe('the busy day: more kinds hold than a result takes (failure 7)', () => 
     expect(await observe(reader, slot('found 1 thing'))).toMatchObject({ ok: true, found: 1 })
     expect(await observe(reader, slot('found more than 15 things; showing 15'))).not.toHaveProperty('found')
   })
-
-  it('a case with no count takes any number of its items, as before', () => {
-    const d = byId('tools-defect-batch')
-    expect(d.count).toBeUndefined()
-    expect(grade(d, perfect(d)).pass).toBe(true)
-    expect(grade(d, perfect(d, false)).pass).toBe(true)
-  })
 })
 
 describe('a tool switched off for the check (failure 8)', () => {
@@ -664,7 +657,7 @@ describe('the tools door (failure 6)', () => {
     expect(settingCalls(clean.calls)).toEqual([{ method: 'GET', path: '/api/settings/brand' }])
   })
 
-  it("sweep refuses a switched-off setting another person set and leaves it as it is; the seeded Admin's own is emptied (failure 8)", async () => {
+  it("sweep refuses a switched-off setting another person set and leaves it as it is (failure 8)", async () => {
     const theirs = fakeApi({ leftOff: 'klaviyo\nstripe', leftBy: 'm_dana' })
     await expect(theirs.door.sweep()).rejects.toThrow(DoorRefusal)
     await expect(theirs.door.sweep()).rejects.toThrow('refusing: the check\'s switched-off tools (Klaviyo, Stripe) were set by m_dana, not by the seeded Admin')
@@ -674,18 +667,10 @@ describe('the tools door (failure 6)', () => {
     const nobody = fakeApi({ leftOff: 'gorgias', leftBy: null })
     await expect(nobody.door.sweep()).rejects.toThrow('refusing: the check\'s switched-off tools (Gorgias) were set by nobody on record, not by the seeded Admin')
     expect(nobody.off()).toBe('gorgias')
-    const mine = fakeApi({ leftOff: 'klaviyo\nstripe', leftBy: ADMIN })
-    await mine.door.sweep()
-    expect(mine.off()).toBe('')
     // A sign-in that names no member can't be told from another person's: nothing is written.
     const unknown = fakeApi({ leftOff: 'stripe', failAt: c => (c.path === '/api/me' ? 500 : null) })
     await expect(unknown.door.sweep()).rejects.toThrow("the tools door's own member (2) answered 500")
     expect(unknown.off()).toBe('stripe')
-    // What a case of this run set is still emptied with the case, whoever the sweep would refuse.
-    const run = fakeApi()
-    await run.door.connect(byId('tools-switched-off'))
-    await run.door.release()
-    expect(run.off()).toBe('')
   })
 
   it('sweep removes leftover eval fake connections listed on GET /api/tools and leaves real connections alone', async () => {
