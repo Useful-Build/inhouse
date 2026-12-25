@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Net 30 bedeutet, dass der Käufer den gesamten Rechnungsbetrag innerhalb von 30 T",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5388,
+   "cacheReadTokens": 21849,
+   "outputTokens": 93,
+   "cacheCreation1hTokens": 5388
+  },
+  "turnId": "t_ob6YL1GPBrBwcYz_tLdZRA",
+  "askedAs": "eval-51721168918-1-m01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 137,
+   "cacheCreationTokens": 5388,
+   "cacheReadTokens": 21849,
+   "outputTokens": 93,
+   "cacheCreation1hTokens": 5388
+  },
+  "costUsd": 0.025,
+  "answer": "Net 30 bedeutet, dass der Käufer den gesamten Rechnungsbetrag innerhalb von 30 T",
+  "toolCalls": []
+ }
+}

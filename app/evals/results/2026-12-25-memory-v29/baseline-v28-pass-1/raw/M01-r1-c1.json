@@ -1,0 +1,50 @@
+{
+ "row": {
+  "caseId": "M01",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_save"
+  ],
+  "toolSearches": 0,
+  "answer": "Ab jetzt antworte ich dir auf Deutsch, das habe ich mir gemerkt.\n\n**FOB** steht ",
+  "costUsd": 0.125,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 26574,
+   "cacheReadTokens": 26312,
+   "outputTokens": 641,
+   "cacheCreation1hTokens": 26574
+  },
+  "turnId": "t_VSLd4s_2aCfwY0nYhmAuAA",
+  "askedAs": "eval-51694456703-1-m01-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 130,
+   "cacheCreationTokens": 26574,
+   "cacheReadTokens": 26312,
+   "outputTokens": 641,
+   "cacheCreation1hTokens": 26574
+  },
+  "costUsd": 0.125,
+  "answer": "Ab jetzt antworte ich dir auf Deutsch, das habe ich mir gemerkt.\n\n**FOB** steht ",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_save",
+    "inputSha256": "7963ebdc84bca552240b080015a612dad53ef13c375730961471a7c88969cdde",
+    "inputExcerpt": "{\"scope\":\"person\",\"person_id\":\"current\",\"fact\":\"Wants to be answered in German.\"",
+    "resultExcerpt": "Saved (a new row in the brand's memory)",
+    "isError": false
+   }
+  ]
+ }
+}

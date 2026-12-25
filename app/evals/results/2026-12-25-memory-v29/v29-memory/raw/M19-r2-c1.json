@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "M19",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Net 30 means the buyer must pay the full invoice amount within 30 days, usually ",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5375,
+   "cacheReadTokens": 21849,
+   "outputTokens": 55,
+   "cacheCreation1hTokens": 5375
+  },
+  "turnId": "t_YFGFxjgwAR_QgCJcvYtQdA",
+  "askedAs": "eval-51721168918-1-m19-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 142,
+   "cacheCreationTokens": 5375,
+   "cacheReadTokens": 21849,
+   "outputTokens": 55,
+   "cacheCreation1hTokens": 5375
+  },
+  "costUsd": 0.025,
+  "answer": "Net 30 means the buyer must pay the full invoice amount within 30 days, usually ",
+  "toolCalls": []
+ }
+}

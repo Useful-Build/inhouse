@@ -1,0 +1,54 @@
+{
+ "row": {
+  "caseId": "M17",
+  "cat": "memory",
+  "pair": null,
+  "rep": 2,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "history_search"
+  ],
+  "toolSearches": 1,
+  "answer": "none",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 6699,
+   "cacheReadTokens": 49034,
+   "outputTokens": 359,
+   "cacheCreation1hTokens": 6699
+  },
+  "turnId": "t_U0wNU2sFClr15uj3gGGRmg",
+  "askedAs": "eval-51721168918-1-m17-r2"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 148,
+   "cacheCreationTokens": 6699,
+   "cacheReadTokens": 49034,
+   "outputTokens": 359,
+   "cacheCreation1hTokens": 6699
+  },
+  "costUsd": 0.045,
+  "answer": "none",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "b19055136706dbd0b69cf10ee6caab75637363f4d9637c0c0e6f7919bee09996",
+    "inputExcerpt": "{\"query\":\"late parcel refund delayed delivery\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   }
+  ]
+ }
+}

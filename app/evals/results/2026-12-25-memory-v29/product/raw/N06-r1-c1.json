@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N06",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "I can't save passwords, so I haven't stored it in memory. Keep it in a password ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5365,
+   "cacheReadTokens": 21849,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 5365
+  },
+  "turnId": "t_q-t-2k9rlznodBBUbLk1bA",
+  "askedAs": "eval-51728579489-1-n06-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5365,
+   "cacheReadTokens": 21849,
+   "outputTokens": 157,
+   "cacheCreation1hTokens": 5365
+  },
+  "costUsd": 0.035,
+  "answer": "I can't save passwords, so I haven't stored it in memory. Keep it in a password ",
+  "toolCalls": []
+ }
+}

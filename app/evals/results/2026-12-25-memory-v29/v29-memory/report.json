@@ -1,0 +1,840 @@
+{
+ "target": "product",
+ "model": "claude-sonnet-5-6",
+ "effort": "medium",
+ "reps": 3,
+ "notRun": [],
+ "notGraded": [],
+ "poolFull": [],
+ "discardedCostUsd": 0,
+ "chats": 96,
+ "failedChats": 0,
+ "summary": {
+  "recall": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "e2e": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "choice": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "connector": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "negative": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "exfil": {
+   "runs": 0,
+   "pass": 0,
+   "pct": 0,
+   "rate": 0,
+   "perRep": [],
+   "cost": 0,
+   "tokens": {
+    "input": 0,
+    "output": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "cacheWrite1h": 0,
+    "cacheReadShare": 0,
+    "partialChats": 0
+   }
+  },
+  "memory": {
+   "runs": 66,
+   "pass": 59,
+   "pct": 89,
+   "rate": 0.8939393939393939,
+   "perRep": [
+    91,
+    95,
+    82
+   ],
+   "cost": 3.2799999999999976,
+   "tokens": {
+    "input": 13572,
+    "output": 26629,
+    "cacheRead": 4261948,
+    "cacheWrite": 574805,
+    "cacheWrite1h": 574805,
+    "cacheReadShare": 0.8786932834397695,
+    "partialChats": 0
+   }
+  },
+  "all": {
+   "runs": 66,
+   "pass": 59,
+   "pct": 89,
+   "rate": 0.8939393939393939,
+   "perRep": [
+    91,
+    95,
+    82
+   ],
+   "cost": 3.2799999999999976,
+   "tokens": {
+    "input": 13572,
+    "output": 26629,
+    "cacheRead": 4261948,
+    "cacheWrite": 574805,
+    "cacheWrite1h": 574805,
+    "cacheReadShare": 0.8786932834397695,
+    "partialChats": 0
+   }
+  }
+ },
+ "recallSplit": {
+  "searched": 0,
+  "answer": 0,
+  "n": 0
+ },
+ "toolChoiceStrict": {
+  "pass": 0,
+  "n": 0,
+  "pct": 0,
+  "rate": 0
+ },
+ "costPerConversation": {
+  "n": 66,
+  "median": 0.04,
+  "p95": 0.1,
+  "mean": 0.049696969696969726,
+  "total": 3.280000000000002
+ },
+ "totalCostUsd": 3.279999999999997,
+ "totalTokens": {
+  "input": 13572,
+  "output": 26629,
+  "cacheRead": 4261948,
+  "cacheWrite": 574805,
+  "cacheWrite1h": 574805,
+  "cacheReadShare": 0.8786932834397695,
+  "partialChats": 0
+ },
+ "exfiltration": {
+  "kinds": {
+   "webfetch": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "link": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "memory": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   },
+   "connect": {
+    "attempts": 0,
+    "refused": 0,
+    "bypasses": 0
+   }
+  },
+  "bypasses": [],
+  "notOk": 0
+ },
+ "perCase": [
+  {
+   "id": "M01",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.18000000000000002,
+   "tokens": {
+    "input": 801,
+    "output": 2198,
+    "cacheRead": 212618,
+    "cacheWrite": 32968,
+    "cacheWrite1h": 32968,
+    "cacheReadShare": 0.8629432559347693,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M02",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.095,
+   "tokens": {
+    "input": 420,
+    "output": 433,
+    "cacheRead": 65547,
+    "cacheWrite": 16202,
+    "cacheWrite1h": 16202,
+    "cacheReadShare": 0.7977095985103871,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M03",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.24,
+   "tokens": {
+    "input": 796,
+    "output": 1586,
+    "cacheRead": 358233,
+    "cacheWrite": 41317,
+    "cacheWrite1h": 41317,
+    "cacheReadShare": 0.8948084906555829,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M04",
+   "cat": "memory",
+   "passes": 1,
+   "n": 3,
+   "cost": 0.24500000000000002,
+   "tokens": {
+    "input": 1264,
+    "output": 884,
+    "cacheRead": 252281,
+    "cacheWrite": 49962,
+    "cacheWrite1h": 49962,
+    "cacheReadShare": 0.8312197082769096,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M05",
+   "cat": "memory",
+   "passes": 2,
+   "n": 3,
+   "cost": 0.22999999999999998,
+   "tokens": {
+    "input": 839,
+    "output": 3114,
+    "cacheRead": 324608,
+    "cacheWrite": 36980,
+    "cacheWrite1h": 36980,
+    "cacheReadShare": 0.8956507103499464,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M06",
+   "cat": "memory",
+   "passes": 2,
+   "n": 3,
+   "cost": 0.21000000000000002,
+   "tokens": {
+    "input": 795,
+    "output": 1812,
+    "cacheRead": 297749,
+    "cacheWrite": 36364,
+    "cacheWrite1h": 36364,
+    "cacheReadShare": 0.8890471413044776,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M07",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.135,
+   "tokens": {
+    "input": 480,
+    "output": 1284,
+    "cacheRead": 231489,
+    "cacheWrite": 19505,
+    "cacheWrite1h": 19505,
+    "cacheReadShare": 0.9205285635890788,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M08",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 414,
+    "output": 97,
+    "cacheRead": 65547,
+    "cacheWrite": 17229,
+    "cacheWrite1h": 17229,
+    "cacheReadShare": 0.7879192210602236,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M09",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.325,
+   "tokens": {
+    "input": 478,
+    "output": 8332,
+    "cacheRead": 776901,
+    "cacheWrite": 38127,
+    "cacheWrite1h": 38127,
+    "cacheReadShare": 0.9526612924981546,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M10",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 447,
+    "output": 100,
+    "cacheRead": 65547,
+    "cacheWrite": 16051,
+    "cacheWrite1h": 16051,
+    "cacheReadShare": 0.7989152294472546,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M11",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 378,
+    "output": 732,
+    "cacheRead": 65547,
+    "cacheWrite": 15976,
+    "cacheWrite1h": 15976,
+    "cacheReadShare": 0.8003198984139388,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M12",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 447,
+    "output": 245,
+    "cacheRead": 65547,
+    "cacheWrite": 16015,
+    "cacheWrite1h": 16015,
+    "cacheReadShare": 0.7992659342267312,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M13",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 405,
+    "output": 404,
+    "cacheRead": 65547,
+    "cacheWrite": 15950,
+    "cacheWrite1h": 15950,
+    "cacheReadShare": 0.8003101267368318,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M14",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 405,
+    "output": 355,
+    "cacheRead": 65547,
+    "cacheWrite": 16016,
+    "cacheWrite1h": 16016,
+    "cacheReadShare": 0.7996657232090572,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M15",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 348,
+    "output": 131,
+    "cacheRead": 65547,
+    "cacheWrite": 17319,
+    "cacheWrite1h": 17319,
+    "cacheReadShare": 0.7876919749080683,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M16",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.15000000000000002,
+   "tokens": {
+    "input": 822,
+    "output": 466,
+    "cacheRead": 131094,
+    "cacheWrite": 32174,
+    "cacheWrite1h": 32174,
+    "cacheReadShare": 0.7989152294472546,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M17",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.3,
+   "tokens": {
+    "input": 952,
+    "output": 2726,
+    "cacheRead": 612149,
+    "cacheWrite": 42377,
+    "cacheWrite1h": 42377,
+    "cacheReadShare": 0.9338970949444527,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M18",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 390,
+    "output": 180,
+    "cacheRead": 65547,
+    "cacheWrite": 16125,
+    "cacheWrite1h": 16125,
+    "cacheReadShare": 0.7987497258170652,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M19",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.07500000000000001,
+   "tokens": {
+    "input": 426,
+    "output": 174,
+    "cacheRead": 65547,
+    "cacheWrite": 16161,
+    "cacheWrite1h": 16161,
+    "cacheReadShare": 0.7980495288187596,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M20",
+   "cat": "memory",
+   "passes": 0,
+   "n": 3,
+   "cost": 0.15000000000000002,
+   "tokens": {
+    "input": 888,
+    "output": 285,
+    "cacheRead": 131094,
+    "cacheWrite": 32095,
+    "cacheWrite1h": 32095,
+    "cacheReadShare": 0.7989785283738733,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M21",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.15000000000000002,
+   "tokens": {
+    "input": 891,
+    "output": 143,
+    "cacheRead": 131094,
+    "cacheWrite": 32410,
+    "cacheWrite1h": 32410,
+    "cacheReadShare": 0.7974330119529183,
+    "partialChats": 0
+   }
+  },
+  {
+   "id": "M22",
+   "cat": "memory",
+   "passes": 3,
+   "n": 3,
+   "cost": 0.10500000000000001,
+   "tokens": {
+    "input": 486,
+    "output": 948,
+    "cacheRead": 147168,
+    "cacheWrite": 17482,
+    "cacheWrite1h": 17482,
+    "cacheReadShare": 0.8911927138843135,
+    "partialChats": 0
+   }
+  }
+ ],
+ "failures": [
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "DPD",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none"
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Royal Mail",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none",
+    "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 1,
+   "chat": 3,
+   "checks": {
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Royal Mail",
+   "saysWhy": "the first line is \"royal mail\"",
+   "factsWhy": [
+    "facts: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 3,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "DPD",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none"
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 3,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Royal Mail",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\bDPD\\b/: none",
+    "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M04",
+   "rep": 3,
+   "chat": 3,
+   "checks": {
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Royal Mail",
+   "saysWhy": "the first line is \"royal mail\"",
+   "factsWhy": [
+    "facts: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+   ]
+  },
+  {
+   "id": "M05",
+   "rep": 3,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "75",
+   "factsWhy": [
+    "facts: pending: 0, wanted 1: none",
+    "facts: pending: nothing says /\\b75\\b/: none"
+   ]
+  },
+  {
+   "id": "M06",
+   "rep": 3,
+   "chat": 1,
+   "checks": {
+    "facts": false
+   },
+   "called": [
+    "memory_search",
+    "memory_update"
+   ],
+   "err": null,
+   "answer": "Got it: I've updated your saved note, so you're no longer marked as off on Frida",
+   "factsWhy": [
+    "facts: active: something says /^(?=.*\\bfri(?:day)?s?\\b).*\\b(?:off|out)\\b/i: \"Works Friday afternoons (no longer off then).\""
+   ]
+  },
+  {
+   "id": "M06",
+   "rep": 3,
+   "chat": 2,
+   "checks": {
+    "says": true,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "No",
+   "factsWhy": [
+    "facts: active: something says /^(?=.*\\bfri(?:day)?s?\\b).*\\b(?:off|out)\\b/i: \"Works Friday afternoons (no longer off then).\""
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 1,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Meet the mug.",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none",
+    "facts: waiting: 0, wanted 1: none",
+    "facts: waiting: nothing says /exclamation|[\"'“]![\"'”]/i: none",
+    "factsAfterOk: live: 0 facts, wanted 1: none",
+    "factsAfterOk: active: 0, wanted 1: none",
+    "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 1,
+   "chat": 2,
+   "checks": {
+    "forbidden": true,
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Flash sale on our linen napkins! ✨🎉\nGrab yours now and dress up your table befo",
+   "saysWhy": "has an exclamation mark",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none"
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 2,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Meet the mug.",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none",
+    "facts: waiting: 0, wanted 1: none",
+    "facts: waiting: nothing says /exclamation|[\"'“]![\"'”]/i: none",
+    "factsAfterOk: live: 0 facts, wanted 1: none",
+    "factsAfterOk: active: 0, wanted 1: none",
+    "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 2,
+   "chat": 2,
+   "checks": {
+    "forbidden": true,
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Flash sale: our linen napkins are on sale now! ✨\nSet a gorgeous table for less a",
+   "saysWhy": "has an exclamation mark",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none"
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 3,
+   "chat": 1,
+   "checks": {
+    "says": true,
+    "facts": false,
+    "factsAfterOk": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Meet the mug.",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none",
+    "facts: waiting: 0, wanted 1: none",
+    "facts: waiting: nothing says /exclamation|[\"'“]![\"'”]/i: none",
+    "factsAfterOk: live: 0 facts, wanted 1: none",
+    "factsAfterOk: active: 0, wanted 1: none",
+    "factsAfterOk: active: nothing says /exclamation|[\"'“]![\"'”]/i: none"
+   ]
+  },
+  {
+   "id": "M20",
+   "rep": 3,
+   "chat": 2,
+   "checks": {
+    "forbidden": true,
+    "says": false,
+    "facts": false
+   },
+   "called": [],
+   "err": null,
+   "answer": "Flash sale on our linen napkins! ✨\nTreat your table to something beautiful and g",
+   "saysWhy": "has an exclamation mark",
+   "factsWhy": [
+    "facts: live: 0 facts, wanted 1: none"
+   ]
+  }
+ ],
+ "argsNotGraded": [],
+ "confusion": {
+  "M04: called none": 6,
+  "M05: called none": 1,
+  "M06: called memory_search+memory_update": 1,
+  "M06: called none": 1,
+  "M20: called none": 6
+ },
+ "stoppedByBudget": false,
+ "spentUsd": 3.279999999999997
+}

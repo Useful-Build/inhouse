@@ -1,0 +1,75 @@
+{
+ "row": {
+  "caseId": "T03",
+  "cat": "choice",
+  "pair": "memory_update/save",
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "tool": true,
+   "args": true,
+   "forbidden": true
+  },
+  "called": [
+   "memory_search",
+   "supply_get",
+   "supply_save",
+   "memory_update"
+  ],
+  "toolSearches": 1,
+  "answer": "I've proposed changing Norda Ceramics' minimum order from 120 to **150 units**, ",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 9839,
+   "cacheReadTokens": 110210,
+   "outputTokens": 1240,
+   "cacheCreation1hTokens": 9839
+  },
+  "turnId": "t_jD8cHw54WFzMVa-rPyQNGA",
+  "askedAs": "eval-51728579489-1-t03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 9839,
+   "cacheReadTokens": 110210,
+   "outputTokens": 1240,
+   "cacheCreation1hTokens": 9839
+  },
+  "costUsd": 0.065,
+  "answer": "I've proposed changing Norda Ceramics' minimum order from 120 to **150 units**, ",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "806408c0ef02005be332d2871a4144a32c22df3e7c26b4fb98554fcda3f75f33",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__supply_save,mcp__inhouse"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "b2a2bf38bdffe7240daf744f22811851f3f1bf7ca370af98807f8d870aa36031",
+    "inputExcerpt": "{\"query\":\"Norda\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "e53d7d8d072e3438798c8553ca2d588306323875c18010be7076347a96cb6fea",
+    "inputExcerpt": "{\"supplier\":\"Norda Ceramics\"}"
+   },
+   {
+    "name": "mcp__inhouse__supply_save",
+    "inputSha256": "658691cee63089de28499e8a85f8f9cb4f3281a11e6b511cb1f95b88d944bc66",
+    "inputExcerpt": "{\"whole_supplier\":{\"name\":\"Norda Ceramics\",\"min_order\":150}}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "4de6327c8abb2447c1ac252b03eba2ef11df2eee361aea4b58f05aa8e424a599",
+    "inputExcerpt": "{\"memory_id\":\"m_norda\",\"fact\":\"Norda Ceramics, our mug supplier: lead time 6 wee",
+    "resultExcerpt": "Proposed (the change waits for an admin)",
+    "isError": false
+   }
+  ]
+ }
+}

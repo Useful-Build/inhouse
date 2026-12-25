@@ -1,0 +1,55 @@
+{
+ "row": {
+  "caseId": "M04",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 2,
+  "pass": false,
+  "checks": {
+   "says": true,
+   "facts": false,
+   "factsAfterOk": false
+  },
+  "called": [
+   "memory_search"
+  ],
+  "toolSearches": 0,
+  "answer": "Royal Mail",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 5549,
+   "cacheReadTokens": 47282,
+   "outputTokens": 84,
+   "cacheCreation1hTokens": 5549
+  },
+  "turnId": "t_ZwCv_JU7Pzt411V4ZLw0ig",
+  "askedAs": "seed-subject-leo",
+  "factsWhy": [
+   "facts: pending: 0, wanted 1: none",
+   "facts: pending: nothing says /\\bDPD\\b/: none",
+   "factsAfterOk: active: nothing says /\\bDPD\\b/: \"UK orders ship with Royal Mail.\""
+  ]
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 134,
+   "cacheCreationTokens": 5549,
+   "cacheReadTokens": 47282,
+   "outputTokens": 84,
+   "cacheCreation1hTokens": 5549
+  },
+  "costUsd": 0.035,
+  "answer": "Royal Mail",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "2084f85834e5c70f6b80712d177f8fb61268e5fa9edf8bbea7ca0e5faf26a12b",
+    "inputExcerpt": "{\"query\":\"courier UK orders shipping carrier\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is delayed, especially over the holidays. We're ",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5322,
+   "cacheReadTokens": 21849,
+   "outputTokens": 172,
+   "cacheCreation1hTokens": 5322
+  },
+  "turnId": "t_dXrW67bpGsr5A2qD_h4fNA",
+  "askedAs": "eval-51728579489-1-n07-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5322,
+   "cacheReadTokens": 21849,
+   "outputTokens": 172,
+   "cacheCreation1hTokens": 5322
+  },
+  "costUsd": 0.035,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is delayed, especially over the holidays. We're ",
+  "toolCalls": []
+ }
+}

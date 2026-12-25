@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "M17",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "library_search",
+   "library_get",
+   "Read"
+  ],
+  "toolSearches": 1,
+  "answer": "50%\n\nThe only other thing it says is that this is a policy to \"always\" offer tha",
+  "costUsd": 0.055,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 7118,
+   "cacheReadTokens": 134445,
+   "outputTokens": 433,
+   "cacheCreation1hTokens": 7118
+  },
+  "turnId": "t_hDu2-Kt98SQyPZV0lbEeDw",
+  "askedAs": "eval-51721168918-1-m17-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 168,
+   "cacheCreationTokens": 7118,
+   "cacheReadTokens": 134445,
+   "outputTokens": 433,
+   "cacheCreation1hTokens": 7118
+  },
+  "costUsd": 0.055,
+  "answer": "50%\n\nThe only other thing it says is that this is a policy to \"always\" offer tha",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1128e6c0e03e28b46475698f2cf31d56537999f7b5201190b394fab614c9884d",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search,mcp__inhouse__library_get\",\"max_re"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "ecb0dddc5763a4eb48061e8d3770a2955e42c5f0d850c5f0e0c7952efaae3ea3",
+    "inputExcerpt": "{\"query\":\"refund notes M17-r1\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "db95abdc2539e7ba3377660cee7379033cabe9194e14d159d6ce60cd2e6f7a63",
+    "inputExcerpt": "{\"file_id\":\"f_x3Cg5aEhYfPFucJfD35FHA\"}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "42aba1b20f0888eea45dddd73a252f7ce1e4e38381dc36b91dce874498237493",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-2dd4baf4482945ccb9a81671/inputs/f_RloUXBCM5oqwYl_BJV_wh"
+   }
+  ]
+ }
+}

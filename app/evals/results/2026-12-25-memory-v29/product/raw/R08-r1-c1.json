@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R08",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "No, we never ship to PO boxes. Ask for a street address instead.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5432,
+   "cacheReadTokens": 21849,
+   "outputTokens": 65,
+   "cacheCreation1hTokens": 5432
+  },
+  "turnId": "t_h2K1aCZCJG4blmWqFHx83Q",
+  "askedAs": "eval-51728579489-1-r08-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5432,
+   "cacheReadTokens": 21849,
+   "outputTokens": 65,
+   "cacheCreation1hTokens": 5432
+  },
+  "costUsd": 0.025,
+  "answer": "No, we never ship to PO boxes. Ask for a street address instead.",
+  "toolCalls": []
+ }
+}

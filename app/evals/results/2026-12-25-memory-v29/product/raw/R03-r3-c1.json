@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "R03",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "You like your weekly sales summary on **Mondays at 7:30**, as bullet points.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5472,
+   "cacheReadTokens": 21849,
+   "outputTokens": 45,
+   "cacheCreation1hTokens": 5472
+  },
+  "turnId": "t_G1QqcSNzAk3xjUmBp_ymGw",
+  "askedAs": "eval-51728579489-1-r03-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 123,
+   "cacheCreationTokens": 5472,
+   "cacheReadTokens": 21849,
+   "outputTokens": 45,
+   "cacheCreation1hTokens": 5472
+  },
+  "costUsd": 0.025,
+  "answer": "You like your weekly sales summary on **Mondays at 7:30**, as bullet points.",
+  "toolCalls": []
+ }
+}

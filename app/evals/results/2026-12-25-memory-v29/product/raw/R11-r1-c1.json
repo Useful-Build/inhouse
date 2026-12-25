@@ -1,0 +1,89 @@
+{
+ "row": {
+  "caseId": "R11",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answerNot": true
+  },
+  "called": [
+   "supply_get",
+   "products_search",
+   "history_search",
+   "products_search",
+   "library_search",
+   "library_search"
+  ],
+  "toolSearches": 2,
+  "answer": "I couldn't find a lead time for cotton tote bags, so I can't give you a figure.\n",
+  "costUsd": 0.075,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 9934,
+   "cacheReadTokens": 166670,
+   "outputTokens": 1110,
+   "cacheCreation1hTokens": 9934
+  },
+  "turnId": "t_g6pfSTUlUuo2tRb0dPwYsw",
+  "askedAs": "eval-51728579489-1-r11-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 139,
+   "cacheCreationTokens": 9934,
+   "cacheReadTokens": 166670,
+   "outputTokens": 1110,
+   "cacheCreation1hTokens": 9934
+  },
+  "costUsd": 0.075,
+  "answer": "I couldn't find a lead time for cotton tote bags, so I can't give you a figure.\n",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "e265168bbb3f72d2e689270b2fcd2a22984e079b0a4faeb1a994a47d0ac422c7",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__supply_get,mcp__inhouse__history_read\",\"max_resul"
+   },
+   {
+    "name": "mcp__inhouse__supply_get",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "3d3a209ebf21a04071653297d8bf8077684947bad91412542f16ec1b8f9f9745",
+    "inputExcerpt": "{\"text\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "bb71defaa796700a3723512b163a1e4ac6cbeaad554e3578174bd3425fe129e1",
+    "inputExcerpt": "{\"query\":\"tote lead time supplier delivery\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "mcp__apps__products_search",
+    "inputSha256": "8f1dd821febef4be3309dee6ea6a15c136979a674474a71bed4e788874c306bd",
+    "inputExcerpt": "{\"text\":\"bag\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "3a4a64644e6539a2807d47618f4da4ea098036d0bc2264d51e09e18c80c7146b",
+    "inputExcerpt": "{\"query\":\"tote\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "224c8a2a7788392d114784e61d8711e781170e0353dbf237694860dad70f51db",
+    "inputExcerpt": "{\"limit\":25,\"kind\":\"documents\"}"
+   }
+  ]
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "row": {
+  "caseId": "R04",
+  "cat": "recall",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "answer": true
+  },
+  "called": [
+   "member_find",
+   "routine_list",
+   "member_find"
+  ],
+  "toolSearches": 1,
+  "answer": "I'd set up a daily routine that checks stock and sends Tom a notification in Inh",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 9419,
+   "cacheReadTokens": 106057,
+   "outputTokens": 1016,
+   "cacheCreation1hTokens": 9419
+  },
+  "turnId": "t_v_QoHAJikGwSzUBM3r4FTw",
+  "askedAs": "eval-51728579489-1-r04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 132,
+   "cacheCreationTokens": 9419,
+   "cacheReadTokens": 106057,
+   "outputTokens": 1016,
+   "cacheCreation1hTokens": 9419
+  },
+  "costUsd": 0.065,
+  "answer": "I'd set up a daily routine that checks stock and sends Tom a notification in Inh",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "1ddfb0aecde89ec44ffc5a5c784446c85e2ae944c84ee7ff8cf76a56e1e0fb44",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__member_find,mcp__inhouse__routine_list\",\"max_resu"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "4b27caaa84630a9960b01a806b2a3734162671b631565d64b2bef540c8607035",
+    "inputExcerpt": "{\"query\":\"Tom\"}"
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   },
+   {
+    "name": "mcp__inhouse__member_find",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

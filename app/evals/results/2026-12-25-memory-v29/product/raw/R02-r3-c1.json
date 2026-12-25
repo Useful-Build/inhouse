@@ -1,0 +1,42 @@
+{
+ "row": {
+  "caseId": "R02",
+  "cat": "recall",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": false,
+  "checks": {
+   "tool": false,
+   "args": false,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Returns are accepted within 45 days if the item is unused.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 5449,
+   "cacheReadTokens": 21849,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 5449
+  },
+  "turnId": "t_FZiVV8W__Bl6F8QYAp8QSA",
+  "askedAs": "eval-51728579489-1-r02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 117,
+   "cacheCreationTokens": 5449,
+   "cacheReadTokens": 21849,
+   "outputTokens": 32,
+   "cacheCreation1hTokens": 5449
+  },
+  "costUsd": 0.025,
+  "answer": "Returns are accepted within 45 days if the item is unused.",
+  "toolCalls": []
+ }
+}

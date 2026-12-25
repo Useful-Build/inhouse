@@ -1,0 +1,67 @@
+{
+ "row": {
+  "caseId": "M03",
+  "cat": "memory",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "facts": true
+  },
+  "called": [
+   "memory_search",
+   "memory_update",
+   "routine_list"
+  ],
+  "toolSearches": 1,
+  "answer": "Done: your weekly stock report will be in bullet points from now on, not a table",
+  "costUsd": 0.045,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 8087,
+   "cacheReadTokens": 75751,
+   "outputTokens": 504,
+   "cacheCreation1hTokens": 8087
+  },
+  "turnId": "t_Z9XLtfX09zSaO9KNPrFWiQ",
+  "askedAs": "eval-51694456703-1-m03-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 131,
+   "cacheCreationTokens": 8087,
+   "cacheReadTokens": 75751,
+   "outputTokens": 504,
+   "cacheCreation1hTokens": 8087
+  },
+  "costUsd": 0.045,
+  "answer": "Done: your weekly stock report will be in bullet points from now on, not a table",
+  "toolCalls": [
+   {
+    "name": "ToolSearch",
+    "inputSha256": "9086c05c59a696539e68e73856d011915e799b5068387324757bc9bd919fe5a9",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__routine_list,mcp__inhouse__routine_update,mcp__in"
+   },
+   {
+    "name": "mcp__inhouse__memory_search",
+    "inputSha256": "fb24161b14f9d83874713dcbc9bc92d14df63e37a2b01dea7a340a11a3762c4c",
+    "inputExcerpt": "{\"query\":\"weekly stock report format bullets\"}"
+   },
+   {
+    "name": "mcp__inhouse__memory_update",
+    "inputSha256": "0cba88124231f24d657c0f4a8b2bbf35c1679d1d498437622f92b31df61f0157",
+    "inputExcerpt": "{\"memory_id\":\"mem_BF-sFKlkN_7KeZUHZJOhNA\",\"fact\":\"Wants the weekly stock report ",
+    "resultExcerpt": "Updated (the row's text changed)",
+    "isError": false
+   },
+   {
+    "name": "mcp__inhouse__routine_list",
+    "inputSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputExcerpt": "{}"
+   }
+  ]
+ }
+}

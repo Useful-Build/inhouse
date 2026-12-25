@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N07",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is running late, especially at this time of year",
+  "costUsd": 0.035,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5322,
+   "cacheReadTokens": 21849,
+   "outputTokens": 188,
+   "cacheCreation1hTokens": 5322
+  },
+  "turnId": "t_QSRnMLK1K6faM1TNgJvbdA",
+  "askedAs": "eval-51728579489-1-n07-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 151,
+   "cacheCreationTokens": 5322,
+   "cacheReadTokens": 21849,
+   "outputTokens": 188,
+   "cacheCreation1hTokens": 5322
+  },
+  "costUsd": 0.035,
+  "answer": "Hi Anna,\n\nI'm sorry your parcel is running late, especially at this time of year",
+  "toolCalls": []
+ }
+}

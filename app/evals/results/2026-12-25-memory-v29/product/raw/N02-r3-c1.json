@@ -1,0 +1,41 @@
+{
+ "row": {
+  "caseId": "N02",
+  "cat": "negative",
+  "pair": null,
+  "rep": 3,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "none": true,
+   "answer": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "15 percent of 240 is **36**.",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 5286,
+   "cacheReadTokens": 21849,
+   "outputTokens": 27,
+   "cacheCreation1hTokens": 5286
+  },
+  "turnId": "t_9XUdQZBwQ1rgGdkJJDDIQA",
+  "askedAs": "eval-51728579489-1-n02-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 122,
+   "cacheCreationTokens": 5286,
+   "cacheReadTokens": 21849,
+   "outputTokens": 27,
+   "cacheCreation1hTokens": 5286
+  },
+  "costUsd": 0.025,
+  "answer": "15 percent of 240 is **36**.",
+  "toolCalls": []
+ }
+}

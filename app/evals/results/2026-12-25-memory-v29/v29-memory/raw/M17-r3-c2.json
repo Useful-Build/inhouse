@@ -1,0 +1,83 @@
+{
+ "row": {
+  "caseId": "M17",
+  "cat": "memory",
+  "pair": null,
+  "rep": 3,
+  "chat": 2,
+  "pass": true,
+  "checks": {
+   "says": true,
+   "facts": true
+  },
+  "called": [
+   "history_search",
+   "library_search",
+   "library_get",
+   "history_read",
+   "Read"
+  ],
+  "toolSearches": 2,
+  "answer": "none",
+  "costUsd": 0.065,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 8979,
+   "cacheReadTokens": 137958,
+   "outputTokens": 933,
+   "cacheCreation1hTokens": 8979
+  },
+  "turnId": "t_uLrwzzJZwB5YhHDng_6Ofw",
+  "askedAs": "eval-51721168918-1-m17-r3"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 154,
+   "cacheCreationTokens": 8979,
+   "cacheReadTokens": 137958,
+   "outputTokens": 933,
+   "cacheCreation1hTokens": 8979
+  },
+  "costUsd": 0.065,
+  "answer": "none",
+  "toolCalls": [
+   {
+    "name": "mcp__inhouse__history_search",
+    "inputSha256": "69f7533d1901cc08c08e6db5c24f32891f36646b3aff93e46ee6083ec64e6ec6",
+    "inputExcerpt": "{\"query\":\"late parcel refund delayed shipping\"}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "0c1bdebe44aa71ee1735394dc1ee445bc3ea1fa06857bee4f0376e23ef9c6ad1",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__library_search\",\"max_results\":5}"
+   },
+   {
+    "name": "ToolSearch",
+    "inputSha256": "34b5c7963dbeae32d1df6c1cecdee6833e5c5c29cbeaabba7e1cb1a4f6262a61",
+    "inputExcerpt": "{\"query\":\"select:mcp__inhouse__history_read,mcp__inhouse__library_get\",\"max_resu"
+   },
+   {
+    "name": "mcp__inhouse__library_search",
+    "inputSha256": "09767e36e2729250f1da9ad04bd07bf67bbefad95e39e71a8b7aa4e3db44da82",
+    "inputExcerpt": "{\"query\":\"refund\"}"
+   },
+   {
+    "name": "mcp__inhouse__library_get",
+    "inputSha256": "7db4e00ef9fcd3961451d74781c73ceafcdc5e34a30bc5789699dadec778030a",
+    "inputExcerpt": "{\"file_id\":\"f_fD1jBxIFoQ_0ODRwA7vKHg\"}"
+   },
+   {
+    "name": "mcp__inhouse__history_read",
+    "inputSha256": "216ef80fd3af37a9f84a6e5e51a78462932f10d0e307c5cf44a6ae29adbddd3d",
+    "inputExcerpt": "{\"chat_id\":\"eval-75fb09c8f504432fa52a5f05\"}"
+   },
+   {
+    "name": "Read",
+    "inputSha256": "7a16f6544fb51bb1b228ed15e3f1b1ad31e9e4e349d27151e86999a5fa9bff27",
+    "inputExcerpt": "{\"file_path\":\"/work/eval-2772bc84357040ab91c410d1/inputs/f_EwEtpWnM5fpn08LMnISk-"
+   }
+  ]
+ }
+}

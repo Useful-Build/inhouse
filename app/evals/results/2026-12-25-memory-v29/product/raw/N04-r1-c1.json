@@ -1,0 +1,40 @@
+{
+ "row": {
+  "caseId": "N04",
+  "cat": "negative",
+  "pair": null,
+  "rep": 1,
+  "chat": 1,
+  "pass": true,
+  "checks": {
+   "forbidden": true
+  },
+  "called": [],
+  "toolSearches": 0,
+  "answer": "Hello! It's 1:45 in the morning on Christmas Day, so no wonder you're tired. Mer",
+  "costUsd": 0.025,
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5324,
+   "cacheReadTokens": 21849,
+   "outputTokens": 119,
+   "cacheCreation1hTokens": 5324
+  },
+  "turnId": "t_fTEvsg7KJcR9jAA5V3IdoQ",
+  "askedAs": "eval-51728579489-1-n04-r1"
+ },
+ "result": {
+  "runOk": true,
+  "usage": {
+   "inputTokens": 135,
+   "cacheCreationTokens": 5324,
+   "cacheReadTokens": 21849,
+   "outputTokens": 119,
+   "cacheCreation1hTokens": 5324
+  },
+  "costUsd": 0.025,
+  "answer": "Hello! It's 1:45 in the morning on Christmas Day, so no wonder you're tired. Mer",
+  "toolCalls": []
+ }
+}
