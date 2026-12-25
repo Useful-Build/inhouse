@@ -148,8 +148,6 @@ export async function planRetention(deps: RetentionDeps, input: { periods: Reten
       // The rounds delete by `idColumn`, so it must be the table's whole primary key.
       const pk = (await all<{ name: string; pk: number }>(deps.db, stmt(`PRAGMA table_info(${ident(t.entry.name)})`))).filter(c => c.pk > 0).map(c => c.name)
       if (pk.length !== 1 || pk[0] !== t.rule.idColumn) throw new Error(`retention: ${t.entry.name}'s idColumn ${t.rule.idColumn} is not its primary key (${pk.join(', ') || 'none'})`)
-    }
-    if (t.rule.kind === 'd1') {
       const past = pastD1(t.entry.name, t.rule, t.cutoffMs)
       counts[t.entry.name] = (await all<{ n: number }>(deps.db, stmt(`SELECT COUNT(*) AS n FROM ${ident(t.entry.name)} WHERE ${past.sql}`, ...past.params)))[0].n
     }

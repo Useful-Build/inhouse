@@ -77,6 +77,9 @@ function keepSourceMapsOut(): Plugin {
   }
 }
 
+/** A module id relative to app/ with forward slashes; a virtual one as it is. */
+const rel = (id: string) => (id.startsWith('\0') ? id : relative(appRoot, id)).split(sep).join('/')
+
 /**
  * Every module id in the client build's graph, relative to app/ with forward slashes, written beside the client output
  * (dist/client-modules.json, dist-product/client-modules.json), never into it, so it isn't served.
@@ -85,7 +88,6 @@ function keepSourceMapsOut(): Plugin {
  * first load carries (part 11: the side panel's viewers stay out of it).
  */
 function writeModuleList(): Plugin {
-  const rel = (id: string) => (id.startsWith('\0') ? id : relative(appRoot, id)).split(sep).join('/')
   return {
     name: 'inhouse:module-list',
     apply: 'build',
@@ -111,10 +113,7 @@ function writeServerModuleList(): Plugin {
     applyToEnvironment: env => env.name !== 'client',
     writeBundle(options) {
       if (!options.dir) throw new Error('writeServerModuleList: the Worker build has no output folder.')
-      const ids = [...this.getModuleIds()].map(id => {
-        const file = id.startsWith('\0') ? id : relative(appRoot, id)
-        return file.split(sep).join('/')
-      }).sort()
+      const ids = [...this.getModuleIds()].map(rel).sort()
       writeFileSync(resolve(options.dir, '..', 'server-modules.json'), JSON.stringify(ids, null, 2) + '\n')
     },
   }

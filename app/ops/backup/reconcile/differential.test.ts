@@ -1,6 +1,6 @@
 // Use the same generated history on live storage and on a restored backup. A deleted row returning, a boundary
 // row disappearing, or a stopped person run deleting more than the live run did all break the comparison.
-import { applyD1Migrations, runInDurableObject } from 'cloudflare:test'
+import { runInDurableObject } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc } from '@fast-check/vitest'
@@ -11,10 +11,10 @@ import { openStores } from '../../../server/db/stores.ts'
 import type { BrandAgent } from '../../../server/do/brand-agent/index.ts'
 import { brandRetentionDays, retentionStores } from '../../../server/ops/retention-handlers.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
+import { resetAll } from '../../../server/testing/reset-db.ts'
 import { CHAT_TABLES } from '../../coverage/chat-watch-connectors/brand-agent-storage.ts'
 import { addActivity, addChat, addMemory, addNotice, addRead, withoutIndexes } from '../../coverage/chat-watch-connectors/test-support.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
-import { listAll } from '../../delete/r2.ts'
 import { addPerson, addPhoto, addSetting, snapshotAll } from '../../delete/test-support.ts'
 import { planRetention, runRetention } from '../../retention/retention.ts'
 import { DEFAULT_DAYS, hasRetentionWork, periodsFor } from '../../retention/rules.ts'
@@ -38,45 +38,11 @@ const RETENTION_STORES = [
 
 const at = (nowMs: number, actorId = SYSTEM_MEMBER_ID) => ({ actorId, nowMs, requestId: `differential-${nowMs}` })
 
-async function resetDb(db: D1Database): Promise<void> {
-  const rows = (await db.prepare(
-    "SELECT name, type FROM sqlite_master WHERE type IN ('trigger', 'view', 'table') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'd1_%' AND name NOT LIKE '_cf_%'",
-  ).all<{ name: string; type: string }>()).results
-  const triggersAndViews = rows.filter(r => r.type === 'trigger' || r.type === 'view')
-  const fts = rows.filter(r => r.type === 'table' && /_fts$/.test(r.name))
-  const regular = rows.filter(r => r.type === 'table' && !/_fts/.test(r.name)).map(r => r.name)
-  // Drop child tables before parents so foreign keys stay satisfied without disabling them inside a transaction.
-  const parents = new Map<string, Set<string>>()
-  for (const name of regular) {
-    const fks = (await db.prepare(`PRAGMA foreign_key_list("${name}")`).all<{ table: string }>()).results
-    parents.set(name, new Set(fks.map(f => f.table).filter(p => p !== name)))
+/** Puts back the backup-era objects the live run removed. */
+const putBackStale = async (backedUp: Record<string, { base64: string }>, expected: Record<string, unknown>) => {
+  for (const [key, body] of Object.entries(backedUp)) {
+    if (!(key in expected)) await bucket.put(key, Uint8Array.from(atob(body.base64), c => c.charCodeAt(0)))
   }
-  const dropOrder: string[] = []
-  const dropped = new Set<string>()
-  const referencedBy = (parent: string) => regular.some(c => !dropped.has(c) && (parents.get(c)?.has(parent) ?? false))
-  while (dropOrder.length < regular.length) {
-    const leaf = regular.find(t => !dropped.has(t) && !referencedBy(t))
-    if (!leaf) throw new Error('resetDb: cyclic foreign keys')
-    dropOrder.push(leaf)
-    dropped.add(leaf)
-  }
-  const stmts: string[] = []
-  for (const r of triggersAndViews) stmts.push(`DROP ${r.type.toUpperCase()} IF EXISTS "${r.name}";`)
-  // Virtual tables drop their own shadow tables; drop them before regular tables.
-  for (const r of fts) stmts.push(`DROP TABLE IF EXISTS "${r.name}";`)
-  for (const name of dropOrder) stmts.push(`DROP TABLE IF EXISTS "${name}";`)
-  if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'").first() !== null) {
-    stmts.push('DELETE FROM d1_migrations;')
-  }
-  if (stmts.length > 0) await db.exec(stmts.join('\n'))
-  await applyD1Migrations(db, e.TEST_MIGRATIONS)
-}
-
-async function resetAll(): Promise<void> {
-  await resetDb(e.DB)
-  await resetDb(e.RESTORE_DB)
-  const keys = (await listAll(bucket, '')).map(o => o.key)
-  for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000))
 }
 
 const comparable = async (db: D1Database) => {
@@ -350,9 +316,7 @@ it('backup, live retention and person deletion, restore and replay converge acro
     expect(expectedAgent.runs.map(r => r.run_id)).not.toContain('r_c_step_only')
 
     // Recreate backup-era objects still present in R2. Replay must clean up their stale bytes as well as D1 rows.
-    for (const [key, body] of Object.entries(backedUp.r2)) {
-      if (!(key in expected.r2)) await bucket.put(key, Uint8Array.from(atob(body.base64), c => c.charCodeAt(0)))
-    }
+    await putBackStale(backedUp.r2, expected.r2)
     const record = await restore({ bucket, target: e.RESTORE_DB, live: e.DB, backupId: manifest.backupId, at: at(AFTER + 100),
       durableObjects: [{ name: 'BrandAgent', recoveredAtMs: BEFORE - 1 }] })
     expect(record.status).toBe('restored_unreconciled')
@@ -417,9 +381,7 @@ it('topology agentPoint > d1Point converges across D1, R2, BrandAgent and FTS', 
   })
   const expected = await comparable(e.DB)
   const expectedAgent = await runInDurableObject(liveAgent, (_i, state) => agentState(state.storage.sql))
-  for (const [key, body] of Object.entries(backedUp.r2)) {
-    if (!(key in expected.r2)) await bucket.put(key, Uint8Array.from(atob(body.base64), c => c.charCodeAt(0)))
-  }
+  await putBackStale(backedUp.r2, expected.r2)
 
   const record = await restore({ bucket, target: e.RESTORE_DB, live: e.DB, backupId: manifest.backupId, at: at(T2 + 10), durableObjects: [{ name: 'BrandAgent', recoveredAtMs: R }] })
   await runInDurableObject(recAgent, async (instance, state) => {
@@ -479,9 +441,7 @@ it('topology Until deleted replays trash-only without deleting old live chats or
   const expectedAgent = await runInDurableObject(liveAgent, (_i, state) => agentState(state.storage.sql))
   expect(expected.d1.chats.map(r => r.id).sort()).toEqual(['c_file_trash', 'c_old_live', 'c_trash_edge'])
   expect(expected.d1.activity_lines.map(r => r.id)).toContain('a_old_keep')
-  for (const [key, body] of Object.entries(backedUp.r2)) {
-    if (!(key in expected.r2)) await bucket.put(key, Uint8Array.from(atob(body.base64), c => c.charCodeAt(0)))
-  }
+  await putBackStale(backedUp.r2, expected.r2)
 
   const record = await restore({ bucket, target: e.RESTORE_DB, live: e.DB, backupId: manifest.backupId, at: at(AFTER + 50), durableObjects: [{ name: 'BrandAgent', recoveredAtMs: BEFORE - 1 }] })
   await runInDurableObject(recAgent, async (instance, state) => {
@@ -528,9 +488,7 @@ it('topology busy DO recovery refuses replay_stopped until settled, then converg
   })
   const expected = await comparable(e.DB)
   const expectedAgent = await runInDurableObject(liveAgent, (_i, state) => agentState(state.storage.sql))
-  for (const [key, body] of Object.entries(backedUp.r2)) {
-    if (!(key in expected.r2)) await bucket.put(key, Uint8Array.from(atob(body.base64), c => c.charCodeAt(0)))
-  }
+  await putBackStale(backedUp.r2, expected.r2)
 
   const record = await restore({ bucket, target: e.RESTORE_DB, live: e.DB, backupId: manifest.backupId, at: at(AFTER + 50), durableObjects: [{ name: 'BrandAgent', recoveredAtMs: BEFORE - 1 }] })
   await runInDurableObject(recAgent, async (instance, state) => {

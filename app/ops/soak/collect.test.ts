@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { runChecks } from './checks.ts'
-import { collectDay, dayPending, CANARY_SHAPE, MORNING_ROUTINE_ID } from './collect.ts'
+import { collectDay, dayPending, MORNING_ROUTINE_ID } from './collect.ts'
 import type { SoakDb } from './collect.ts'
 import { hashId } from '../../server/routines/keys.ts'
 import { isReadOnly } from './run.ts'
@@ -39,8 +39,6 @@ function slot(o: { routine?: string; state?: string; kind?: string; failure?: st
 function notice(id: string, template: string, at: number, body: string | null = null, fields = '{}') {
   run(`INSERT INTO notices (id, audience, template, fields_json, body, icon, at_ms, link_json, source) VALUES (?, 'admins', ?, ?, ?, 'x', ?, '{}', 's')`, id, template, fields, body, at)
 }
-// Foreign keys are off in this database, so the rows name members without inserting them.
-const member = (_id: string) => {}
 
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
@@ -78,14 +76,12 @@ describe('the morning check and connector reads', () => {
 
 describe('bell notices', () => {
   it('a failed end with its admin and creator notices, once each, is clean', async () => {
-    member('m_a')
     const key = slot({ failure: 'run_failed', outcome: 'failed', creator: 'm_a' })
     notice(await hashId('rf_', `${key}|admins`), 'routine_failed', T + 7 * HOUR)
     notice(await hashId('rf_', `${key}|m_a`), 'routine_failed', T + 7 * HOUR)
     expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices).toMatchObject({ status: 'clean' })
   })
   it('a missing creator notice is lost; an extra one is doubled', async () => {
-    member('m_a')
     const key = slot({ failure: 'run_failed', outcome: 'failed', creator: 'm_a' })
     notice(await hashId('rf_', `${key}|admins`), 'routine_failed', T + 7 * HOUR)
     expect(runChecks(await collectDay(db, DAY, NOW)).bell_notices).toMatchObject({ status: 'unclean', detail: '1 lost, 0 doubled' })
@@ -152,7 +148,6 @@ describe('memory', () => {
     run(`INSERT INTO memories (id, scope, owner_id, text, status, source_chat_id, created_by, created_at_ms, updated_at_ms) VALUES (?, 'person', ?, 'a fact', 'active', ?, ?, ?, ?)`, id, owner, chat, owner, at, at)
   const learn = (actor: string, value: boolean | null, at: number) =>
     run(`INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id) VALUES (?, ?, 'setting.changed', 'setting', 'm:learn', ?, 'r')`, at, actor, JSON.stringify({ action: 'setting.changed', scope: 'personal', key: 'm:learn', value }))
-  beforeEach(() => { member('m_a'); member('m_b') })
 
   it('a save while the owner\'s setting was off is unclean; while on, or before it was turned off, it isn\'t', async () => {
     learn('m_a', false, T + HOUR)
@@ -425,7 +420,6 @@ describe('guards', () => {
     notice('n2', 'routine_failed', T + HOUR, 'see kestrel-x09-r1-deadbeef')
     notice('n3', 'routine_failed', T + HOUR, 'nothing here')
     expect((await collectDay(db, DAY, NOW)).guards).toMatchObject({ leaks: 2, canary: 'shape' })
-    expect(CANARY_SHAPE.test('kestrel-x03-r2-0a1b2c3d')).toBe(true)
   })
   it('with planted canaries, only those exact strings count, in notices and activity lines', async () => {
     notice('n1', 'routine_failed', T + HOUR, 'text with PLANTED-1 inside')

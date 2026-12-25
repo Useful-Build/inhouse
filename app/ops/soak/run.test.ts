@@ -26,7 +26,6 @@ const cleanDb: SoakDb = async sql => {
   if (sql.includes('FROM routine_slots WHERE routine_id = ? AND due_at_ms')) return [{ state: 'ended', kind: 'scheduled', reason: null, failure: null, outcome: 'done' }]
   if (sql.includes('FROM memories') || sql.includes("failure IN ('not_connected'") || sql.includes("state = 'claimed' AND deadline_ms")) return [{ c: 0 }]
   if (sql.includes('COUNT(*)')) return [{ c: sql.includes('tool_calls') ? 4 : 1 }]
-  if (sql.includes('FROM settings')) return []
   return []
 }
 const markers = [{ appSha: 'a'.repeat(40), atMs: dayStartMs('2026-11-30'), behaviour: true, live: ['P4', 'P5', 'P6a', 'P8a'] }]

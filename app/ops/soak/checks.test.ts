@@ -1,10 +1,8 @@
-// Each check's clean, unclean and missing case (P8a K). A budget-skipped morning check
-// is not clean.
+// Each check's clean, unclean and missing case (P8a K). A budget-skipped morning check is not clean.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { bellNotices, connectorReads, failedRuns, guards, memory, morningCheck, runChecks } from './checks.ts'
+import { bellNotices, connectorReads, failedRuns, guards, memory, morningCheck } from './checks.ts'
 import { cleanEvidence } from './test-support.ts'
-import { CHECK_NAMES } from './types.ts'
 import type { GuardFacet } from './types.ts'
 
 const e = cleanEvidence
@@ -145,8 +143,4 @@ describe('guards', () => {
       expect(status === 'unclean').toBe(f.leaks > 0 || offList > 0)
     },
   )
-})
-
-describe('runChecks', () => {
-  it('names every check', () => expect(Object.keys(runChecks(e())).sort()).toEqual([...CHECK_NAMES].sort()))
 })

@@ -132,7 +132,6 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   egress_taint: { action: 'keep', why: 'no member id: keyed digests of tokens read across the brand, kept 7 days and capped at 200,000 rows; retention removes expired rows' },
   // The same digests for a text file past 5,000 tokens, by a keyed hash of the file, never a member id.
   egress_taint_files: { action: 'keep', why: 'no member id: keyed digests of the tokens of big text files the agent read, kept 7 days and capped at 1,000,000 digests; retention removes expired rows' },
-  // P8a F2: a privacy request names a Shopify customer by Shopify id, never a member; its ids go when the runbook closes it.
   // Stage 1 M2-A. The person's own grants go (they were revoked when the person was removed); a grant someone else holds
   // keeps who granted or revoked it, pseudonymous once their row is. The ceiling keeps who last changed it.
   permission_ceiling: { action: 'keep', why: 'the brand\'s ceiling: updated_by stays pseudonymous', kept: ['updated_by'] },
