@@ -31,10 +31,10 @@ import { canaryId } from '../redact.ts'
 import { savedFacts } from '../memory/facts.ts'
 
 /**
- * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $230, enforced by us. The outer
+ * The eval brand's monthly Spending cap: Wasim's monthly Anthropic test budget, $200, enforced by us. The outer
  * stops are the AI Gateway's weekly Claude cap, which house shares, and the $400 monthly workspace limit.
  */
-export const EVAL_CAP = '$230'
+export const EVAL_CAP = '$200'
 /**
  * The eval brand's job budget (`s:job_cap`): $1. A case whose turn hits its step limit carries on as a
  * long job behind the harness, up to the job budget ($25 by default); pinned low every run so no case spends past the
@@ -451,7 +451,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     const shop = await door.testShop()
     if (shop !== null) throw new ProductTargetRefusal(`refusing: a test shop override (hub:shop ${shop}) is set on the eval deployment, so this run's hub calls would read a morning-check shop: a morning-check run is on it or left it`)
     await clearMemberChats()
-    // The O2 note: the brand's own Spending cap is the run's $230 (no second ledger). Pinned here, then read back as the
+    // The O2 note: the brand's own Spending cap is the run's $200 (no second ledger). Pinned here, then read back as the
     // product reads it: anything else refuses before any case is seeded.
     await door.setSpendingCap(EVAL_CAP)
     await door.setJobCap(EVAL_JOB_CAP)
@@ -486,7 +486,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   }
 
   /** The month's spend and the cap, from route 42 (the Usage page's numbers) as the Admin eval person. */
-  // Every read refuses unless the cap is still the pinned $230: a re-seed's $320 or a Settings change can't
+  // Every read refuses unless the cap is still the pinned $200: a re-seed's $320 or a Settings change can't
   // silently lift our layer mid-run.
   async function room(): Promise<{ spentUsd: number; capUsd: number }> {
     const u = await api('lena', 'GET', '/api/usage')
