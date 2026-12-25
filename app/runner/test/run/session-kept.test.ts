@@ -2,14 +2,14 @@
 // messages, each its own turn. The harness is the session tests' own (support/session-harness.ts).
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { monotonicMs } from '../../src/protocol/local.ts'
 import type { QueryFn } from '../../src/session/core.ts'
 import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
 import { fakeEgress, listedTool, type FakeEgress } from './support/fake-egress.ts'
-import { assistant, config, connectedMcp, deferredResult, harness, result, toolUse, types } from './support/session-harness.ts'
+import { assistant, config, connectedMcp, deferredResult, harness, result, toolUse, types, said, terminals } from './support/session-harness.ts'
 import { gate, testQueryGuards } from './support/test-seams.ts'
 import { waitFor } from './support/root-client.ts'
 
@@ -27,10 +27,6 @@ describe('runSession: a kept process (the root said `keep`)', () => {
   //   list gained none, reads the lists itself (the root does), lets a message go in while the CLI holds a tool the root
   //   no longer read, or after a reconnect that threw; or it keeps the last one's files (one deleted from the chat, one
   //   never saved), tool calls, live words or timing.
-  const said = (m: SDKUserMessage) => {
-    const c = m.message.content
-    return typeof c === 'string' ? c : (c as { type: string; text?: string }[]).map((b) => b.text ?? '').join('')
-  }
   const turnEnd = (numTurns: number, total: number, over: Record<string, unknown> = {}) => ({ ...(result as object), num_turns: numTurns, total_cost_usd: total, ...over }) as unknown as SDKMessage
   type Answer = (i: number, text: string, p: Parameters<QueryFn>[0]) => AsyncGenerator<SDKMessage>
   /** One query over the run's messages: `answer` writes each message's turn. */
@@ -54,8 +50,6 @@ describe('runSession: a kept process (the root said `keep`)', () => {
   }
   const idles = (h: ReturnType<typeof harness>) => h.sent.filter((m) => m.type === 'idle').length
   const run = (over: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ type: 'run', config: config({ prompt: 'one', maxBudgetUsd: 2, maxTurns: 8, ...over }), keep: true, ...extra })
-  const terminals = (h: ReturnType<typeof harness>) => h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')
-
   it('two messages, one query: each its own turn and cost; the budget covers KEEP_BUDGET_TURNS ceilings, maxTurns stays per turn', async () => {
     const q = keptQuery(async function* (i) {
       yield assistant

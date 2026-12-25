@@ -42,7 +42,7 @@ async function session(turns: ScriptedTurn[]): Promise<{ lines: Record<string, u
   }
 }
 
-describe('an answer cut at max_tokens, as the pinned CLI handles it (S-45 round 1)', () => {
+describe('an answer cut at max_tokens, as the pinned CLI handles it', () => {
   it('cut once: the CLI asks the model to continue, and the answer ends whole (a clean success, not a cut one)', async () => {
     const { lines, asked } = await session([cut('Part one', false), { content: [{ type: 'text', text: ' and the rest.' }], stopReason: 'end_turn', expect: (r) => lastUserText(r).includes(CONTINUE) || 'no continuation' }])
     expect(asked).toBe(2)

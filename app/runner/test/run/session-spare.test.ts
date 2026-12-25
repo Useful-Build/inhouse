@@ -20,15 +20,11 @@ import { describe, expect, it } from 'vitest'
 import type { QueryFn } from '../../src/session/core.ts'
 import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
 import type { StartupFn } from '../../src/session/spare.ts'
-import { assistant, config, connectedMcp, harness, result, types } from './support/session-harness.ts'
+import { assistant, config, connectedMcp, harness, result, types, said, terminals } from './support/session-harness.ts'
 import { fakeEgress } from './support/fake-egress.ts'
 import { testQueryGuards } from './support/test-seams.ts'
 import { waitFor } from './support/root-client.ts'
 
-const said = (m: SDKUserMessage) => {
-  const c = m.message.content
-  return typeof c === 'string' ? c : (c as { text?: string }[]).map((b) => b.text ?? '').join('')
-}
 
 /** A first run's config and the spare launch it is on (the run config less the turn's own fields). */
 function firstRun(over: Record<string, unknown> = {}) {
@@ -88,8 +84,6 @@ function freshQuery() {
   }
   return { query, calls }
 }
-
-const terminals = (h: ReturnType<typeof harness>) => h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')
 
 describe('runSession: a spare (the root said `spare`)', () => {
   it('starts the CLI on its launch with no resume, and the first run takes that query: no second CLI', async () => {

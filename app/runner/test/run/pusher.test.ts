@@ -13,6 +13,7 @@ import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { LIVE_BATCH_MAX_BYTES, LIVE_PATH, LiveBatch, PUSH_BATCH_MAX_BYTES, PushBatch, type LiveWireFrame, type RunEvent } from '../../../shared/protocol/index.ts'
 import { HEARTBEAT_MS, LINGER_MS, LIVE_LINGER_MS, LIVE_PAUSE_MS, createLiveLane, createPusher, type PushFetch, type Timers } from '../../src/server/pusher.ts'
+import { gate } from './support/test-seams.ts'
 
 /** A fake clock: timers fire only when the test advances it. */
 function fakeClock(): Timers & { advance(ms: number): Promise<void>; pending(): number } {
@@ -90,6 +91,17 @@ function fakeEgress(faults: () => Fault, opts: { stop?: boolean; gone?: (n: numb
     }
   }
   return { fetch, held, bodies, overlapped: () => overlapped }
+}
+
+/** A fake egress whose pushes wait until `open()`; `base` records them once they go through. */
+function heldEgress() {
+  const held = gate()
+  const base = fakeEgress(() => 'ok')
+  const fetch: PushFetch = async (url, init) => {
+    await held.promise
+    return base.fetch(url, init)
+  }
+  return { base, fetch, open: held.open }
 }
 
 function pusherOn(clock: ReturnType<typeof fakeClock>, egress: { fetch: PushFetch }, over: Partial<Parameters<typeof createPusher>[0]> = {}) {
@@ -175,19 +187,8 @@ describe('the pusher', () => {
 
   it('events that queue while a batch is in flight go in the next batch right after its ack, with no linger', async () => {
     const clock = fakeClock()
-    let release!: () => void
-    const gate = new Promise<void>((r) => (release = r))
-    const base = fakeEgress(() => 'ok')
-    let first = true
-    const egress = {
-      fetch: (async (url, init) => {
-        if (first) {
-          first = false
-          await gate
-        }
-        return base.fetch(url, init)
-      }) as PushFetch,
-    }
+    const egress = heldEgress()
+    const { base } = egress
     const { p } = pusherOn(clock, egress)
     p.push(LITERAL[0]!)
     await clock.advance(LINGER_MS)
@@ -195,7 +196,7 @@ describe('the pusher', () => {
     p.push(LITERAL[2]!)
     await clock.advance(10 * LINGER_MS)
     expect(base.bodies).toHaveLength(0)
-    release()
+    egress.open()
     // Each fake push takes a few turns of the loop; the clock doesn't move.
     for (let i = 0; i < 4; i++) await settle()
     // The ack came with no clock moving: the queued two went at once.
@@ -233,15 +234,8 @@ describe('the pusher', () => {
 
   it('a slow egress: the buffer goes over its cap, says full once, and says so again only after acks bring it under', async () => {
     const clock = fakeClock()
-    let release!: () => void
-    const held = new Promise<void>((r) => (release = r))
-    const base = fakeEgress(() => 'ok')
-    const egress = {
-      fetch: (async (url, init) => {
-        await held
-        return base.fetch(url, init)
-      }) as PushFetch,
-    }
+    const egress = heldEgress()
+    const { base } = egress
     const { p, calls } = pusherOn(clock, egress, { maxBytes: 4096 })
     const big = (seq: number) => ev(seq, { type: 'sdk', message: { type: 'assistant', blob: 'b'.repeat(1000) }, truncated: false })
     for (let s = 0; s < 30; s++) p.push(big(s))
@@ -249,7 +243,7 @@ describe('the pusher', () => {
     // Nothing dropped: every event is still held, over the cap.
     expect(calls.full).toEqual([true])
     expect(p.bufferedBytes()).toBeGreaterThan(4096)
-    release()
+    egress.open()
     await clock.advance(HEARTBEAT_MS)
     await clock.advance(HEARTBEAT_MS)
     expect(base.held.map((e) => e.seq)).toEqual([...Array(30).keys()])
@@ -259,20 +253,13 @@ describe('the pusher', () => {
 
   it('a buffer run past its cap still goes in batches under the egress body cap (PUSH_BATCH_MAX_BYTES), all delivered in order', async () => {
     const clock = fakeClock()
-    let release!: () => void
-    const held = new Promise<void>((r) => (release = r))
-    const base = fakeEgress(() => 'ok')
-    const egress = {
-      fetch: (async (url, init) => {
-        await held
-        return base.fetch(url, init)
-      }) as PushFetch,
-    }
+    const egress = heldEgress()
+    const { base } = egress
     const { p } = pusherOn(clock, egress)
     // 60 events of about 200 KB: about 12 MB queued behind a held push (a stopping session is read on past the cap).
     const big = (seq: number) => ev(seq, { type: 'sdk', message: { type: 'assistant', blob: 'b'.repeat(200 * 1024) }, truncated: false })
     for (let s = 0; s < 60; s++) p.push(big(s))
-    release()
+    egress.open()
     for (let i = 0; i < 40 && base.held.length < 60; i++) await clock.advance(LINGER_MS)
     expect(base.held.map((e) => e.seq)).toEqual([...Array(60).keys()])
     for (const b of base.bodies) expect(new TextEncoder().encode(b).length).toBeLessThanOrEqual(PUSH_BATCH_MAX_BYTES)
@@ -332,7 +319,7 @@ describe('the pusher', () => {
   })
 })
 
-describe('the pusher, round 1', () => {
+describe('the pusher: failed and late deliveries', () => {
   it('a non-200 answer has its body cancelled (the connection is freed); a 200 is read', async () => {
     const clock = fakeClock()
     const cancelled: number[] = []
@@ -430,10 +417,9 @@ describe('the live lane', () => {
 
   it('one batch in flight: what comes meanwhile goes at once after its answer, in order', async () => {
     const clock = fakeClock()
-    let release!: () => void
-    const held = new Promise<void>((r) => (release = r))
+    const held = gate()
     const egress = liveEgress(async (n) => {
-      if (n === 0) await held
+      if (n === 0) await held.promise
       return Response.json({ followed: true })
     })
     const { lane } = laneOn(clock, egress)
@@ -443,7 +429,7 @@ describe('the live lane', () => {
     lane.push(text(2, 'c', 3, 1))
     await clock.advance(LIVE_LINGER_MS * 4)
     expect(egress.batches).toHaveLength(1)
-    release()
+    held.open()
     await settle()
     expect(egress.batches.map((b) => b.frames)).toEqual([[text(0, 'a')], [text(1, 'b'), text(2, 'c', 3, 1)]])
     expect(egress.overlapped()).toBe(false)

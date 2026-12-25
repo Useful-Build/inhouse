@@ -15,9 +15,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { afterAll, describe, expect, it } from 'vitest'
-import { runSession, type QueryFn } from '../../src/session/core.ts'
-import { runStart } from './support/root-client.ts'
-import { PROXY_URL, fakeEgress } from './support/fake-egress.ts'
+import type { QueryFn } from '../../src/session/core.ts'
+import { config, harness } from './support/session-harness.ts'
 import { testQueryGuards } from './support/test-seams.ts'
 
 const dirs: string[] = []
@@ -79,29 +78,18 @@ async function stubProxy(hubIs: Hub): Promise<{ url: string; modelTools: string[
 async function run(hubIs: Hub) {
   const proxy = await stubProxy(hubIs)
   const home = temp()
-  const sent: { type: string; event?: { type: string; reason?: string; message?: string; timing?: unknown } }[] = []
-  let deliver: (m: unknown) => void = () => {}
-  const done = runSession({
-    channel: { send: (m) => void sent.push(m as (typeof sent)[number]), onMessage: (h) => (deliver = (v) => h({ ok: true, value: v })) },
-    query: query as unknown as QueryFn,
-    guards: testQueryGuards,
+  const h = harness(query as unknown as QueryFn, testQueryGuards, {
     cwd: temp(),
     // As sessionEnv() sets them for the CLI: the servers and the model through the proxy, the blocking MCP startup.
     env: {
-      PATH: process.env.PATH, HOME: home, INHOUSE_PROXY_URL: proxy.url, ANTHROPIC_BASE_URL: `${proxy.url}/model`, ANTHROPIC_API_KEY: 'stub',
+      PATH: process.env.PATH!, HOME: home, INHOUSE_PROXY_URL: proxy.url, ANTHROPIC_BASE_URL: `${proxy.url}/model`, ANTHROPIC_API_KEY: 'stub',
       MCP_CONNECTION_NONBLOCKING: '0', MCP_CONNECT_TIMEOUT_MS: '15000', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
     },
-    io: { fetch: fakeEgress().fetch, proxyUrl: PROXY_URL },
-    log: () => {},
   })
-  const { runToken: _, ...config } = runStart({ prompt: 'Check the store.' })
-  deliver({ type: 'run', config })
-  await done
-  const events = sent.filter((m) => m.type === 'event').map((m) => m.event!)
-  const modelTools = proxy.modelTools
-  // The terminal's timing (clock readings) is left out: its own tests check it.
-  const { timing: _timing, ...terminal } = events.at(-1)!
-  return { events, terminal, modelRequests: modelTools.length, appsToolsSent: modelTools.some((ts) => ts.some((t) => t.startsWith('mcp__apps__'))), queryStarted: sent.some((m) => m.type === 'query_started') }
+  h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
+  await h.done
+  const events: { type: string; reason?: string; message?: string }[] = h.events()
+  return { events, terminal: events.at(-1)!, modelRequests: proxy.modelTools.length, appsToolsSent: proxy.modelTools.some((ts) => ts.some((t) => t.startsWith('mcp__apps__'))), queryStarted: h.sent.some((m) => m.type === 'query_started') }
 }
 
 describe('the tools check, with the real CLI', () => {

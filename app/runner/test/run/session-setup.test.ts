@@ -4,16 +4,12 @@
 // - the guards run after the files are restored, so a run they refuse has already written the chat's files;
 // - a failing outputs snapshot does the same, or hangs the run with no terminal event;
 // - either failure calls query() anyway.
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GuardConfigError } from '../../src/guards/options.ts'
-import { runSession, type QueryFn } from '../../src/session/core.ts'
+import type { QueryFn } from '../../src/session/core.ts'
 import type { QueryGuards } from '../../src/session/seam.ts'
-import { runStart } from './support/root-client.ts'
-import { PROXY_URL, fakeEgress } from './support/fake-egress.ts'
+import { config, connectedMcp, harness } from './support/session-harness.ts'
 import { testQueryGuards } from './support/test-seams.ts'
 
 const snapshot = vi.hoisted(() => ({ fail: false }))
@@ -27,42 +23,21 @@ vi.mock('../../src/files/files.ts', async (importOriginal) => {
 
 const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 1, total_cost_usd: 0, usage: {} } as unknown as SDKMessage
 
-const cwds: string[] = []
-afterAll(() => {
-  for (const d of cwds) rmSync(d, { recursive: true, force: true })
-})
-
 async function run(guards: QueryGuards) {
-  const cwd = mkdtempSync(join(tmpdir(), 'runner-setup-'))
-  cwds.push(cwd)
-  const egress = fakeEgress()
-  const sent: { type: string; event?: unknown }[] = []
-  const logs: Record<string, unknown>[] = []
-  let deliver: (m: unknown) => void = () => {}
   let queries = 0
-  const query: QueryFn = () => {
+  const query: QueryFn = (params) => {
     queries++
     return Object.assign(
       (async function* () {
         yield result
       })(),
-      // No MCP servers here (no proxy in the env), so the tools check never asks.
-      { interrupt: async () => undefined, initializationResult: async () => ({}) as never, mcpServerStatus: async () => [], reconnectMcpServer: async () => {}, setMcpServers: async () => ({ added: [], removed: [], errors: {} }) },
+      { interrupt: async () => undefined, ...connectedMcp(params) },
     )
   }
-  const done = runSession({
-    channel: { send: (m) => void sent.push(m as { type: string }), onMessage: (h) => (deliver = (v) => h({ ok: true, value: v })) },
-    query,
-    guards,
-    cwd,
-    env: { PATH: '/bin' },
-    io: { fetch: egress.fetch, proxyUrl: PROXY_URL },
-    log: (e) => logs.push(e),
-  })
-  const { runToken: _, ...config } = runStart()
-  deliver({ type: 'run', config })
-  await done
-  return { events: sent.filter((m) => m.type === 'event').map((m) => m.event), logs, queries: () => queries, egress }
+  const h = harness(query, guards)
+  h.deliver({ type: 'run', config: config() })
+  await h.done
+  return { events: h.events(), logs: h.logs, queries: () => queries, egress: h.egress }
 }
 
 const typed = { type: 'failed', reason: 'sdk_error', message: 'the session could not be set up' }
