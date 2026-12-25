@@ -41,9 +41,8 @@ if complete; then
   mkdir -p "$trust_dir"
   install -m 0644 "$ca" "$trust_dir/cloudflare-containers-ca.crt"
   update-ca-certificates >/dev/null
-  store=system
   export NODE_EXTRA_CA_CERTS="$trust_dir/cloudflare-containers-ca.crt"
-  printf '{"type":"intercept_ca","found":true,"systemStore":"%s"}\n' "$store"
+  printf '{"type":"intercept_ca","found":true,"systemStore":"system"}\n'
 else
   printf '{"type":"intercept_ca","found":false}\n'
 fi

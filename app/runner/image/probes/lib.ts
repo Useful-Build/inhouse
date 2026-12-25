@@ -134,7 +134,6 @@ export type ScriptState = {
   misses: string[]
   /** Protocol v2: the run's events as the root pushed them to `/events/` (deduped by seq), and audit posts taken. */
   pushed: { seq: number; type: string; [k: string]: unknown }[]
-  audits: number
   /** A resumed run's first main turn number (the earlier runs' assistant turns before it). */
   base?: number
   /** Resolves once the run's `released` came in. */
@@ -157,7 +156,6 @@ export function newScript(script: Script): ScriptState {
     auditEntries: [],
     misses: [],
     pushed: [],
-    audits: 0,
     released,
     onReleased,
   }
@@ -374,7 +372,7 @@ export function startEgress(): Promise<Egress> {
         if (m.method === 'tools/list') return sendJson(res, 200, { jsonrpc: '2.0', id: m.id, result: { tools: [] } })
         return sendJson(res, 200, mcp([], m))
       }
-      if (route === 'mcp' || route === 'mcp20' || route === 'actions') {
+      if (route === 'mcp' || route === 'actions') {
         if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' })
         const parsed = JSON.parse(body.toString('utf8')) as unknown
         if (route === 'actions') actionsCalls.push(...(Array.isArray(parsed) ? parsed : [parsed]).map((m) => String((m as { method?: unknown }).method)))
@@ -384,7 +382,7 @@ export function startEgress(): Promise<Egress> {
         // The slow tool's call waits here, as the egress's ask wait will.
         const slow = (Array.isArray(parsed) ? parsed : [parsed]).some((m) => (m as { method?: string; params?: { name?: string } }).method === 'tools/call' && (m as { params?: { name?: string } }).params?.name === SLOW_TOOL)
         if (slow) await new Promise((r) => setTimeout(r, SLOW_TOOL_MS))
-        const answer = route === 'mcp20' || state?.script.mcp20 === true ? mcp20 : mcp
+        const answer = state?.script.mcp20 === true ? mcp20 : mcp
         const answers = (Array.isArray(parsed) ? parsed : [parsed]).map((m) => answer(mcpCalls, m as never)).filter((a) => a !== null)
         if (answers.length === 0) return res.writeHead(202).end()
         return sendJson(res, 200, Array.isArray(parsed) ? answers : answers[0])
@@ -397,7 +395,6 @@ export function startEgress(): Promise<Egress> {
         return sendJson(res, 200, { ackSeq: state.pushed.length - 1, stop: false })
       }
       if (route === 'audit' && state && req.method === 'POST') {
-        state.audits++
         state.auditEntries.push((JSON.parse(body.toString('utf8')) as { entry: ScriptState['auditEntries'][number] }).entry)
         return res.writeHead(204).end()
       }
