@@ -89,7 +89,6 @@ export const TurnFileSchema = z.object({
 })
 export type TurnFile = z.infer<typeof TurnFileSchema>
 
-/** One event of a run, in order by the envelope's `seq`. */
 // ---------- the turn's timing record ----------
 
 const Ms = z.number().int().min(0)
@@ -197,6 +196,7 @@ export { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, Helper
 /** A stored part of the turn's answer. */
 export const PartEventSchema = z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema })
 
+/** One event of a run, in order by the envelope's `seq`. */
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   z.object({

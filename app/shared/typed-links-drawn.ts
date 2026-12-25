@@ -1,12 +1,11 @@
-// The links an agent wrote in a chat, which a person's paste never turns into a typed link (S-29, #919 round 1): an
+// The links an agent wrote in a chat, which a person's paste never turns into a typed link: an
 // agent steered by a page it read can write an address that carries data (`?d=<base64>`, or a subdomain) and ask the
 // person to paste it. The BrandAgent never grants a link an agent wrote first (core.ts `typedToGrant`).
 //
-// The person copies what the chat DRAWS, not the Markdown. Rounds 1 to 3 of #934 compared a typed link with a few views
-// of the agent's Markdown made by regex and a partial tree walk, each parsed again on every send under one small budget.
-// Every round found a shape the chat draws as a clean address and no view held (a label cut by a link, an angle
-// autolink, a padded code span, a footnote number, an image on a listed host), and a long chat lost its grants to the
-// budget. Since round 4 there is one drawn text per event, made once, when the event is stored:
+// The person copies what the chat DRAWS, not the Markdown. Views made by regex or a partial tree walk miss
+// shapes the chat draws as a clean address (a label cut by a link, an angle autolink, a padded code span, a footnote
+// number, an image on a listed host), and parsing them on every send costs a long chat its grants. So there is one
+// drawn text per event, made once, when the event is stored:
 //
 // - `drawnText` parses the string exactly as the chat's renderer does (src/screens/chat/markdown/renderer.tsx: the one
 //   rewrite `keepBareGreaterThan`, then mdast-util-from-markdown with micromark's GFM) and writes out what the renderer

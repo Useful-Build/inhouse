@@ -10,8 +10,8 @@
 //   moves, so a moved login server is a review, never a quiet change. These hosts are the catalog's egress hosts.
 // - `client`: how a sign-in gets a client there: our ID page (CIMD) and registration (DCR) both advertised, the ID page
 //   only, or registration only.
-// - `brandWide`: every entry connects brand-wide (no personal entry yet). `seesAsOne` marks a server whose sign-in sees
-//   what one person can see, so the card says everyone in the brand can use it.
+// - `seesAsOne`: a server whose sign-in sees what one person can see, so the card says everyone in the brand can use it:
+//   every entry connects brand-wide (no personal entry yet).
 // - `closed`: the server takes only clients or return addresses its vendor approved (a registered app, an allowlist or
 //   a custom build), and Wasim deferred that work until a client needs it (2026-12-09): what the vendor's docs say and
 //   what it would take. Such an entry is never listed, and its address, in any spelling (`closedEntryFor`), and the
@@ -39,8 +39,6 @@ export type CatalogEntry = {
   client: 'cimd+dcr' | 'cimd' | 'dcr'
   /** The first entries (Klaviyo, Notion, Linear): listed before the rest. */
   first: boolean
-  /** The connection is one per brand: every catalog entry today (a personal one waits for personal connections). */
-  brandWide: true
   /** The sign-in sees what one person sees, and the brand shares it: the card says so (`SEES_AS_ONE_LINE`). */
   seesAsOne: boolean
   /** The vendor page that names this endpoint, or null when none does (the metadata alone was read), and the day read. */
@@ -63,21 +61,21 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'klaviyo', name: 'Klaviyo', line: 'Email and SMS campaigns, flows, lists and profiles.',
     endpoint: 'https://mcp.klaviyo.com/mcp',
     signIn: { issuer: 'https://mcp.klaviyo.com', authorize: 'https://mcp.klaviyo.com/authorize', token: 'https://mcp.klaviyo.com/token', registration: 'https://mcp.klaviyo.com/register' },
-    client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: false,
+    client: 'cimd+dcr', first: true, seesAsOne: false,
     source: { url: 'https://developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server', read: READ, note: 'Owner, Admin or Manager role only.' },
   },
   {
     key: 'notion', name: 'Notion', line: 'Pages, databases and comments in your workspace.',
     endpoint: 'https://mcp.notion.com/mcp',
     signIn: { issuer: 'https://mcp.notion.com', authorize: 'https://mcp.notion.com/authorize', token: 'https://mcp.notion.com/token', registration: 'https://mcp.notion.com/register' },
-    client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: true,
+    client: 'cimd+dcr', first: true, seesAsOne: true,
     source: { url: 'https://developers.notion.com/guides/mcp/get-started-with-mcp', read: READ },
   },
   {
     key: 'linear', name: 'Linear', line: 'Issues, projects and comments.',
     endpoint: 'https://mcp.linear.app/mcp',
     signIn: { issuer: 'https://mcp.linear.app', authorize: 'https://mcp.linear.app/authorize', token: 'https://mcp.linear.app/token', registration: 'https://mcp.linear.app/register' },
-    client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: false,
+    client: 'cimd+dcr', first: true, seesAsOne: false,
     source: { url: 'https://linear.app/docs/mcp', read: READ, note: 'Signing in needs a Linear workspace: a person with none is asked to make one at Linear first.' },
   },
   {
@@ -86,14 +84,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'airtable', name: 'Airtable', line: 'Bases, tables and records.',
     endpoint: 'https://mcp.airtable.com/mcp', resource: 'https://mcp.airtable.com',
     signIn: { issuer: 'https://airtable.com/oauth2/v1', authorize: 'https://airtable.com/oauth2/v1/authorize', token: 'https://airtable.com/oauth2/v1/token', registration: 'https://airtable.com/oauth2/v1/register' },
-    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: true,
+    client: 'cimd+dcr', first: false, seesAsOne: true,
     source: { url: 'https://support.airtable.com/articles/9897799762-using-the-airtable-mcp-server', read: READ, note: 'Enterprise accounts may need an admin to allow it.' },
   },
   {
     key: 'xero', name: 'Xero', line: 'Invoices, bills, contacts and reports. Reads only.',
     endpoint: 'https://mcp.xero.com/mcp',
     signIn: { issuer: 'https://mcp.xero.com/', authorize: 'https://mcp.xero.com/oauth/authorize', token: 'https://mcp.xero.com/oauth/token', registration: null },
-    client: 'cimd', first: false, brandWide: true, seesAsOne: false,
+    client: 'cimd', first: false, seesAsOne: false,
     source: { url: null, read: READ, note: "Xero's pages name only its developer server (api.xero.com/mcp/v1, a registered app). This one was read from its own metadata: our ID page only, no registration." },
     closed: "Its sign-in page turns our ID page away at once (live test 2026-12-09, client_not_accepted): it takes only Xero's own approved clients. Xero's route for others is its developer server, api.xero.com/mcp/v1, with a PKCE app registered in Xero's developer portal: deferred until a client needs Xero (Wasim, 2026-12-09), then a new entry.",
   },
@@ -101,7 +99,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'canva', name: 'Canva', line: 'Designs, folders, assets and brand templates.',
     endpoint: 'https://mcp.canva.com/mcp',
     signIn: { issuer: 'https://mcp.canva.com', authorize: 'https://mcp.canva.com/authorize', token: 'https://mcp.canva.com/token', registration: 'https://mcp.canva.com/register' },
-    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: true,
+    client: 'cimd+dcr', first: false, seesAsOne: true,
     source: { url: 'https://www.canva.dev/docs/mcp/verify-integration/', read: READ, note: "Its metadata also lists plain PKCE; the sign-in uses S256 only. Canva's developer docs ask an integration to register an app: the live proof says whether this endpoint takes ours." },
     closed: "It takes our registration, then its sign-in page refuses our return address (live test 2026-12-09, \"Invalid redirect URI\"). Canva's route for an integration (canva.dev/docs/apps/mcp/access) is api.canva.com/connect/v1/mcp with an app made in Canva's Developer Portal and the brand's return address added there: deferred until a client needs Canva (Wasim, 2026-12-09), then a new entry.",
   },
@@ -109,14 +107,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'mailchimp', name: 'Mailchimp', line: 'Audiences, campaigns and reports.',
     endpoint: 'https://mcp.mailchimp.com/mcp',
     signIn: { issuer: 'https://oauth.mailchimp.com', authorize: 'https://oauth.mailchimp.com/oauth2/authorize', token: 'https://oauth.mailchimp.com/oauth2/token', registration: 'https://oauth.mailchimp.com/oauth2/register' },
-    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'cimd+dcr', first: false, seesAsOne: false,
     source: { url: 'https://mailchimp.com/developer/mcp', read: READ },
   },
   {
     key: 'gorgias', name: 'Gorgias', line: 'Tickets, macros, rules and customers.',
     endpoint: 'https://mcp.gorgias.com/mcp',
     signIn: { issuer: 'https://mcp.gorgias.com/', authorize: 'https://mcp.gorgias.com/authorize', token: 'https://mcp.gorgias.com/token', registration: 'https://mcp.gorgias.com/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: "It lists its tools to a request with no credential too; the sign-in still goes only to its endpoint. Its sign-in page asks for the brand's Gorgias subdomain, so the person needs a Gorgias account." },
   },
   {
@@ -124,21 +122,21 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'stripe', name: 'Stripe', line: 'Payments, customers, refunds and invoices.',
     endpoint: 'https://mcp.stripe.com/',
     signIn: { issuer: 'https://access.stripe.com/mcp', authorize: 'https://access.stripe.com/mcp/oauth2/authorize', token: 'https://access.stripe.com/mcp/oauth2/token', registration: 'https://access.stripe.com/mcp/oauth2/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://docs.stripe.com/mcp', read: READ, note: 'A login lasts 14 days at most, then someone signs in again.' },
   },
   {
     key: 'paypal', name: 'PayPal', line: 'Orders, invoices, disputes and transactions.',
     endpoint: 'https://mcp.paypal.com/mcp',
     signIn: { issuer: 'https://mcp.paypal.com', authorize: 'https://mcp.paypal.com/authorize', token: 'https://mcp.paypal.com/token', registration: 'https://mcp.paypal.com/register' },
-    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'cimd+dcr', first: false, seesAsOne: false,
     source: { url: 'https://developer.paypal.com/tools/mcp-server/', read: '2026-12-22' },
   },
   {
     key: 'intercom', name: 'Intercom', line: 'Conversations, contacts and help articles.',
     endpoint: 'https://mcp.intercom.com/mcp',
     signIn: { issuer: 'https://mcp.intercom.com', authorize: 'https://mcp.intercom.com/authorize', token: 'https://mcp.intercom.com/token', registration: 'https://mcp.intercom.com/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://developers.intercom.com/docs/guides/mcp', read: READ, note: 'US workspaces. Intercom asks for a return address other than localhost to be allowed first.' },
     closed: "Every return address a client registers is checked against Intercom's allowlist, and only localhost is on it by default (docs read 2026-12-09), so our registration is refused (live test, no_client). Intercom's support, in the docs' Messenger, allows each return address on request: deferred until a client needs Intercom (Wasim, 2026-12-09).",
     // Its docs name the EU server and each one's older SSE address; AU workspaces have no MCP server yet (read 2026-12-09).
@@ -148,14 +146,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'customerio', name: 'Customer.io', line: 'Customers, segments, campaigns and messages.',
     endpoint: 'https://mcp.customer.io/mcp',
     signIn: { issuer: 'https://mcp.customer.io', authorize: 'https://mcp.customer.io/oauth2/authorize', token: 'https://mcp.customer.io/oauth2/token', registration: 'https://mcp.customer.io/oauth2/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://docs.customer.io/ai/mcp/get-started/', read: READ, note: 'An account admin turns it on first, in Settings > AI.' },
   },
   {
     key: 'square', name: 'Square', line: 'Orders, payments, catalog and customers.',
     endpoint: 'https://mcp.squareup.com/mcp',
     signIn: { issuer: 'https://mcp.squareup.com', authorize: 'https://mcp.squareup.com/authorize', token: 'https://mcp.squareup.com/token', registration: 'https://mcp.squareup.com/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://developer.squareup.com/docs/mcp', read: READ },
     closed: "Its registration takes only return addresses on Square's allowlist (docs read 2026-12-09), so ours is refused (live test, no_client). Square's MCP allowlist request form, linked from its docs, adds each return address: deferred until a client needs Square (Wasim, 2026-12-09).",
   },
@@ -164,7 +162,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'shipbob', name: 'ShipBob', line: 'Orders, shipments, inventory, receiving and returns.',
     endpoint: 'https://api.shipbob.com/developer-api/mcp',
     signIn: { issuer: 'https://api.shipbob.com/developer-api', authorize: 'https://api.shipbob.com/developer-api/connect/authorize', token: 'https://api.shipbob.com/developer-api/connect/token', registration: 'https://api.shipbob.com/developer-api/connect/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://developer.shipbob.com/mcp-server/tools', read: READ_STORE },
   },
   {
@@ -172,7 +170,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'loopreturns', name: 'Loop Returns', line: 'Returns, return policies, workflows and fraud flags.',
     endpoint: 'https://api.loopreturns.com/mcp',
     signIn: { issuer: 'https://api.loopreturns.com', authorize: 'https://api.loopreturns.com/oauth/authorize', token: 'https://api.loopreturns.com/oauth/token', registration: 'https://api.loopreturns.com/oauth/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://docs.loopreturns.com/mcp/overview', read: READ_STORE, note: 'One connection per Loop shop. Loop allows 600 tool calls an hour per person.' },
   },
   {
@@ -180,7 +178,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'triplewhale', name: 'Triple Whale', line: 'Sales, ad spend, ROAS and attribution. Reads only.',
     endpoint: 'https://mcp.triplewhale.com/v1/mcp', resource: 'https://mcp.triplewhale.com/sse',
     signIn: { issuer: 'https://mcp.triplewhale.com', authorize: 'https://mcp.triplewhale.com/authorize', token: 'https://mcp.triplewhale.com/token', registration: 'https://mcp.triplewhale.com/register' },
-    client: 'dcr', first: false, brandWide: true, seesAsOne: false,
+    client: 'dcr', first: false, seesAsOne: false,
     source: { url: 'https://kb.triplewhale.com/en/articles/15656798-triple-whale-mcp', read: READ_STORE, note: 'Needs Moby on the Triple Whale plan (Foundation, Automate or Enterprise). The sign-in asks read access only.' },
   },
   {
@@ -188,7 +186,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     key: 'higgsfield', name: 'Higgsfield', line: 'Images, videos and audio, made with your Higgsfield credits.',
     endpoint: 'https://mcp.higgsfield.ai/mcp',
     signIn: { issuer: 'https://higgsfield.ai/_clerk', authorize: 'https://higgsfield.ai/_clerk/oauth/authorize', token: 'https://higgsfield.ai/_clerk/oauth/token', registration: 'https://higgsfield.ai/_clerk/oauth/register' },
-    client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: true,
+    client: 'cimd+dcr', first: false, seesAsOne: true,
     source: { url: 'https://higgsfield.ai/mcp', read: '2026-12-21' },
   },
 ]

@@ -25,7 +25,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import {
   AgentDataSchema, AgentErrorCodeSchema, AgentNoticeSchema, AgentNotificationSchema, AgentStateSchema, ApproveResultSchema, ErrorReasonSchema, InstantSchema,
-  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, RunEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
+  ActiveRunSchema, ChatListSchema, ChatPageSchema, ChatSummarySchema, LibraryFileSchema, MeSchema, MemberRecordSchema, MessageIdSchema, RoutineRunSchema, ChatEventSchema, RunFrameSchema, SendTurnResultSchema, SettingRecordSchema, ToolSetupSchema, TraceSchema,
 } from '../../../shared/contract'
 import { ActionCardSchema, ActionItemsPageSchema, JobSchema, PermissionSchema, QuestionSchema } from '../../../shared/contract'
 import type { AgentClient, AgentNotice, AgentState, RunEvent, RunFrame, Scenario, SendPriority, SendTurnResult } from '../types'
@@ -165,7 +165,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
   const drain = (question: string, opts?: { chatId?: string; replacesRun?: string; priority?: SendPriority; key?: string }) => startRun(question, opts).toEnd()
 
   const checkRun = (events: RunEvent[]) => {
-    events.forEach((e, i) => parse(RunEventSchema, e, `event ${i} (${e.type})`))
+    events.forEach((e, i) => parse(ChatEventSchema, e, `event ${i} (${e.type})`))
     expect(events[0]?.type).toBe('run.started')
     const ends = events.filter(e => TERMINAL.includes(e.type))
     expect(ends, 'exactly one run.finished').toHaveLength(1)

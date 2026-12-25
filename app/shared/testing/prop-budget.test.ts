@@ -1,7 +1,7 @@
 // Proof that every tier resolves to the count its file held before the resolver, in every mode the old code knew,
 // and the deep tier draws at least DEEP_DRAWS per property across its shares.
 import { describe, expect, it } from 'vitest'
-import { budgetLines, DEEP_DRAWS, describeMode, floorAt, readPropMode, resolveRuns, TIERS } from './prop-budget.ts'
+import { DEEP_DRAWS, floorAt, readPropMode, resolveRuns, TIERS } from './prop-budget.ts'
 import type { TierName } from './prop-budget.ts'
 
 /** What each file computed before the resolver, given VITE_PROP_RUNS (`n`, or undefined when unset), copied from main f408fcf5. */
@@ -35,7 +35,6 @@ describe('the property budget (CH-27)', () => {
   it.each([undefined, 1, 20, 1000, 20000])('every count equals the one before the resolver, VITE_PROP_RUNS=%s', n => {
     const mode = readPropMode({ VITE_PROP_RUNS: n === undefined ? undefined : String(n) })
     const resolved = Object.fromEntries(NAMES.map(t => [t, resolveRuns(t, mode)]))
-    console.info(`${describeMode(mode)}\n${budgetLines(mode).join('\n')}`)
     expect(resolved).toEqual(Object.fromEntries(NAMES.map(t => [t, BEFORE[t](n)])))
   })
 

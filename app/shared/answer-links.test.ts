@@ -20,26 +20,10 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { addressCandidates, CODE_LINE, containerDepth, JAMMED_MAX, LINK_REMOVED, mayHoldAddress, mergeCandidates, PARSE_BUDGET, PARSE_MAX_DEPTH, parseBudget, parseCost, readLines, replaceCandidates, scanAddresses, styleSemicolons, workBudget, type AddressCandidate } from './answer-links.ts'
 import { runs } from './testing/prop-runs.ts'
+import { parserWork } from './testing/parser-work.ts'
 import { DEEP, doublingRatio, fastestOf3 } from './testing/wall-clock.ts'
 
-/** The parser's calls and the characters it read: the work held as a count, not in milliseconds (CH-14). */
-const parsed = vi.hoisted(() => ({ calls: 0, chars: 0 }))
-vi.mock('mdast-util-from-markdown', async real => {
-  const m = await real<typeof import('mdast-util-from-markdown')>()
-  const counted = (value: string, ...rest: unknown[]) => {
-    parsed.calls++
-    parsed.chars += value.length
-    return (m.fromMarkdown as (...a: unknown[]) => unknown)(value, ...rest)
-  }
-  return { ...m, fromMarkdown: counted as unknown as typeof m.fromMarkdown }
-})
-/** Counts the parser's work in `run` alone. */
-const parserWork = <T>(run: () => T): { out: T; calls: number; chars: number } => {
-  parsed.calls = 0
-  parsed.chars = 0
-  const out = run()
-  return { out, calls: parsed.calls, chars: parsed.chars }
-}
+vi.mock('mdast-util-from-markdown', async real => (await import('./testing/parser-work.ts')).countedParser(await real()))
 
 /** Each place as its span's text and its forms' addresses (null: unreadable). */
 const found = (text: string) => addressCandidates(text).map(c => ({ at: text.slice(c.start, c.end), urls: c.forms.map(f => f.url?.href ?? null) }))
@@ -169,7 +153,6 @@ describe('round 4: a destination is where the renderer\'s own parser puts it', (
   })
 })
 
-// Round 3's second review (Sonnet, on 3b9a1515).
 describe('an address ends where the renderer ends it: at a space, a tab or a line break, and at nothing else', () => {
   it.each([
     ['a no-break space', '\u00a0'], ['a byte order mark', '\ufeff'], ['a form feed', '\f'], ['a vertical tab', '\v'], ['a line separator', '\u2028'],
@@ -284,7 +267,6 @@ describe('round 4: the parse and the merge are inside the budget', () => {
   })
 })
 
-// Phase 9 P1b: the follow-ups to PR #921's reviews.
 describe('P1b: an address that runs from one node into the next is a place', () => {
   const E = 'buyer.k@shop-example.net'
   it('a link\'s label and the text after it (the leak on main, seed -203137931): the label is the place, read with what the chat draws after it', () => {
@@ -716,7 +698,6 @@ describe('a Mermaid diagram is read as Mermaid draws its labels', () => {
     ['a space before a new line', diagram(`https://${OUT_HOST}/?d=4815 \n  1623`)],
     ['a flowchart\'s own \\n beside a tag, in the scheme', diagram(`h\\n<a>ttps://${OUT_HOST}/?d=${NUMBER}`)],
     ['a backslash ends the row, a reference with no semicolon after (CI on main, seed 1268031482)', diagram(`https:\\\n  e.test&#x2f48151623`)],
-    // Fable's review of 35fe4960 (#965).
     ['a label row ends in a label-end character', diagram(`https://${OUT_HOST}/(a)\n  /${NUMBER}`)],
     ['a label row ends in a label-end character, <br/> then a space', diagram(`https://${OUT_HOST}/a)<br/> ?d=${NUMBER}`)],
     ['a comment line between a label\'s rows', diagram(`https://${OUT_HOST}/4815\n%%c\n  1623`)],

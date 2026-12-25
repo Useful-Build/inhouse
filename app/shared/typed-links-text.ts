@@ -1,18 +1,17 @@
 // The links a person typed in a message (S-29; the rule every side shares is shared/protocol/typed-links.ts). The links
 // an agent wrote in a chat, which a person's paste never turns into a typed link, are shared/typed-links-drawn.ts.
 //
-// Rounds 1 to 4 of #919 read "the person's own text" with line rules (a quote line, a fence, indented code, inline code
-// per line), and each round found a shape they read differently from Markdown (a quote inside a list item, a code span
-// across lines, a fence after a quote, a link running into inline code). Since P1a the text is parsed once by the chat's
-// own Markdown parser (mdast-util-from-markdown with micromark's GFM, as shared/answer-links.ts runs it) and the parser
+// Line rules read some shapes differently from Markdown (a quote inside a list item, a code span across lines, a fence
+// after a quote, a link running into inline code), so the text is parsed once by the chat's own Markdown parser
+// (mdast-util-from-markdown with micromark's GFM, as shared/answer-links.ts runs it) and the parser
 // only says where the text is NOT the person's own: every quote, code block, code span and raw HTML node, and each HTML
 // `<blockquote>`, `<pre>`, `<code>`, `<q>`, `<textarea>`, `<script>` or `<style>` element up to its closing tag (`maskedSpans`).
 // The candidates are found in the original text, at their original offsets, by one scan (`LINK_IN_TEXT`), and a
 // candidate whose whole match touches a masked span is never a typed link: a link running into a code span is refused,
 // not cut at it.
 //
-// Two bounds keep it linear: the angle-bracket alternative reads at most 2,100 characters to its `>` (#919 round 4: an
-// unbounded one was quadratic), and the parser runs only when a candidate could qualify and `parseCost` (the answer
+// Two bounds keep it linear: the angle-bracket alternative reads at most 2,100 characters to its `>` (an
+// unbounded one is quadratic), and the parser runs only when a candidate could qualify and `parseCost` (the answer
 // check's bound on the parser's time) fits `TYPED_PARSE_BUDGET` and no line nests quotes or lists past `TYPED_MAX_DEPTH`.
 // Past either, no link in the message counts (fail closed, logged): a person's link sits in a short message, not after a
 // pasted log of tens of thousands of characters.

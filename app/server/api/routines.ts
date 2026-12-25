@@ -3,12 +3,12 @@
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
-import type { RoutineDef, RoutineRun } from '../../shared/contract/routine.ts'
+import { RoutineRunSchema, type RoutineDef, type RoutineRun } from '../../shared/contract/routine.ts'
 import type { RoutineHistoryRun } from '../../shared/contract/routines.ts'
 import { runReportId } from '../../shared/run-report-id.ts'
 import type { StoredMessage } from '../../shared/contract/chats.ts'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys.ts'
-import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
+import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { historyCursor, historyPage } from './chats.ts'
@@ -200,7 +200,7 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
   const body = await readBody(c.request, RoutineRunInputSchema)
   if ('error' in body) return body.error
   const o = await storesOf(c).routines.runNow(id, body.ok.clientKey, writer(c))
-  const run = (s: SlotRow): RoutineRun => RoutineRunAnswerSchema.parse({ routine: s.routine_id, at: instant(s.claimed_at_ms) })
+  const run = (s: SlotRow): RoutineRun => RoutineRunSchema.parse({ routine: s.routine_id, at: instant(s.claimed_at_ms) })
   if ('ok' in o) {
     await poke(c)
     return apiJson(run(o.ok))

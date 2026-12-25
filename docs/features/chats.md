@@ -1513,7 +1513,7 @@ Chat: chart cards
             last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
             end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
-            shared/chart-block.test.ts (`chartBlockCsv`, `CHART_FENCE_WORDS`, a pie or funnel that repeats a label is
+            shared/chart-block.test.ts (`chartBlockCsv`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
             ways), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
             viewer layer, over a routine run's sheet), src/agent/mock-charts.test.ts (the

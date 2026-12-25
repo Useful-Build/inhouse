@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHART_BLOCK_ERROR_CODES, CHART_BLOCK_MAX_BYTES, CHART_MAX_LABEL_LENGTH, CHART_MAX_PIE_SLICES, CHART_MAX_ROWS,
-  CHART_FENCE_WORDS, CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES,
+  CHART_MAX_SERIES, CHART_MAX_TEXT_LENGTH, CHART_TYPES, CHART_TYPE_ALIASES, COLOR_NAMES, PALETTE_NAMES,
   chartBlockCsv, readChartBlock, writeChartBlock,
 } from './chart-block.ts'
 import type { ChartBlock, ChartBlockError, ChartBlockErrorCode } from './chart-block.ts'
@@ -550,11 +550,5 @@ describe('chartBlockCsv', () => {
   it('keeps a label that starts like a formula as text, and never touches a number', () => {
     const block = ok('type: bar\nx,"=v"\n"@SUM(A1)",-3\n"+1",4\n"-2",(5)\n')
     expect(chartBlockCsv(block)).toBe('x,\'=v\n\'@SUM(A1),-3\n\'+1,4\n\'-2,-5\n')
-  })
-})
-
-describe('CHART_FENCE_WORDS', () => {
-  it('is chart, every type and every alias', () => {
-    expect([...CHART_FENCE_WORDS].sort()).toEqual(['chart', ...CHART_TYPES, ...Object.keys(CHART_TYPE_ALIASES)].sort())
   })
 })

@@ -18,8 +18,8 @@ import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from
 import { ResultsAnswerSchema } from '../../../shared/contract/results'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../../shared/contract/skill'
-import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
-import { RoutineDefSchema } from '../../../shared/contract/routine'
+import { RoutineEnabledInputSchema, RoutineHistoryRunSchema, RoutineRevInputSchema, RoutineRunChatSchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../../shared/contract/routines'
+import { RoutineDefSchema, RoutineRunSchema } from '../../../shared/contract/routine'
 import { ROUTINE_RUNS_MAX } from '../../../shared/contract/keys'
 import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, StartFixResultSchema, TodayAnswerSchema, TodayAsideSchema, TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodayProgressSchema, TodayProgressSourceSchema, TodayReceiptRowSchema, TodaySceneSchema, TodaySkippedToolSchema, TodaySummaryReadSchema } from '../../../shared/contract/today'
 import { PicksReadSchema } from '../../../shared/contract/picks'
@@ -155,7 +155,7 @@ export const ANSWERS = {
   // The Library (rows 62, 63, 65 and 66).
   libraryPage: LibraryPageSchema, libraryFile: LibraryFileSchema, libraryFiles: LibraryFilesSchema,
   // The Routines page (routes 52 to 56), and routes 86 and 175.
-  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunAnswerSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
+  routines: RoutinesListReadSchema, routineState: RoutineStateReadSchema, routineRun: RoutineRunSchema, routineRuns: RoutineRunHistoryReadSchema, routineRunChat: RoutineRunChatReadSchema,
   // Today (routes 57, 58 and 179; `todayFix` is a conflict's record).
   today: TodayAnswerReadSchema, todayAside: TodayAsideReadSchema, startFix: z.object(StartFixResultSchema.shape), todayFix: TodayFixReadSchema,
   // The store check's rules (routes 191 to 193): one this build can't read is left out. A removal answers 204: no body.

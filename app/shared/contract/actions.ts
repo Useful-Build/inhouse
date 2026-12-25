@@ -144,7 +144,6 @@ export const ActionSpendSchema = z.object({
   quote: z.enum(['old', 'lost']).optional(),
   maybe: z.literal(true).optional(),
 }).strict()
-export type ActionSpend = z.infer<typeof ActionSpendSchema>
 
 /**
  * One step of a whole fix, as its card shows it. `waiting`: the card waits for its answer. `queued`: approved, behind the
@@ -193,7 +192,6 @@ export const ActionStepsSchema = z.object({
   items: z.array(ActionStepSchema).min(1).max(BATCH_FIRST_LINES),
   counts: z.object({ done: z.number().int().min(0), failed: z.number().int().min(0), unclear: z.number().int().min(0), notRun: z.number().int().min(0) }),
 })
-export type ActionSteps = z.infer<typeof ActionStepsSchema>
 
 export const ActionCardSchema = z.object({
   id: ActionIdSchema,
