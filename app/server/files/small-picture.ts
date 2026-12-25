@@ -41,7 +41,7 @@ export async function smallPicture({ images, bucket, stillLive }: SmallPictureDe
   if (kept) return { body: kept.body, size: kept.size }
   const original = await storage('R2', () => bucket.get(p.r2_key))
   if (!original) return null
-  const failed = (step: string, err: unknown) => console.error({ event: 'small_picture_failed', step, fileId: p.id, error: safeError(err) })
+  const failed = (step: string, error: string) => console.error({ event: 'small_picture_failed', step, fileId: p.id, error })
   let small: ArrayBuffer
   try {
     // The original streams through; only the small copy is held.
@@ -49,18 +49,18 @@ export async function smallPicture({ images, bucket, stillLive }: SmallPictureDe
     if (out.contentType() !== SMALL_PICTURE_TYPE) throw new Error('small picture: not a WebP')
     small = await out.response().arrayBuffer()
   } catch (err) {
-    failed('transform', err)
+    failed('transform', safeError(err))
     return null
   }
   try {
     await storage('R2', () => bucket.put(key, small, { httpMetadata: { contentType: SMALL_PICTURE_TYPE } }))
   } catch (err) {
-    failed('keep', err)
+    failed('keep', safeError(err))
   }
   // Deleted or replaced while the copy was made: that delete ran before this write, so the copy goes here and is never
   // sent. A check that fails throws, since nothing then says the picture may be shown.
   if (!(await stillLive())) {
-    await storage('R2', () => bucket.delete(key)).catch((err: unknown) => failed('remove', err))
+    await storage('R2', () => bucket.delete(key)).catch((err: unknown) => failed('remove', safeError(err)))
     return null
   }
   return { body: small, size: small.byteLength }
