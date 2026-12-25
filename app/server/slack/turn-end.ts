@@ -144,7 +144,7 @@ async function sayAnswer(d: EndDeps, thread: SlackThread, t: Turn, o: { origin: 
     ...(sent.length < files.length ? [`${files.length - sent.length === 1 ? 'One more file is' : `${files.length - sent.length} more files are`} in Inhouse.`] : []),
   ]
   const last = [...notes.map(words.section), ...(question?.state === 'open' ? questionBlocks(question, o.origin, thread.chatId) : []), words.taskLine(o.origin, thread.chatId)]
-  for (const [i, m] of answerMessages(texts, last).entries()) {
+  for (const [i, m] of answerMessages(texts, last, o.origin).entries()) {
     const text = texts.length > 0 ? m.text : words.plain((question?.question ?? notes[0] ?? 'Inhouse made a file for you.').slice(0, 500))
     await say(`turn:${t.turn_id}:${endedWaiting ? 'end' : i}`, async () => {
       const post = (blocks: unknown[]) => d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, text, blocks })

@@ -938,7 +938,7 @@ Chat: a task in Slack (product; the demo shows one)
             the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
             drew there still comes. A chart has its subtitle and source under it (a pie its measure and unit too); one of
             more than 20 points comes as a table of 20 rows, the latest ones when they're days or months, and says how
-            many are left in Inhouse. Each
+            many are left in Inhouse. A link to one of the app's own pages opens it in Inhouse. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
             Inhouse in it is told privately to start their own. A question the agent asks is answered by a reply (a
             number or their own words); one about how to go on with a change opens in Inhouse. What others said in the
