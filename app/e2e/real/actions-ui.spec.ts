@@ -16,7 +16,7 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { actor, call, me } from '../api/kit.ts'
-import { hook, hubCall, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { hook, hubCall, requestAction, setCeiling, removePermissions } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { openRequest, said } from '../support/approvals.js'
 import { checkBothThemes } from '../support/checks.js'
@@ -42,18 +42,6 @@ async function seed(request: APIRequestContext, who: 'admin' | 'memberA'): Promi
 async function writeFault(request: APIRequestContext, fault: 'succeed' | 'broken_body') {
   const r = await hook(request, { op: 'set', shopifyWrite: { faults: { [OPERATION]: fault } } })
   expect(r.status, r.text).toBe(200)
-}
-
-/** No permission left that the Admin may remove (theirs, or any other's: an admin sees and removes every one). */
-async function removePermissions(request: APIRequestContext) {
-  const admin = actor('admin')
-  const list = await call(request, admin, 'GET', '/api/permissions')
-  expect(list.status, list.text).toBe(200)
-  for (const p of list.json.items as { id: string; rev: number; can: { remove: boolean } }[]) {
-    if (!p.can.remove) continue
-    const r = await call(request, admin, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
-    expect([200, 404], r.text).toContain(r.status)
-  }
 }
 
 // The hub's Shopify account answers a read first (its client-credentials grant gives it its connect date), and M2-D's

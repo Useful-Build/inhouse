@@ -17,14 +17,12 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { actor, call, me, putSetting } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
-import { hook } from '../api/fakes-kit.ts'
-import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { hook, connectNotes } from '../api/fakes-kit.ts'
 import { openRequest } from '../support/approvals.js'
 import { checkBothThemes } from '../support/checks.js'
 
 const admin = actor('admin')
 const dana = actor('memberA')
-const OPEN = `https://${HOSTS.modern}/open/mcp`
 const KEY = 't:mcp_member_approve'
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 600
 const unique = (p: string) => `${p}${crypto.randomUUID().replaceAll('-', '').slice(0, 14)}`
@@ -52,23 +50,6 @@ const auditTop = async (request: APIRequestContext) => {
 }
 const markLines = async (request: APIRequestContext, after: number) =>
   (await auditTop(request)).filter(l => l.id > after && l.what === 'changed a setting' && l.detail.startsWith('Members can use changes'))
-/** A live connection on the open address with `notes_write` set to `mode` (Always allow, or Needs approval); its id. */
-async function connect(request: APIRequestContext, slug: string, name: string, mode: 'write' | 'ask' = 'write'): Promise<string> {
-  const id = `mcp:${slug}`
-  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
-    slug, name, about: 'Team notes',
-    binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
-  } })
-  expect(made.status, made.text).toBe(201)
-  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
-  expect(snap.status, snap.text).toBe(200)
-  const write = (snap.json.tools as { name: string; defHash: string }[]).find(t => t.name === 'notes_write')!
-  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: {
-    generation: snap.json.generation, ifRev: snap.json.rev, tools: [{ name: 'notes_write', defHash: write.defHash, mode }],
-  } })
-  expect(confirmed.status, confirmed.text).toBe(200)
-  return id
-}
 const remove = async (request: APIRequestContext, id: string) => {
   expect([200, 404]).toContain((await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)).status)
 }
@@ -91,7 +72,7 @@ test.afterAll(async ({ request }) => {
 test("the Admin's switch on the tool's page saves the mark, holds after a reload, and takes it off again", async ({ page, context, request }) => {
   test.skip(phone(page), 'An admin setting: the desktop run changes it; the phone run reads it in the next test.')
   const slug = unique('mark')
-  const id = await connect(request, slug, 'Notes desk')
+  const id = await connectNotes(request, slug, 'Notes desk')
   try {
     await mark(request, null)
     await signInAs(context, 'admin')
@@ -134,8 +115,8 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
   const marked = unique('mkd')
   const other = unique('oth')
   // The marked tool asks each time (an On write on a marked tool runs on its switch, decision 0033, and shows no card); the other stays On, so a Member's write to it still cards for the admins.
-  const markedId = await connect(request, marked, 'Notes desk', 'ask')
-  const otherId = await connect(request, other, 'Ops desk')
+  const markedId = await connectNotes(request, marked, 'Notes desk', 'ask')
+  const otherId = await connectNotes(request, other, 'Ops desk')
   try {
     await mark(request, markedId)
     const mine = await danaWrites(request, marked, `marked ${marked}`)

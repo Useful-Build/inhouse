@@ -15,9 +15,9 @@
 //  - an address with no MCP server on a host a built connector lists isn't offered the built connector choice;
 //  - the tools by address couldn't be read and the Tools page says nothing;
 //  - any state fails axe (WCAG 2.1 A and AA) in light or dark, or scrolls sideways.
-// Route 165 (the sign-in's start) is M4-X's and still answers `not built` on main: the sign-in tests answer it at the browser with the
-// fixture login server's address, so the screen's own behavior is proven now; M4-X's spec proves the real round trip. A built
-// connector's real run is M4-J's: only its card is shown here (its choice is component-tested).
+// The sign-in tests answer route 165 at the browser with the fixture login server's address, so the login page can be a
+// stub; e2e/real/m4-flow.spec.ts proves the real round trip. A built connector's real run isn't here: only its card is shown
+// (its choice is component-tested).
 import type { APIRequestContext, Page } from '@playwright/test'
 import { CONNECT_REASON_TEXT } from '../../shared/connect-reasons.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
@@ -89,20 +89,18 @@ test.describe('who sees it', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
 
-    for (const who of ['dana'] as const) {
-      // Away first: the Admin's tab is on this same address, and a goto that differs by its hash alone keeps the page
-      // (and who it read as signed in) instead of loading it again as `who`.
-      await page.goto('about:blank')
-      await signedIn(page, context, who, '#/tools')
-      await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
-      await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-      await expect(main(page).getByRole('button', { name: 'Connect a tool' }), `${who} sees the entry`).toHaveCount(0)
-      await open(page, who, '#/tools/connect')
-      await expect(page.getByRole('dialog', { name: 'Connect a tool' })).toBeVisible()
-      await expect(dialog(page).getByText('Ask Sam to connect tools.')).toBeVisible()
-      await expect(dialog(page).getByRole('textbox')).toHaveCount(0)
-      await checkBothThemes(page, `connect-not-yours-${who}`)
-    }
+    // Away first: the Admin's tab is on this same address, and a goto that differs by its hash alone keeps the page
+    // (and who it read as signed in) instead of loading it again as Dana.
+    await page.goto('about:blank')
+    await signedIn(page, context, 'dana', '#/tools')
+    await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
+    await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toHaveCount(0)
+    await open(page, 'dana', '#/tools/connect')
+    await expect(page.getByRole('dialog', { name: 'Connect a tool' })).toBeVisible()
+    await expect(dialog(page).getByText('Ask Sam to connect tools.')).toBeVisible()
+    await expect(dialog(page).getByRole('textbox')).toHaveCount(0)
+    await checkBothThemes(page, 'connect-not-yours-dana')
   })
 
   test('Escape closes the dialog and leaves the Tools list as it was: its search kept and focus back on "Connect a tool"', async ({ page, context }) => {
@@ -293,7 +291,7 @@ test.describe('no sign-in needed', () => {
 test.describe('a sign-in', () => {
   const LOGIN = `https://${HOSTS.login}`
   const AUTHORIZE = `${LOGIN}/std/authorize?e2e=1`
-  /** Route 165 answers `not built` until M4-X: the browser gets the fixture login server's address instead, and the login page itself is a stub. */
+  /** The browser gets the fixture login server's address, and the login page itself is a stub. */
   async function stubSignIn(page: Page) {
     await page.route('**/api/tools/connections/*/signin/start', route => {
       // One reading of the clock for both fields: the contract refuses an `iso` and `ms` that name different moments, and two reads can straddle a millisecond.

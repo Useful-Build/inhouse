@@ -3501,3 +3501,5 @@ desktop|e2e/page-actions.spec.ts|Tools: nothing to request; a disconnected tool 
 desktop|e2e/models-and-scroll.spec.ts|Models: Max, Smart, Fast and Instant with Smart default and no add-on; switching one off hides it; effort persists and Reset demo clears it -- retitled without "no add-on"; the model menu's exact count of 4 stays
 desktop|e2e/edge-cases.spec.ts|Usage: a saved cap below this month's spend shows the capped state, and there's no month picker -- duplicate: e2e/cross-screen.spec.ts runs the same $50 cap flow and now checks the paused note too
 desktop|e2e/edge-cases.spec.ts|Members: Invite adds a person, Remove asks first and names them, and says nothing about approval rules -- retitled "...Remove asks first and names them"; the removal note is now checked in the dialog, and the approval-rule checks were for a removed feature
+
+real-desktop|real/ceiling-ui.spec.ts|Actions and limits › an admin is offered the edit on every action, with no note that someone else sets them -- retitled "an admin is offered the edit on every action"; the absent note is text no source renders

@@ -19,7 +19,7 @@ import type { Who } from '../support/clients/real.js'
 import { actor, call, expectConflict, me } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { createChat } from '../api/chat-kit.ts'
-import { hook, hubCall, release, requestAction, setCeiling } from '../api/fakes-kit.ts'
+import { hook, hubCall, release, requestAction, setCeiling, removePermissions } from '../api/fakes-kit.ts'
 import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { openRequest, said } from '../support/approvals.js'
 
@@ -73,21 +73,10 @@ async function cardAs(request: APIRequestContext, who: Actor, id: string): Promi
 const serverState = (request: APIRequestContext, id: string, state: string) =>
   expect.poll(async () => (await cardAs(request, dana, id)).state, { timeout: 60_000, intervals: [500], message: `action ${id} reaches ${state}` }).toBe(state)
 
-/** No permission left behind (an admin sees and removes every one). */
-async function removePermissions(request: APIRequestContext) {
-  const list = await call(request, admin, 'GET', '/api/permissions')
-  expect(list.status, list.text).toBe(200)
-  for (const p of list.json.items as { id: string; rev: number; can: { remove: boolean } }[]) {
-    if (!p.can.remove) continue
-    const r = await call(request, admin, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
-    expect([200, 404], r.text).toContain(r.status)
-  }
-}
-
 const cardOf = (page: Page, tag: string) => page.locator('[data-action-card]').filter({ hasText: `Tag: ${tag}` })
 const answers = (card: ReturnType<typeof cardOf>) => card.locator('[data-card-actions] button')
 /**
- * An ask card's three answers, in any order: the server may put Always allow first (`nudgeAlways`, once the person has
+ * An ask card's four answers, in any order: the server may put Always allow first (`nudgeAlways`, once the person has
  * allowed this kind of action before), so the order isn't the scenario's to fix.
  */
 const expectAskAnswers = (card: ReturnType<typeof cardOf>) =>

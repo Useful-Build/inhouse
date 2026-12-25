@@ -89,11 +89,10 @@ test.describe('Actions and limits', () => {
     await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is off.` })).toBeVisible()
   })
 
-  test('an admin is offered the edit on every action, with no note that someone else sets them', async ({ page, context, request }) => {
+  test('an admin is offered the edit on every action', async ({ page, context, request }) => {
     await ceiling(request, OP, true, 30)
     await signedIn(page, context, 'admin', '#/settings/team-ceiling')
     await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
-    await expect(main(page).getByText('The Inhouse team sets these.', { exact: true })).toHaveCount(0)
     await expect(rowOf(page, OP)).toContainText('30 draft orders a day')
     await expect(rowOf(page, OP).getByRole('button', { name: `Edit limits: ${TITLE}` })).toBeVisible()
     await expect(rowOf(page, OP).getByRole('switch', { name: TITLE })).toBeChecked()

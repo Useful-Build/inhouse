@@ -11,6 +11,7 @@ import { CONNECTED_LOCATION, prepareBrandSlack, reviewBrandSlack, SLACK_ACCOUNT,
 import type { LadderApi } from '../../test/upstreams/slack/connect.ts'
 import { actor, call, putSetting } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
+import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 
 /** The brand's Slack: the connection by Slack's MCP address (open-tools T3b; test/upstreams/slack/connect.ts prepares it). */
 export { CONNECTED_LOCATION, SLACK_ACCOUNT }
@@ -310,11 +311,11 @@ export function expectNoRunnerPathToDelivery(): void {
 }
 
 export type McpTool = { name: string; defHash: string; readOnlyHint: boolean }
-export type McpMode = 'read' | 'write' | 'off'
+export type McpMode = 'read' | 'write' | 'ask' | 'off'
 
 /** The body of a connection on an open MCP address. */
-export const mcpConnectionBody = (slug: string, mcp: string) => ({
-  slug, name: 'Notes desk', about: 'Team notes',
+export const mcpConnectionBody = (slug: string, mcp: string, name = 'Notes desk') => ({
+  slug, name, about: 'Team notes',
   binding: { transport: 'https', path: 'none', destinations: { mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
 })
 
@@ -332,9 +333,9 @@ export async function confirmTools(request: APIRequestContext, id: string, modes
 }
 
 /** Prepares `mcp:<slug>` on an open address and confirms the tools given; answers its id. */
-export async function connectMcp(request: APIRequestContext, slug: string, mcp: string, modes: Record<string, McpMode>): Promise<string> {
+export async function connectMcp(request: APIRequestContext, slug: string, mcp: string, modes: Record<string, McpMode>, name?: string): Promise<string> {
   const id = `mcp:${slug}`
-  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: mcpConnectionBody(slug, mcp) })
+  const made = await call(request, admin, 'POST', '/api/tools/connections', { json: mcpConnectionBody(slug, mcp, name) })
   expect(made.status, made.text).toBe(201)
   await confirmTools(request, id, modes)
   return id
@@ -385,5 +386,20 @@ export async function removeOwnPermissions(request: APIRequestContext, who: Acto
     if (p.operation !== operation || !p.can.remove) continue
     const r = await call(request, who, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
     expect(r.status, r.text).toBe(200)
+  }
+}
+
+/** A connection on the modern fixture's open address with `notes_write` set to `mode`; answers its id. */
+export const connectNotes = (request: APIRequestContext, slug: string, name = 'Notes desk', mode: McpMode = 'write') =>
+  connectMcp(request, slug, `https://${HOSTS.modern}/open/mcp`, { notes_write: mode }, name)
+
+/** No permission left that an admin may remove (their own or anyone's: an admin sees every one). */
+export async function removePermissions(request: APIRequestContext) {
+  const list = await call(request, admin, 'GET', '/api/permissions')
+  expect(list.status, list.text).toBe(200)
+  for (const p of list.json.items as { id: string; rev: number; can: { remove: boolean } }[]) {
+    if (!p.can.remove) continue
+    const r = await call(request, admin, 'POST', `/api/permissions/${p.id}/remove`, { json: { ifRev: p.rev } })
+    expect([200, 404], r.text).toContain(r.status)
   }
 }
