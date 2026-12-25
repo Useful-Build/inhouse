@@ -45,7 +45,8 @@
 // - Stage 1 M1-B (N3, N4, jobs/): `jobs`, one row per job (the fence: `gen`, `pending_n`, `judged_n`; jobs/types.ts
 //   names each column); on `turns`: `job_id` and `job_n` (the job a turn belongs to and its place, 0 for the root),
 //   `cut_cause` (`job_cut`, `job_deadline` or `message`: the server's own interrupt, written in the step that asks it),
-//   `person_stop` (a person's stop or interrupt, so a race with the cut never carries a job on), `recovered` (N4: a
+//   `person_stop` (the turn's task was ended while the turn was there: a person's stop or interrupt, or its job cancelled;
+//   called-off.ts), `recovered` (N4: a
 //   killed turn whose session stayed resumable at its checkpoint) and `source` (`person` for route 29, `job`,
 //   `question` for a resume, `task` for any other in-object submit; NULL on a turn stored before M1-B).
 // - Stage 1 M1-P: `turns.subagent_model`, the API id the `researcher` helper runs on (route 29's

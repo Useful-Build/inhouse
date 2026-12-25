@@ -2,7 +2,7 @@
 // notices that show without a run are in notes.ts. House voice: contractions, no dashes, plain.
 import type { TurnFailure } from '../../../shared/contract/runs'
 import type { FileRefusalReason } from '../../../shared/contract/attachments'
-import type { StoredMessage } from '../../../shared/contract/chats'
+import type { StoredMessage } from '../../agent/types'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { SEND_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
@@ -78,7 +78,7 @@ export function filesLeftOutText(leftOut: readonly string[]): string {
   return `Some of this task's earlier files couldn't be brought back into this answer (too big together, or holding more emails, ids or order numbers than Inhouse can track in one file), so your Inhouse agent can't use these: ${list}.`
 }
 
-/** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it). */
+/** Why a turn that was waiting never ran. Null: nothing to say (the person removed or deleted it, or the turn they stopped says it). */
 export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string | null> = {
   [CANCEL.paused]: 'Your Inhouse agent was paused, so this question was not asked.',
   [CANCEL.removed]: null,
@@ -88,6 +88,7 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   [CANCEL.sessionUnusable]: "This task's memory couldn't be saved, so this question was not asked.",
   // Only a job's turn is cancelled for its job budget (Stage 1, N5); the job's own end says why. Jobs are off until M1-P.
   [CANCEL.jobBudget]: null,
+  [CANCEL.stopped]: null,
 }
 
 /**

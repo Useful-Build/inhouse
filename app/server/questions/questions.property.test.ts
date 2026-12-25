@@ -219,7 +219,7 @@ async function run(ops: Op[]): Promise<void> {
         // The call the SDK runs again on the resume: the option the person chose, or their own words marked as theirs.
         const out = await handlers.question_ask!.call({ question: r.question, options: JSON.parse(r.options_json) as string[] }, {
           memberId: MEMBER, chatId: chat, runId: 'r_x', turnId: 't_x', nowMs: h.clock.now, requestId: 'req-x', toolUseId: r.tool_use_id,
-        }, { db: env.DB })
+        }, { db: env.DB, answerStands: async () => true })
         const own = !OPTIONS.includes(first.get(r.id)!)
         expect(dataOf(out)).toEqual({ question_id: r.id, state: 'answered', answer: first.get(r.id), ...(own ? { own_words: true } : {}) })
       }

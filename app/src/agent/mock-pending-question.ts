@@ -2,7 +2,7 @@
 // saved, and mock-chat.ts makes the question as the part is emitted. The part's id says which: `''` one question, `*` a
 // card of several, or a Library delete card's marker with the ids of the files to delete. Its own small file: the
 // script and the engine both read it, and neither loads the other's sample data.
-import type { MessagePart } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
 
 const PENDING_DELETE = 'delete:'
 

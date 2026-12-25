@@ -23,7 +23,7 @@ function viewerOf(c: ApiCtx): QuestionViewer {
 /** The BrandAgent's waits and resume, over its RPC. */
 function agentOf(c: Pick<HandlerContext, 'env'>): QuestionAgent {
   const agent = brandAgent(c.env)
-  return { waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId) => agent.questionResume(chatId, questionId) }
+  return { waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId, answeredAtMs) => agent.questionResume(chatId, questionId, answeredAtMs) }
 }
 
 /**

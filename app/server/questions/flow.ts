@@ -6,7 +6,7 @@
 //    up before the object's own retry) stays `answered` with no `delivered_at_ms`; answering again with the same
 //    answer, or the question's expiry task, resumes it or finds the wait gone and closes it;
 //  - an answer after the wait was given up (the chat reset, deleted or its owner removed, a job cancelled or out of
-//    time) resumes nothing: the question is `closed` and the person is told;
+//    time, its task stopped since the answer was given) resumes nothing: the question is `closed` and the person is told;
 //  - a question whose wait is gone is withdrawn (`closed`) wherever it is next read: the list, an answer, its expiry.
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import { storedAnswers } from '../../shared/question-answers.ts'
@@ -20,8 +20,8 @@ import type { QuestionRow, QuestionViewer } from './types.ts'
 export interface QuestionAgent {
   /** The question each of these chats waits on, or null when it waits on none. */
   waits(chatIds: string[]): Promise<Record<string, string | null>>
-  /** Resumes the chat's wait on this question with its answer (core.ts `resumeDeferred`, decision `allow`). */
-  resume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal>
+  /** Resumes the chat's wait on this question with the answer given then (core.ts `resumeDeferred`, decision `allow`). */
+  resume(chatId: string, questionId: string, answeredAtMs: number): Promise<SendTurnResult | Refusal>
 }
 
 /**
@@ -36,11 +36,12 @@ const waitedOut = (r: Refusal) =>
  * holds the resume back for a pause or a drain and tries it again itself (it may still find the wait
  * given up by then, so the question isn't marked delivered: a later call here, or its expiry task, settles it);
  * `closed` when nothing waits for the answer any more. Throws when the object can't be reached: the question stays
- * answered and undelivered, for a retry.
+ * answered and undelivered, for a retry. `givenAtMs`: when the person gave this answer, later than the stored time when
+ * they press it again.
  */
-export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number): Promise<'delivered' | 'later' | 'closed'> {
-  if (row.answer === null) throw new Error('deliver: the question has no answer')
-  const r = await agent.resume(row.chat_id, row.id)
+export async function deliver(store: QuestionStore, agent: QuestionAgent, row: QuestionRow, nowMs: number, givenAtMs = row.answered_at_ms): Promise<'delivered' | 'later' | 'closed'> {
+  if (row.answer === null || givenAtMs === null) throw new Error('deliver: the question has no answer')
+  const r = await agent.resume(row.chat_id, row.id, givenAtMs)
   if (!('refused' in r)) {
     await store.delivered(row.id, nowMs)
     return 'delivered'
@@ -94,7 +95,8 @@ export async function answerQuestion(
   if (row.delivered_at_ms === null) {
     let out: 'delivered' | 'later' | 'closed'
     try {
-      out = await deliver(store, agent, row, p.at.nowMs)
+      // This press counts, not the first one: they may have stopped the task in between, and want the answer to go ahead.
+      out = await deliver(store, agent, row, p.at.nowMs, p.at.nowMs)
     } catch (err) {
       console.error({ event: 'question_resume_failed', questionId: row.id, error: err instanceof Error ? err.name : 'unknown' })
       return { unavailable: row }

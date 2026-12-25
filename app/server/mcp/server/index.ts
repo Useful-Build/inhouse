@@ -53,7 +53,7 @@ export interface McpDeps {
   ruleCard?: ToolDeps['ruleCard']
   /** check_back's hop to the BrandAgent, passed on to the tool as it is. */
   checkBack?: ToolDeps['checkBack']
-  /** Whether a question's answer may still act, passed on to the Library tools as it is. */
+  /** Whether a question's answer may still act, passed on to the question and Library tools as it is. */
   answerStands?: ToolDeps['answerStands']
   /** The store check's tools setting, passed on to the routine tools as it is. */
   checkOff?: ToolDeps['checkOff']

@@ -1,6 +1,7 @@
 // The demo's agent actions as sample-data/actions.json holds them, before mock-actions.ts makes cards and permissions of them.
 import actionsRaw from '@sample/actions.json'
-import type { ActionCard, ActionResolution, CeilingRow, MessagePart } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { ActionCard, ActionResolution, CeilingRow } from './types'
 import type { ActionDetailRow } from '../../shared/contract/actions'
 import type { NEEDS_CHECK } from '../../shared/contract/action-states'
 import type { SampleRunRef } from './mock-routine-run'

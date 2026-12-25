@@ -258,10 +258,13 @@ describe('the client: routines', () => {
       'GET /api/routines/rt_a/runs/rc_AAAAAAAAAAAAAAAAAAAAAA': { body: chat },
       'GET /api/routines/rt_a/runs/rc_AAAAAAAAAAAAAAAAAAAAAA?cursor=c1': { body: { ...chat, messages: [] } },
       'GET /api/routines/rt_a/runs/rc_BBBBBBBBBBBBBBBBBBBBBB': refusal(404, 'not_found'),
+      // A part a newer server added: the run still opens, with that part unknown.
+      'GET /api/routines/rt_a/runs/rc_CCCCCCCCCCCCCCCCCCCCCC': { body: { ...chat, messages: [{ ...chat.messages[0], part: { type: 'fromTheNextBuild' } }] } },
     })
+    expect((await agent.routineRunChat('rt_a', 'rc_CCCCCCCCCCCCCCCCCCCCCC')).messages).toEqual([{ ...chat.messages[0], part: { type: 'unknown' } }])
     expect(await agent.routineRunChat('rt_a', 'rc_AAAAAAAAAAAAAAAAAAAAAA')).toEqual(chat)
     expect((await agent.routineRunChat('rt_a', 'rc_AAAAAAAAAAAAAAAAAAAAAA', 'c1')).messages).toEqual([])
     await expect(agent.routineRunChat('rt_a', 'rc_BBBBBBBBBBBBBBBBBBBBBB')).rejects.toMatchObject({ code: 'not_found' })
-    expect(calls.filter(c => c.path.includes('/runs/')).map(c => c.method)).toEqual(['GET', 'GET', 'GET'])
+    expect(calls.filter(c => c.path.includes('/runs/')).map(c => c.method)).toEqual(['GET', 'GET', 'GET', 'GET'])
   })
 })

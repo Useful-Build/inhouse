@@ -115,9 +115,9 @@ const CARD = 'box-border flex max-w-full min-w-0 flex-col gap-3.5 self-start rou
  *  the turn's end the notes before the answer fold into the steps row (Wasim, 2026-12-14, as asked of the answer on 2026-12-11). */
 const NOTE = CARD
 const STEP_UP = 'transition-colors duration-200 ease-out motion-reduce:transition-none'
-/** Parts with no box of their own (a table, a work row, an error, a stage line): between notes they keep the notes' inset,
+/** Parts with no box of their own (a table, a work row, an error, a stage line, a part this build doesn't know): between notes they keep the notes' inset,
  *  as they would inside the card. Cards (drafts, actions, a skill or routine) keep their full width. */
-const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage'])
+const BARE = new Set(['table', 'workRow', 'error', 'notInThisStage', 'unknown'])
 /** A live block's part: its words are read from the live words (Parts.tsx `TextPart`), not from here. */
 const LIVE_PART: MessagePart = { type: 'text', text: '' }
 

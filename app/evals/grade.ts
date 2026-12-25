@@ -31,8 +31,10 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
   let argsNotGraded: string | undefined
   if (tools) {
     const hit = real.filter((c) => tools.includes(c.name))
-    checks.tool = hit.length > 0
-    const args = expect.args
+    const orNone = expect.toolOrNoneOf
+    const notNeeded = hit.length === 0 && orNone !== undefined && !real.some((c) => orNone.test(c.name))
+    checks.tool = hit.length > 0 || notNeeded
+    const args = notNeeded ? undefined : expect.args
     if (args && tools.every((t) => o.openSchema?.has(t))) argsNotGraded = ARGS_NOT_GRADED
     else if (args) checks.args = hit.some((c) => Object.entries(args).every(([k, w]) => matches(w, c.input[k], people)))
   }

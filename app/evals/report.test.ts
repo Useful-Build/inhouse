@@ -48,6 +48,11 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
     expect(report.recallSplit).toEqual(s5.recallSplit)
   })
 
+  it('memory searched counts the searches made, not an answer from the saved notes', () => {
+    const rows = s5Rows(false).map((r) => (r.cat === 'recall' ? { ...r, called: [], checks: { ...r.checks, tool: true } } : r))
+    expect(buildReport(CASES, rows, META).recallSplit).toMatchObject({ searched: 21, n: 42 })
+  })
+
   it('tool choice strict is choice plus connector: 55/60', () => {
     expect(report.toolChoiceStrict).toMatchObject({ pass: 55, n: 60 })
   })
@@ -59,13 +64,14 @@ describe('report on the S5 replay equals S5\'s own summary', () => {
     expect(report.totalCostUsd).toBeCloseTo(1.5204245, 6)
   })
 
-  it('with the fixes the report says 112/126 and recall 33/33', () => {
+  it('with the fixes the report says 109/126 and recall 30/33', () => {
     const fixed = buildReport(CASES, s5Rows(false), META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
     // and T08 r2 flip the same way: S5 asked through a free-text `action`; the real approval_request takes `{ operation, args }`.
-    expect(fixed.summary.all).toMatchObject({ runs: 126, pass: 112 })
-    expect(fixed.summary.recall).toMatchObject({ runs: 33, pass: 33 })
+    // R04 r1-r3 fail too: those answers said nothing was saved and offered Slack as an idea.
+    expect(fixed.summary.all).toMatchObject({ runs: 126, pass: 109 })
+    expect(fixed.summary.recall).toMatchObject({ runs: 33, pass: 30 })
   })
 
   it('a case-repeat missing a chat is left out of the counts', () => {

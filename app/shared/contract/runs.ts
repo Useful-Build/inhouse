@@ -63,7 +63,9 @@ export type TurnFailure = z.infer<typeof TurnFailureSchema>
 /** Why a turn that never ran was cancelled. */
 export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'pool_full', 'session_unusable',
   // A job's turn its budget refused at the start.
-  'job_budget'])
+  'job_budget',
+  // It waited in a task the person stopped at another turn: that turn's end says so.
+  'stopped'])
 export type CancelWhy = z.infer<typeof CancelWhySchema>
 
 /**
@@ -192,6 +194,9 @@ export type TurnTiming = z.infer<typeof TurnTimingSchema>
 // A helper's id, kind and name cap live in trace.ts (a saved trace keeps its helpers too); the chat events use them here.
 export { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema, type HelperWork } from './trace.ts'
 
+/** A stored part of the turn's answer. */
+export const PartEventSchema = z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema })
+
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   z.object({
@@ -199,7 +204,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     attachments: AttachmentRefSchema.array(), priority: SendPrioritySchema, by: MemberIdSchema, source: TurnSourceSchema.optional(),
   }),
   z.object({ type: z.literal('turn.started'), turnId: TurnIdSchema, model: z.string() }),
-  z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema }),
+  PartEventSchema,
   // `app`: a built-in connector's key when the step called its tool (U-13, shared/step-label.ts), for the live row's logo.
   // `helper`: the helper that made the step (`helper.started`), absent for the main agent's own.
   z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional(), helper: HelperIdSchema.optional() }),

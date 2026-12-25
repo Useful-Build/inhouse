@@ -120,6 +120,18 @@ export interface ChatStateRow {
 /** `chat_state.waiting_json`: the question the chat waits on and the turn that parked it. */
 export interface Waiting { questionId: string; turnId: string; toolUseId: string; toolName: string; input: unknown }
 
+/** When the person last ended the task of a turn whose question waits: kept beside the call it deferred (jobs/engine.ts `endTask`). */
+const stoppedAtOf = (t: Pick<TurnRow, 'deferred_json'>): number | undefined =>
+  t.deferred_json === null ? undefined : (JSON.parse(t.deferred_json) as { stoppedAtMs?: number }).stoppedAtMs
+/**
+ * The person ended the asking turn's task while their answer was on its way to it: since `before`, the turn as it was when
+ * the answer got here, or since they gave it (`answeredAtMs`). An answer given after a Stop stands.
+ */
+export function stoppedSince(asking: TurnRow, before: TurnRow, answeredAtMs: number | undefined): boolean {
+  const at = stoppedAtOf(asking)
+  return at !== stoppedAtOf(before) || (at !== undefined && answeredAtMs !== undefined && answeredAtMs < at)
+}
+
 /** The resume turn's decision (`turns.resume_json`), for protocol v3's `RunStart.deferred` (R3, P6 ask 6). */
 export interface Resume { questionId: string; decision: DeferDecision; toolUseId: string }
 

@@ -25,10 +25,12 @@ import { FixResultSchema, KIND_KEYS, SetAsideBodySchema, StartFixBodySchema, Sta
 import { PicksReadSchema } from '../../../shared/contract/picks'
 import type { TodayAnswer, TodayAside, TodayCan, TodayFix, TodayReceiptRow } from '../../../shared/contract/today'
 import { z } from 'zod'
-import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema } from '../../../shared/contract/chats'
+import { ChatIdsInputSchema, ChatListSchema, ChatPageSchema, ChatPinInputSchema, ChatRenameInputSchema, ChatSummarySchema, StoredMessageSchema } from '../../../shared/contract/chats'
+import { MessagePartSchema } from '../../../shared/contract/chat'
+import type { UnknownPart } from '../read-parts'
 import { ModelModeSchema } from '../../../shared/contract/model'
 import { CreateChatInputSchema } from '../../../shared/contract/requests'
-import { ActiveRunsSchema, ChatEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
+import { ActiveRunsSchema, ChatEventSchema, PartEventSchema, PauseStateSchema, SendTurnInputSchema, SendTurnResultSchema, SocketServerMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs'
 import { TraceSchema } from '../../../shared/contract/trace'
 import { DataExportCheckSchema } from '../../../shared/contract/data-access-check'
 import { ToolDisconnectResultSchema, ToolPausedInputSchema, ToolListSchema, ToolPausedResultSchema, ToolsDataSchema } from '../../../shared/contract/tools'
@@ -119,7 +121,16 @@ const RoutineDefRead = z.object(RoutineDefSchema.shape)
 const RoutinesListReadSchema = z.object({ ...RoutinesListSchema.shape, routines: z.array(RoutineDefRead), deleted: z.array(RoutineDefRead) })
 const RoutineStateReadSchema = z.object({ ...RoutineStateSchema.shape, routine: RoutineDefRead })
 const RoutineRunHistoryReadSchema = z.object({ runs: z.array(z.object(RoutineHistoryRunSchema.shape)).max(ROUTINE_RUNS_MAX) })
-const RoutineRunChatReadSchema = z.object(RoutineRunChatSchema.shape)
+
+/**
+ * A stored message as the client reads it: a part of a type this build doesn't know is an `unknown` part, so one card a
+ * newer server added doesn't fail the whole task. A known type is held to its own schema as strictly as on the server.
+ */
+const PART_TYPES: ReadonlySet<string> = new Set(MessagePartSchema.options.map(o => o.shape.type.value))
+const UnknownPartRead = z.object({ type: z.string().refine(t => !PART_TYPES.has(t)) }).transform((): UnknownPart => ({ type: 'unknown' }))
+const [storedUser, storedAgent, storedEvent] = StoredMessageSchema.options
+const messagesRead = z.array(z.discriminatedUnion('role', [storedUser, storedAgent.extend({ part: z.union([MessagePartSchema, UnknownPartRead]) }), storedEvent]))
+const RoutineRunChatReadSchema = z.object({ ...RoutineRunChatSchema.shape, messages: messagesRead })
 
 /** What each route answers with. */
 export const ANSWERS = {
@@ -133,7 +144,7 @@ export const ANSWERS = {
   // Chats (routes 22 to 28 and 49), turns (29 to 33), pause (35 to 37) and the model list (38).
   // `files` defaults to none on the read only: a tab still running this build after a rollback reads the older server's
   // pages, which have no `files`, and must still open its chats.
-  chatList: ChatListSchema, chatPage: ChatPageSchema.extend({ files: ChatPageSchema.shape.files.default([]) }), chat: ChatSummarySchema, chatItems: z.object({ items: z.array(ChatSummarySchema) }),
+  chatList: ChatListSchema, chatPage: ChatPageSchema.extend({ messages: messagesRead, files: ChatPageSchema.shape.files.default([]) }), chat: ChatSummarySchema, chatItems: z.object({ items: z.array(ChatSummarySchema) }),
   dictation: z.object({ text: z.string() }),
   chatFile: UploadResultSchema, sendTurn: SendTurnResultSchema, ack: z.looseObject({}), activeRuns: ActiveRunsSchema, trace: TraceSchema, pause: PauseStateSchema,
   models: z.object({ default: z.string().nullable(), modes: z.array(ModelModeSchema) }),
@@ -198,5 +209,8 @@ export const BODIES = {
   connectionTrusted: ConnectionTrustedInputSchema, connectionUpdate: UpdateConnectionInputSchema,
 }
 
-/** What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version. */
-export const SOCKET = { message: SocketServerMsgSchema, event: ChatEventSchema, accepts: acceptsChatVersion }
+/**
+ * What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version.
+ * A live part of a type this build doesn't know is an `unknown` part, as in a stored message, so the turn has no silent hole.
+ */
+export const SOCKET = { message: SocketServerMsgSchema, event: z.union([ChatEventSchema, PartEventSchema.extend({ part: UnknownPartRead })]), accepts: acceptsChatVersion }

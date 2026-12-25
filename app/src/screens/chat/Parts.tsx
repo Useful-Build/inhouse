@@ -238,5 +238,14 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
     // A team rule the agent proposed: an admin decides on it here.
     case 'memory':
       return <MemoryPart rule={part.rule} />
+
+    // A newer server's part (agent/read-parts.ts): this tab's code can't draw it, the code a reload brings can.
+    case 'unknown':
+      return (
+        <div className="flex max-w-prose-measure items-center gap-3 text-base text-muted-foreground">
+          <span className="min-w-0">Reload to see this part</span>
+          <Button variant="soft" size="sm" onClick={() => location.reload()}>Reload</Button>
+        </div>
+      )
   }
 }

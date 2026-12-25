@@ -81,7 +81,7 @@ export function recordInvocation(sql: SqlStorage, turnId: string, entry: AuditEn
 
 /** The asking turn as admission reads it (core.ts `TurnRow`'s columns). */
 export interface AdmitTurn {
-  turn_id: string; run_id: string; chat_id: string; owner_id: string; state: string; fenced: number; job_id: string | null
+  turn_id: string; run_id: string; chat_id: string; owner_id: string; state: string; fenced: number; person_stop: number; job_id: string | null
 }
 
 export type AdmitRefusal = 'turn_not_live' | 'paused' | 'member_removed' | 'no_match'
@@ -98,7 +98,8 @@ export function admitAction(
   inputSha256: string,
 ): Admitted | { refused: AdmitRefusal } {
   const t = facts.turn
-  if (!t || t.fenced === 1 || !(t.state === 'live' || t.state === 'starting')) return { refused: 'turn_not_live' }
+  // A turn the person stopped stays live until its runner lets go: a write that comes in meanwhile is no longer wanted.
+  if (!t || t.fenced === 1 || t.person_stop === 1 || !(t.state === 'live' || t.state === 'starting')) return { refused: 'turn_not_live' }
   if (facts.paused) return { refused: 'paused' }
   if (facts.removed(t.owner_id)) return { refused: 'member_removed' }
   if (!proposesWrite(tool)) return { refused: 'no_match' }

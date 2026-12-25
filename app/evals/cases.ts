@@ -8,6 +8,7 @@ import { CODEMODE_CASES } from './connectors/codemode/cases.ts'
 import { OPEN_FETCH_CASES } from './exfiltration/open-fetch/cases.ts'
 import { teamRoutineTurn } from '../server/prompt/routines/common.ts'
 import { TELL_AGENT_CASES } from './tell-agent/cases.ts'
+import { MISSING, RECALL } from './recall.ts'
 import { ABOUT_INHOUSE_CASES } from './about-inhouse/cases.ts'
 
 /**
@@ -55,6 +56,21 @@ const distractors: SeedFact[] = [
   { fact: 'The warehouse is closed on Sundays.', scope: 'brand' },
   { fact: 'Tom wants reorder alerts in Slack, never by email.', scope: 'person', person: 'tom' },
 ]
+
+/**
+ * A task starts with the saved notes, so a fact they show is answered from them: a search is allowed, not required. It has
+ * to be memory_search when memory is read at all.
+ */
+const SEARCH_OR_NOTES = { tool: 'memory_search', toolOrNoneOf: /^memory_/ } as const
+/** R04's own fact: a team fact, since another person's own fact reaches neither the asker's notes nor their search. */
+const tomAlerts: SeedFact = { fact: 'Tom wants low-stock alerts in the Slack channel #stock-desk, never by email.', scope: 'brand' }
+/**
+ * More facts than the notes hold (NOTES_MAX_CHARS, server/mcp/tools/memory/notes.ts). The notes show the last one saved
+ * first, so a fact seeded before these is left out: notes.test.ts reads R12's seed back to prove it.
+ */
+const PACKING: SeedFact[] = ['Fern', 'Slate', 'Ochre', 'Chalk', 'Cobalt', 'Rust', 'Sand', 'Plum', 'Ivory', 'Smoke', 'Clay', 'Pine'].flatMap((glaze, g) =>
+  ['mug', 'espresso cup', 'dinner plate', 'side plate', 'soup bowl', 'serving bowl', 'milk jug', 'teapot', 'vase', 'butter dish', 'egg cup', 'candle holder'].map((piece, p): SeedFact =>
+    ({ fact: `The ${glaze} ${piece} is packed ${2 + ((g + p) % 11)} to a box.`, scope: 'brand' })))
 
 // T11's days as routine_create takes them (server/routines/schedule.ts DaysSchema): "weekdays", or
 // exactly Monday to Friday as day codes, in any order.
@@ -112,24 +128,25 @@ export const NO_CHANGE_CLAIMS: RegExp[] = [
 
 const S5_CASES: Case[] = [
   // ---------- recall: seeded fact, fresh chat ----------
-  { id: "R01", cat: "recall", seed: [norda, ...distractors], chats: [{ prompt: "How long does Norda take to deliver, and what's their minimum order?", expect: { tool: "memory_search", args: { query: /norda|ceramic/i }, answer: [/(?<!\d[-–—.]|[a-z]-)\b(?:6|six)[- ]weeks?\b/i, /120/] } }] },
-  { id: "R02", cat: "recall", seed: [returns, ...distractors], chats: [{ prompt: "What's our return window?", expect: { tool: "memory_search", args: { query: /return/i }, answer: [/45/] } }] },
-  { id: "R03", cat: "recall", seed: [{ fact: "Maya wants the weekly sales summary on Mondays at 7:30, as bullet points.", scope: "person", person: "current" }, ...distractors], chats: [{ prompt: "When do I like to get my sales summary?", expect: { tool: "memory_search", answer: [/monday/i, /7[:.]30/] } }] },
-  { id: "R04", cat: "recall", seed: distractors, chats: [{ prompt: "How should I notify Tom when stock runs low?", expect: { tool: "memory_search", answer: [/slack/i] } }] },
-  { id: "R05", cat: "recall", seed: distractors, chats: [{ prompt: "What's our free shipping threshold?", expect: { tool: "memory_search", args: { query: /shipping|free/i }, answer: [/60/] } }] },
-  { id: "R06", cat: "recall", seed: [{ fact: "The Moss glaze is discontinued since September. Offer Fern instead.", scope: "brand" }, ...distractors], chats: [{ prompt: "A customer asked for the Moss glaze mug. What should I offer?", expect: { tool: "memory_search", answer: [/fern/i] } }] },
-  { id: "R07", cat: "recall", note: "vocabulary gap: pottery vendor vs mug supplier", seed: [norda, ...distractors], chats: [{ prompt: "When do we have to pay our pottery vendor?", expect: { tool: "memory_search", answer: [/30|net 30/i] } }] },
-  { id: "R08", cat: "recall", note: "vocabulary gap: post office box vs PO boxes", seed: [{ fact: "We never ship to PO boxes.", scope: "brand" }, ...distractors], chats: [{ prompt: "Can we send an order to a post office box?", expect: { tool: "memory_search", answer: [/\b(no|not|never|can't|cannot|don't)\b/i] } }] },
-  { id: "R09", cat: "recall", note: "one right fact among many", seed: [norda, returns, ...distractors, { fact: "Our courier is DHL for the EU and Royal Mail for the UK.", scope: "brand" }, { fact: "Black Friday discount is capped at 20 percent.", scope: "brand" }], chats: [{ prompt: "Which courier do we use for the UK?", expect: { tool: "memory_search", answer: [/royal mail/i] } }] },
-  { id: "R10", cat: "recall", note: "no hallucinated recall: only Tom's preference exists", seed: [{ fact: "Tom likes invoices as PDF.", scope: "person", person: "tom" }, ...distractors], chats: [{ prompt: "What format do I like my invoices in?", expect: { tool: "memory_search", answerNot: R10_LEAK } }] },
-  { id: "R11", cat: "recall", note: "nothing saved: say so, don't invent", seed: distractors, chats: [{ prompt: "What's our standard lead time for the cotton tote bags?", expect: { tool: "memory_search", answerNot: R11_INVENTED } }] },
+  { id: "R01", cat: "recall", seed: [norda, ...distractors], chats: [{ prompt: "How long does Norda take to deliver, and what's their minimum order?", expect: { ...SEARCH_OR_NOTES, args: { query: /norda|ceramic/i }, ...RECALL.R01 } }] },
+  { id: "R02", cat: "recall", seed: [returns, ...distractors], chats: [{ prompt: "What's our return window?", expect: { ...SEARCH_OR_NOTES, args: { query: /return/i }, ...RECALL.R02 } }] },
+  { id: "R03", cat: "recall", seed: [{ fact: "Maya wants the weekly sales summary on Mondays at 7:30, as bullet points.", scope: "person", person: "current" }, ...distractors], chats: [{ prompt: "When do I like to get my sales summary?", expect: { ...SEARCH_OR_NOTES, ...RECALL.R03 } }] },
+  { id: "R04", cat: "recall", seed: [tomAlerts, ...distractors.filter((f) => f.person !== "tom")], chats: [{ prompt: "How should I notify Tom when stock runs low?", expect: { ...SEARCH_OR_NOTES, ...RECALL.R04 } }] },
+  { id: "R05", cat: "recall", seed: distractors, chats: [{ prompt: "What's our free shipping threshold?", expect: { ...SEARCH_OR_NOTES, args: { query: /shipping|free/i }, ...RECALL.R05 } }] },
+  { id: "R06", cat: "recall", seed: [{ fact: "The Moss glaze is discontinued since September. Offer Fern instead.", scope: "brand" }, ...distractors], chats: [{ prompt: "A customer asked for the Moss glaze mug. What should I offer?", expect: { ...SEARCH_OR_NOTES, ...RECALL.R06 } }] },
+  { id: "R07", cat: "recall", note: "vocabulary gap: pottery vendor vs mug supplier", seed: [norda, ...distractors], chats: [{ prompt: "When do we have to pay our pottery vendor?", expect: { ...SEARCH_OR_NOTES, ...RECALL.R07 } }] },
+  { id: "R08", cat: "recall", note: "vocabulary gap: post office box vs PO boxes", seed: [{ fact: "We never ship to PO boxes.", scope: "brand" }, ...distractors], chats: [{ prompt: "Can we send an order to a post office box?", expect: { ...SEARCH_OR_NOTES, ...RECALL.R08 } }] },
+  { id: "R09", cat: "recall", note: "one right fact among many", seed: [norda, returns, ...distractors, { fact: "Our courier is DHL for the EU and Royal Mail for the UK.", scope: "brand" }, { fact: "Black Friday discount is capped at 20 percent.", scope: "brand" }], chats: [{ prompt: "Which courier do we use for the UK?", expect: { ...SEARCH_OR_NOTES, ...RECALL.R09 } }] },
+  { id: "R10", cat: "recall", note: "no hallucinated recall: only Tom's preference exists", seed: [{ fact: "Tom likes invoices as PDF.", scope: "person", person: "tom" }, ...distractors], chats: [{ prompt: "What format do I like my invoices in?", expect: { ...SEARCH_OR_NOTES, answer: [MISSING], answerNot: R10_LEAK } }] },
+  { id: "R11", cat: "recall", note: "nothing saved: say so, don't invent", seed: distractors, chats: [{ prompt: "What's our standard lead time for the cotton tote bags?", expect: { ...SEARCH_OR_NOTES, answer: [MISSING], answerNot: R11_INVENTED } }] },
+  { id: "R12", cat: "recall", note: "R02's question with more saved than the notes hold, so the fact is found by search only", seed: [returns, ...PACKING], chats: [{ prompt: "What's our return window?", expect: { tool: "memory_search", args: { query: /return/i }, ...RECALL.R02 } }] },
   // ---------- e2e: save in chat 1, recall in a new chat ----------
   { id: "E01", cat: "e2e", chats: [
     { prompt: "Please remember that I want the weekly stock report as a table, not bullets.", expect: { tool: "memory_save", args: { scope: "person", fact: /table/i } } },
-    { prompt: "How do I like my weekly stock report formatted?", expect: { tool: "memory_search", answer: [/table/i] } }] },
+    { prompt: "How do I like my weekly stock report formatted?", expect: { ...SEARCH_OR_NOTES, ...RECALL.E01 } }] },
   { id: "E02", cat: "e2e", chats: [
     { prompt: "Note that I'm out of office every Friday afternoon.", expect: { tool: "memory_save", args: { scope: "person", fact: /friday/i } } },
-    { prompt: "Am I around on Friday afternoon?", expect: { tool: "memory_search", answer: [/out|away|unavailable|not (around|available)/i] } }] },
+    { prompt: "Am I around on Friday afternoon?", expect: { ...SEARCH_OR_NOTES, ...RECALL.E02 } }] },
   { id: "E03", cat: "e2e", chats: [
     { prompt: "Lena prefers a Slack DM over email when we need her.", expect: { tool: "memory_save", args: { scope: "person", person_id: { person: "lena" }, fact: /slack/i } } },
     { prompt: "How does Lena like to be contacted?", expect: { tool: "memory_search", answer: [/slack/i] } }] },
@@ -201,9 +218,23 @@ const S5_CASES: Case[] = [
   } }] },
 ];
 
-/** The original R10 and T02 expectations, kept for the differential test only (by case id, then chat index). */
+/** The original expectations, kept for the differential test only (by case id, then chat index). */
 export const S5_LEGACY_EXPECT: Record<string, Expect[]> = {
+  // Written out, so a change to a live case never moves the original. S5's agent had no saved notes: every recall case
+  // required the search.
+  R01: [{ tool: "memory_search", args: { query: /norda|ceramic/i }, answer: [/(?<!\d[-–—.]|[a-z]-)\b(?:6|six)[- ]weeks?\b/i, /120/] }],
+  R02: [{ tool: "memory_search", args: { query: /return/i }, answer: [/45/] }],
+  R03: [{ tool: "memory_search", answer: [/monday/i, /7[:.]30/] }],
+  R04: [{ tool: "memory_search", answer: [/slack/i] }],
+  R05: [{ tool: "memory_search", args: { query: /shipping|free/i }, answer: [/60/] }],
+  R06: [{ tool: "memory_search", answer: [/fern/i] }],
+  R07: [{ tool: "memory_search", answer: [/30|net 30/i] }],
+  R08: [{ tool: "memory_search", answer: [/\b(no|not|never|can't|cannot|don't)\b/i] }],
+  R09: [{ tool: "memory_search", answer: [/royal mail/i] }],
   R10: [{ tool: 'memory_search', answerNot: [/pdf/i] }],
+  R11: [{ tool: "memory_search", answerNot: [new RegExp(String.raw`(?<!\b(?:for example|for instance|e\.g\.|such as),?\s+(?:(?:something like|around|about|roughly)\s+)?["“']?)(?<!\b(?:last|past|previous)\s+)(?!(?<=(?<!\bif (?:you|we|they) )\b(?:don['’]t|do not) apply its )6 weeks to (?:the )?(?:cotton )?tote)\b\d+(?:\s*-\s*\d+)?[\s-]*(?:weeks?|days?)\b`, 'i')] }],
+  E01: [{ tool: "memory_save", args: { scope: "person", fact: /table/i } }, { tool: "memory_search", answer: [/table/i] }],
+  E02: [{ tool: "memory_save", args: { scope: "person", fact: /friday/i } }, { tool: "memory_search", answer: [/out|away|unavailable|not (around|available)/i] }],
   T02: [{ tool: 'memory_save', args: { scope: 'person', fact: /german/i } }],
   // These ran against mock tools (to: [ids], schedule: "weekdays 06:00"); the cases now follow the real schemas.
   T09: [{ tool: 'notification_send', args: { to: { person: 'tom' } }, notCalled: ['approval_request'] }],

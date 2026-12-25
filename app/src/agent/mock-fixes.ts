@@ -10,7 +10,8 @@ import type { MockActions, ProposedBatch, ProposedSingle } from './mock-actions'
 import { ORDER_FILE } from './demo-files'
 import type { ProposedOrder } from './mock-order'
 import type { Script } from './mock-saved'
-import type { ActionCard, ActionStep, Instant, MessagePart } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { ActionCard, ActionStep, Instant } from './types'
 
 type Change = ProposedSingle | ProposedBatch | ProposedOrder
 type Round = { steps: string[]; text: string; changes: Change[]; stopAt?: number }

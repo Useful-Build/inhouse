@@ -21,5 +21,5 @@ export const NOTICE = {
 
 export const CANCEL = {
   paused: 'paused', removed: 'removed', deleted: 'deleted', capReached: 'cap_reached', poolFull: 'pool_full', sessionUnusable: 'session_unusable',
-  jobBudget: 'job_budget',
+  jobBudget: 'job_budget', stopped: 'stopped',
 } as const satisfies Record<string, Cancel>

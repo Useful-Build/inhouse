@@ -71,7 +71,7 @@ export class AgentCoreStart extends AgentCoreState {
   private replay(prior: TurnRow, hash: string, memberId: string): SendTurnResult | Refusal {
     if (prior.owner_id !== memberId) return refuse('not_found')
     if (prior.payload_hash !== hash) return refuse('conflict', 'key_reused')
-    return { runId: prior.run_id, turnId: prior.turn_id, messageId: `${prior.turn_id}.u`, position: prior.answer_position }
+    return this.answerOf(prior)
   }
 
   /** The admission and the claim, in one synchronous step. */

@@ -4,12 +4,12 @@
 // opens a turn in the same chat (`source: 'check_back'`, the way an action's result comes back, asks.ts), and the agent
 // reads the status and shows the result, or sets the next one.
 //  - One waits per chat: the due task `check-back:<chatId>`. A second call is refused with the time of the first, which
-//    covers every job (the turn it opens runs on the chat's own session).
+//    covers every job (the turn it opens runs on the chat's own session). One whose task the person ended gives way.
 //  - At most `CHECK_BACK_CHAIN_MAX` in a row: a check-back turn's key carries its place in the chain (`cb_<turn>.<n>`),
 //    and the last one can't set another. Only a turn a person is behind starts a chain (their message, or the resume
 //    after their answer or their approval), so a chain can't feed itself.
 //  - Never from a routine's run or a long job's step: no one is in a routine's chat, and a job carries on by itself.
-//  - The person's Stop on the turn that set one cancels it. So does any new message of theirs in the chat: the agent
+//  - The person's Stop on the turn that set one cancels it, and one on any turn of its task ends it (called-off.ts). So does any new message of theirs in the chat: the agent
 //    answers that message with the job in mind and sets a new one if it still isn't done, so no answer is given
 //    twice. For the same reason one can't be set while their next message already waits behind the turn. A cancel
 //    that lands while the due task is already running wins too: the task opens its turn, or waits again, only while
@@ -30,7 +30,8 @@ import type { AgentCore } from './core.ts'
 import type { TurnRow } from './core-shared.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { Refusal, SubmitTurn } from './ports.ts'
-import { turnOff } from './called-off.ts'
+import { checkBackKey, checkBackKeyParts, turnOff } from './called-off.ts'
+export { checkBackKey, checkBackKeyParts } from './called-off.ts'
 import { connectionsOffFrom } from './run-start.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
 
@@ -51,18 +52,6 @@ export const CHECK_BACK_MAX_TRIES = 5
 
 export const CHECK_BACK_KIND = 'check-back'
 export const checkBackTaskId = (chatId: string): string => `${CHECK_BACK_KIND}:${chatId}`
-
-/**
- * A check-back turn's key: the turn that started the chain, its place in it (1 to `CHECK_BACK_CHAIN_MAX`) and, after a
- * try that was cancelled before it started, which try this is. A turn id holds no dot, so the parts can't run together.
- */
-export const checkBackKey = (rootTurnId: string, n: number, attempt = 0): string =>
-  `cb_${rootTurnId}.${n}${attempt === 0 ? '' : `.${attempt}`}`
-/** The chain, place and try a check-back key names, or null. */
-export function checkBackKeyParts(key: string): { rootTurnId: string; n: number; attempt: number } | null {
-  const m = /^cb_(t_[A-Za-z0-9_-]{22})\.([1-9])(?:\.([1-9]))?$/.exec(key)
-  return m ? { rootTurnId: m[1]!, n: Number(m[2]), attempt: m[3] === undefined ? 0 : Number(m[3]) } : null
-}
 
 /** The turns a check-back may be set from: a person's own message, a fix they started and the turns that pick their task up after it. */
 const CHAT_SOURCES: ReadonlySet<string> = new Set(['person', 'question', 'action', 'check_back', 'fix'])
@@ -150,6 +139,11 @@ export class CheckBacks {
     return [from, this.p.core.turn(rootTurnId)].some(t => t !== null && turnOff(this.p.sql, t))
   }
 
+  /** The person ended the task of the check-back that waits, so it is dropped when it comes due. */
+  private wontOpen(p: Payload): boolean {
+    return 'again' in p ? this.ended(this.p.core.turn(p.again), p.again) : this.ended(this.p.core.turn(p.setByTurnId), p.rootTurnId)
+  }
+
   /** Whether one waits for this chat. */
   waits(chatId: string): boolean { return this.pending(chatId) !== null }
 
@@ -170,7 +164,8 @@ export class CheckBacks {
     // It would be dropped when it came due, so the agent is told now and can say so.
     if (this.ended(t, chain.rootTurnId)) return { set: false, why: 'off' }
     const waits = this.pending(t.chat_id)
-    if (waits !== null) return { set: false, why: 'pending', dueAtMs: waits.dueAtMs }
+    // One that won't open is no reason to refuse this one, which takes its place below.
+    if (waits !== null && (waits.payload === null || !this.wontOpen(waits.payload))) return { set: false, why: 'pending', dueAtMs: waits.dueAtMs }
     // Their next message was admitted before this call, so it can't cancel what is set now (`onPersonMessage`).
     const queued = this.p.sql.exec("SELECT 1 FROM turns WHERE chat_id = ? AND source = 'person' AND state IN ('queued', 'starting') LIMIT 1", t.chat_id).toArray().length > 0
     if (queued) return { set: false, why: 'message' }

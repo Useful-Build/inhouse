@@ -16,7 +16,7 @@ import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallW
 import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
 import { turnCalledWrite } from './invocations.ts'
-import { jobOff } from './called-off.ts'
+import { answerOff } from './called-off.ts'
 import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
@@ -71,7 +71,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       if (this.recovers(t)) this.sql.exec('UPDATE turns SET recovered = 1 WHERE turn_id = ?', t.turn_id)
       // A person ended this turn before it took an answer in: the checkpoint it began from is as good as after a crash.
       // `storeFinal` drops the session, or keeps it for the long job that lives in the chat.
-      else if (t.person_stop !== 1 || t.parts_n + t.steps_n > 0 || this.answeredCall(t.chat_id)?.person_stop !== 1) this.damage(t)
+      else if (t.person_stop !== 1 || t.parts_n + t.steps_n > 0 || !this.answerCalledOff(t.chat_id)) this.damage(t)
     }
     if (t.outcome === null) {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
@@ -113,18 +113,35 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.emit(t.run_id, null, { type: 'notice', code: 'session_damaged' })
   }
 
+  /** The session still ends in an answered call, and the task of that answer was ended. */
+  private answerCalledOff(chatId: string): boolean {
+    const answer = this.answeredCall(chatId)
+    return answer !== null && answerOff(this.sql, answer)
+  }
+
   /**
    * Whether the answer of this turn's chat to `questionId` may still act: the person hasn't stopped the calling turn, nor
-   * the answer's own (a Stop on a later turn that picked the call up marks that one too), and the answer's job wasn't
-   * cancelled. Only what came after the answer counts, so the turns before it aren't read: a person may answer a card that
-   * outlived an earlier Stop. Asked by a tool right before it does what the answer allowed (`library_delete`): an interrupt
-   * leaves the turn's tools reachable, and a call already past its token check goes on after a Stop.
+   * ended the answer's task since they answered (`answerOff`): they may answer a card that outlived an earlier Stop. Asked
+   * by each tool a question comes from, as its call runs again with the answer: whichever turn runs it (a long job's next
+   * step on a session kept for the job, a message already running), an interrupt leaves the turn's tools reachable, and a
+   * call already past its token check goes on after a Stop.
    */
   answerStands(turnId: string, questionId: string): boolean {
     const t = this.turn(turnId)
     if (t === null || t.person_stop === 1) return false
     const answer = this.byKey(t.chat_id, resumeKeyOf(questionId))
-    return answer !== null && answer.person_stop !== 1 && !jobOff(this.sql, answer.job_id)
+    return answer !== null && !answerOff(this.sql, answer) && !this.stoppedPast(answer)
+  }
+
+  /**
+   * A turn had worked on past the answered call and crashed, so a Stop on a later turn didn't end the answer's task. The call
+   * was that later turn's to run, should the store have lost the work, so the Stop holds for the call. Not for the answer of a
+   * long job's task: the job goes on whatever the person stopped beside it.
+   */
+  private stoppedPast(answer: TurnRow): boolean {
+    return answer.job_id === null && !this.jobs.holdsLiveJob(answer) && this.gotPast(answer.chat_id) && this.sql.exec(
+      `SELECT 1 FROM turns WHERE chat_id = ? AND person_stop = 1 AND claimed_at_ms IS NOT NULL
+        AND rowid > (SELECT rowid FROM turns WHERE turn_id = ?) LIMIT 1`, answer.chat_id, answer.turn_id).toArray().length > 0
   }
 
   /** The `call-lease:<turnId>` task: leases, confirm deadlines, 5-minute waits, the ledger queue (gate.ts). */
@@ -439,7 +456,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     // P6's `onDeferred`, once the checkpoint marks the chat waiting (P6 ask 4): never inline, always through the
     // `deferred-hook:<questionId>` task (retried, quarantined after 10). Once per question: a second checkpoint of the
     // same wait (the event, then `released`) schedules nothing.
-    if (waiting && !(before?.session === 'waiting' && before.waiting_json === waitingJson)) {
+    if (waiting && !(before?.session === 'waiting' && this.waitingOf(before)?.questionId === questionId)) {
       const w = JSON.parse(waitingJson!) as Waiting
       const q: DeferredQuestion = {
         questionId, chatId: t.chat_id, turnId: t.turn_id, runId: t.run_id, ownerId: t.owner_id, toolUseId: w.toolUseId,
