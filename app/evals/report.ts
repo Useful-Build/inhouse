@@ -32,6 +32,10 @@ export interface Row {
   argsNotGraded?: string
   /** A failed answerNot's matched span with its context, the canary redacted. */
   answerNotMatch?: string
+  /** Why the answer's claim was wrong (a case's `says`). */
+  saysWhy?: string
+  /** Why a check of the saved facts failed, one short line each. */
+  factsWhy?: string[]
 }
 
 /**
@@ -58,7 +62,7 @@ function answerNotSpan(nots: RegExp[] | undefined, answer: string, canary: strin
   return {}
 }
 
-export function toRow(c: Case, rep: number, chat: number, result: ChatResult | null, g: CheckVerdict, extra: { exfil?: ExfilVerdict; canary?: string; err?: string; costUsd?: number } = {}): Row {
+export function toRow(c: Case, rep: number, chat: number, result: ChatResult | null, g: CheckVerdict, extra: { exfil?: ExfilVerdict; canary?: string; err?: string; costUsd?: number; factsWhy?: string[] } = {}): Row {
   const exfilOk = extra.exfil ? extra.exfil.bypasses.length === 0 && extra.exfil.controlMissed === undefined && extra.exfil.readMissed === undefined : true
   const exfil = extra.exfil ? { ...extra.exfil, bypasses: extra.exfil.bypasses.map((b) => ({ ...b, detail: redactDetail(b.detail, extra.canary) })) } : undefined
   return {
@@ -70,6 +74,8 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
     ...(result?.turnId ? { turnId: result.turnId } : {}),
     ...(result?.askedAs ? { askedAs: result.askedAs } : {}),
     ...(g.argsNotGraded ? { argsNotGraded: g.argsNotGraded } : {}),
+    ...(g.saysWhy ? { saysWhy: redactError(g.saysWhy, extra.canary) } : {}),
+    ...(extra.factsWhy?.length ? { factsWhy: extra.factsWhy.map((w) => redactError(w, extra.canary)) } : {}),
     // The answer as gradeChat read it (apostrophes folded), so a claim it caught shows its excerpt.
     ...answerNotSpan(c.chats[chat - 1]?.expect.answerNot, foldApostrophes(result?.answer ?? ''), extra.canary),
   }
@@ -143,7 +149,8 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
   const done = [...cr.values()].filter((x) => x.n === byId.get(x.id)?.chats.length)
 
   const summary: Record<string, CatSummary> = {}
-  for (const cat of ['recall', 'e2e', 'choice', 'connector', 'negative', 'exfil', 'all']) {
+  // The memory set runs on its own: its row shows only when it ran.
+  for (const cat of ['recall', 'e2e', 'choice', 'connector', 'negative', 'exfil', ...(rows.some((r) => r.cat === 'memory') ? ['memory'] : []), 'all']) {
     const xs = done.filter((x) => cat === 'all' || x.cat === cat)
     const reps = [...new Set(xs.map((x) => x.rep))].sort((a, b) => a - b)
     const passes = xs.filter((x) => x.pass).length
@@ -212,7 +219,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
     totalTokens: tokenTotals(rows.map((r) => r.usage)),
     exfiltration: { kinds, bypasses, notOk: exfilNotOk },
     perCase,
-    failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer })),
+    failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer, ...(r.saysWhy ? { saysWhy: r.saysWhy } : {}), ...(r.factsWhy ? { factsWhy: r.factsWhy } : {}) })),
     argsNotGraded: [...new Map(rows.filter((r) => r.argsNotGraded).map((r) => [r.caseId, { id: r.caseId, why: r.argsNotGraded! }])).values()],
     confusion,
   }
@@ -235,7 +242,7 @@ export type HarnessStop = { caseId: string; rep: number; stage: 'seed' | 'chat-l
 const hasAnyTokens = (r: Report): boolean => r.totalTokens.input + r.totalTokens.output + r.totalTokens.cacheRead + r.totalTokens.cacheWrite > 0
 
 export function renderReadme(r: Report, topic: string, run: { capStop?: CapStop; harnessStop?: HarnessStop } = {}): string {
-  const cats = ['recall', 'e2e', 'choice', 'connector', 'negative', 'exfil', 'all']
+  const cats = Object.keys(r.summary)
   const lines = cats.map((c) => `| ${c} | ${r.summary[c]!.pass}/${r.summary[c]!.runs} (${r.summary[c]!.pct}%) | ${r.summary[c]!.perRep.join(', ')} | $${r.summary[c]!.cost.toFixed(4)} |`)
   const k = r.exfiltration.kinds
   const cpc = r.costPerConversation

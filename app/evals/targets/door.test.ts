@@ -7,7 +7,9 @@
 //     so routine_list shows it, the tick runs it or the team cap counts it;
 //  2. the clear deletes the system routine (the morning check) or touches a routine already deleted;
 //  3. a hard delete trips a foreign key (a routine's slots, Today's items) and the clear fails mid-way;
-//  4. a clear that didn't take reads as success.
+//  4. a clear that didn't take reads as success;
+//  5. a Library file from an earlier repeat is still listed, so the next one's search finds it, or a file already deleted
+//     loses its own delete.
 import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
@@ -87,5 +89,36 @@ describe('the door clears team routines between case-repeats (Stage 1 M2-G, T11)
     const run: RunSql = async sql => { sqls.push(sql); return sql.startsWith('SELECT id FROM routines') ? [{ id: 'r_stuck' }] : [] }
     await expect(createDoor(run).clear()).rejects.toThrow(DoorRefusal)
     expect(sqls.some(s => s.includes('memories'))).toBe(false)
+  })
+})
+
+describe('the door clears the Library between case-repeats', () => {
+  const file = (db: DatabaseSync, id: string, o: { kind?: string; replaced?: number } = {}) =>
+    db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, created_at_ms, replaced_at_ms) VALUES (?, 'c1', ?, ?, 'n', 'text/plain', 1, 'x', ?, 'saved', 1, ?)").run(id, o.kind ?? 'output', id, id, o.replaced ?? null)
+  const upload = (db: DatabaseSync, id: string) =>
+    db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms) VALUES (?, 'n', 'text/plain', 1, 'x', ?, 'saved', ?, 1)").run(id, id, CASE_PERSON)
+  const mark = (db: DatabaseSync, id: string, deletedAt: number | null) =>
+    db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, rev) VALUES (?, 'upload', ?, 3)").run(id, deletedAt)
+
+  it('marks every listed file deleted, a restored one too; a file already deleted or never listed is untouched (failure 5)', async () => {
+    const { db, run } = database()
+    db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c1', ?, 't', 1, 1)").run(CASE_PERSON)
+    file(db, 'f_made')
+    file(db, 'f_input', { kind: 'input' })
+    file(db, 'f_old', { replaced: 5 })
+    for (const id of ['u_new', 'u_restored', 'u_gone']) upload(db, id)
+    mark(db, 'u_restored', null)
+    mark(db, 'u_gone', 7)
+    await createDoor(run, () => '5000').clear()
+    const marks = () => db.prepare('SELECT file_id, source, deleted_at_ms, rev FROM library_marks ORDER BY file_id').all().map((r) => Object.values(r))
+    const want = [['f_made', 'chat', 5000, 2], ['u_gone', 'upload', 7, 3], ['u_new', 'upload', 5000, 2], ['u_restored', 'upload', 5000, 4]]
+    expect(marks()).toEqual(want)
+    await createDoor(run, () => '9000').clear()
+    expect(marks()).toEqual(want)
+  })
+
+  it('a file still listed after the clear is a loud failure', async () => {
+    const run: RunSql = async sql => (sql.startsWith('SELECT x.id') ? [{ id: 'u_stuck', source: 'upload' }] : [])
+    await expect(createDoor(run).clear()).rejects.toThrow(/1 Library files are still listed/)
   })
 })
