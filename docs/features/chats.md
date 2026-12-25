@@ -21,8 +21,9 @@ Chat: ask a question
             start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
             time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
             whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. An
-            answered question's task stopped before the agent took the answer in (Stop, or Cancel on its job; on the
-            answer's own turn, or on a later one that was to take it in after a crash, waiting for money included) stays ended for the next message
+            answered question's task stopped before the agent took the answer in (Stop, or Cancel on its job, also when the turn
+            of that job's settled change had asked; on the answer's own turn, or on a later one that was to take it in after a
+            crash, a settled change's turn or one waiting for money included) stays ended for the next message
             too, one already queued or one typed later: that message gets its own answer, in a fresh session (the chat
             keeps its messages, and the agent is told it was restarted and gets the saved notes again). When a
             turn had already worked on past the answer and then crashed, the session stays, so that work isn't lost. A message sent
@@ -47,7 +48,8 @@ Chat: ask a question
   Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept; a Stop on the
             answer to a side question while a long job works in the task keeps the job's session, so the job's next step
             takes that answer in first (a Delete among them still deletes nothing); the same for a message that was
-            already running when the job was cancelled
+            already running when the job was cancelled, and for the next message after a Stop on a settled change's turn that
+            still waits behind the answer to its long job's question
 
 Chat: its title in the top bar
   Path:     Today or New Task -> ask a question -> the chat's top bar

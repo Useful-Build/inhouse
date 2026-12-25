@@ -22,7 +22,7 @@ import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { jobsOf, wireJobs } from '../../testing/brand-agent/job-kit.ts'
 import { d1Reports, deliverTaskId } from './asks.ts'
 import { resumeKey } from './called-off.ts'
-import { db, by, cp, maxTurns, asksOf, send, liveTurn, asked, settled, waited, reportOf, finish, stopped, results } from '../../testing/brand-agent/stop-kit.ts'
+import { db, by, cp, maxTurns, asksOf, send, liveTurn, asked, settled, waited, reportOf, finish, stopped, results, jobResultTurn } from '../../testing/brand-agent/stop-kit.ts'
 
 beforeEach(async () => { await world(db) })
 
@@ -617,6 +617,46 @@ describe("the message after a Stop on an answered question's turn (failure 10)",
     await settle()
     expect(h.turn(mine.turnId)).toMatchObject({ person_stop: 0, failure: 'sdk_error' })
     expect(sessionOf(h, job.chat)).toBe('damaged')
+  }))
+
+  it.each([{ at: 'queued', released: false }, { at: 'live', released: true }])("Cancel on a long job ends the answer's turn, $at, when a card's result turn had asked: the next message starts fresh", ({ at, released }) => inAgent(async h => {
+    const { chat, result, jobId } = await jobResultTurn(h)
+    h.push(result, ...asksLast, ...(released ? [ev.released(cp(2))] : []))
+    await settle()
+    const resumed = await answer(h, result, chat)
+    expect(h.turn(resumed)).toMatchObject({ state: at, job_id: null })
+    if (released) h.push(resumed, ...worked.slice(0, 2))
+    h.core.cancelJob(jobId, by)
+    expect(h.turn(resumed)).toMatchObject({ outcome: 'stopped', person_stop: 1 })
+    h.push(released ? resumed : result, ev.released(released ? null : cp(2)))
+    await settle()
+    expect(h.turn(resumed)).toMatchObject({ state: 'ended', outcome: 'stopped' })
+    startsFresh(h, result, await send(h, chat))
+  }))
+
+  it.each(['Stop', 'an interrupt'] as const)("%s on a card's result turn that was taking in a job's answer ends the job, and the next message starts fresh", how => inAgent(async h => {
+    wireJobs(h)
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    h.push(turnId, ...maxTurns(1))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    h.push(step, ...asksLast, ev.released(cp(2)))
+    await settle()
+    const resumed = await answer(h, step, chat)
+    await settled(id)
+    await asksOf(h).deliver(id)
+    h.push(resumed, ...crashed)
+    await settle()
+    const taking = results(h, chat)[0]!
+    expect(taking).toMatchObject({ state: 'live', job_id: null })
+    expect(startOf(h, taking.turn_id).expect).toMatchObject({ mainEntries: 2 })
+    expect(how === 'Stop' ? h.core.stop(taking.turn_id, by) : h.core.interrupt(taking.turn_id, by)).toEqual({ ok: true })
+    expect(jobsOf(h)).toMatchObject([{ state: 'ended', outcome: 'cancelled' }])
+    h.push(taking.turn_id, ...(how === 'Stop' ? [] : [ev.failed('interrupted')]), ev.released(null, false))
+    await settle()
+    startsFresh(h, step, await send(h, chat))
   }))
 
   it('a waiting message taken back leaves the answer to the turn that takes it in', () => inAgent(async h => {

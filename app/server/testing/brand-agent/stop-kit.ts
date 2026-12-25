@@ -7,6 +7,7 @@ import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import { ASKER, fresh, outbox, requestCtx, rowOf, tagArgs } from '../../outbox/test-support.ts'
 import { d1Chat, ev, settle } from './core-harness.ts'
 import type { Harness } from './core-harness.ts'
+import { jobsOf, wireJobs } from './job-kit.ts'
 import { Asks, d1Reports } from '../../do/brand-agent/asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from '../../do/brand-agent/invocations.ts'
 
@@ -92,3 +93,18 @@ export const stopped = async (h: Harness, turnId: string, n: number) => {
 }
 export const wireOwed = (h: Harness) => { h.core.owedLine = (t, context) => asksOf(h).owedLine(t, context) }
 export const results = (h: Harness, chat: string) => h.turns().filter(t => t.chat_id === chat && t.source === 'action')
+/** A long job whose first turn asked for a change; it settled, and its result's turn (none of the job's own) is live between two steps. */
+export async function jobResultTurn(h: Harness): Promise<{ chat: string; result: string; jobId: string }> {
+  wireJobs(h)
+  const { turnId, chat } = await liveTurn(h)
+  const id = await asked(h, turnId, chat)
+  h.push(turnId, ...maxTurns(1))
+  await settle()
+  await settled(id)
+  await asksOf(h).deliver(id)
+  await settle()
+  const jobId = jobsOf(h)[0]!.job_id
+  const result = results(h, chat)[0]!
+  expect(result).toMatchObject({ state: 'live', job_id: null, asked_job_id: jobId })
+  return { chat, result: result.turn_id, jobId }
+}

@@ -23,7 +23,7 @@ import type { ToolResult } from '../mcp/server/tool.ts'
 import { SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import { wireJobs } from '../testing/brand-agent/job-kit.ts'
-import { asked, asksOf, cp, liveTurn, maxTurns, results, stopped } from '../testing/brand-agent/stop-kit.ts'
+import { asked, asksOf, cp, jobResultTurn, liveTurn, maxTurns, results, stopped } from '../testing/brand-agent/stop-kit.ts'
 import { ASKER, world } from '../outbox/test-support.ts'
 import { questionWaits, waitingQuestionOf } from './agent.ts'
 import { questionOnDeferred } from './ask.ts'
@@ -316,7 +316,8 @@ describe("the person's answer", () => {
     const [chat, owner] = [`c-del-later-${laterTurns.findIndex(l => l.at === when)}`, 'm_dmember10']
     const { ids, resumed, by } = await deleteChosen(h, chat, owner, { job })
     const taking = await takes(h, chat, owner, resumed.turn_id)
-    if (taking !== null && h.turn(taking).start_json !== null) expect((JSON.parse(h.turn(taking).start_json!) as { expect: unknown }).expect).toMatchObject({ mainEntries: 2 })
+    // A message put back to wait for money has no start yet.
+    if (taking !== null && takes !== byWaiting) expect((JSON.parse(h.turn(taking).start_json!) as { expect: unknown }).expect).toMatchObject({ mainEntries: 2 })
     if (end === 'cancel') h.core.cancelJob(resumed.job_id!, by)
     else expect(h.core[end](taking!, by)).toEqual({ ok: true })
     // The call of the turn that took it up, in flight or yet to come.
@@ -351,6 +352,43 @@ describe("the person's answer", () => {
     expect(await answerQuestion(store, agentOf(h), { id: qid(asking), answer: { choice: 'Delete' }, viewer: { memberId: owner, role: 'member' }, at: at(h, owner) })).toMatchObject({ ok: { answer: 'Delete' } })
     await settle()
   }
+
+  it.each([
+    { at: "with the answer's turn live", when: 'live' }, { at: "with the answer's turn queued", when: 'queued' }, { at: "after a crash, the job's next step taking the call up", when: 'crashed' },
+  ])("Delete on a card that the turn of a long job's settled change showed, then Cancel $at: nothing is deleted", ({ when }) => inAgent(async h => {
+    await world(db)
+    h.core.setOnDeferred(questionOnDeferred)
+    const { chat, result, jobId } = await jobResultTurn(h)
+    const ids = [await upload(ASKER, `job-result-${when}.csv`, 'r,1\n')]
+    h.push(result, ev.started(), { type: 'deferred', toolUseId: 'tu_delete', toolName: LIBRARY_DELETE_TOOL, input: { file_ids: ids } }, ev.checkpoint(2, 'u2', 1), ev.success(), ev.released(cp(2)))
+    await h.tick(SEC)
+    if (when === 'queued') h.pool.placeAnswer = { refused: 'pool_full' }
+    await pressDelete(h, result, ASKER)
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    const resumed = h.turns().find(t => t.client_key === `resume_${qid(result)}`)!
+    expect(resumed).toMatchObject({ state: when === 'queued' ? 'queued' : 'live', job_id: null, asked_job_id: jobId })
+    let taking = resumed.turn_id
+    if (when === 'crashed') {
+      crash(h, taking)
+      await settle()
+      await h.tick(61_000)
+      taking = liveIn(h, chat)
+      expect(h.turn(taking)).toMatchObject({ source: 'job', job_id: jobId })
+      expect((JSON.parse(h.turn(taking).start_json!) as { expect: unknown }).expect).toMatchObject({ mainEntries: 2 })
+    }
+    h.core.cancelJob(jobId, { kind: 'person', memberId: ASKER })
+    await settle()
+    expect(h.turn(taking)).toMatchObject({ outcome: 'stopped', person_stop: 1 })
+    expect((await rerun(h, chat, ASKER, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    if (when !== 'queued') h.push(taking, ev.released(null, false))
+    await settle()
+    const next = ok(await h.submit(chat, `key-after-result-${when}`, { member: ASKER }))
+    await settle()
+    expect(h.turn(next.turnId).state).toBe('live')
+    expect((JSON.parse(h.turn(next.turnId).start_json!) as { expect: unknown }).expect).toBeNull()
+    expect((await rerun(h, chat, ASKER, ids)).structuredContent).toMatchObject({ error: 'stopped' })
+    expect(await live(ids)).toEqual(ids)
+  }))
 
   it('a Delete chosen after an earlier Stop of the task deletes: "Change something" on a card that Stop left open, then a delete card', () => inAgent(async h => {
     await world(db)
