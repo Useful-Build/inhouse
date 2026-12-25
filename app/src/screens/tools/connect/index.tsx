@@ -31,7 +31,7 @@ import { NoticeCard } from './NoticeCard'
 import { ToolReview } from './ReviewStep'
 import { reviewConfirm, withPicks, type Picks } from '../page/levels'
 import {
-  DEFAULT_KEY_PLACE, connectDefaults, countModes, defaultName, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
+  DEFAULT_KEY_PLACE, connectDefaults, countModes, defaultName, detailsOk, foundOf, foundSub, hostOf, idOfSlug, movedTo, parseAddress, sameAddress, signInChanges, settingsFor, shortAddress, signInHost,
   personalSlugOf, slugOfName, stepOfState, firstConnect, backToSignIn,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
@@ -43,11 +43,6 @@ import { lostOf } from '../page/states'
 
 /** What the page is waiting on, so each button can stand still while it does. */
 type Busy = 'detect' | 'prepare' | 'signin' | 'credential' | 'tools' | 'confirm' | 'load' | null
-
-/** Two addresses that are the same one, as a URL reads them. */
-const sameAddress = (a: string, b: string): boolean => {
-  try { return new URL(a).href === new URL(b).href } catch { return false }
-}
 
 /** Said while a confirm is on its way: it finishes, and answers a chat's card, even if the dialog is closed. */
 const CARRIES_ON = <p data-carries-on className="mt-1.5 text-sm text-pretty text-foreground-3">You can close this. Setting up carries on.</p>

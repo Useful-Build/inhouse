@@ -12,7 +12,7 @@ import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { catalogEntry } from '../../../../shared/catalog'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import type { ConnectProposal } from '../../../../shared/contract/questions'
-import { countModes, defaultTools, firstConnect, foundOf, hostOf, idOfSlug, settingsFor, signInHost, slugOfName, stepOfState } from './flow'
+import { countModes, defaultTools, firstConnect, foundOf, hostOf, idOfSlug, sameAddress, settingsFor, signInHost, slugOfName, stepOfState } from './flow'
 import type { ModeCounts } from './flow'
 
 /** Where a catalog connect stands after one step. */
@@ -27,10 +27,6 @@ export type CatalogStep =
 /** The host of the entry's own login page, as its catalog entry names it. */
 export const entryLoginHost = (e: CatalogEntry): string => hostOf(e.signIn.authorize)
 
-const sameHref = (a: string, b: string): boolean => {
-  try { return new URL(a).href === new URL(b).href } catch { return false }
-}
-
 /** The connection by id, or null when there is none. */
 async function readOrNull(connections: ConnectionsClient, id: string): Promise<ConnectionDetail | null> {
   try { return await connections.read(id) } catch (e) { if (e instanceof AgentError && e.code === NOT_FOUND) return null; throw e }
@@ -43,7 +39,7 @@ async function readOrNull(connections: ConnectionsClient, id: string): Promise<C
 export async function connectCatalog(connections: ConnectionsClient, e: CatalogEntry, o: { leave: boolean }): Promise<CatalogStep> {
   const id = idOfSlug(slugOfName(e.name))
   let c = await readOrNull(connections, id)
-  if (c !== null && (c.transport !== 'https' || c.destinations === null || !sameHref(c.destinations.mcp, e.endpoint))) return { stop: 'elsewhere', open: 'tool', connection: c }
+  if (c !== null && (c.transport !== 'https' || c.destinations === null || !sameAddress(c.destinations.mcp, e.endpoint))) return { stop: 'elsewhere', open: 'tool', connection: c }
   if (c === null) {
     if (!o.leave) return { stop: 'unfinished', open: 'connect', connection: null }
     const d = await connections.detect(e.endpoint)
