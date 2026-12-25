@@ -774,9 +774,9 @@ export type RunStatus = z.infer<typeof RunStatus>
 /**
  * `GET /files/` -> the chat's files (attachments under `inputs/`, saved outputs under `outputs/`), restore order first.
  * `GET /files/<path>` gives one file's bytes; `PUT /files/<path>` saves one (`content-type` as detected from its magic
- * bytes). `<path>` is the file's path with every segment `encodeURIComponent`-encoded.
+ * bytes). `<path>` is the file's path with every segment `encodeURIComponent`-encoded. `sha256`: ../files/probe.ts.
  */
-export const FileListing = z.strictObject({ files: z.array(z.strictObject({ path: FilePath, bytes: z.int().nonnegative() })).max(10_000) })
+export const FileListing = z.strictObject({ files: z.array(z.strictObject({ path: FilePath, bytes: z.int().nonnegative(), sha256: Sha256.optional() })).max(10_000) })
 export type FileListing = z.infer<typeof FileListing>
 
 /** `GET /health`. Memory comes from `/proc/meminfo` and `process.memoryUsage()`, not the cgroup files. */

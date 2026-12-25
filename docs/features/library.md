@@ -146,7 +146,9 @@ Chat files: caps and GIF
             answer), the Worker counts the bytes before any are written, and the rest are kept; a save that failed uses
             none of that room); a run's start brings the chat's files back into its work folder up to an automatic
             restore budget of 250 MB, counted per run (the rest are named as left out, with "over this run's automatic
-            restore budget, or the leak check couldn't read them"); a chat that holds no file (none saved, none still being
+            restore budget, or the leak check couldn't read them"); on a container that already holds them, an unchanged
+            PDF, Office file or video is kept without asking for it (the Worker's list names its hash, and the copy is
+            hashed and compared), while a text file or an image is asked for on every run, for the leak check; a chat that holds no file (none saved, none still being
             saved) skips that step's round trip to the Worker, and the work folder's `inputs/` and `outputs/` are still
             cleared of what an earlier run left; a GIF (`.gif`, checked by its structure to its
             trailer, also for a file over 1 MB as it streams: a `.gif` that is not a GIF, a GIF header with text after

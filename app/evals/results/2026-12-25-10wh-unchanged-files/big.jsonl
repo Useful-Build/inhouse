@@ -1,0 +1,3 @@
+{"mix":"pdf","files":1,"mib":10,"rtt":50,"kept":true,"before":{"requests":2,"listBytes":54,"down":0,"ms":{"median":166,"min":143,"max":252}},"after":{"requests":1,"listBytes":130,"down":0,"ms":{"median":115,"min":85,"max":160}}}
+{"mix":"pdf","files":1,"mib":50,"rtt":50,"kept":true,"before":{"requests":2,"listBytes":54,"down":0,"ms":{"median":372,"min":300,"max":709}},"after":{"requests":1,"listBytes":130,"down":0,"ms":{"median":243,"min":187,"max":315}}}
+{"mix":"pdf","files":4,"mib":50,"rtt":50,"kept":true,"before":{"requests":5,"listBytes":183,"down":0,"ms":{"median":1011,"min":727,"max":1311}},"after":{"requests":1,"listBytes":487,"down":0,"ms":{"median":743,"min":634,"max":876}}}
