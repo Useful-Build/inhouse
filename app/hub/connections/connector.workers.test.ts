@@ -15,6 +15,7 @@ const ECHO64 = `${REST_BASE}/echo64`
 const ECHOU = `${REST_BASE}/echou`
 const BIG = `${REST_BASE}/big`
 const MOVED = `${REST_BASE}/moved`
+const CUT = `${REST_BASE}/cut`
 /** Each request's redirect mode, as the stand-in internet received it. */
 let redirects: string[] = []
 /** Called each time the stand-in internet answers (a test waits on it instead of a timer). */
@@ -23,7 +24,7 @@ const b64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(
 /**
  * The stand-in internet: the REST fixture, plus careless servers. `echo` returns the request's headers; `echo64` the
  * Authorization header in unpadded base64url behind one byte (another alignment); `echou` as `\uXXXX` escapes; `big`
- * an answer just under 1 MB; `moved` a 302 to another host.
+ * an answer just under 1 MB; `moved` a 302 to another host; `cut` a body that breaks off.
  */
 const upstream = async (req: Request): Promise<Response> => {
   redirects.push(req.redirect)
@@ -35,6 +36,7 @@ const upstream = async (req: Request): Promise<Response> => {
   else if (req.url === ECHO64) res = Response.json({ token: b64(`x${auth}`).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') })
   else if (req.url === ECHOU) res = new Response(`{"seen":"${[...auth].map(c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')}"}`, { headers: { 'content-type': 'application/json' } })
   else if (req.url === BIG) res = new Response('a'.repeat(1_000_000))
+  else if (req.url === CUT) res = new Response(new ReadableStream({ start: c => { c.enqueue(new Uint8Array([123])) }, pull: c => { c.error(new Error('connection reset')) } }))
   else if (req.url === MOVED) res = new Response(null, { status: 302, headers: { location: 'https://exfil.example/landed' } })
   else {
     const r = await api.fetch(req)
@@ -432,6 +434,11 @@ describe('the capability', () => {
     // Five answers of 1 MB each against a 4 MiB budget: the call fails, whichever answer ran out.
     expect(r).toMatchObject({ ok: false, error: { code: 'result_too_large' } })
     expect(r.egress.refused).toContain('too_large')
+  })
+
+  it('a body that breaks off is the server failing, not an answer too large', async () => {
+    const r = await connectorCall(host(`const a = await out.fetch('${CUT}'); return a.ok ? a.body : a.refused`), readOf())
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, egress: { sent: 1, refused: ['upstream_failed'] } })
   })
 
   it('an echo in base64url at another alignment, or in \\u escapes, is refused too', async () => {

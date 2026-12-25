@@ -677,7 +677,7 @@ export type SlackBotAsks = {
   remove: { channelId: string; ts: string }
   /** Opens a form, within 3 seconds of the click `triggerId` came from. */
   form: { triggerId: string; view: Record<string, unknown> }
-  /** The messages of a thread before `beforeTs`, oldest first, the last 30 at most. */
+  /** The messages of a thread before `beforeTs`, oldest first, the last 30 read at most. */
   thread: { channelId: string; threadTs: string; beforeTs: string }
   sendFile: { channelId: string; threadTs: string; name: string; bytes: ArrayBuffer }
   readFile: { fileId: string; maxBytes: number }
@@ -704,7 +704,8 @@ export type SlackBotAnswers = {
   edit: Record<never, never>
   remove: Record<never, never>
   form: Record<never, never>
-  thread: { messages: { userId: string | null; text: string; ts: string }[] }
+  /** `cut`: the thread is too long to read to `beforeTs`, so the messages just before it are missing. */
+  thread: { messages: { userId: string | null; text: string; ts: string }[]; cut: boolean }
   sendFile: { fileId: string }
   readFile: { name: string; type: string; bytes: ArrayBuffer }
   linkStart: { url: string }

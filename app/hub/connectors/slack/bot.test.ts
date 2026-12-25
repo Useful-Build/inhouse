@@ -125,6 +125,14 @@ describe('messages', () => {
     const r = await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000120' })
     expect(r.ok && r.value.messages.map(m => m.text)).toEqual(Array.from({ length: 30 }, (_, i) => `m${i + 90}`))
   })
+  it('says it is cut when the thread is too long to read up to the message, after a bounded number of calls', async () => {
+    const w = world()
+    for (let i = 1; i <= 600; i++) w.slack.messages.push({ channel: 'C0TEST0001', ts: `1.${String(i).padStart(6, '0')}`, thread_ts: '1.000001', user: 'U0TESTBEN1', text: `m${i}` })
+    const r = await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000600' })
+    expect(r).toMatchObject({ ok: true, value: { cut: true } })
+    expect(w.slack.requests.filter(q => q.path === '/api/conversations.replies')).toHaveLength(10)
+    expect(await w.ask('thread', { channelId: 'C0TEST0001', threadTs: '1.000001', beforeTs: '1.000120' })).toMatchObject({ ok: true, value: { cut: false } })
+  })
   it('joins a public channel', async () => {
     const w = world()
     expect(await w.ask('join', { channelId: 'C0TEST0005' })).toMatchObject({ ok: true, value: { id: 'C0TEST0005', isMember: true } })

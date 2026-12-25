@@ -98,26 +98,22 @@ const realTimer = (ms: number, fn: () => void): (() => void) => {
 
 /**
  * A body read to at most `maxBytes`, each chunk also taken from the call's shared budget (`take`, false when spent): null
- * past either. Never throws.
+ * past either. A body that breaks off throws.
  */
 async function cappedText(res: Response, maxBytes: number, take: (n: number) => boolean): Promise<string | null> {
   if (!res.body) return ''
   const reader = res.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes || !take(value.byteLength)) {
-        await reader.cancel().catch(() => undefined)
-        return null
-      }
-      chunks.push(value)
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes || !take(value.byteLength)) {
+      await reader.cancel().catch(() => undefined)
+      return null
     }
-  } catch {
-    return null
+    chunks.push(value)
   }
   const all = new Uint8Array(total)
   let at = 0
@@ -198,13 +194,13 @@ class Gate {
         return this.#refuse('header')
       }
       this.sent++
-      let res: Response
+      let res: Response, body: string | null
       try {
         res = await this.#host.upstream(request)
+        body = await cappedText(res, CONNECTOR_LIMITS.maxResponseBytes, this.#take)
       } catch {
         return this.#refuse(controller.signal.aborted ? 'aborted' : 'upstream_failed')
       }
-      const body = await cappedText(res, CONNECTOR_LIMITS.maxResponseBytes, this.#take)
       if (body === null) return this.#refuse(controller.signal.aborted ? 'aborted' : 'too_large')
       const out: Record<string, string> = {}
       for (const name of RESPONSE_HEADERS) {
