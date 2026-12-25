@@ -1,6 +1,6 @@
-// M4-F's fixtures in the hub's test seam (app/hub/testing/index.ts): every fixture host reaches them, and nothing under the fixture folders imports an npm package (the hub's
-// CI job installs only app/hub/node_modules, and esbuild resolves a bare import from the importing file upward, so a
-// bare import there would break the test bundle; index.ts's rule).
+// The fixture servers in the hub's test seam (app/hub/testing/index.ts): every fixture host reaches them, and nothing under
+// the fixture folders imports an npm package (the hub's CI job installs only app/hub/node_modules, and esbuild resolves
+// a bare import from the importing file upward, so a bare import there would break the test bundle; index.ts's rule).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
