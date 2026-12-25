@@ -16,8 +16,8 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   [FAIL.sessionCrashed]: RUN_FAILED,
   [FAIL.protocol]: RUN_FAILED,
   [FAIL.store]: RUN_FAILED,
-  [FAIL.files]: "Your Inhouse agent couldn't save a file it made, so it stopped. Nothing was changed.",
-  [FAIL.timeout]: 'This answer took too long, so your Inhouse agent stopped it. Nothing was changed.',
+  [FAIL.files]: "Your Inhouse agent couldn't save a file it made, so it stopped.",
+  [FAIL.timeout]: 'This answer took too long, so your Inhouse agent stopped it.',
   [FAIL.sdkError]: RUN_FAILED,
   // U-20: the step limit is an admin's setting (`t:max_turns`).
   [FAIL.maxTurns]: 'This answer needed more steps than one answer may take, so it stopped. Ask again to carry on, or ask an admin to raise the limit.',

@@ -19,6 +19,7 @@ import { turnCalledWrite } from './invocations.ts'
 import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, SERVER_EFFECT_SEQ_FROM, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
+import type { StartWithoutToken } from './run-start.ts'
 import { AgentCoreStart } from './core-start.ts'
 import { ASK_READ_LABEL, GENERIC_LABEL } from '../../../shared/step-words.ts'
 import { cleanTitle } from '../../../shared/chat-title.ts'
@@ -26,12 +27,15 @@ import { setShortTitle } from '../../db/chats.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
+const GRACE_EVENTS: ReadonlySet<RunEvent['type']> = new Set(['checkpoint', 'mirror_error', 'released', 'file_refused', 'file_refused_more'])
+
 export class AgentCoreIngest extends AgentCoreStart {
   /** The live frames waiting on the stored lane (live-order.ts). */
   private readonly liveOrder = new LiveOrder()
 
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
   addPersonMessageHook(h: (chatId: string) => void): void { this.personMessageHooks.push(h) }
+  addSessionResetHook(h: (chatId: string) => void): void { this.sessionResetHooks.push(h) }
 
   // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
   // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never
@@ -223,8 +227,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (ev.type === 'finished' && ev.structuredOutput !== undefined) {
       this.sql.exec('UPDATE turns SET structured_output_json = ? WHERE turn_id = ? AND structured_output_json IS NULL', JSON.stringify(ev.structuredOutput), t.turn_id)
     }
-    // A fenced turn's grace keeps only what the session state needs (4.2.7).
-    if (t.fenced === 1 && ev.type !== 'checkpoint' && ev.type !== 'mirror_error' && ev.type !== 'released') return false
+    // A fenced turn's grace keeps only what the session state needs (4.2.7), and the files its runner then couldn't save
+    // (the fence closed their route), so the chat and the next turn are told of them.
+    if (t.fenced === 1 && !GRACE_EVENTS.has(ev.type)) return false
     switch (ev.type) {
       case 'started': progress(); return false
       case 'heartbeat': return false
@@ -388,6 +393,9 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.sql.exec('UPDATE turns SET saw_checkpoint = 1 WHERE turn_id = ?', t.turn_id)
     const fresh = this.turn(t.turn_id)!
     if (fresh.mirror_error === 1) return
+    // A run that ended during start-up saves the session it resumed from: only a message past that holds what this start said.
+    const from = fresh.start_json === null ? null : (JSON.parse(fresh.start_json) as Pick<StartWithoutToken, 'expect'>).expect
+    if (cp.lastUuid !== null && cp.mainEntries > (from?.mainEntries ?? 0) && cp.lastUuid !== from?.lastUuid) this.sql.exec('UPDATE turns SET held_prompt = 1 WHERE turn_id = ?', t.turn_id)
     // A wait given up before this turn was final (r1): the chat state is what the abandonment left; nothing parks again.
     if (fresh.abandoned !== null) return
     if (cp.mainEntries === 0) {

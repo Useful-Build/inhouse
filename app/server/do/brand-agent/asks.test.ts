@@ -445,7 +445,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('the texts port off: nothing is submitted, the report waits for M2-G', () => inAgent(async h => {
     const { turnId, id } = await claimed(h)
-    h.core.stop(turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     await asks(h).turnEnded(turnId)
     await asks(h).deliver(id)
@@ -455,7 +455,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('a deleted chat gets none: no turn goes in', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
-    h.core.stop(turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     await d1Chat(chat, ASKER, 1)
     const a = asks(h, { texts: TEXTS })
@@ -467,7 +467,7 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
 
   it('a refused submit (paused) is tried again later with the same key, and then goes in once', () => inAgent(async h => {
     const { turnId, chat, id } = await claimed(h)
-    h.core.stop(turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     const a = asks(h, { texts: TEXTS })
     await a.turnEnded(turnId)
@@ -496,7 +496,7 @@ describe('reports that must not be lost (M2-G)', () => {
     expect(asks(h).admit(t.turnId, TOOL, e.inputSha256!)).toMatchObject({ replay: false })
     const id = await action(h, t.turnId, t.chat)
     await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later', result_json = '{\"ref\":\"vip\"}' WHERE id = ?").bind(id).run()
-    h.core.stop(t.turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     return { ...t, id }
   }
@@ -571,7 +571,7 @@ describe('a resume turn cancelled before it started (M2-G)', () => {
     const t = await liveTurn(h)
     const id = await action(h, t.turnId, t.chat)
     await db.prepare("UPDATE outbox_actions SET state = 'sent', report = 'later' WHERE id = ?").bind(id).run()
-    h.core.stop(t.turnId, { kind: 'person', memberId: ASKER })
+    h.core.fence(h.turn(t.turnId), { outcome: 'failed', reason: 'session_crashed' })
     await settle()
     return { ...t, id }
   }

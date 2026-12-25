@@ -385,7 +385,7 @@ describe('the end of a turn (failure 6)', () => {
       const due: { id: string; kind: string; dueAtMs: number; payload?: unknown }[] = []
       const cancel = (id: string) => void due.splice(0, due.length, ...due.filter(t => t.id !== id))
       const scheduler = { schedule: (t: (typeof due)[0]) => { cancel(t.id); due.push(t) }, ensure: () => {}, cancel }
-      slackTurnFinal(sql, scheduler, { turn_id: turnId, chat_id: chatId, job_id: o.jobId ?? null, deferred_json: o.deferred ? '{}' : null }, Date.now())
+      slackTurnFinal(sql, scheduler, { turn_id: turnId, chat_id: chatId, job_id: o.jobId ?? null, deferred_json: o.deferred ? '{}' : null, source: 'person', outcome: o.outcome ?? 'done', started_at_ms: 1 }, Date.now())
       const [task] = due.splice(0)
       if (task === undefined) return []
       const after: Promise<unknown>[] = []
@@ -550,6 +550,19 @@ describe('the end of a turn (failure 6)', () => {
     expect(said(ts)).toEqual(['Go on?', expect.stringContaining('stopped')])
   })
 
+  it("a result's turn stopped before it ran says nothing there; one that ran does", async () => {
+    const { chatId } = await ask()
+    await ends(chatId, { texts: ['Restocked.'] })
+    expect(await runInDurableObject(brandAgent(env), (_i, s) => {
+      const due: unknown[] = []
+      const t = { turn_id: 't_x', chat_id: chatId, job_id: null, deferred_json: null, source: 'action', outcome: 'stopped' }
+      slackTurnFinal(s.storage.sql, { schedule: x => void due.push(x) }, { ...t, started_at_ms: null }, 1)
+      expect(due).toEqual([])
+      slackTurnFinal(s.storage.sql, { schedule: x => void due.push(x) }, { ...t, started_at_ms: 1 }, 1)
+      return due.length
+    })).toBe(1)
+  })
+
   it.each([['month_cap', MONTH_CAP_BODY], [null, JOB_STOPPED_BODY.budget]])('a job that ran out of budget (%s) names the limit that stopped it', async (cause, words) => {
     const { ts, chatId } = await ask()
     const jobId = `j_${chatId.slice(-20)}`
@@ -604,7 +617,7 @@ describe('the end of a turn (failure 6)', () => {
   it('a task that is not from Slack is left alone', async () => {
     expect(await runInDurableObject(brandAgent(env), (_i, s) => {
       const due: unknown[] = []
-      slackTurnFinal(s.storage.sql, { schedule: t => void due.push(t) }, { turn_id: 't_x', chat_id: 'c_plain', job_id: null, deferred_json: null }, 1)
+      slackTurnFinal(s.storage.sql, { schedule: t => void due.push(t) }, { turn_id: 't_x', chat_id: 'c_plain', job_id: null, deferred_json: null, source: 'person', outcome: 'done', started_at_ms: 1 }, 1)
       return due
     })).toEqual([])
   })

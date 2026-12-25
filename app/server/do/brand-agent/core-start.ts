@@ -16,7 +16,6 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
-import { notSavedLine, restartLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import { ownLines } from './start-notes.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
@@ -395,11 +394,9 @@ export class AgentCoreStart extends AgentCoreState {
       promptVersion = 2
       promptActions = false
     }
-    // Prompt v9: the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
-    // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
-    // attachment's name, which could pass for a line from Inhouse. Not on a resume turn: its prompt is empty (the runner
-    // resumes the deferred call on `""`), so nothing of the person's is there to end it, and the next turn names its files.
-    const { time, slack, notes, othersRead } = await ownLines(turnId, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => this.d.now())
+    // The turn's own lines, always at least the time line, so the prompt never ends with the person's text or an attachment's
+    // name, which could pass for a line from Inhouse. Not on a resume turn: the runner resumes the deferred call on `""`.
+    const own = await ownLines(t, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => lastRefused(this.sql, chatId, turnId), () => this.d.now())
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
     let actions = false
@@ -436,6 +433,11 @@ export class AgentCoreStart extends AgentCoreState {
         start_hold_micro = CASE WHEN start_hold_micro = 0 THEN ? ELSE start_hold_micro END WHERE turn_id = ?`,
       r.roomMicro + r.reservedMicro, this.d.now(), r.reservedMicro, r.reservedMicro, turnId)
 
+    // What a Stop called off, read last so it's told as it is now, and before the session: a parked turn's late release may
+    // still change that one. A turn stopped meanwhile tells nothing (asks.ts).
+    const owed = t.resume_json === null ? await this.owedLine(t, own.context(true)) : ''
+    t = this.current(turnId, gen, 'starting')
+    if (!t) return
     // The session (sync).
     const cs = this.chatState(t.chat_id)
     // A resume admitted during this start's awaits answers first (as `admit()` holds a send while a resume is queued or
@@ -458,13 +460,11 @@ export class AgentCoreStart extends AgentCoreState {
     }
     // The notes go with a session's first message, and again only once they changed: `held` is what it holds already.
     const held = expect === null ? null : cs!.notes_stamp
-    const notesDue = notes !== null && notes.stamp !== held ? notes : null
+    const notesDue = own.notesDue(held, owed)
     let context = ''
     if (t.resume_json === null) {
-      const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
       const restarted = expect === null && t.owner_id !== SYSTEM_MEMBER_ID && this.count('chat_id = ? AND turn_id != ? AND query_ran = 1', t.chat_id, t.turn_id) > 0
-      context = (notesDue === null ? '' : `${notesDue.text}\n`)
-        + turnContext([time ?? utcTimeLine(this.d.now()), slack, restarted ? restartLine(t.chat_id, othersRead) : null, notSavedLine(refused.files, refused.more)])
+      context = (notesDue === null ? '' : `${notesDue.text}\n`) + own.context(restarted) + owed
     }
     let start: StartWithoutToken
     try {
@@ -656,7 +656,7 @@ export class AgentCoreStart extends AgentCoreState {
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,
         watch_json = NULL, starting_deadline_ms = NULL, started_at_ms = NULL, last_push_ms = NULL, last_progress_ms = NULL,
-        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, cap_cut = 0, budget_wait_since_ms = NULL,
+        ending_since_ms = NULL, held_json = NULL, saw_checkpoint = 0, held_prompt = 0, cap_cut = 0, budget_wait_since_ms = NULL,
         requeues = requeues + ? WHERE turn_id = ?`, counts ? 1 : 0, t.turn_id)
     this.d.scheduler.cancel(`turn-watch:${t.turn_id}`)
     if (advanceNow) this.advance(t.run_id)

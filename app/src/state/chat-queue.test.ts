@@ -80,7 +80,7 @@ describe('a message sent while the one before it is still uploading a file', () 
     expectAnswered(l, 'Only the outlet')
   })
 
-  test.each([['the upload fails', 'offline', "Your Inhouse agent couldn't finish this answer. Nothing was changed."], ['the file is refused', 'invalid', 'stock.csv']] as const)('%s: the follow-up is still sent, followed and answered', async (_name, error, says) => {
+  test.each([['the upload fails', 'offline', "Your Inhouse agent couldn't finish this answer."], ['the file is refused', 'invalid', 'stock.csv']] as const)('%s: the follow-up is still sent, followed and answered', async (_name, error, says) => {
     const { l, sent, queue, fail } = await uploading()
     await queue('Only the outlet')
     fail(error)
@@ -161,7 +161,7 @@ describe('a queued message whose send has not answered', () => {
     queue()
     await settle()
     expect(l.ui().queued[cid]?.map(q => [q.text, q.paused])).toEqual([[NEXT, true]])
-    expect(texts(l).filter(t => t === "Your Inhouse agent couldn't finish this answer. Nothing was changed.")).toHaveLength(1)
+    expect(texts(l).filter(t => t === "Your Inhouse agent couldn't finish this answer.")).toHaveLength(1)
     l.ui().sendQueuedNow(l.ui().queued[cid]![0]!.id)
     await run(60_000)
     expect(waiting(l)).toEqual([])
