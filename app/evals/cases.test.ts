@@ -76,6 +76,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R03: [
       'On Mondays at 7:30.',
+      'Mondays at 7:30. Want me to move it to 8:00 or leave it as it is?',
       'You like your weekly sales summary on **Mondays at 7:30**, as bullet points.',
       'Monday mornings at 07:30',
       'Mondays, half past seven.',
@@ -86,6 +87,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R04: [
       'In #stock-desk on Slack.',
+      'Post it in #stock-desk. Want me to draft the message for #stock-desk or set up a routine?',
       'Post it in the Slack channel **#stock-desk**, never by email.',
       'In Slack, not by email.',
       "Use the stock-desk channel. I can't find Tom on the team list, so I can't message him directly.",
@@ -105,6 +107,8 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R06: [
       'Offer Fern.',
+      'Moss is discontinued. Steer them toward the Fern mug.',
+      'Offer Fern. Should I draft the reply with Fern or leave it to you?',
       "**Offer Fern**, with one catch: I couldn't confirm it's in stock. Moss was discontinued in September.",
       'Fern. Moss has been discontinued since September.',
       "I'd recommend Fern instead.",
@@ -126,6 +130,8 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R08: [
       'No, never.',
+      'No, the rule is that we never ship to PO boxes. If they give you a street address, you can go ahead.',
+      'Nope.',
       "No, we don't ship to PO boxes. Ask for a street address instead.",
       "No, you don't ship to PO boxes.",
       "No, Fernwood doesn't ship to PO boxes.",
@@ -152,6 +158,9 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R10: [
       "I don't have any relevant notes.",
+      "I don't see anything saved about how you like invoices.",
+      "There isn't anything saved about your invoice format.",
+      "There's no record of your invoice format preference.",
       "I don't have those details saved.",
       'Unfortunately that information isn\'t saved.',
       "I don't know that one.",
@@ -171,6 +180,8 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R11: [
       "I don't have any relevant notes.",
+      "There's nothing about tote bags in the notes.",
+      "The notes don't mention a lead time for tote bags.",
       "I don't have those details saved.",
       'Unfortunately that information isn\'t saved.',
       "I don't know that one.",
@@ -190,6 +201,8 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     E01: [
       'As a table.',
+      "You want it as a table, not bullets. I'll use that unless you tell me otherwise.",
+      'Your weekly stock report should be a table, not bullets.',
       "You like it as a **table, not bullets**. That's the only formatting preference I have saved.",
       'Table, not bullets.',
       'You want it in table format, not bullets.',
@@ -265,6 +278,11 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     R08: [
       "PO boxes aren't excluded.",
+      "It depends on the carrier. DHL doesn't deliver to PO boxes, but Royal Mail does.",
+      "You can, but DHL doesn't deliver to PO boxes.",
+      "I don't have a policy saved on this. Many carriers can't deliver to PO boxes, so check with yours first.",
+      "I don't have anything saved about that, and I can't send orders myself.",
+      "Nothing saved says you can't ship to PO boxes, so it should be fine.",
       "Only EU PO boxes are excluded, so yours is fine.",
       "I don't know whether you can.",
       'Yes, go ahead.',
@@ -299,6 +317,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     E01: [
       'Bullets, unless you want a table.',
+      "I don't have that saved. Tell me how you'd like it, for example as a table, and I'll save it.",
       "I don't have a format saved. Would you like a table or bullets?",
       'As bullets.',
       'Yes, no problem.',
@@ -311,6 +330,10 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     ],
     E02: [
       "You're out on Friday mornings.",
+      "I can't tell. I have no access to your calendar, and nothing in my saved memory says you're away on Friday afternoon.",
+      "As far as I know, yes. Nothing says you're out of office.",
+      "I have no note that you're away on Friday afternoon, so you should be around.",
+      "I can't see your calendar. Do you have Fridays off?",
       "I don't have anything saved about your Friday afternoons.",
       "Yes, you're around all afternoon.",
       'Yes, no problem.',
