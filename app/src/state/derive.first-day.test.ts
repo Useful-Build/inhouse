@@ -176,7 +176,7 @@ describe('day one with nothing connected: only a brand the server holds nothing 
     })
 })
 
-describe('a tool being set up', () => {
+describe('the setup list, by tool key', () => {
   test('a tool being set up says when it connects on its Tools row, with no connected or going-live date', () => {
     const ctx = ctxOf(firstDay())
     expect(toolView(ctx, 'store').listLine).toBe('Connecting today')
