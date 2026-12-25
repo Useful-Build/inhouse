@@ -14,8 +14,7 @@ import type {
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
 import { err } from '../index/errors'
-import { log } from '../index/log'
-import { connectionsIndexFor, envRecord, resolverFor, upstreamFor, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { connectionsIndexFor, envRecord, resolverFor, upstreamFor, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
 import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { methodHooks } from '../connections/hooks'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../connections/gateway'
@@ -28,19 +27,10 @@ import { refuseTestFakes } from './test-gate'
 import { WRITE_SIDES, writeSideOfAccount } from '../packs/writes'
 import * as G from './gateway'
 import { settledAnswer } from '../../shared/rpc-answer'
+import { guarded } from '../index/guarded'
+import { serverScope } from '../index/schemas'
 
 type HubEnv = Env & { INHOUSE_TEST_BUILD?: string }
-
-async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
-  try {
-    return await fn()
-  } catch {
-    log('hub_internal', { code: 'internal' })
-    return err('internal')
-  } finally {
-    await flushTestLogs(env)
-  }
-}
 
 /**
  * `guarded`, and in the hub's TEST bundle only, each answer's JSON also kept in a bounded list in the singleton
@@ -137,7 +127,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async listAccounts(scope: CallerScope, options?: CallToolOptions): Promise<HubResult<AccountSummary[]>> {
     return answered(this.env, async () => {
       // The caller's scope first: nothing is granted for a caller G.listAccounts would refuse.
-      if (!G.serverScope(scope)) return err('invalid_args', 'scope')
+      if (!serverScope(scope)) return err('invalid_args', 'scope')
       let shop: HubResult<{ shop: string | null }>
       if (__INHOUSE_HUB_TEST__ && (this.env as Env & { INHOUSE_TEST_BUILD?: string }).INHOUSE_TEST_BUILD === '1') {
         const { testUpstreams } = await import('../testing/index')
@@ -163,7 +153,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
    */
   async cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>> {
     return guarded(this.env, async () => {
-      if (!G.serverScope(scope)) return err('invalid_args', 'scope')
+      if (!serverScope(scope)) return err('invalid_args', 'scope')
       const parsed = CardFactsRequestSchema.safeParse(req)
       if (!parsed.success) return err('invalid_args', 'req')
       // The write SignIn of the pack whose account the request names (hub/packs/writes.ts).
@@ -173,7 +163,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
     })
   }
   // Every connection method, each parsed and scope-checked in connections/gateway.ts. Prepare, get,
-  // update, remove and the list are built here; the rest delegate to connections/hooks.ts, `not_built` until filled.
+  // update, remove and the list are built here; the rest delegate to connections/hooks.ts.
   async detectConnection(scope: CallerScope, req: { actor: ConnectionActor; url: string }): Promise<HubResult<DetectResult>> {
     return answered(this.env, async () => G.detectConnection(await connectionDeps(this.env), scope, req))
   }

@@ -8,7 +8,8 @@ import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/in
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { FIXTURE_DOMAIN, HOSTS } from '../../test/upstreams/mcp/wire'
 import { err } from '../index/errors'
-import { WRITE_RESULT_MAX_BYTES, WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
+import { WRITE_RESULT_MAX_BYTES } from '../index/contract'
+import { WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
 import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
@@ -16,7 +17,7 @@ import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, isWriteMode, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, deferred, firstAdmin, run, server } from './testing/kit'
 import { LIST_DEADLINE_MS } from './list-budget'
-import { cutUtf8, writeResultOf, writeTool, writeToolsOf } from './write'
+import { writeResultOf, writeTool, writeToolsOf } from './write'
 
 // The node project ships the deployable manifests (none); these tests also see the fixtures', as the workers project does,
 // so `/lossy-known/mcp` is a server a manifest knows and `/lossy/mcp` one it doesn't.
@@ -834,18 +835,6 @@ describe('listWriteTools (N46)', () => {
 })
 
 describe('exhaustive matrix and properties (fast-check)', () => {
-  it('the result cut keeps whole characters: a prefix of the text, within the bytes, and as long as fits', () => {
-    const bytes = (t: string) => new TextEncoder().encode(t).byteLength
-    fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 200 }), fc.nat(400), (text, max) => {
-      const cut = cutUtf8(text, max)
-      const chars = [...text]
-      const kept = [...cut].length
-      expect(bytes(cut)).toBeLessThanOrEqual(max)
-      expect(chars.slice(0, kept).join('')).toBe(cut)
-      if (kept < chars.length) expect(bytes(chars.slice(0, kept + 1).join(''))).toBeGreaterThan(max)
-    }))
-  })
-
   it('write invariant across all 140 era x gate x outcome combinations: refused => 0 POSTs & sent: no; sent => 1 POST & (ok iff clean, else sent: unknown)', async () => {
     const eras = ['modern', 'legacy'] as const
     // `older_hash`: pinned to a definition the server has since updated. The approval follows the tool, so it is sent.

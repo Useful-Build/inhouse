@@ -311,7 +311,7 @@ test('the test shop canary and module are the module\'s, the script\'s and the a
   const app = fileURLToPath(new URL('..', import.meta.url))
   expect(existsSync(join(app, SHOP_MODULE))).toBe(true)
   expect(readFileSync(join(app, 'vite.config.ts'), 'utf8')).toContain(`'./${SHOP_MODULE}'`)
-  expect(readFileSync(join(app, 'hub/index/contract.ts'), 'utf8')).toContain('export type CallToolOptions = { testShopHost?: string }')
+  expect(readFileSync(join(app, 'hub/index/contract.ts'), 'utf8')).toContain('testShopHost?: string')
 })
 test('the test and eval builds carry the override and the deployable Worker doesn\'t: the check passes (part 7)', () => {
   const r = run(SHOP_OK)

@@ -319,7 +319,7 @@ describe('the index under parallel prepares and removes', () => {
     },
   )
 
-  // Neon's re-check: with disconnects in the mix, prepare's stale branch (settleMovedRecord) runs under the same
+  // With disconnects in the mix, prepare's stale branch (settleMovedRecord) runs under the same
   // interleavings. Once settled: every live record marked listed is in the index, and nothing listed is a removed slug.
   test.prop([fc.scheduler(), fc.array(fc.tuple(fc.constantFrom('prepare', 'remove', 'disconnect'), fc.integer({ min: 0, max: 5 })), { minLength: 1, maxLength: 30 })], { numRuns: 150 })(
     'with disconnects: no live listed record missing from the index, no entry left for a removed slug',

@@ -5,11 +5,11 @@
 // answer is returned as plain data, released (`settledAnswer`), never passed on as is.
 import type { AccountStatus, CallerScope, HubResult } from '../../index/contract'
 import { err } from '../../index/errors'
-import { CallerScopeSchema } from '../../index/schemas'
 import type { PostNoticeRequest, SlackChannel } from './contract'
 import { findBrandSlack } from './connection'
 import { postToSlack, type SlackPostStub } from './post'
 import { settledAnswer } from '../../../shared/rpc-answer'
+import { serverScope } from '../../index/schemas'
 
 export type DeliveryStub = SlackPostStub & {
   slackChannelInfo(accountId: string, channelId: string): Promise<HubResult<SlackChannel>>
@@ -24,11 +24,6 @@ export type DeliveryDeps = {
 }
 
 const NOTICE_ID = /^n_[A-Za-z0-9_-]{22}$/
-
-export function serverScope(scope: unknown): boolean {
-  const parsed = CallerScopeSchema.safeParse(scope)
-  return parsed.success && parsed.data.kind === 'server'
-}
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 

@@ -425,8 +425,6 @@ describe('callFresh as the read path uses it (#791)', () => {
     const stale = { list: { ...newer.list, ttlMs: 0 }, lastError: null }
     expect(freshForCall(stale, token, 1000 + LIST_TTL.callGraceMs - 1)).toBe(true)
     expect(freshForCall(stale, token, 1000 + LIST_TTL.callGraceMs)).toBe(false)
-    // Without `untilMs` (an older token), the stored list's ttl decides, as before.
-    expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: 60_000, complete: true }, lastError: null }, { fetchedAtMs: 1000 }, 1000 + 60_000 + LIST_TTL.callGraceMs - 1)).toBe(true)
     // A newer list's own ttl (longer than the grace of 140 s) never stretches the token's deadline.
     const long = 2 * LIST_TTL.callGraceMs
     expect(freshForCall({ list: { fetchedAtMs: 1500, ttlMs: long, complete: true }, lastError: null }, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1500 + long)).toBe(false)

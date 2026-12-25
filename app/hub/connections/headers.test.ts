@@ -1,11 +1,11 @@
-// One key-header denylist (connections/headers.ts): prepare (index/schemas.ts) and the send (oauth/http.ts
+// One key-header denylist (index/schemas.ts): prepare (index/schemas.ts) and the send (oauth/http.ts
 // `validCredential`) refuse exactly the same names. Ways it could go wrong: a header prepare accepts that the send then
 // refuses (a connection that can never be called), or one the send would attach that prepare should have refused.
 import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { ConnectionKeyPlaceSchema } from '../index/schemas'
 import { validCredential } from '../oauth/http'
-import { forbiddenKeyHeader, NEVER_SENT_HEADERS, TRANSPORT_HEADERS } from './headers'
+import { forbiddenKeyHeader, NEVER_SENT_HEADERS, TRANSPORT_HEADERS } from '../index/schemas'
 
 const prepares = (header: string) => ConnectionKeyPlaceSchema.safeParse({ header, prefix: header.toLowerCase() === 'authorization' ? 'Bearer ' : '' }).success
 const sends = (header: string) => validCredential({ header, value: 'Bearer k' })

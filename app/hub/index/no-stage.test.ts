@@ -5,7 +5,7 @@
 // `callReadyTool` is what `ReadGateway.callTool` runs (index.ts); the write list below is a literal copy, never read
 // from the module under test.
 import { fc, test } from '@fast-check/vitest'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import type { CallerScope } from './contract'
 import { buildRegistry, callReadyTool, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
 import { connectors } from '../connectors/index'

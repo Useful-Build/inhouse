@@ -110,13 +110,8 @@ export type AccountSummary = { accountId: string; connector: string; configured:
  * and INHOUSE_TEST_BUILD=1) and only for a host its test seam registers (hub/testing/index.ts). Anything else is refused
  * (`invalid_args`), never read from SHOPIFY_SHOP instead.
  */
-export type CallToolOptions = { testShopHost?: string } & M4CallOptions
-
-/**
- * The connections' call options, kept apart so `CallToolOptions`'s first line stays as
- * scripts/check-product-build.test.mjs reads it.
- */
-export type M4CallOptions = {
+export type CallToolOptions = {
+  testShopHost?: string
   /**
    * A `code_run` call BrandAgent admitted (the main agent, this live turn, this input's hash), so
    * a write tool in the script records a proposal instead of throwing. Never set for a helper or a run with no `actions`
@@ -217,7 +212,7 @@ export interface ConnectGateway {
    */
   cardFacts(scope: CallerScope, req: CardFactsRequest): Promise<HubResult<CardFacts>>
 
-  // ---- Each lands as a hook that answers `not_built` until its owner fills it ----
+  // ---- Each is answered by a hook (connections/hooks.ts) ----
   // A `server` scope only, as every method here. `req.actor` is who acts, as the product checked them (an Admin: who
   // may call is the product's access matrix). A refusal from detect or the check is `connect_refused` with one of the fixed reasons after the message's `: `.
   // Nothing here returns a credential, a code, a verifier or an upstream body.

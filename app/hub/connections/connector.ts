@@ -9,8 +9,8 @@
 //   There is no gateway Worker as `globalOutbound`, so there is no `connect()` handler to forget: a raw
 //   socket never reaches hub code at all.
 // - The capability: `Outbound`, created per call and passed as an argument (never in `env`, so the id depends on the
-//   code, the connection and its generation alone). Its one method is `fetch(url, init)`; its fields are private, so RPC exposes nothing else. It is bound
-//   to one connector, one connection and generation, one tool and one mode, and holds the key: it checks the request
+//   code, the connection and its generation alone). Its one method is `fetch(url, init)`; its fields are private, so RPC exposes nothing else. It is for
+//   one connector, one connection's key and one mode, and holds the key: it checks the request
 //   (requestPlan), runs the DNS half of the address check, then the caller's synchronous last check (the record's
 //   fence, as call.ts's hops), then sends with the key attached, `redirect: 'manual'`, a deadline and a byte cap. It
 //   closes when the call settles: a request still waiting then never leaves.
@@ -274,10 +274,9 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
   const first = host.lastCheck()
   if (first) return fail(first, 'stopped')
 
-  const grant: ConnectorGrant = { accountId: host.accountId, generation: host.generation, tool: req.kind === 'read' || req.kind === 'write' ? req.tool : null, mode: req.kind === 'write' ? 'write' : 'read' }
+  const grant: ConnectorGrant = { mode: req.kind === 'write' ? 'write' : 'read' }
   const gate = req.kind === 'list' ? null : new Gate(host, grant, host.key!)
   const out = gate ? new Outbound(gate) : null
-  const log = (): EgressLog => (gate ? { sent: gate.sent, refused: [...gate.refused] } : none)
 
   const id = await connectorWorkerId(host.connector, host.accountId, host.generation)
   let cancel: () => void = () => {}
@@ -310,7 +309,7 @@ export async function connectorCall(host: ConnectorHost, req: ConnectorRequest):
     gate?.close()
   }
 
-  const egress = log()
+  const egress: EgressLog = gate ? { sent: gate.sent, refused: [...gate.refused] } : none
   if (gate?.stop) return fail(gate.stop, 'stopped', egress)
   const stop = host.lastCheck()
   if (stop) return fail(stop, 'stopped', egress)

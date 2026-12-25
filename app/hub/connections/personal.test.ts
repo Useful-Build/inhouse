@@ -134,7 +134,7 @@ describe('a personal connection is its owner\'s alone, by the hub\'s own record'
       expect(await core.connectionCall(MINE, { ...write, ...(as ? { as } : {}) })).toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })
     }
     expect(reached()).toBe(0)
-    expect(await core.connectionCall(MINE, { kind: 'read', tool: 'notes_search', args: { query: 'fern' }, as: ownerId, refreshed: { fetchedAtMs: r.list!.fetchedAtMs } })).toMatchObject({ ok: true })
+    expect(await core.connectionCall(MINE, { kind: 'read', tool: 'notes_search', args: { query: 'fern' }, as: ownerId, refreshed: { fetchedAtMs: r.list!.fetchedAtMs, untilMs: Infinity } })).toMatchObject({ ok: true })
     expect(toolCalls()).toBe(1)
   })
 

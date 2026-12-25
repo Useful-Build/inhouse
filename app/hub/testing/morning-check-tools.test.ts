@@ -100,7 +100,7 @@ describe("the hub's MCP client lists and calls each fake with the case's key (fa
         const down = (name: string) => s.fault !== undefined && (s.fault.tools === 'all' || s.fault.tools.includes(name))
         for (const t of served.filter(t => t.mode === 'read')) {
           const args = READ_ARGS[t.def.name] ?? (t.def.name === 'get_ticket' ? { ticket_id: data.tickets![0]!.id } : t.def.name === 'get-return-tool' ? { return_id: data.returns![0]!.id } : {})
-          expect(await sdkCallTool(deps, target(s.tool, toolKeyOf(c.id, s.tool)), { tool: t.def, args, mode: 'read' }), t.def.name).toMatchObject({ kind: down(t.def.name) ? 'error' : 'ok' })
+          expect(await sdkCallTool(deps, target(s.tool, toolKeyOf(c.id, s.tool)), { tool: { name: t.def.name, inputSchema: { type: 'object' } }, args, mode: 'read' }), t.def.name).toMatchObject({ kind: down(t.def.name) ? 'error' : 'ok' })
         }
       })
     }

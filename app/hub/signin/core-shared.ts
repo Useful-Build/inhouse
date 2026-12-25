@@ -150,8 +150,3 @@ export const refreshDueAt = (r: SignInRecord): number | null =>
 
 export const backoffFor = (failures: number): number => BACKOFF_MS[Math.min(Math.max(failures, 1), BACKOFF_MS.length) - 1]!
 
-export async function sha256Hex(text: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
-}
-

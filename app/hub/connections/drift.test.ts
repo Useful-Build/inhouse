@@ -278,9 +278,9 @@ describe('freshness (N43)', () => {
     const fetched = record().list!.fetchedAtMs
     later(LIST_TTL.callFloorMs)
     // A token naming a list newer than the stored one: refused.
-    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched + 1 } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched + 1, untilMs: fetched + LIST_TTL.callGraceMs } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
     later(LIST_TTL.callGraceMs)
-    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched, untilMs: fetched + LIST_TTL.callGraceMs } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
     expect(count(url, 'tools/call')).toBe(0)
   })
 

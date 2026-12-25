@@ -11,7 +11,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
 import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
-  baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
+  baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaRefusal, TOOL_BOUNDS, toolRefusal, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -37,6 +37,9 @@ const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'of
   if (!c.ok) throw new Error(c.detail)
   return c.record
 }
+
+const schemaWithinBounds = (schema: unknown): boolean => schemaRefusal(schema) === null
+const toolWithinBounds = (t: Parameters<typeof toolRefusal>[0]): boolean => toolRefusal(t) === null
 
 describe('admission bounds (N43): each at its limit passes, one past it is rejected', () => {
   it.each([

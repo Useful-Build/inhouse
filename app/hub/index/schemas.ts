@@ -5,7 +5,7 @@ import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
-import { CONNECTION_CAPS } from './contract.ts'
+import { CARD_FACTS_CAPS, CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -27,6 +27,12 @@ export const CallerScopeSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
+
+/** Whether `scope` parses as the product server's own: what a server-only gateway method asks first. */
+export function serverScope(scope: unknown): boolean {
+  const parsed = CallerScopeSchema.safeParse(scope)
+  return parsed.success && parsed.data.kind === 'server'
+}
 
 export const HubErrorCodeSchema = z.enum([
   'invalid_args',
@@ -138,7 +144,7 @@ export const ListToolsOptionsSchema = z.strictObject({ name: ToolNameSchema.opti
 
 // A script's proposals, in their own field of a call's answer (contract.ts CallToolValue).
 export const ScriptProposalSchema = z.strictObject({ tool: ToolNameSchema, args: z.unknown() })
-export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(50).optional() })
+export const CallToolValueSchema = z.strictObject({ data: z.unknown(), proposals: z.array(ScriptProposalSchema).max(SCRIPT_PROPOSALS_MAX.proposals).optional() })
 
 // The write entrypoint's request and result (contract.ts WriteRequest, WriteResult).
 // Built from WRITE_OPERATIONS' one source, shared/packs/installed.ts (this file still imports
@@ -178,8 +184,6 @@ export const WriteRequestSchema = z.strictObject({
   if (pinned !== (PINNED_OPERATIONS as readonly string[]).includes(r.operation)) ctx.addIssue({ code: 'custom', path: ['expect', 'generation'], message: 'Pins only on an operation that reads them' })
 })
 
-/** A connected write's result text, at most this many UTF-8 bytes (contract.ts `WriteResult`, written out here). */
-export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
@@ -189,7 +193,7 @@ export const WriteResultSchema = z.discriminatedUnion('ok', [
 ])
 
 // `ConnectGateway.cardFacts` (contract.ts CardFactsRequest, CardFacts). The ids are the
-// write operations' own id shapes; the answer's strings are capped (CARD_FACTS_CAPS, written out here).
+// write operations' own id shapes; the answer's strings are capped (CARD_FACTS_CAPS).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
 /** A variant, or a product as a whole. */
 const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
@@ -216,23 +220,23 @@ const capped = (bytes: number) => z.string().max(bytes)
 export const CardFactsSchema = z.strictObject({
   orders: z.array(z.discriminatedUnion('found', [
     z.strictObject({
-      id: z.string().regex(ORDER_GID), found: z.literal(true), name: capped(40), customer: capped(120).nullable(),
+      id: z.string().regex(ORDER_GID), found: z.literal(true), name: capped(CARD_FACTS_CAPS.orderName), customer: capped(CARD_FACTS_CAPS.customer).nullable(),
       total: z.strictObject({ amount: z.string().regex(/^-?\d{1,15}(?:\.\d{1,6})?$/), currencyCode: z.string().regex(/^[A-Z]{3}$/) }).nullable(),
     }),
     z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false) }),
   ])).max(100).nullable(),
   variants: z.array(z.discriminatedUnion('found', [
-    z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable() }),
+    z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable() }),
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
   ])).max(20).nullable(),
   refund: z.strictObject({
     problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
     suggestedMinor: z.int().min(0).nullable(),
     lines: z.array(z.discriminatedUnion('found', [
-      z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(120), variant: capped(40), sku: capped(64).nullable(), left: z.int().min(0) }),
+      z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable(), left: z.int().min(0) }),
       z.strictObject({ id: z.string().regex(LINE_GID), found: z.literal(false) }),
     ])).max(50),
-    payments: z.array(z.strictObject({ name: capped(60), minor: z.int().min(1).max(REFUND_MINOR_MAX), manual: z.boolean() })).max(10),
+    payments: z.array(z.strictObject({ name: capped(CARD_FACTS_CAPS.payment), minor: z.int().min(1).max(REFUND_MINOR_MAX), manual: z.boolean() })).max(10),
   }).optional(),
 })
 
@@ -302,7 +306,7 @@ export const DetectResultSchema = z.strictObject({
 export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: mcpAddress })
 
 // ---- The one list of headers a key may never take and a request to a connection may never carry. Here, beside the key place's schema, because this file may import only zod (the product reads it too);
-// connections/headers.ts re-exports it for oauth/http.ts `validCredential` and the senders (connections/send.ts). ----
+// oauth/http.ts `validCredential` and the senders (connections/send.ts) import it from here. ----
 
 /** Set by the transport itself: a key in one would break or forge the request's framing or the MCP headers. */
 export const TRANSPORT_HEADERS: readonly string[] = ['accept', 'connection', 'content-length', 'content-type', 'expect', 'host', 'keep-alive', 'last-event-id', 'te', 'transfer-encoding', 'upgrade']
@@ -330,7 +334,7 @@ export function firstNeverSent(headers: Headers): string | null {
 }
 
 /**
- * A key's header: a header token, never one on the shared denylist (connections/headers.ts: the transport's own
+ * A key's header: a header token, never one on the shared denylist (above: the transport's own
  * headers, any `Mcp-*`, cookies, proxy and forwarding headers); `Authorization` only with a scheme prefix. The
  * prefix has no CR, LF or other control character.
  */
