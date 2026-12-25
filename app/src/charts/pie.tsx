@@ -67,8 +67,9 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
 }) {
   const tipId = useId()
   const [active, setActive] = useState<string | null>(null)
-  // The slices that have a value, added up; null when none does.
-  const total = shown.reduce<number | null>((t, s) => (s.values[0] === null ? t : (t ?? 0) + s.values[0]), null)
+  // The shown slices added up; null when one has no value, since the whole (and each share of it) is then unknown.
+  const total = shown.reduce<number | null>((t, s) => (t === null || s.values[0] === null ? null : t + s.values[0]), 0)
+  const noValues = shown.every(s => s.values[0] === null)
   const totalText = total === null ? 'No data' : model.format(total)
   const valueText = (s: ChartSeries) => (s.values[0] === null ? 'No data' : model.format(s.values[0]))
   const share = (s: ChartSeries) => shareText(s.values[0], total)
@@ -87,7 +88,7 @@ export function Pie({ model, shown, hidden, onToggle, width, height, still }: {
 
   return (
     <div className="flex h-full items-center gap-6">
-      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, ${total === null ? 'no data' : `total ${totalText}`}`} aria-describedby={tip ? tipId : undefined}>
+      <svg width={size} height={size} className="block shrink-0 overflow-visible" role="group" aria-label={`Pie chart of ${model.x.values[0]}, ${noValues ? 'no data' : `total ${totalText}`}`} aria-describedby={tip ? tipId : undefined}>
         <g transform={`translate(${c},${c})`}>
           {arcs.map((a, i) => (
             <Slice

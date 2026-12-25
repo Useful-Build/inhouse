@@ -267,6 +267,13 @@ describe('readChartBlock: CSV', () => {
     expect(ok(`type: pie\nlabel,value\n${gaps}\n`).rows.at(-1)).toEqual({ x: 'Other', values: [null] })
   })
 
+  it('leaves Other blank when a folded slice is blank, rather than summing the rest', () => {
+    const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((l, i) => `${l},${i === 9 ? '' : 10 - i}`).join('\n')
+    expect(ok(`type: pie\nlabel,value\n${rows}\n`).rows.at(-1)).toEqual({ x: 'Other', values: [null] })
+    const written = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((l, i) => `${l},${8 - i}`).join('\n')
+    expect(ok(`type: pie\nlabel,value\nOther,\n${written}\n`).rows.at(-1)).toEqual({ x: 'Other', values: [null] })
+  })
+
   it('folds a written Other slice into the one Other', () => {
     const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((l, i) => `${l},${8 - i}`).join('\n')
     const block = ok(`type: pie\nlabel,value\nOther,100\n${rows}\n`)
