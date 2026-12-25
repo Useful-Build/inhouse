@@ -248,8 +248,9 @@ describe('tidySvg: the figure styles only itself', () => {
   })
 
   it('refuses CSS that would not stay held to the figure once written back', () => {
-    // Every rule the browser parses is written back scoped; a rule that comes back out of scope refuses the figure.
-    expect(scopeCss('.a { fill: none }', ID)).toBe(`:is(#${ID} *):is(.ih-fig-a){fill:none}\n#${ID}:is(.ih-fig-a){fill:none}`)
+    // A reference that closes its own rule and opens another: the second one is read back outside the figure.
+    const escape = () => '#x)} .app{fill:red'
+    expect(() => scopeCss('.a { fill: url(#x) }', ID, escape)).toThrow(DiagramError)
   })
 })
 

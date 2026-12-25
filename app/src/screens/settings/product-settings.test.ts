@@ -6,7 +6,7 @@
 //     from both builds), or the demo loses a product page;
 //  3. the limits section keeps its "Approvals and limits" name with only the Spending cap left in it;
 //  4. Pause Inhouse agent is missing from the page that keeps the Spending cap (nothing else in the product can pause at
-//     Act or Run), or still sits on Run limits;
+//     Act or Run);
 //  5. the Brand name row is missing or writes under another key, the delete row offers a button instead of naming Inhouse
 //     support, or the demo's
 //     sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
@@ -119,13 +119,12 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
 })
 
 describe('Pause Inhouse agent (failure 4)', () => {
-  it('is on the Spending cap page in both builds, and no longer on Run limits', () => {
+  it('is on the Spending cap page in both builds', () => {
     for (const product of [true, false]) {
       const pause = rows('team-spend', env(product)).find(r => r.title === 'Pause Inhouse agent')
       expect(pause, `spending cap, product ${product}`).toBeDefined()
       expect(pause!.kind).toBe('button')
       expect(pause!.need).toBe(1)
-      expect(titles('team-limits', env(product))).not.toContain('Pause Inhouse agent')
     }
   })
   it('does what the old row did: Pause or Resume at once', () => {

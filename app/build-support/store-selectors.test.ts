@@ -7,6 +7,8 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
+// No selector, or one that hands back the whole store (`useUi(s => s)`).
+const WHOLE = /\buseUi\(\s*(?:\)|\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*\))/
 const WHOLE_PROBE: [string, boolean][] = [['useUi()', true], ['useUi(s => s)', true], ['useUi((s) => s)', true], ['useUi(s => s.phone)', false], ['useUi(openRun)', false]]
 const APP = fileURLToPath(new URL('..', import.meta.url))
 function files(dir: string): string[] {
@@ -17,9 +19,7 @@ function files(dir: string): string[] {
 }
 
 it('no component reads the whole store (useUi() with no selector, or useUi(s => s))', () => {
-  expect(WHOLE_PROBE.every(([t, hit]) => /\buseUi\(\s*(?:\)|\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*\))/.test(t) === hit)).toBe(true)
-  // No selector, or one that hands back the whole store (`useUi(s => s)`).
-  const WHOLE = /\buseUi\(\s*(?:\)|\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*\))/
+  expect(WHOLE_PROBE.every(([t, hit]) => WHOLE.test(t) === hit)).toBe(true)
   const hits = files(join(APP, 'src')).filter(f => WHOLE.test(readFileSync(f, 'utf8'))).map(f => relative(APP, f))
   expect(hits).toEqual([])
 })
