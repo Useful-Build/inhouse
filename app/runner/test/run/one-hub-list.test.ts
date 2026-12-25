@@ -18,9 +18,10 @@ import { createScriptedModel } from '../../../test/scripted-model/index.ts'
 import { countGuard } from '../../../shared/testing/count-guard.ts'
 import { RunLists } from '../../src/server/kept-tools.ts'
 import { runSession, type QueryFn } from '../../src/session/core.ts'
-import { config, waitForTicks } from './support/session-harness.ts'
+import { config } from './support/session-harness.ts'
 import { fakeEgress, PROXY_URL } from './support/fake-egress.ts'
 import { testQueryGuards } from './support/test-seams.ts'
+import { waitFor } from './support/root-client.ts'
 
 // The egress's `/hub/` handler, loaded when the test runs: the runner's typecheck project holds none of the server (its
 // Worker types), so the two names used here are typed below, by what this test hands them.
@@ -140,7 +141,7 @@ describe('a fresh keepable turn reads the hub\'s list once', () => {
     // A failed check must still end the session, or the spawned CLI stays up until the test times out.
     try {
       deliver({ type: 'run', config: config({ prompt: 'one', actions: true, maxTurns: 4 }), keep: true })
-      await waitForTicks(() => sent.some((m) => m.type === 'idle') || sent.some((m) => m.type === 'event' && m.event?.type === 'failed'))
+      await waitFor(() => sent.some((m) => m.type === 'idle') || sent.some((m) => m.type === 'event' && m.event?.type === 'failed'))
       expect(sent.find((m) => m.type === 'idle')?.tools?.apps).toEqual(['orders_search'])
       expect(s.hubLists, countGuard(PATH, 'hub lists by the CLI\'s connect and its tools/list', FILE)).toHaveLength(1)
 

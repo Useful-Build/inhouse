@@ -1,7 +1,6 @@
 // The delta check on the runner's side (the Worker's side, and the property that it is the full check, run on the real
 // store route in app/server/egress/store-delta.test.ts). Ways it can fail, written first:
 // - the session runs the delta check though the root's switch is off, or though the start didn't say `storeDelta`;
-// - a v9 start carrying `storeDelta` is taken (a v9 Worker's store doesn't answer a delta load);
 // - the checkpoint reloads the whole transcript, or reads from another part than the start's load ended at;
 // - a run with a part that sorts before the load's last one (made before that load) gets the delta check;
 // - a run whose clock is behind the last writer's (or reads its millisecond) makes parts that sort before the stored
@@ -9,31 +8,20 @@
 import type { SessionKey } from '@anthropic-ai/claude-agent-sdk'
 import { fc, it } from '@fast-check/vitest'
 import { afterAll, beforeAll, describe, expect } from 'vitest'
-import { PROTOCOL_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { type RunEvent } from '../../../shared/protocol/index.ts'
 import { createStoreAdapter, partId } from '../../src/store/adapter.ts'
 import { PROXY_URL, fakeEgress } from '../run/support/fake-egress.ts'
-import { openRun, postRun, runStart, startTestRoot, type TestRoot } from '../run/support/root-client.ts'
+import { postRun, runStart, startTestRoot, type TestRoot } from '../run/support/root-client.ts'
 import { spawnFixture } from '../run/support/test-seams.ts'
+import { seeded } from './seeded.ts'
 
 const key: SessionKey = { projectKey: '-work-chat-1', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }
 const T0 = 1_700_000_000_000
 
-/** A store holding `n` earlier parts of the main transcript, one entry each, and the load bodies the adapter sends. */
-function seeded(n: number) {
-  const egress = fakeEgress()
-  egress.parts.set(JSON.stringify([key.projectKey, key.sessionId, null]), new Map(Array.from({ length: n }, (_, i) => [partId(T0 + i, 1), [{ type: 'user', uuid: `h${i}` }]])))
-  const loads: unknown[] = []
-  const real = egress.fetch
-  egress.fetch = (url, init) => {
-    if (url.endsWith('/store/load')) loads.push(JSON.parse(String(init.body)))
-    return real(url, init)
-  }
-  return { egress, loads, expect: { mainEntries: n, lastUuid: `h${n - 1}`, lastUuidIndex: n - 1 } }
-}
 
 describe('the adapter', () => {
   it('checks only the parts after the start load, and reports the whole transcript', async () => {
-    const s = seeded(30)
+    const s = seeded(key, T0, 30)
     let t = 0
     const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 + 1000 + t++, expect: s.expect, delta: true })
     expect(await a.store.load(key)).toHaveLength(30)
@@ -44,7 +32,7 @@ describe('the adapter', () => {
   })
 
   it('a run whose parts sort before the load\'s last one gets the full check (delta from no part)', async () => {
-    const s = seeded(5)
+    const s = seeded(key, T0, 5)
     let t = 0
     const logs: Record<string, unknown>[] = []
     const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 - 1000 + t++, delta: true, log: (e) => logs.push(e) })
@@ -59,7 +47,7 @@ describe('the adapter', () => {
   })
 
   it('a run whose clock is behind the last writer\'s still writes after the load\'s last part, and gets the delta check', async () => {
-    const s = seeded(5)
+    const s = seeded(key, T0, 5)
     let t = 0
     const logs: Record<string, unknown>[] = []
     const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 - 1000 + t++, expect: s.expect, delta: true, log: (e) => logs.push(e) })
@@ -73,7 +61,7 @@ describe('the adapter', () => {
   })
 
   it('a run whose clock reads the last part\'s millisecond never overwrites it', async () => {
-    const s = seeded(5)
+    const s = seeded(key, T0, 5)
     // The same millisecond and the same counter as the stored last part: without the floor, the same id.
     const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 + 4, expect: s.expect, delta: true })
     await a.store.load(key)
@@ -111,7 +99,7 @@ describe('the adapter', () => {
   })
 
   it('a part landed at or before the load\'s last one since the load (a late append from an earlier attempt): the full check, and the log says so', async () => {
-    const s = seeded(4)
+    const s = seeded(key, T0, 4)
     let t = 0
     const logs: Record<string, unknown>[] = []
     const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 + 1000 + t++, expect: s.expect, delta: true, log: (e) => logs.push(e) })
@@ -125,7 +113,7 @@ describe('the adapter', () => {
   })
 
   it('without delta, every load is the plain one', async () => {
-    const s = seeded(3)
+    const s = seeded(key, T0, 3)
     const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 + 1000, expect: s.expect })
     await a.store.load(key)
     await a.store.append(key, [{ type: 'assistant', uuid: 'a1' }])
@@ -156,12 +144,5 @@ describe('the root and the switch', () => {
     expect(sessionConfig(await postRun(on, runStart({ prompt: 'dump', storeDelta: true })))).toHaveProperty('storeDelta', true)
     expect(sessionConfig(await postRun(on, runStart({ prompt: 'dump' })))).not.toHaveProperty('storeDelta')
     expect(sessionConfig(await postRun(off, runStart({ prompt: 'dump', storeDelta: true })))).not.toHaveProperty('storeDelta')
-  })
-
-  it('a v9 start that carries storeDelta is refused', async () => {
-    expect(PROTOCOL_VERSION).toBeGreaterThan(9)
-    // v9 is no longer spoken (426); the field's own refusal below SPEED_VERSION: test/run/start-version.test.ts.
-    const refused = openRun(on, runStart({ prompt: 'dump', storeDelta: true }), 9)
-    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 426'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
   })
 })

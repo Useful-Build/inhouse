@@ -20,9 +20,10 @@ import { describe, expect, it } from 'vitest'
 import type { QueryFn } from '../../src/session/core.ts'
 import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
 import type { StartupFn } from '../../src/session/spare.ts'
-import { assistant, config, connectedMcp, harness, result, types, waitForTicks } from './support/session-harness.ts'
+import { assistant, config, connectedMcp, harness, result, types } from './support/session-harness.ts'
 import { fakeEgress } from './support/fake-egress.ts'
 import { testQueryGuards } from './support/test-seams.ts'
+import { waitFor } from './support/root-client.ts'
 
 const said = (m: SDKUserMessage) => {
   const c = m.message.content
@@ -97,7 +98,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun()
     const h = harness(fresh.query, testQueryGuards, { startup: s.startup })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     expect(s.calls[0]!.resume).toBeUndefined()
     expect(s.calls[0]!.sessionId).toBe(launch.sessionId)
     expect(s.calls[0]!.maxBudgetUsd).toBe(2)
@@ -120,7 +121,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { launch } = firstRun()
     const h = harness(fresh.query, testQueryGuards, { startup: s.startup })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     h.deliver({ type: 'run', config: firstRun({ model: 'claude-other' }).run, previews: false, t0: 0 })
     await h.done
     expect(terminals(h)).toEqual([expect.objectContaining({ type: 'failed', reason: 'protocol' })])
@@ -155,7 +156,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun({ actions: true })
     const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
     await h.done
     const servers = Object.keys(s.calls[0]!.mcpServers ?? {})
@@ -197,7 +198,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun({ actions: true, prompt: 'hello' })
     const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     h.deliver({ type: 'run', config: run, previews: false, t0: 0, toolLists })
     await h.done
     expect(trace).toEqual(again.map((n) => `reconnect ${n}`))
@@ -229,7 +230,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun({ actions: true })
     const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
     await h.done
     expect(s.texts).toEqual([])
@@ -246,7 +247,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const s = fakeStartup()
     const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
     h.deliver({ type: 'spare', launch: firstRun().launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     h.deliver(m)
     await h.done
     expect(h.events()).toEqual([])
@@ -268,7 +269,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun()
     const h = harness(fresh.query, testQueryGuards, { startup: s.startup })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     // The run is read at once (the session is no longer waiting): the failure is the run's to handle.
     h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
     s.failLater(new Error('the CLI did not start'))
@@ -283,10 +284,10 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun({ keepSession: true })
     const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
     h.deliver({ type: 'spare', launch, keep: true })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     expect(s.calls[0]!.maxBudgetUsd).toBe(2 * KEEP_BUDGET_TURNS)
     h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
-    await waitForTicks(() => h.sent.some((m) => m.type === 'idle'))
+    await waitFor(() => h.sent.some((m) => m.type === 'idle'))
     expect(types(terminals(h))).toEqual(['finished'])
     h.close()
     await h.done
@@ -297,9 +298,9 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const { run, launch } = firstRun({ prompt: 'hold' })
     const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
     h.deliver({ type: 'spare', launch })
-    await waitForTicks(() => s.calls.length === 1)
+    await waitFor(() => s.calls.length === 1)
     h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
-    await waitForTicks(() => s.texts.length === 1)
+    await waitFor(() => s.texts.length === 1)
     h.deliver({ type: 'interrupt' })
     await h.done
     expect(terminals(h)).toHaveLength(1)
@@ -320,7 +321,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
       const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
       const { run, launch } = resumed(h)
       h.deliver({ type: 'spare', launch, expect: EXPECT })
-      await waitForTicks(() => s.calls.length === 1)
+      await waitFor(() => s.calls.length === 1)
       expect(s.calls[0]!.resume).toBe(run.sessionId)
       expect(h.sent.map((m) => m.type)).toEqual(['ready'])
       h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
@@ -334,7 +335,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
       const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
       const { run, launch } = resumed(h)
       h.deliver({ type: 'spare', launch, expect: EXPECT })
-      await waitForTicks(() => s.calls.length === 1)
+      await waitFor(() => s.calls.length === 1)
       h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
       h.deliver({ type: 'stop', endWithinMs: 5_000 })
       await h.done

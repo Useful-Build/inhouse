@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { afterAll, expect } from 'vitest'
+import { afterAll } from 'vitest'
 import type { Preview } from '../../../src/files/convert.ts'
 import type { LineResult } from '../../../src/protocol/ndjson.ts'
 import { runSession, type QueryFn } from '../../../src/session/core.ts'
@@ -59,12 +59,6 @@ export const config = (over = {}) => {
   return c
 }
 
-/** Polls a condition on the event loop (no fixed sleep): resolves once it holds, fails after 10 s. */
-export async function waitForTicks(cond: () => boolean) {
-  const deadline = Date.now() + 10_000
-  while (!cond() && Date.now() < deadline) await new Promise((r) => setImmediate(r))
-  expect(cond()).toBe(true)
-}
 
 /**
  * The SDK's MCP control calls for a query whose servers (if any) are all connected. With `egress`, as the CLI holds

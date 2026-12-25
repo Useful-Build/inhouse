@@ -106,14 +106,10 @@ export type RootDeps = {
    */
   storeDelta?: boolean
   timers?: Timers
-  /** The push linger (250 ms; tests may change it). */
-  pushLingerMs?: number
   /** How long a run may go with nothing pushed before a heartbeat (30 s; tests set it apart from the flush). */
   pushHeartbeatMs?: number
   /** The intercept CA's path for the sessions (the entrypoint's NODE_EXTRA_CA_CERTS), when there is one. */
   extraCaCerts?: string
-  /** The push buffer's cap (tests shrink it). */
-  pushMaxBytes?: number
   /** After a stop (or a run's end) the session gets this long to exit before its process group is killed. */
   stopGraceMs: number
   /** A run still going after this long ends with `timeout`. */
@@ -447,9 +443,7 @@ export function createRoot(deps: RootDeps): Root {
       egressUrl: deps.egressUrl,
       fetch: deps.fetch,
       timers,
-      lingerMs: deps.pushLingerMs,
       heartbeatMs: deps.pushHeartbeatMs,
-      maxBytes: deps.pushMaxBytes,
       log: deps.log,
       heartbeat: () => void stream.emit({ type: 'heartbeat' }),
       onStop: () => {

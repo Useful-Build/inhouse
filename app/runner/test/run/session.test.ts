@@ -50,8 +50,9 @@ import type { Preview } from '../../src/files/convert.ts'
 import { PPTX_TYPE } from '../../../shared/files/preview.ts'
 import { deck } from '../files/support/zip.ts'
 import { gate, testQueryGuards, testSessionUsers } from './support/test-seams.ts'
-import { assistant, config, connectedMcp, deferredResult, harness, result, toolResult, toolUse, types, waitForTicks, workDir } from './support/session-harness.ts'
+import { assistant, config, connectedMcp, deferredResult, harness, result, toolResult, toolUse, types, workDir } from './support/session-harness.ts'
 import { TITLE_GRACE_MS } from '../../src/session/title.ts'
+import { waitFor } from './support/root-client.ts'
 
 
 /** A resume's prompt: a stream (so `interrupt()` works) that, once the run has ended its input, yields no message. */
@@ -247,7 +248,7 @@ describe('runSession', () => {
     const q = fakeQuery([assistant], { holdUntilInterrupt: true })
     const h = harness(q.query)
     h.deliver({ type: 'run', config: config() })
-    await waitForTicks(() => q.calls.length === 1)
+    await waitFor(() => q.calls.length === 1)
     h.deliver({ type: 'stop', endWithinMs: 5_000 })
     await h.done
     expect(q.interrupts()).toBe(1)
@@ -258,7 +259,7 @@ describe('runSession', () => {
     const q = fakeQuery([assistant], { holdUntilInterrupt: true, interruptThrows: true })
     const h = harness(q.query)
     h.deliver({ type: 'run', config: config() })
-    await waitForTicks(() => q.calls.length === 1)
+    await waitFor(() => q.calls.length === 1)
     h.deliver({ type: 'interrupt' })
     await new Promise((r) => setImmediate(r))
     expect(q.calls[0]!.options.abortController!.signal.aborted).toBe(true)
@@ -271,7 +272,7 @@ describe('runSession', () => {
     const q = fakeQuery([assistant], { abortThrows: true, interruptThrows: true })
     const h = harness(q.query)
     h.deliver({ type: 'run', config: config() })
-    await waitForTicks(() => q.calls.length === 1)
+    await waitFor(() => q.calls.length === 1)
     h.deliver({ type: 'interrupt' })
     await h.done
     expect(h.events().map((e) => e.type)).toEqual(['sdk', 'checkpoint', 'failed'])
@@ -288,7 +289,7 @@ describe('runSession', () => {
     const q = fakeQuery([assistant], { holdUntilInterrupt: true, afterHold: [EDE], thenThrow: EDE_THROW })
     const h = harness(q.query)
     h.deliver({ type: 'run', config: config() })
-    await waitForTicks(() => q.calls.length === 1)
+    await waitFor(() => q.calls.length === 1)
     h.deliver({ type: 'interrupt' })
     await h.done
     expect(q.interrupts()).toBe(1)
@@ -424,13 +425,13 @@ describe('runSession', () => {
     })
     handler({ ok: true, value: { type: 'run', config: config() } })
     // The files restore runs first: wait for the query's first message, then check no second one is pulled.
-    await waitForTicks(() => pulled === 1)
+    await waitFor(() => pulled === 1)
     for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r))
     expect(pulled).toBe(1)
     expect(sent.filter((m) => m.type === 'event')).toHaveLength(1)
     for (let n = 2; n <= 4; n++) {
       drain()
-      await waitForTicks(() => pulled === n)
+      await waitFor(() => pulled === n)
     }
     drain()
     await done
@@ -502,7 +503,7 @@ describe("the run's MCP servers are connected before its prompt goes in", () => 
     const q = fakeQuery([assistant, result], { mcp: { initialized: new Promise<void>((r) => (initialized = r)) } })
     const h = harness(q.query, testQueryGuards, proxied)
     h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
-    await waitForTicks(() => q.trace.includes('initialized'))
+    await waitFor(() => q.trace.includes('initialized'))
     const first = (q.calls[0]!.prompt as AsyncIterable<SDKUserMessage>)[Symbol.asyncIterator]().next()
     let went = false
     void first.then(() => (went = true))
@@ -563,7 +564,7 @@ describe("the run's MCP servers are connected before its prompt goes in", () => 
     const q = fakeQuery([], { holdUntilInterrupt: true, mcp: { status: { apps: 'failed' } } })
     const h = harness(q.query, testQueryGuards, proxied)
     h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
-    await waitForTicks(() => h.logs.some((l) => l.type === 'mcp_servers_down'))
+    await waitFor(() => h.logs.some((l) => l.type === 'mcp_servers_down'))
     h.deliver({ type: 'stop', endWithinMs: 5_000 })
     await h.done
     expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([{ type: 'failed', reason: 'stopped', message: 'stopped' }])
@@ -576,7 +577,7 @@ describe("the run's MCP servers are connected before its prompt goes in", () => 
     const q = fakeQuery([], { mcp: { initialized: new Promise<void>(() => {}) } })
     const h = harness(q.query, testQueryGuards, proxied)
     h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
-    await waitForTicks(() => q.trace.includes('initialized'))
+    await waitFor(() => q.trace.includes('initialized'))
     h.deliver(message)
     await h.done
     await expectEmptyStream(q.calls[0]!.prompt)
@@ -602,7 +603,7 @@ describe("the run's MCP servers are connected before its prompt goes in", () => 
 })
 
 async function waitForCall(q: { calls: Parameters<QueryFn>[0][] }) {
-  await waitForTicks(() => q.calls.length > 0)
+  await waitFor(() => q.calls.length > 0)
   return q.calls[0]!.prompt
 }
 
@@ -1065,7 +1066,7 @@ describe('the run lifecycle', () => {
     })
     const h = harness(q.query)
     h.deliver({ type: 'run', config: config({ fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] } }) })
-    await waitForTicks(() => h.events().length > 0)
+    await waitFor(() => h.events().length > 0)
     h.deliver({ type: 'stop', endWithinMs: 5_000 })
     g.open()
     await h.done
@@ -1087,7 +1088,7 @@ describe('the run lifecycle', () => {
     })
     const h = harness(q.query, testQueryGuards, { egress })
     h.deliver({ type: 'run', config: config({ fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] } }) })
-    await waitForTicks(() => puts === 1)
+    await waitFor(() => puts === 1)
     h.deliver({ type: 'stop', endWithinMs: 200 })
     await h.done
     expect(types(h.events())).toEqual(['sdk', 'checkpoint', 'finished'])
@@ -1109,7 +1110,7 @@ describe('the run lifecycle', () => {
     })
     const h = harness(q.query, testQueryGuards, { egress })
     h.deliver({ type: 'run', config: config() })
-    await waitForTicks(() => h.events().length > 0)
+    await waitFor(() => h.events().length > 0)
     h.deliver({ type: 'stop', endWithinMs: 100 })
     g.open()
     await h.done
@@ -1128,7 +1129,7 @@ describe('the run lifecycle', () => {
     })
     const h = harness(q.query)
     h.deliver({ type: 'run', config: config() })
-    await waitForTicks(() => h.events().length > 0)
+    await waitFor(() => h.events().length > 0)
     h.deliver({ type: 'stop', endWithinMs })
     // Same delay, set after the session's deadline timer: Node fires it after that one (timers of one duration run in
     // the order they were set), so the query ends only once the deadline has passed.
@@ -1148,7 +1149,7 @@ describe('the run lifecycle', () => {
     const q = fakeQuery([result])
     const h = harness(q.query, testQueryGuards, { egress })
     h.deliver({ type: 'run', config: config({ fileCaps: { maxFileBytes: 10, maxFilesPerTurn: 1, maxRestoreBytes: 10, allowedTypes: ['text/plain'] } }) })
-    await waitForTicks(() => gets === 1)
+    await waitFor(() => gets === 1)
     h.deliver({ type: 'stop', endWithinMs: 60_000 })
     await h.done
     expect(q.calls).toHaveLength(0)
@@ -1212,7 +1213,7 @@ describe('the run lifecycle', () => {
       const q = waitingQuery({ interruptThrows: false })
       const h = harness(q.query)
       h.deliver({ type: 'run', config: resumeConfig() })
-      await waitForTicks(() => q.calls.length === 1)
+      await waitFor(() => q.calls.length === 1)
       h.deliver({ type: 'stop', endWithinMs: 60_000 })
       await h.done
       expect(h.events().at(-1)).toEqual({ type: 'failed', reason: 'stopped', message: 'stopped' })
@@ -1223,7 +1224,7 @@ describe('the run lifecycle', () => {
       const q = waitingQuery({ interruptThrows: true })
       const h = harness(q.query)
       h.deliver({ type: 'run', config: resumeConfig() })
-      await waitForTicks(() => q.calls.length === 1)
+      await waitFor(() => q.calls.length === 1)
       h.deliver({ type: 'interrupt' })
       await h.done
       expect(h.events().at(-1)).toEqual({ type: 'failed', reason: 'interrupted', message: 'interrupted' })
@@ -1243,7 +1244,7 @@ describe('the run lifecycle', () => {
       const egress = seeded(three)
       const h = harness(query, testQueryGuards, { egress })
       h.deliver({ type: 'run', config: resumeConfig() })
-      await waitForTicks(() => h.sent.some((m) => JSON.stringify(m) === '{"type":"query_started"}'))
+      await waitFor(() => h.sent.some((m) => JSON.stringify(m) === '{"type":"query_started"}'))
       h.deliver({ type: 'stop', endWithinMs: 60_000 })
       await h.done
       expect(h.events().at(-1)).toEqual({ type: 'failed', reason: 'stopped', message: 'stopped' })
@@ -1355,7 +1356,7 @@ describe('the audit transport (session side)', () => {
 
   it('resolves on the ack for its own id; rejects on a nack', async () => {
     const { h, q, audit } = held()
-    await waitForTicks(() => audit() !== undefined)
+    await waitFor(() => audit() !== undefined)
     const a = audit()(entry)
     const b = audit()({ ...entry, toolName: 'Read' })
     const expiresAt = expect.any(Number)
@@ -1370,7 +1371,7 @@ describe('the audit transport (session side)', () => {
 
   it('each entry says when the hook stops waiting for it, less the margin for the ack', async () => {
     const { h, q, audit } = held()
-    await waitForTicks(() => audit() !== undefined)
+    await waitFor(() => audit() !== undefined)
     // On the monotonic clock both ends share (a wall clock can step between them).
     const t0 = monotonicMs()
     void audit()(entry).catch(() => undefined)
@@ -1384,7 +1385,7 @@ describe('the audit transport (session side)', () => {
 
   it('rejects on a timeout, on the channel closing and once the run has ended', async () => {
     const { h, q, audit } = held({ auditTimeoutMs: 20 })
-    await waitForTicks(() => audit() !== undefined)
+    await waitFor(() => audit() !== undefined)
     await expect(audit()(entry)).rejects.toThrow(/in time/)
     const pending = audit()(entry)
     h.close()
@@ -1396,7 +1397,7 @@ describe('the audit transport (session side)', () => {
 
   it('an entry that fails the schema is refused here and never sent', async () => {
     const { h, q, audit } = held()
-    await waitForTicks(() => audit() !== undefined)
+    await waitFor(() => audit() !== undefined)
     await expect(audit()({ ...entry, input: 'x'.repeat(20_000) })).rejects.toThrow(/audit refused/)
     expect(audits(h.sent)).toEqual([])
     q.release()
@@ -1520,7 +1521,7 @@ describe('the production wiring', () => {
     const q = fakeQuery([assistant], { holdUntilInterrupt: true })
     const h = harness(q.query, { kind: 'test', apply: (o, _c, r) => ((run = r), o) })
     h.deliver({ type: 'run', config: config })
-    await waitForTicks(() => run !== undefined)
+    await waitFor(() => run !== undefined)
 
     const p = sessionPaths(config.chatId)
     const env = sessionEnv({ uid: 30001, gid: 30001, user: 's01', home: userPaths('s01').home, workDir: p.workDir }, 8081)
@@ -1540,14 +1541,14 @@ describe('the production wiring', () => {
 
     // The root nacks: the call is blocked.
     const refused = call('u1')
-    await waitForTicks(() => sentAudits().length === 1)
+    await waitFor(() => sentAudits().length === 1)
     expect(sentAudits()[0]).toMatchObject({ type: 'audit', id: 0, entry: { hook: 'PreToolUse', toolName: 'Bash', toolUseId: 'u1', input: { cut: false, value: { command: 'ls' } } } })
     h.deliver({ type: 'audit_nack', id: 0, error: 'the Worker has gone' })
     await expect(refused).rejects.toThrow(AuditRefusedError)
     await expect(refused).rejects.toThrow(/the Worker has gone/)
     // The root acks: only then does the call go.
     const allowed = call('u2')
-    await waitForTicks(() => sentAudits().length === 2)
+    await waitFor(() => sentAudits().length === 2)
     h.deliver({ type: 'audit_ack', id: 1 })
     await expect(allowed).resolves.toEqual({})
     q.release()
@@ -1702,7 +1703,7 @@ describe('structured output', () => {
     const query: QueryFn = (params) => Object.assign(q.query(params), { interrupt: async () => wake() })
     const h = harness(query)
     h.deliver({ type: 'run', config: asked() })
-    await waitForTicks(() => h.events().some((e: { type: string }) => e.type === 'sdk'))
+    await waitFor(() => h.events().some((e: { type: string }) => e.type === 'sdk'))
     h.deliver({ type: 'stop', endWithinMs: 60_000 })
     await h.done
     expect(terminal(h)).toEqual({ type: 'failed', reason: 'structured_output', message })

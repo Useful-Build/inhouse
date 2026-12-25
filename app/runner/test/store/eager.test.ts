@@ -5,65 +5,24 @@
 // - the store holds a turn's entries out of order or twice, so the resume reads a broken transcript;
 // - a resume from the store in a fresh config dir (a new container) doesn't see the turn cut off by the kill.
 // The batched control shows the gap eager closes: killed at the same point, the store lacks the live turn.
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import http from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel, type MessagesRequest, type ScriptedModel } from '../../../test/scripted-model/index.ts'
-import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
+import { fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
+import { killGroup, serve, sessionBundle, storeServer, tempDirs } from '../run/support/cli-harness.ts'
 
-const runner = fileURLToPath(new URL('../../', import.meta.url))
 const SESSION_ID = '0d6c1f8e-4b2a-4c1e-9a77-5e2b3c4d5e6f'
 const GLOB_ID = 'toolu_scripted_glob'
 
-let bundle: string
-let tmp: string[] = []
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
+const temp = tempDirs()
+const bundle = sessionBundle(temp, 'eager')
 
-beforeAll(() => {
-  // Inside the runner, so the external SDK resolves from its node_modules.
-  const out = mkdtempSync(join(runner, 'node_modules', '.eager-test-'))
-  tmp.push(out)
-  bundle = join(out, 'eager-session.mjs')
-  execFileSync(
-    join(runner, 'node_modules/.bin/esbuild'),
-    ['test/store/fixtures/eager-session.ts', '--bundle', '--platform=node', '--format=esm', `--outfile=${bundle}`, '--external:@anthropic-ai/claude-agent-sdk', '--alias:zod=./node_modules/zod/index.js', '--log-level=warning'],
-    { cwd: runner, stdio: 'pipe' },
-  )
-})
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
 
-/** Serves a `fetch`-shaped handler on loopback. */
-async function serve(handle: (req: Request) => Promise<Response>): Promise<{ url: string; close: () => void }> {
-  const server = http.createServer(async (req, res) => {
-    const chunks: Buffer[] = []
-    for await (const c of req) chunks.push(c as Buffer)
-    const r = await handle(new Request(`http://local${req.url}`, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) }))
-    res.writeHead(r.status, Object.fromEntries(r.headers))
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => server.closeAllConnections() }
-}
-
-const storeServer = (egress: FakeEgress) =>
-  serve(async (req) => egress.fetch(`${PROXY_URL}${new URL(req.url).pathname}`, { method: req.method, headers: { 'content-type': 'application/json' }, body: await req.text() }))
 
 type Run = { child: ChildProcess; out: () => Promise<string>; exited: Promise<number | null>; stderr: () => string }
 
 function startSession(o: { storeUrl: string; modelUrl: string; flush: string; prompt: string; resume: boolean; work: string; configDir: string }): Run {
-  const child = spawn(process.execPath, [bundle], {
+  const child = spawn(process.execPath, [bundle()], {
     cwd: o.work,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -139,14 +98,6 @@ function cutScenario(held: Promise<void>): ScriptedModel {
 
 const hasToolResult = (r: MessagesRequest) => JSON.stringify(r.messages).includes(`"tool_use_id":"${GLOB_ID}"`)
 
-/** SIGKILLs the session's whole process group; a group already gone (ESRCH) is fine, anything else isn't. */
-function killGroup(run: Run) {
-  try {
-    process.kill(-run.child.pid!, 'SIGKILL')
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e
-  }
-}
 
 /**
  * Runs the cut scenario to turn 1, gives the store the full wait to show the live turn, then kills the session.
@@ -169,11 +120,11 @@ async function killMidTurn(flush: 'eager' | 'batched') {
     // eager the store gets the whole live turn while the CLI waits. Batched holds it until the turn ends, never here.
     // Both arms wait the same, so each tells eager from batched on its own.
     const storeHeld = await within(() => liveTurn(egress).result >= 0, STORE_WAIT_MS)
-    killGroup(run)
+    killGroup(run.child)
     await run.exited
     return { egress, model, store, modelServer, work, release, storeHeld }
   } catch (e) {
-    killGroup(run)
+    killGroup(run.child)
     release()
     store.close()
     modelServer.close()

@@ -12,44 +12,20 @@
 //   the first turn connects them again though their lists are as they were;
 // - a resumed spare's start-up (its token also reads the store, never writes it) needs a write or the model before its
 //   turn, or doesn't load the transcript then, or its first turn doesn't continue the chat.
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createScriptedModel } from '../../../test/scripted-model/index.ts'
 import { PROXY_URL, fakeEgress } from '../run/support/fake-egress.ts'
+import { sessionBundle, tempDirs } from '../run/support/cli-harness.ts'
 
-const runner = fileURLToPath(new URL('../../', import.meta.url))
 const SESSION_ID = '0d6b2f4a-3c1e-4b7d-8a95-6e2f1c3b4d58'
 const PROMPT = 'say hello to the spare'
 const AGAIN = 'and hello once more'
 
-let bundle: string
-let tmp: string[] = []
-const temp = (p: string) => {
-  const d = mkdtempSync(join(tmpdir(), p))
-  tmp.push(d)
-  return d
-}
-
-beforeAll(() => {
-  const out = mkdtempSync(join(runner, 'node_modules', '.spare-test-'))
-  tmp.push(out)
-  bundle = join(out, 'spare-session.mjs')
-  execFileSync(
-    join(runner, 'node_modules/.bin/esbuild'),
-    ['test/store/fixtures/spare-session.ts', '--bundle', '--platform=node', '--format=esm', `--outfile=${bundle}`, '--external:@anthropic-ai/claude-agent-sdk', '--alias:zod=./node_modules/zod/index.js', '--log-level=warning'],
-    { cwd: runner, stdio: 'pipe' },
-  )
-})
-afterAll(() => {
-  for (const d of tmp) rmSync(d, { recursive: true, force: true })
-  tmp = []
-})
+const temp = tempDirs()
+const bundle = sessionBundle(temp, 'spare')
 
 type Seen = { path: string; method: string; open: boolean; status: number; rpc: string | null }
 
@@ -131,7 +107,7 @@ async function startGate(opts: GateOptions = {}) {
 type Line = { warm?: true; down?: { name: string; status: string }[]; result?: string; checkpoint?: { ok: boolean; main?: { mainEntries: number } | null }; log?: unknown }
 
 function startSpare(gateUrl: string, actions = false, prestart = false, resume = false, work = temp('spare-work-')) {
-  const child: ChildProcess = spawn(process.execPath, [bundle], {
+  const child: ChildProcess = spawn(process.execPath, [bundle()], {
     cwd: work,
     detached: true,
     stdio: ['pipe', 'pipe', 'pipe'],
