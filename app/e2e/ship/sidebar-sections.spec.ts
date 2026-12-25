@@ -49,12 +49,12 @@ test('S2: The account menu holds Usage and Inhouse support\'s address as plain t
   await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible()
 })
 
-// S3's Watch locks left with the demo's stages (decision A13, option B); its dark-ground check stays.
 test('S3: in dark the page keeps its near-black ground', async ({ fx, page }) => {
   await start(page, fx)
   await fx.setTheme('dark')
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.reload()
+  await expect(page.locator('html')).toHaveClass(/(^| )dark( |$)/)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
   await openSidebar(page)
   await expect(side(page).getByRole('navigation', { name: 'Main' })).toBeVisible()

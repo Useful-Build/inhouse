@@ -153,8 +153,7 @@ test('Jump to latest while the answer is live goes to the end once; the answer t
   await openShort(page)
   await send(page, PO_Q)
   // Live, and running past the view.
-  const before = await stepUntil(page, s => s.stop && s.jump)
-  expect(before.at(-1)!.stop, 'Jump to latest shows while the answer is live').toBe(true)
+  await stepUntil(page, s => s.stop && s.jump)
   await jump(page).click()
   const landed = await state(page)
   expect(landed.stop, 'still live when tapped').toBe(true)

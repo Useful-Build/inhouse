@@ -189,7 +189,6 @@ test('Sidebar: Tab from a chat row reaches its menu trigger, a cut title shows i
   // Its visible text: the name, without the icon's ligature after it.
   const visible = (await account.innerText()).split('\n')[0].trim()
   expect(visible).toBe('Sam Mercer')
-  expect(visible.length).toBeGreaterThan(0)
   await expect(account).toHaveAccessibleName(new RegExp('^' + visible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 })
 
