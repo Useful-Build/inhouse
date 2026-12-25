@@ -5,8 +5,9 @@ import { stepsSummaryOf } from '../../shared/steps-summary'
 import { models } from './data'
 import type { ChatEvent, LiveFrame } from './types'
 import type {
-  ActiveRun, ChatList, ChatPage, ChatSendInput, Instant, MessagePart, RunFrame, SendTurnResult, StoredMessage, TurnFailure, AgentErrorCode,
+  ActiveRun, ChatList, ChatPage, ChatSendInput, Instant, RunFrame, SendTurnResult, StoredMessage, TurnFailure, AgentErrorCode,
 } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'

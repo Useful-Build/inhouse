@@ -2,7 +2,8 @@
 // data sits on Today's first load (scripts/check-bundle.mjs). Avoids importing zod so CSP and bundle size stay clean.
 import rawJobs from '@sample/jobs.json'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
-import type { AgentNotification, Instant, MessagePart, StoredMessage } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { AgentNotification, Instant, StoredMessage } from './types'
 import { instantOf } from '../lib/format'
 import { AgentError } from './types'
 import { NOT_FOUND } from '../../shared/contract/error-codes'

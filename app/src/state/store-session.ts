@@ -74,6 +74,8 @@ const PART_OK: Record<MessagePart['type'], (p: Rec) => boolean> = {
   // No screen draws this part yet.
   ask: p => isStr(p.actionId),
   question: p => isStr(p.questionId),
+  // Only a read of the stored thread makes one, and the build after a reload may know the part: never kept.
+  unknown: () => false,
 }
 const isPart = (v: unknown): v is MessagePart => isRec(v) && Object.hasOwn(PART_OK, v.type as string) && PART_OK[v.type as MessagePart['type']](v)
 const isMsg = (m: unknown): m is ChatMessage => {

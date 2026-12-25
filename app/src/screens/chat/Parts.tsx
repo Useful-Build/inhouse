@@ -233,5 +233,14 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
     // The question the agent asked: the person answers it here, or on Approvals.
     case 'question':
       return <QuestionPart questionId={part.questionId} />
+
+    // A newer server's part (agent/read-parts.ts): this tab's code can't draw it, the code a reload brings can.
+    case 'unknown':
+      return (
+        <div className="flex max-w-prose-measure items-center gap-3 text-base text-muted-foreground">
+          <span className="min-w-0">Reload to see this part</span>
+          <Button variant="soft" size="sm" onClick={() => location.reload()}>Reload</Button>
+        </div>
+      )
   }
 }

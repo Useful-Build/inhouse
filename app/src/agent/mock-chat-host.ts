@@ -3,7 +3,8 @@ import type { ErrorReason } from '../../shared/contract/common'
 import type { MockActions } from './mock-actions'
 import type { MockJobs } from './mock-jobs'
 import type { MockRun, RunInfo, ScriptedTurn } from './mock-saved'
-import type { AgentErrorCode, Instant, MessagePart, StoredMessage } from './types'
+import type { AgentErrorCode, Instant, StoredMessage } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
 
 /** What the engine takes from the mock: its state, the sample this.h.k.chats and the pieces it shares (scripts, saved run info, rejections). */
 export interface Host {

@@ -2,7 +2,7 @@
 // notices that show without a run are in notes.ts. House voice: contractions, no dashes, plain.
 import type { TurnFailure } from '../../../shared/contract/runs'
 import type { FileRefusalReason } from '../../../shared/contract/attachments'
-import type { StoredMessage } from '../../../shared/contract/chats'
+import type { StoredMessage } from '../../agent/types'
 import type { ChatMessage } from '../../agent/types'
 import { CANCEL, FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { SEND_FORBIDDEN, MODEL_OFF_FAILED, MODEL_OFF_REFUSED, NOTICE_TEXT, RUN_FAILED, STOPPED_NOTE } from './notes'
