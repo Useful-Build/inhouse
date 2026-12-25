@@ -1,0 +1,100 @@
+// The same question on workerd: the real gateways, Durable Objects, RPC, SQLite KV and script isolates, over 10 connections
+// shaped like a busy brand's. One run measures the code it is built from; workers.sh runs it on main's code and the branch's in turn.
+import { env, reset, runInDurableObject } from 'cloudflare:test'
+import { exports } from 'cloudflare:workers'
+import { beforeEach, expect, it } from 'vitest'
+import type { CallerScope, ConnectGateway, ReadGateway } from '../index/contract'
+import { attachFakeStorage, mcpFixtures, testUpstreams } from '../testing/index'
+import { TEST_FAKES_DO_NAME } from '../signin/signin'
+import { createShopifyUpstream } from '../../test/upstreams/shopify/server'
+import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset'
+import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { movedName } from '../signin/move'
+import { objectOps } from '../connections/hooks'
+import type { ConnectionRecord } from '../connections/record'
+
+const run: CallerScope = { kind: 'run', runId: 'run-bench', principalId: 'p-1', requestId: 'req-bench' }
+const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-bench-s' }
+const actor = { memberId: 'mem_test_k1' }
+const gw = exports as unknown as { ReadGateway: ReadGateway; ConnectGateway: ConnectGateway }
+
+/** Each connection's tools and payload KB. */
+const BRAND: [string, number, number][] = [['klav', 350, 891], ['gorg', 247, 567], ['airt', 63, 223], ['noti', 65, 221], ['mail', 35, 217], ['line', 81, 142], ['stri', 12, 34], ['payp', 10, 20], ['cust', 10, 13], ['fire', 3, 18]]
+const stubOf = (slug: string) => env.SIGNIN.get(env.SIGNIN.idFromName(movedName(`mcp:${slug}`)))
+
+let gets = 0, getBytes = 0, opBytes = 0
+/** The answer's own print, to compare the two sides (a script's `ms` left out). */
+const hash = (t: string) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) | 0; return `${t.length}:${h}` }
+const size = (v: unknown) => JSON.stringify(v).length
+
+const ops = objectOps as Record<string, (ctx: never, req: unknown) => Promise<{ ok: boolean; value?: unknown }>>
+for (const op of ['readTools', 'writeTools']) {
+  const real = ops[op]!
+  ops[op] = async (ctx, req) => {
+    const out = await real(ctx, req)
+    opBytes += size(out)
+    return out
+  }
+}
+
+async function connect(slug: string, tools: number, kb: number): Promise<void> {
+  const accountId = `mcp:${slug}`
+  const prepared = await gw.ConnectGateway.prepareConnection(server, { actor, slug, binding: { transport: 'https', path: 'none', destinations: { mcp: `https://${HOSTS.modern}/open/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} } })
+  expect(prepared.ok).toBe(true)
+  const l = await gw.ConnectGateway.listConnectionTools(server, { actor, accountId })
+  if (!l.ok) throw new Error('list')
+  const c = await gw.ConnectGateway.confirmConnectionTools(server, { actor, accountId, generation: l.value.generation, ifRev: l.value.policyRev, tools: [{ name: 'notes_read', defHash: l.value.tools.find(x => x.name === 'notes_read')!.defHash, mode: 'read' }] })
+  expect(c.ok).toBe(true)
+  const v = await gw.ConnectGateway.getConnection(server, { actor, accountId })
+  if (!v.ok) throw new Error('view')
+  expect((await gw.ConnectGateway.setTrusted(server, { actor, accountId, trusted: true, ifRev: v.value.policyRev })).ok).toBe(true)
+  await runInDurableObject(stubOf(slug), (_i, state) => {
+    const kv = state.storage.kv
+    const r = kv.get<ConnectionRecord>('record')!
+    const base = r.tools.find(t => t.name === 'notes_read')!
+    const per = Math.floor((kb * 1024) / tools) - 420
+    const extra = Array.from({ length: tools - 1 }, (_, i) => {
+      const properties: Record<string, unknown> = {}
+      for (let k = 0, n = 0; n < per - 180; k++, n += 140) properties[`field_${k}`] = { type: 'string', description: `The value of field ${k} as the vendor documents it, with an example such as "abc-${k}".` }
+      return { ...base, name: `thing_${i}`, hubName: `${slug}_thing_${i}`, description: `Reads thing ${i}. `.padEnd(180, 'x'), inputSchema: { type: 'object', properties }, mode: i % 3 === 0 ? ('ask' as const) : ('read' as const) }
+    })
+    // Fresh for the whole measurement: no background list runs beside it.
+    const next = { ...r, tools: [...extra, base], list: { ...r.list!, fetchedAtMs: Date.now(), ttlMs: 3_600_000 }, lastReadAtMs: Date.now() + 3_600_000 }
+    kv.put('record', next)
+    const get = kv.get.bind(kv)
+    const bytes = size(next)
+    kv.get = ((k: string) => {
+      if (k !== 'record') return get(k)
+      gets++; getBytes += bytes
+      return get(k)
+    }) as never
+  })
+}
+
+beforeEach(async () => {
+  await reset()
+  testUpstreams.set('example-fixture.myshopify.com', createShopifyUpstream(dataset))
+  await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME)), (_o, state) => { attachFakeStorage(state.storage); mcpFixtures.reset() })
+})
+
+it('measures', async () => {
+  for (const [slug, t, kb] of BRAND) await connect(slug, t, kb)
+  const measure = async (name: string, fn: () => Promise<unknown>) => {
+    await fn(); await fn()
+    const ms: number[] = []
+    let out: unknown
+    for (let i = 0; i < 9; i++) { gets = 0; getBytes = 0; opBytes = 0; const s = performance.now(); out = await fn(); ms.push(performance.now() - s) }
+    console.log(`BENCH ${JSON.stringify({ case: name, loads: gets, loadKB: Math.round(getBytes / 1024), listAnswerKB: +(opBytes / 1024).toFixed(1), ms: [...ms].sort((a, b) => a - b)[4], answer: hash(JSON.stringify(out).replace(/"ms":\d+/g, '')) })}`)
+  }
+  const must = async (p: Promise<{ ok: boolean }>) => { const r = await p; if (!r.ok) throw new Error(JSON.stringify(r)); return r }
+  await measure('turn list, all connections', () => must(gw.ReadGateway.listTools(run)))
+  for (const slug of ['klav', 'gorg']) {
+    const name = `${slug}_notes_read`
+    await measure(`${slug}: listed-now check`, () => must(gw.ReadGateway.listTools(run, { name })))
+    await measure(`${slug}: the read`, () => must(gw.ReadGateway.callTool(run, name, { id: 'n1' })))
+  }
+  await measure('code_run: listed-now check', () => must(gw.ReadGateway.listTools(run, { name: 'code_run' })))
+  await measure('code_run: return 1', () => gw.ReadGateway.callTool({ kind: 'server', job: `j${Math.random()}`, requestId: 'r' }, 'code_run', { code: 'return 1' }))
+  const loop = (n: number) => `const o = []; for (let i = 0; i < ${n}; i++) o.push((await tools.klav.notes_read({ id: 'n1' })).texts.length); return o.length`
+  for (const n of [20]) await measure(`code_run: ${n} klav reads, may propose`, () => gw.ReadGateway.callTool({ kind: 'server', job: `j${Math.random()}`, requestId: 'r' }, 'code_run', { code: loop(n) }, { propose: true }))
+}, 170_000)

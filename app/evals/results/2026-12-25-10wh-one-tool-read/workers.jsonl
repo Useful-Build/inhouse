@@ -1,0 +1,80 @@
+{"run":1,"side":"main","case":"turn list, all connections","loads":30,"loadKB":6580,"listAnswerKB":1297.3,"ms":43,"answer":"1375755:-1175677717"}
+{"run":1,"side":"main","case":"klav: listed-now check","loads":3,"loadKB":2531,"listAnswerKB":500.4,"ms":12,"answer":"263:639874654"}
+{"run":1,"side":"main","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":19,"answer":"146:-1930541132"}
+{"run":1,"side":"main","case":"gorg: listed-now check","loads":3,"loadKB":1596,"listAnswerKB":311.8,"ms":8,"answer":"263:-578768461"}
+{"run":1,"side":"main","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":16,"answer":"146:-1930541132"}
+{"run":1,"side":"main","case":"code_run: listed-now check","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":8,"answer":"1352:-1327870388"}
+{"run":1,"side":"main","case":"code_run: return 1","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":12,"answer":"52:78136876"}
+{"run":1,"side":"main","case":"code_run: 20 klav reads, may propose","loads":232,"loadKB":188204,"listAnswerKB":5572.1,"ms":567,"answer":"386:-564324814"}
+{"run":1,"side":"branch","case":"turn list, all connections","loads":20,"loadKB":4387,"listAnswerKB":1297.3,"ms":92,"answer":"1375755:-1175677717"}
+{"run":1,"side":"branch","case":"klav: listed-now check","loads":2,"loadKB":1687,"listAnswerKB":0.2,"ms":7,"answer":"263:639874654"}
+{"run":1,"side":"branch","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":27,"answer":"146:-1930541132"}
+{"run":1,"side":"branch","case":"gorg: listed-now check","loads":2,"loadKB":1064,"listAnswerKB":0.2,"ms":5,"answer":"263:-578768461"}
+{"run":1,"side":"branch","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":35,"answer":"146:-1930541132"}
+{"run":1,"side":"branch","case":"code_run: listed-now check","loads":0,"loadKB":0,"listAnswerKB":0,"ms":0,"answer":"1352:-1327870388"}
+{"run":1,"side":"branch","case":"code_run: return 1","loads":0,"loadKB":0,"listAnswerKB":0,"ms":2,"answer":"52:78136876"}
+{"run":1,"side":"branch","case":"code_run: 20 klav reads, may propose","loads":220,"loadKB":185598,"listAnswerKB":0.4,"ms":751,"answer":"386:-564324814"}
+{"run":2,"side":"main","case":"turn list, all connections","loads":30,"loadKB":6580,"listAnswerKB":1297.3,"ms":41,"answer":"1375755:-1175677717"}
+{"run":2,"side":"main","case":"klav: listed-now check","loads":3,"loadKB":2531,"listAnswerKB":500.4,"ms":13,"answer":"263:639874654"}
+{"run":2,"side":"main","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":20,"answer":"146:-1930541132"}
+{"run":2,"side":"main","case":"gorg: listed-now check","loads":3,"loadKB":1596,"listAnswerKB":311.8,"ms":7,"answer":"263:-578768461"}
+{"run":2,"side":"main","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":14,"answer":"146:-1930541132"}
+{"run":2,"side":"main","case":"code_run: listed-now check","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":8,"answer":"1352:-1327870388"}
+{"run":2,"side":"main","case":"code_run: return 1","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":10,"answer":"52:78136876"}
+{"run":2,"side":"main","case":"code_run: 20 klav reads, may propose","loads":232,"loadKB":188204,"listAnswerKB":5572.1,"ms":608,"answer":"386:-564324814"}
+{"run":2,"side":"branch","case":"turn list, all connections","loads":20,"loadKB":4387,"listAnswerKB":1297.3,"ms":33,"answer":"1375755:-1175677717"}
+{"run":2,"side":"branch","case":"klav: listed-now check","loads":2,"loadKB":1687,"listAnswerKB":0.2,"ms":4,"answer":"263:639874654"}
+{"run":2,"side":"branch","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":22,"answer":"146:-1930541132"}
+{"run":2,"side":"branch","case":"gorg: listed-now check","loads":2,"loadKB":1064,"listAnswerKB":0.2,"ms":3,"answer":"263:-578768461"}
+{"run":2,"side":"branch","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":14,"answer":"146:-1930541132"}
+{"run":2,"side":"branch","case":"code_run: listed-now check","loads":0,"loadKB":0,"listAnswerKB":0,"ms":0,"answer":"1352:-1327870388"}
+{"run":2,"side":"branch","case":"code_run: return 1","loads":0,"loadKB":0,"listAnswerKB":0,"ms":1,"answer":"52:78136876"}
+{"run":2,"side":"branch","case":"code_run: 20 klav reads, may propose","loads":220,"loadKB":185598,"listAnswerKB":0.4,"ms":458,"answer":"386:-564324814"}
+{"run":3,"side":"main","case":"turn list, all connections","loads":30,"loadKB":6580,"listAnswerKB":1297.3,"ms":39,"answer":"1375755:-1175677717"}
+{"run":3,"side":"main","case":"klav: listed-now check","loads":3,"loadKB":2531,"listAnswerKB":500.4,"ms":14,"answer":"263:639874654"}
+{"run":3,"side":"main","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":20,"answer":"146:-1930541132"}
+{"run":3,"side":"main","case":"gorg: listed-now check","loads":3,"loadKB":1596,"listAnswerKB":311.8,"ms":7,"answer":"263:-578768461"}
+{"run":3,"side":"main","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":14,"answer":"146:-1930541132"}
+{"run":3,"side":"main","case":"code_run: listed-now check","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":8,"answer":"1352:-1327870388"}
+{"run":3,"side":"main","case":"code_run: return 1","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":9,"answer":"52:78136876"}
+{"run":3,"side":"main","case":"code_run: 20 klav reads, may propose","loads":232,"loadKB":188204,"listAnswerKB":5572.1,"ms":591,"answer":"386:-564324814"}
+{"run":3,"side":"branch","case":"turn list, all connections","loads":20,"loadKB":4387,"listAnswerKB":1297.3,"ms":37,"answer":"1375755:-1175677717"}
+{"run":3,"side":"branch","case":"klav: listed-now check","loads":2,"loadKB":1687,"listAnswerKB":0.2,"ms":4,"answer":"263:639874654"}
+{"run":3,"side":"branch","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":19,"answer":"146:-1930541132"}
+{"run":3,"side":"branch","case":"gorg: listed-now check","loads":2,"loadKB":1064,"listAnswerKB":0.2,"ms":3,"answer":"263:-578768461"}
+{"run":3,"side":"branch","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":13,"answer":"146:-1930541132"}
+{"run":3,"side":"branch","case":"code_run: listed-now check","loads":0,"loadKB":0,"listAnswerKB":0,"ms":0,"answer":"1352:-1327870388"}
+{"run":3,"side":"branch","case":"code_run: return 1","loads":0,"loadKB":0,"listAnswerKB":0,"ms":1,"answer":"52:78136876"}
+{"run":3,"side":"branch","case":"code_run: 20 klav reads, may propose","loads":220,"loadKB":185598,"listAnswerKB":0.4,"ms":469,"answer":"386:-564324814"}
+{"run":4,"side":"main","case":"turn list, all connections","loads":30,"loadKB":6580,"listAnswerKB":1297.3,"ms":41,"answer":"1375755:-1175677717"}
+{"run":4,"side":"main","case":"klav: listed-now check","loads":3,"loadKB":2531,"listAnswerKB":500.4,"ms":11,"answer":"263:639874654"}
+{"run":4,"side":"main","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":19,"answer":"146:-1930541132"}
+{"run":4,"side":"main","case":"gorg: listed-now check","loads":3,"loadKB":1596,"listAnswerKB":311.8,"ms":8,"answer":"263:-578768461"}
+{"run":4,"side":"main","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":14,"answer":"146:-1930541132"}
+{"run":4,"side":"main","case":"code_run: listed-now check","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":7,"answer":"1352:-1327870388"}
+{"run":4,"side":"main","case":"code_run: return 1","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":10,"answer":"52:78136876"}
+{"run":4,"side":"main","case":"code_run: 20 klav reads, may propose","loads":232,"loadKB":188204,"listAnswerKB":5572.1,"ms":528,"answer":"386:-564324814"}
+{"run":4,"side":"branch","case":"turn list, all connections","loads":20,"loadKB":4387,"listAnswerKB":1297.3,"ms":29,"answer":"1375755:-1175677717"}
+{"run":4,"side":"branch","case":"klav: listed-now check","loads":2,"loadKB":1687,"listAnswerKB":0.2,"ms":4,"answer":"263:639874654"}
+{"run":4,"side":"branch","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":20,"answer":"146:-1930541132"}
+{"run":4,"side":"branch","case":"gorg: listed-now check","loads":2,"loadKB":1064,"listAnswerKB":0.2,"ms":3,"answer":"263:-578768461"}
+{"run":4,"side":"branch","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":12,"answer":"146:-1930541132"}
+{"run":4,"side":"branch","case":"code_run: listed-now check","loads":0,"loadKB":0,"listAnswerKB":0,"ms":0,"answer":"1352:-1327870388"}
+{"run":4,"side":"branch","case":"code_run: return 1","loads":0,"loadKB":0,"listAnswerKB":0,"ms":1,"answer":"52:78136876"}
+{"run":4,"side":"branch","case":"code_run: 20 klav reads, may propose","loads":220,"loadKB":185598,"listAnswerKB":0.4,"ms":499,"answer":"386:-564324814"}
+{"run":5,"side":"main","case":"turn list, all connections","loads":30,"loadKB":6580,"listAnswerKB":1297.3,"ms":61,"answer":"1375755:-1175677717"}
+{"run":5,"side":"main","case":"klav: listed-now check","loads":3,"loadKB":2531,"listAnswerKB":500.4,"ms":13,"answer":"263:639874654"}
+{"run":5,"side":"main","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":29,"answer":"146:-1930541132"}
+{"run":5,"side":"main","case":"gorg: listed-now check","loads":3,"loadKB":1596,"listAnswerKB":311.8,"ms":14,"answer":"263:-578768461"}
+{"run":5,"side":"main","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":31,"answer":"146:-1930541132"}
+{"run":5,"side":"main","case":"code_run: listed-now check","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":16,"answer":"1352:-1327870388"}
+{"run":5,"side":"main","case":"code_run: return 1","loads":12,"loadKB":2606,"listAnswerKB":125.3,"ms":14,"answer":"52:78136876"}
+{"run":5,"side":"main","case":"code_run: 20 klav reads, may propose","loads":232,"loadKB":188204,"listAnswerKB":5572.1,"ms":850,"answer":"386:-564324814"}
+{"run":5,"side":"branch","case":"turn list, all connections","loads":20,"loadKB":4387,"listAnswerKB":1297.3,"ms":36,"answer":"1375755:-1175677717"}
+{"run":5,"side":"branch","case":"klav: listed-now check","loads":2,"loadKB":1687,"listAnswerKB":0.2,"ms":4,"answer":"263:639874654"}
+{"run":5,"side":"branch","case":"klav: the read","loads":9,"loadKB":7593,"listAnswerKB":0,"ms":26,"answer":"146:-1930541132"}
+{"run":5,"side":"branch","case":"gorg: listed-now check","loads":2,"loadKB":1064,"listAnswerKB":0.2,"ms":4,"answer":"263:-578768461"}
+{"run":5,"side":"branch","case":"gorg: the read","loads":9,"loadKB":4788,"listAnswerKB":0,"ms":16,"answer":"146:-1930541132"}
+{"run":5,"side":"branch","case":"code_run: listed-now check","loads":0,"loadKB":0,"listAnswerKB":0,"ms":0,"answer":"1352:-1327870388"}
+{"run":5,"side":"branch","case":"code_run: return 1","loads":0,"loadKB":0,"listAnswerKB":0,"ms":2,"answer":"52:78136876"}
+{"run":5,"side":"branch","case":"code_run: 20 klav reads, may propose","loads":220,"loadKB":185598,"listAnswerKB":0.4,"ms":651,"answer":"386:-564324814"}

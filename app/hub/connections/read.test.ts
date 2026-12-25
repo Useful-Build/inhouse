@@ -89,6 +89,27 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     expect(count(url, 'tools/call')).toBe(0)
   })
 
+  it('the per-call check and a script\'s write lookup carry one tool out of the connection\'s object, never its whole list', async () => {
+    await prepare('notes', `${MODERN}/open/mcp`)
+    const [r1, r2, w1, w2] = record('notes').tools.map(t => t.name)
+    expect(await confirm('notes', { [r1!]: 'read', [r2!]: 'read', [w1!]: 'write', [w2!]: 'write' })).toMatchObject({ ok: true })
+    const carried: number[] = []
+    w.around = async (_a, method, call) => {
+      const answer = await call()
+      if (method === 'connectionOp') {
+        const { value } = answer as { value: { tools: unknown[] } | unknown[] }
+        carried.push(Array.isArray(value) ? value.length : value.tools.length)
+      }
+      return answer
+    }
+    expect(await names()).toHaveLength(2)
+    expect(await names(`notes_${r1}`)).toEqual([`notes_${r1}`])
+    expect(await names('notes_made_up')).toEqual([])
+    expect(await reads().writeTool(`notes_${w1}`)).toMatchObject({ hubName: `notes_${w1}` })
+    expect(await reads().writeTool(`notes_${r1}`)).toBeNull()
+    expect(carried).toEqual([2, 1, 0, 1, 0])
+  })
+
   it('a paused connection lists nothing and runs nothing; resumed, its read lists and runs again (the control)', async () => {
     const url = `${MODERN}/open/mcp`
     await prepare('notes', url)

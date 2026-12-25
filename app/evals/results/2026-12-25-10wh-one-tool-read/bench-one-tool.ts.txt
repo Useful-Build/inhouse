@@ -1,0 +1,181 @@
+// One connected tool used: main's code (`*.base.ts`, from base.sh) against the branch's, same records, same process.
+// The gateway's logic and each connection's object run for real over a store that, like the object's KV, reads and
+// decodes the whole row on every get; each object's answer is serialised and read back, as RPC does. The server answers
+// at once, so what is timed is the hub's own work.
+import { appendFileSync, writeFileSync } from 'node:fs'
+import { serialize, deserialize } from 'node:v8'
+import { expect, it } from 'vitest'
+import { z } from 'zod'
+import type { CallerScope } from './index/contract'
+import * as G from './connections/gateway'
+import * as opsNew from './connections/hooks'
+import * as opsBase from './connections/hooks.base'
+import * as readNew from './connections/read'
+import * as readBase from './connections/read.base'
+import * as regNew from './registry/registry'
+import * as regBase from './registry/registry.base'
+import * as bindNew from './codemode/tools-binding'
+import * as bindBase from './codemode/tools-binding.base'
+import type { ConnectionRecord } from './connections/record'
+import { binding, ConnWorld, firstAdmin, server } from './connections/testing/kit'
+
+const SIDES = {
+  main: { ops: opsBase.objectOps, connectionReads: readBase.connectionReads, reg: regBase, bind: bindBase },
+  branch: { ops: opsNew.objectOps, connectionReads: readNew.connectionReads, reg: regNew, bind: bindNew },
+} as unknown as Record<'main' | 'branch', { ops: typeof opsNew.objectOps; connectionReads: typeof readNew.connectionReads; reg: typeof regNew; bind: typeof bindNew }>
+type Side = keyof typeof SIDES
+const OUT = process.env.BENCH_OUT!
+const ROUNDS = 9
+const scope: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-1' }
+const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return { median: +s[s.length >> 1]!.toFixed(2), min: +s[0]!.toFixed(2), max: +s.at(-1)!.toFixed(2) } }
+const say = (row: object) => appendFileSync(OUT, JSON.stringify(row) + '\n')
+
+const mcp = async (req: Request): Promise<Response> => {
+  const m = JSON.parse(await req.text()) as { id?: number; method: string }
+  const reply = (status: number, body: unknown, h: Record<string, string> = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...h } })
+  if (m.method === 'server/discover') return reply(400, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } })
+  if (m.method === 'initialize') return reply(200, { jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'big', version: '1' } } }, { 'Mcp-Session-Id': 's1' })
+  if (m.method === 'notifications/initialized') return reply(202, null)
+  if (m.method === 'tools/list') return reply(200, { jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'get_thing', description: 'Reads a thing.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }] } })
+  return reply(200, { jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: '{"ok":true}' }] } })
+}
+
+/** `conns` connections of `tools` tools each (one in three asks first), about `perTool` bytes of schema a tool. */
+async function world(conns: number, tools: number, perTool: number) {
+  const w = new ConnWorld(mcp)
+  const n = { loads: 0, loadBytes: 0, rpcs: 0, rpcBytes: 0 }
+  // One table every object keeps: `depsOf` swaps what is in it, so an object built earlier runs the side measured now.
+  w.ops = { ...opsNew.objectOps }
+  const must = <T extends { ok: boolean }>(r: T): T => { if (!r.ok) throw new Error(JSON.stringify(r)); return r }
+  for (let c = 0; c < conns; c++) {
+    const slug = `big${String.fromCharCode(97 + c)}`, accountId = `mcp:${slug}`
+    must(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: binding('https://mcp.bigvendor.example/mcp') }))
+    must(await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId }))
+    const r = w.raw(accountId) as ConnectionRecord
+    must(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'get_thing', defHash: r.tools[0]!.defHash, mode: 'read' }] }))
+    const live = w.raw(accountId) as ConnectionRecord
+    const base = live.tools[0]!
+    const extra = Array.from({ length: tools - 1 }, (_, i) => {
+      const properties: Record<string, unknown> = {}
+      for (let k = 0, b = 0; b < perTool; k++, b += 140) properties[`field_${k}`] = { type: 'string', description: `The value of field ${k} as the vendor documents it, with an example such as "abc-${k}" and its limits.` }
+      return { ...base, name: `thing_${i}`, hubName: `${slug}_thing_${i}`, description: `Reads thing ${i}. `.padEnd(180, 'x'), inputSchema: { type: 'object', properties }, mode: i % 3 === 0 ? 'ask' as const : 'read' as const }
+    })
+    let row = serialize({ ...live, trusted: true, tools: [...extra, base] })
+    const store = w.store(accountId), get = store.get.bind(store), put = store.put.bind(store)
+    store.get = (<T>(k: string) => { if (k !== 'record') return get<T>(k); n.loads++; n.loadBytes += row.byteLength; return deserialize(row) as T }) as typeof store.get
+    store.put = (k, v) => { if (k === 'record') row = serialize(v); else put(k, v) }
+    w.evict(accountId)
+  }
+  const hop = { ms: 0, open: 0 }
+  w.around = async (_a, _m, call) => {
+    hop.open++
+    try {
+      if (hop.ms) await new Promise(r => setTimeout(r, hop.ms))
+      const bytes = serialize(await call())
+      n.rpcs++; n.rpcBytes += bytes.byteLength
+      return deserialize(bytes)
+    } finally {
+      hop.open--
+    }
+  }
+  return { w, n, hop }
+}
+
+/** The ready gateway's deps for a side, Shopify ready or paused; `code_run`'s script makes `reads` reads through the real tools binding. */
+function depsOf(side: Side, w: ConnWorld, reads: number, host: 'ready' | 'paused' = 'ready', readyMs = 0) {
+  const { reg, bind, connectionReads } = SIDES[side]
+  Object.assign(w.ops, SIDES[side].ops)
+  const module: regNew.ConnectorModule = {
+    id: 'shopify', accountId: 'shopify:store', apiVersion: '2026-10', scopes: { read: ['read_returns'], required: ['read_returns'] }, orTrustedConnection: true,
+    tools: [{ name: 'code_run', description: 'Runs a script.', mode: 'read', input: z.strictObject({}), run: async ctx => {
+      const tools = bind.scriptTools(ctx.gateway!, scope, new bind.ProposalList())
+      const out: unknown[] = []
+      for (let i = 0; i < reads; i++) out.push((await tools.propose!('biga', 'get_thing', {})) ?? await tools.call('biga', 'get_thing', {}, { bytes: 1_000_000, ms: 20_000 }))
+      return { ok: true, value: out }
+    } }],
+  }
+  return {
+    reg,
+    deps: {
+      registry: reg.buildRegistry([module]), isConfigured: () => true, shopifyFor: () => ({ graphql: async () => ({ ok: true as const, value: { data: null } }) }), nowMs: () => 0,
+      isReady: async () => { if (readyMs) await new Promise(r => setTimeout(r, readyMs)); return host === 'ready' ? { ready: true as const } : { ready: false as const, code: 'paused' as const } },
+      connections: connectionReads(w.deps(), undefined),
+    } satisfies regNew.ReadyGatewayDeps,
+  }
+}
+
+type Case = [name: string, reads: number, run: (x: ReturnType<typeof depsOf>) => Promise<unknown>]
+const NAME = 'biga_get_thing'
+const CASES: Case[] = [
+  ['check one tool', 0, x => x.reg.listReadyTools(x.deps, { name: NAME, scope })],
+  ['check + read', 0, async x => [await x.reg.listReadyTools(x.deps, { name: NAME, scope }), await x.reg.callReadyTool(x.deps, scope, NAME, {})]],
+  ['code_run, 0 reads (check + call)', 0, async x => [await x.reg.listReadyTools(x.deps, { name: 'code_run', scope }), await x.reg.callReadyTool(x.deps, scope, 'code_run', {}, { propose: true })]],
+  ['code_run, 20 reads (check + call)', 20, async x => [await x.reg.listReadyTools(x.deps, { name: 'code_run', scope }), await x.reg.callReadyTool(x.deps, scope, 'code_run', {}, { propose: true })]],
+  ['a turn\'s whole list', 0, x => x.reg.listReadyTools(x.deps, { scope })],
+]
+
+async function compare(label: string, cases: Case[], conns: number, tools: number, perTool: number, opts: { cold?: boolean; host?: 'ready' | 'paused'; rttMs?: number } = {}) {
+  const { w, n, hop } = await world(conns, tools, perTool)
+  hop.ms = opts.rttMs ?? 0
+  const recordKB = conns === 0 ? 0 : Math.round(serialize(w.raw('mcp:biga')).byteLength / 1024)
+  for (const [name, reads, run] of cases) {
+    const got: Record<Side, { ms: number[]; counts: typeof n; out: string }> = { main: { ms: [], counts: n, out: '' }, branch: { ms: [], counts: n, out: '' } }
+    for (let round = -2; round < ROUNDS; round++) {
+      for (const side of ['main', 'branch'] as const) {
+        const x = depsOf(side, w, reads, opts.host, opts.rttMs)
+        if (opts.cold) for (const id of [...w.cores.keys()]) w.evict(id)
+        Object.assign(n, { loads: 0, loadBytes: 0, rpcs: 0, rpcBytes: 0 })
+        const from = performance.now()
+        const out = await run(x)
+        const ms = performance.now() - from
+        // A list main asked for and never waited on is still this side's work: counted here, never in the next run.
+        for (let quiet = 0; quiet < 5; quiet = hop.open === 0 ? quiet + 1 : 0) await new Promise(r => setImmediate(r))
+        if (round >= 0) got[side].ms.push(ms)
+        got[side].counts = { ...n }
+        got[side].out = JSON.stringify(out)
+      }
+    }
+    expect(got.branch.out, name).toBe(got.main.out)
+    for (const side of ['main', 'branch'] as const) say({ set: label, conns, tools, recordKB, case: name, side, ...got[side].counts, ms: med(got[side].ms) })
+  }
+}
+
+/** Small random records: every per-name answer of the branch is main's, as the record changes between asks. */
+async function differential(rounds: number) {
+  const { w, n } = await world(1, 6, 0)
+  const id = 'mcp:biga', store = w.store(id)
+  const start = store.get<ConnectionRecord>('record')!
+  let seed = 20261225, asks = 0, listed = 0
+  const pick = <T>(...of: T[]): T => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return of[(seed >>> 8) % of.length]! }
+  // The two sides really differ: main's object hands over its whole list for one name, the branch's one tool.
+  const carried = async (side: Side) => { n.rpcBytes = 0; const { reg, deps } = depsOf(side, w, 0); await reg.listReadyTools(deps, { name: NAME, scope }); return n.rpcBytes }
+  expect(await carried('main')).toBeGreaterThan(2 * await carried('branch'))
+  const names = [...start.tools.map(t => t.hubName), 'biga_made_up', 'biga_thing', 'nosuch_thing_1']
+  for (let i = 0; i < rounds; i++) {
+    const tools = start.tools.filter(() => pick(true, true, true, false)).map(t => ({
+      ...t, mode: pick('read', 'read', 'ask', 'write', 'off') as typeof t.mode, hidden: pick(null, null, null, null, 'gone', 'changed') as typeof t.hidden, confirmedHash: pick(t.defHash, t.defHash, t.defHash, 'c'.repeat(64)),
+    }))
+    store.put('record', { ...start, tools, paused: pick(false, false, false, false, true), listed: pick(true, true, true, true, false), trusted: pick(true, false), state: pick('live', 'live', 'live', 'unavailable', 'sign_in_again', 'needs_key', 'needs_review') })
+    for (const name of names) {
+      const answers: string[] = []
+      for (const side of ['main', 'branch'] as const) {
+        const { reg, deps } = depsOf(side, w, 0)
+        answers.push(JSON.stringify([await reg.listReadyTools(deps, { name, scope }), await deps.connections.writeTool(name), await deps.connections.whyNotListed(name), await reg.callReadyTool(deps, scope, name, {}), await deps.connections.call(name, {}, { trustedOnly: true, budget: { bytes: 10_000, ms: 1000 } })]))
+      }
+      expect(answers[1], name).toBe(answers[0])
+      asks++
+      if (!answers[0]!.startsWith('[[]')) listed++
+    }
+  }
+  say({ set: 'differential', records: rounds, asks, listed, differences: 0 })
+}
+
+it('measures', async () => {
+  writeFileSync(OUT, '')
+  if (process.env.BENCH_DIFF !== '0') await differential(1000)
+  await compare('no connection', [CASES[0]!, CASES[2]!, CASES[4]!], 0, 0, 0)
+  for (const [tools, perTool] of [[20, 2000], [90, 2000], [350, 2000], [500, 2900]] as const) for (const conns of [1, 10]) await compare('woken', CASES, conns, tools, perTool)
+  await compare('cold object', CASES, 1, 350, 2000, { cold: true })
+  await compare('Shopify paused, 50 ms a hop', [CASES[2]!], 10, 90, 2000, { host: 'paused', rttMs: 50 })
+  await compare('Shopify ready, 50 ms a hop', [CASES[2]!], 10, 90, 2000, { rttMs: 50 })
+})

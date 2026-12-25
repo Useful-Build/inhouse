@@ -332,9 +332,9 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
   // Today build 2: a server-audience tool is listed only to a `server` scope; code mode passes none, so never sees one.
   const candidates = [...deps.registry.tools.values()].filter(t => t.mode === 'read' && visibleTo(t, options.scope) && (name === undefined || t.name === name))
   const configured = candidates.filter(t => deps.isConfigured(t.connector))
-  // The connections' list, read once and started beside readiness (each is a round trip to another region): the whole
-  // listing always needs it, and code mode's check needs it whenever its host isn't ready, which readiness hasn't said yet.
-  const every = deps.connections && (name === undefined || candidates.some(t => orTrustedConnection(t.connector))) ? deps.connections.list() : null
+  // The whole listing always needs the connections' list, so it is read once and started beside readiness (each is a
+  // round trip to another region). A check of code mode's name asks for it only when its host turns out not ready (below).
+  const every = deps.connections && name === undefined ? deps.connections.list() : null
   // Started before anyone waits on it: a failure is thrown where it is awaited below, never as an unhandled rejection.
   every?.catch(() => undefined)
   const ready = await readinessByAccount(deps, configured.map(t => t.connector.accountId))
@@ -343,7 +343,7 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
     const r = deps.isConfigured(t.connector) ? ready.get(t.connector.accountId) : undefined
     if (!r?.ready) {
       // Code mode without its host, while a trusted connection lists a read tool.
-      if (orTrustedConnection(t.connector) && every && trustedReadIn(deps, await every)) out.push(compiledInfo(t))
+      if (orTrustedConnection(t.connector) && deps.connections && trustedReadIn(deps, await (every ?? deps.connections.list()))) out.push(compiledInfo(t))
       continue
     }
     out.push(compiledInfo(t))
@@ -376,16 +376,12 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   }
   if (t.mode !== 'read') return err('write_refused', name)
   const sink = opts.propose === true ? { clean: null } : undefined
-  // Code mode's check reads the connections' list; started beside readiness, not after it (each is a round trip to
-  // another region). With its host ready the list goes unread.
-  const every = orTrustedConnection(t.connector) && deps.connections ? deps.connections.list() : null
-  // Unread when the host is ready: a failure is thrown where it is awaited below, never as an unhandled rejection.
-  every?.catch(() => undefined)
   const r: Readiness = deps.isConfigured(t.connector) ? (await readinessByAccount(deps, [t.connector.accountId])).get(t.connector.accountId)! : { ready: false, code: 'not_configured' }
   if (!r.ready) {
     // Code mode runs without its host while a trusted connection lists a read tool; its Shopify client then
     // refuses with the account's own code, so nothing reaches the account. Otherwise the account's code, as before.
-    if (!every || !trustedReadIn(deps, await every)) return err(r.code, t.connector.id)
+    // Every connection's whole list, so it is asked for only here: a ready host never needs it.
+    if (!orTrustedConnection(t.connector) || !deps.connections || !trustedReadIn(deps, await deps.connections.list())) return err(r.code, t.connector.id)
     const code = r.code
     return runTool(deps, scope, t, args, deps, sink, { graphql: async () => err(code, t.connector.id) })
   }

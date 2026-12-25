@@ -242,10 +242,10 @@ export const objectOps: ObjectOps = {
   [RECOVER_CHANGED]: ctx => recoverChangedOp(ctx), // the sync's read: a list again for a connection an old rule left out of use
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // route 169
   [APPLY_DEFAULTS]: (ctx, req) => applyDefaultsOp(ctx, req), // route 169's defaults on connect (defaults.ts)
-  [READ_TOOLS]: ctx => readToolsOp(ctx), // read.ts: the ReadGateway's list, from the stored snapshot
+  [READ_TOOLS]: (ctx, req) => readToolsOp(ctx, req), // read.ts: the ReadGateway's list, or one tool of it, from the stored snapshot
   [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // read.ts: one read by our name, through callFresh
   [WHY_NOT_LISTED]: (ctx, req) => whyNotListedOp(ctx, req), // read.ts: why the per-call check found nothing
-  [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // confirmed write tools from the stored snapshot
+  [WRITE_TOOLS]: (ctx, req) => writeToolsOp(ctx, req), // confirmed write tools, or one, from the stored snapshot
   [WRITE_CALL]: (ctx, req) => writeCallOp(ctx, req), // write-call.ts: one outbox write, through callFresh
   [SIGNIN_START]: startSignIn, // route 165's object half
   [CREDENTIAL_SET]: setCredentialOp, // route 166's object half

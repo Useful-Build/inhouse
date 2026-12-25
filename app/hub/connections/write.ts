@@ -19,7 +19,7 @@ import { z } from 'zod'
 import { WRITE_RESULT_MAX_BYTES, type HubResult, type ListWriteToolsResult, type WriteResult, type WriteToolInfo } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { log } from '../index/log'
-import { WriteToolInfoSchema } from '../index/schemas'
+import { HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
@@ -34,6 +34,9 @@ import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budge
 
 /** Object operation name registered under `objectOps` in hooks.ts. */
 export const WRITE_TOOLS = 'writeTools'
+
+/** A list operation's request (`readTools`, `writeTools`): the one tool a per-name check asks for, by our name, or left out for the whole list. */
+export const OneToolSchema = z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME).optional() })
 
 const WriteToolListSchema = z.array(WriteToolInfoSchema)
 
@@ -106,12 +109,12 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...mark, ...links } }
 }
 
-/** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */
-export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null = null): WriteToolInfo[] {
+/** Confirmed, unhidden `write` tools of one live, unpaused connection, or the one named, from its stored snapshot (never calls upstream). */
+export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null = null, hubName?: string): WriteToolInfo[] {
   if (!r.listed || r.paused || r.state !== 'live') return []
   const out: WriteToolInfo[] = []
   for (const t of r.tools) {
-    if (!callable(t, 'write')) continue
+    if ((hubName !== undefined && t.hubName !== hubName) || !callable(t, 'write')) continue
     const spend = spendOf(manifest, t.name)
     // The quote's read by the name the agent calls, which is what the product knows a read by.
     const quotedBy = spend?.quotedBy === undefined ? undefined : r.tools.find(x => x.name === spend.quotedBy)?.hubName
@@ -136,11 +139,13 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
   return out
 }
 
-/** Object op (`objectOps.writeTools`): returns this connection's confirmed write tools from its stored snapshot. */
-export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<WriteToolInfo[]>> {
+/** Object op (`objectOps.writeTools`): this connection's confirmed write tools, or the one asked for, from its stored snapshot. */
+export async function writeToolsOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<WriteToolInfo[]>> {
+  const parsed = OneToolSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
-  return ok(writeToolsOf(r, manifestOf(r, await loadManifests())))
+  return ok(writeToolsOf(r, manifestOf(r, await loadManifests()), parsed.data.hubName))
 }
 
 /**

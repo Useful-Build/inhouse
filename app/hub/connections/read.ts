@@ -7,7 +7,8 @@
 //   snapshot), never a live answer's; listing never calls the server. Every connection's tools share one answer's room
 //   (list-budget.ts): a connection past it is listed cut (each tool by name, with our words and an open schema), never left out.
 // - With a name (the egress's per-call "listed now" check, contract.ts `M4CallOptions.name`), the one connection is read
-//   from the name's slug and only that object is asked: a slug has no `_`, so `<slug>_<tool>` names exactly one.
+//   from the name's slug and only that object is asked: a slug has no `_`, so `<slug>_<tool>` names exactly one. The
+//   object is told the name, so it answers that one tool or none, never the connection's whole list.
 // - A call resolves our name to the server's inside the connection's own object, checks it is a confirmed read now, and
 //   goes through snapshot.ts `callFresh` (a stale list is refreshed first) and so through connectionCall: the fence, pause,
 //   the destination rule and drift.ts's last check on every hop. Its answer is the text parts, `structuredContent` as JSON
@@ -45,7 +46,7 @@ import { cutConnectionAnswer } from '../registry/cut'
 import { MEDIA_MAX_URL_CHARS, MEDIA_MAX_URLS } from './media'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
-import { WRITE_TOOLS, writeToolsOf } from './write'
+import { OneToolSchema, WRITE_TOOLS, writeToolsOf } from './write'
 import { beforeListDeadline, LIST_TIMED_OUT, withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
 import { carriesQuote } from '../../shared/spend.ts'
@@ -62,15 +63,23 @@ const LISTED_STATES: ReadonlySet<ConnectionState> = new Set(['live', 'unavailabl
 /** What a connection's object answers for its list: its id, the hub's trust and each listable read tool. */
 export type ReadSet = { accountId: string; trusted: boolean; tools: { hubName: string; description: string; inputSchema: Record<string, unknown> }[] }
 
-/** The read tools a record lists now. Pure: the rule in the module header. */
-export function readToolsOf(r: ConnectionRecord): ReadSet {
+/** The record's tools listed as reads now, as stored. Pure: the rule in the module header. */
+function listedReads(r: ConnectionRecord): ConnectionRecord['tools'] {
   // An address, or a built connector (its code is the transport, so there are no destinations and its id is the target).
   const b = r.binding
   const reachable = (b.transport === 'https' && b.destinations !== null) || (b.transport === 'connector' && b.connector !== null)
   const listable = !r.paused && r.listed && reachable && LISTED_STATES.has(r.state)
-  const tools = listable
-    ? r.tools.filter(t => callable(t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
-    : []
+  return listable ? r.tools.filter(t => callable(t, 'read')) : []
+}
+
+/** Whether the record lists a read tool by this name of ours now. */
+const listsRead = (r: ConnectionRecord, hubName: string): boolean => listedReads(r).some(t => t.hubName === hubName)
+
+/** The read tools a record lists now; with `hubName`, that one alone (none when it isn't listed). */
+export function readToolsOf(r: ConnectionRecord, hubName?: string): ReadSet {
+  const tools = listedReads(r)
+    .filter(t => hubName === undefined || t.hubName === hubName)
+    .map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
   return { accountId: r.accountId, trusted: r.trusted, tools }
 }
 
@@ -81,9 +90,9 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
  * is fixed; then a tool the server no longer lists, on a connection that lists the rest.
  */
 export function whyNotListedOf(r: ConnectionRecord, hubName: string): ToolNotListedWhy | null {
-  if (writeToolsOf(r).some(t => t.hubName === hubName)) return 'write_now'
+  if (writeToolsOf(r, null, hubName).length > 0) return 'write_now'
   const tool = r.tools.find(t => t.hubName === hubName)
-  if (!tool || tool.mode !== 'read' || readToolsOf(r).tools.some(t => t.hubName === hubName)) return null
+  if (!tool || tool.mode !== 'read' || listsRead(r, hubName)) return null
   if (r.paused) return 'paused'
   if (r.state === 'sign_in_again' || r.state === 'needs_key') return r.state
   return tool.hidden === 'gone' && LISTED_STATES.has(r.state) ? 'tool_gone' : null
@@ -116,19 +125,19 @@ export function slugOfName(name: string): string | null {
  * snapshot as before, and a call that comes while it runs joins it. A failure is recorded on the record as any
  * refresh's is, and holds the next one off for the usual 30 s.
  */
-export function warmList(ctx: ObjectOpContext): void {
-  const r = ctx.read()
-  if (!r || r.list === null || readToolsOf(r).tools.length === 0 || !shouldRefreshForRead(r, ctx.now())) return
+export function warmList(ctx: ObjectOpContext, r: ConnectionRecord): void {
+  if (r.list === null || listedReads(r).length === 0 || !shouldRefreshForRead(r, ctx.now())) return
   refreshIfStale(ctx, { forRead: true }).catch(() => log('hub_internal', { accountId: ctx.accountId, code: 'warm_list_failed' }))
 }
 
-/** Inside the object: the record's listable read tools, as stored (no upstream request is waited on: `warmList`). */
-export async function readToolsOp(ctx: ObjectOpContext): Promise<HubResult<ReadSet>> {
+/** Inside the object: the record's listable read tools, or the one asked for, as stored (no upstream request is waited on: `warmList`). */
+export async function readToolsOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<ReadSet>> {
+  const parsed = OneToolSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
-  const set = readToolsOf(r)
-  if (set.tools.length > 0) warmList(ctx)
-  return ok(set)
+  warmList(ctx, r)
+  return ok(readToolsOf(r, parsed.data.hubName))
 }
 
 const ReadCallSchema = z.strictObject({
@@ -174,7 +183,7 @@ export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<Co
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
   const tool = r.tools.find(t => t.hubName === hubName)
-  if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
+  if (!tool || !listsRead(r, hubName)) return err('unknown_tool', hubName)
   if (trustedOnly && !r.trusted) return err('unknown_tool', hubName)
   const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}), ...(requestId !== undefined ? { requestId } : {}) })
   // Our code and our name only: a refusal's own detail can name a destination or a server's word. One exception: an
@@ -219,15 +228,15 @@ const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
 /**
  * One object's read set; null when it has nothing to list for `as` (no record yet, or someone else's personal connection:
  * its object answers `unknown_tool` to `as`, quietly); SKIPPED when it couldn't be read now (logged with our code; the
- * list goes on without it, and says it is short). In the whole list (`deadline`), an object that hasn't answered by
- * LIST_DEADLINE_MS is skipped the same way; the per-call check for one name waits, since that call can't go on without
- * its answer.
+ * list goes on without it, and says it is short). In the whole list (no `hubName`), an object that hasn't answered by
+ * LIST_DEADLINE_MS is skipped the same way; the per-call check for one name (`hubName`) asks for that tool alone and
+ * waits, since that call can't go on without its answer.
  */
-async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, deadline = false): Promise<ReadSet | null | typeof SKIPPED> {
+async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: string | undefined, hubName?: string): Promise<ReadSet | null | typeof SKIPPED> {
   let code: HubErrorCode | 'shape' | 'timeout' = 'internal'
   try {
-    const answer = settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, {}, as))
-    const r = deadline ? await beforeListDeadline(answer) : await answer
+    const answer = settledAnswer(deps.object(accountId).connectionOp(accountId, READ_TOOLS, hubName === undefined ? {} : { hubName }, as))
+    const r = hubName === undefined ? await beforeListDeadline(answer) : await answer
     if (r === LIST_TIMED_OUT) {
       code = 'timeout'
     } else if (r.ok) {
@@ -265,7 +274,7 @@ export function connectionReads(
         // The per-call check: exactly one object, the one the name's slug names.
         const slug = slugOfName(name)
         if (slug === null || off.has(`mcp:${slug}`)) return []
-        const set = await readSetOf(deps, `mcp:${slug}`, as)
+        const set = await readSetOf(deps, `mcp:${slug}`, as, name)
         return readable(set) ? toolsOf(set).filter(t => t.name === name) : []
       }
       let listed: Awaited<ReturnType<ReturnType<ConnectionGatewayDeps['index']>['indexList']>>
@@ -283,7 +292,7 @@ export function connectionReads(
       }
       const asked = listed.value.filter(e => !off.has(e.accountId))
       const started = Date.now()
-      const timed = await Promise.all(asked.map(async e => ({ accountId: e.accountId, set: await readSetOf(deps, e.accountId, as, true), ms: Date.now() - started })))
+      const timed = await Promise.all(asked.map(async e => ({ accountId: e.accountId, set: await readSetOf(deps, e.accountId, as), ms: Date.now() - started })))
       const sets = timed.map(t => t.set)
       // One line per list naming the connection that held it up longest (a skipped one included), never one per connection.
       const slowest = timed.reduce<(typeof timed)[number] | null>((a, t) => (a === null || t.ms > a.ms ? t : a), null)
@@ -339,7 +348,7 @@ export function connectionReads(
       // A try around the whole call, so a throw before the promise exists is caught too.
       let r: { ok: boolean; value?: unknown }
       try {
-        r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, {}, as))) as { ok: boolean; value?: unknown }
+        r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, WRITE_TOOLS, { hubName: name }, as))) as { ok: boolean; value?: unknown }
       } catch {
         log('hub_internal', { accountId, code: 'write_tools_unreadable' })
         return null

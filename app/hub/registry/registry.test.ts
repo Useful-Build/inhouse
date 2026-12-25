@@ -257,19 +257,24 @@ describe('code mode\'s check reads the connections once, beside readiness', () =
   it('with Shopify set up, the list is asked before readiness answers (not after it), and only once', async () => {
     let open!: () => void
     const gate = new Promise<void>(r => (open = r))
-    const listCheck = brand('paused', [trusted], gate)
-    const listed = listReadyTools(listCheck.deps, { name: 'code_run' })
-    const call = brand('paused', [trusted], gate)
-    const called = callReadyTool(call.deps, scope, 'code_run', {})
     const whole = brand('paused', [trusted], gate)
     const all = listReadyTools(whole.deps)
     await Promise.resolve()
-    for (const b of [listCheck, call, whole]) expect(b.asked).toEqual({ ready: 1, list: [undefined] })
+    expect(whole.asked).toEqual({ ready: 1, list: [undefined] })
     open()
-    expect((await listed).map(t => t.name)).toEqual(['code_run'])
-    expect(await called).toEqual({ ok: false, error: { code: 'paused', message: 'connector paused: code_run' } })
     expect((await all).map(t => t.name)).toEqual(['code_run', 'crm_find'])
-    for (const b of [listCheck, call, whole]) expect(b.asked).toEqual({ ready: 1, list: [undefined] })
+    expect(whole.asked).toEqual({ ready: 1, list: [undefined] })
+  })
+
+  it('code mode by name asks the connections for their lists only when Shopify turns out not ready', async () => {
+    for (const [shop, list] of [['ready', []], ['paused', [undefined]]] as const) {
+      const listCheck = brand(shop, [trusted])
+      expect((await listReadyTools(listCheck.deps, { name: 'code_run' })).map(t => t.name)).toEqual(['code_run'])
+      expect(listCheck.asked, shop).toEqual({ ready: 1, list })
+      const call = brand(shop, [trusted])
+      expect((await callReadyTool(call.deps, scope, 'code_run', {})).ok).toBe(shop === 'ready')
+      expect(call.asked, shop).toEqual({ ready: 1, list })
+    }
   })
 
   // Every case answers as before the reads ran together: listed and run with a ready Shopify; else only beside a trusted
