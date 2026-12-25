@@ -30,6 +30,7 @@ import { homeObject } from '../../../shared/home-region.ts'
 import type { BrandAgentParts, DrainState, PoolHealth, PrestartAnswer, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AdmitResult, StatusResult, WarmResult } from './runner.ts'
+import type { DueTask } from '../brand-agent/scheduler.ts'
 import { safeError } from '../../safe-error.ts'
 
 /** Turns per runner (decision log: 25 per container). */
@@ -333,9 +334,10 @@ export class RunnerPool implements RunnerPoolPort {
    * hold the ones behind it. Reschedules itself at once only when the cap stopped the pass, else after the usual 5 s.
    * One placement may wait out a whole container start, so a wait is judged as it stood when the pass began, and a turn
    * queued during the pass is offered a runner in it: the start one turn waits for never uses up another's 60 s. The
-   * turns the cap left for the next pass are given this pass's time back, in their stored place in line.
+   * turns the cap left for the next pass are given this pass's time back, in their stored place in line. `running`: the
+   * task this pass runs for, so a slot freed meanwhile keeps the pass it asked for at once.
    */
-  async retryQueue(): Promise<void> {
+  async retryQueue(running?: Pick<DueTask, 'gen'>): Promise<void> {
     const startedAt = this.#d.now()
     const seen = new Set<string>()
     const nextRow = () => this.#d.sql.exec<{ turn_id: string; queued_at_ms: number }>('SELECT turn_id, queued_at_ms FROM pool_queue ORDER BY queued_at_ms, rowid').toArray().find(r => !seen.has(r.turn_id))
@@ -372,7 +374,7 @@ export class RunnerPool implements RunnerPoolPort {
     if (head !== null) {
       const now = this.#d.now()
       const next = capped ? now : Math.max(now, Math.min(now + RETRY_AFTER_MS, head.queuedAtMs + QUEUE_MAX_MS))
-      this.#d.scheduler.schedule({ id: POOL_RETRY_TASK, kind: POOL_RETRY_TASK, dueAtMs: next })
+      this.#d.scheduler.schedule({ id: POOL_RETRY_TASK, kind: POOL_RETRY_TASK, dueAtMs: next }, running)
     }
   }
 

@@ -43,6 +43,7 @@ A pass of 20 ordinary tasks costs the same on both: 20 alarm writes, 1 run, 442 
 - Other slow kinds still hold the pass: the nightly backup and cleanup, and a send that is out for less than its hand-back time.
 - Not measured: a real store, a real container, or a real eviction by Cloudflare. A reset of the object is tested in workerd.
 - Slow 3G and an old phone don't apply: none of this runs in the browser.
+- Review found that a running check's re-arm could write over a newer check's reads. It now counts only if nothing scheduled or cancelled the task meanwhile. The numbers above were measured before that one added read a re-arm.
 
 ## Conclusion
 

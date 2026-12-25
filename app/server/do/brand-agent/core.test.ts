@@ -21,7 +21,7 @@
 import { env } from 'cloudflare:workers'
 import { fc } from '@fast-check/vitest'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS } from './core.ts'
+import { GRACE_MS, INACTIVITY_MS, PUSH_SILENT_MS, RELEASE_WAIT_MS, TURN_MAX_MS } from './core.ts'
 import type { Refusal } from './ports.ts'
 import { lastRefused } from './run-start.ts'
 import { hashRunToken } from './tokens.ts'
@@ -491,6 +491,19 @@ describe('placement answers (obligations 6, 7, 9)', () => {
     started.resolve({ admitted: 'runner-0' })
     await retry
     expect(h.turn(a.turnId).state).toBe('live')
+  }))
+
+  it('a turn that every placement retry queues again still ends, at the longest a turn may live', () => inAgent(async h => {
+    h.pool.placeAnswer = { queued: true }
+    const a = ok(await h.submit('c1', 'key-poo05'))
+    await settle()
+    let retries = 0
+    for (; h.turn(a.turnId).state === 'starting' && retries < 100; retries++) {
+      await h.tick(MIN)
+      await h.core.retryPlacement(a.turnId)
+    }
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'cancelled', cancel_why: 'pool_full' })
+    expect(retries * MIN).toBe(TURN_MAX_MS)
   }))
 
   it('pause empties the placement queue and fails those turns paused; stop dequeues', () => inAgent(async h => {

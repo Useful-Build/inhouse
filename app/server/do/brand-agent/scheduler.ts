@@ -37,8 +37,12 @@ export interface DueTask {
 }
 
 export interface Scheduler {
-  /** Upsert: sets the kind, due time and payload, a new generation, attempts 0 and `ready` (a quarantined task too). */
-  schedule(t: { id: string; kind: string; dueAtMs: number; payload?: unknown }): void
+  /**
+   * Upsert: sets the kind, due time and payload, a new generation, attempts 0 and `ready` (a quarantined task too).
+   * `running`: the running task, when it re-arms its own id. It then changes nothing if that task was scheduled again or
+   * cancelled since its run began, as its result wouldn't: a lane's task runs beside the ones that schedule it.
+   */
+  schedule(t: { id: string; kind: string; dueAtMs: number; payload?: unknown }, running?: Pick<DueTask, 'gen'>): void
   /**
    * Insert only if no task has this id; never moves an existing ready one. A task of the same kind quarantined as an
    * unknown kind is revived (new generation, attempts 0, `ready`), so a seed whose handler was missing comes back once
@@ -242,11 +246,13 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
    * issued, so the last change leaves the alarm current; `pending` only collects the results for `settled()`.
    */
   /** `notBefore`: after a failed pass, never arm earlier than this (no hot loop without backoff). */
-  const changed = (notBefore?: number) => {
+  const arm = (notBefore?: number): Promise<void> => {
     const first = earliest()
     const at = first === null || notBefore === undefined ? first : Math.max(first, notBefore)
-    const op = at === null ? o.alarm.delete() : o.alarm.set(at)
-    pending.push(op.catch(err => {
+    return at === null ? o.alarm.delete() : o.alarm.set(at)
+  }
+  const changed = (notBefore?: number) => {
+    pending.push(arm(notBefore).catch(err => {
       failure ??= err
       console.error({ event: 'scheduler_alarm_failed', error: safeError(err) })
     }))
@@ -337,7 +343,8 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
     if (stored) shutUntil.delete(lane)
     else shutUntil.set(lane, o.now() + FALLBACK_ALARM_MS)
     try {
-      changed()
+      // Waited for here, so `waitUntil` holds until the alarm is stored, and a failure is this run's alone.
+      await arm()
     } catch (err) {
       // The alarm set while the lane was shut still stands.
       console.error({ event: 'scheduler_alarm_failed', error: safeError(err) })
@@ -375,7 +382,8 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
   }
 
   return {
-    schedule(t) {
+    schedule(t, running) {
+      if (running !== undefined && sql.exec('SELECT 1 FROM due_tasks WHERE id = ? AND gen = ?', t.id, running.gen).toArray().length === 0) return
       insert(t, `UPDATE SET kind = excluded.kind, gen = excluded.gen, due_at_ms = excluded.due_at_ms,
         payload_json = excluded.payload_json, attempts = 0, state = 'ready', last_error = NULL`)
       changed()

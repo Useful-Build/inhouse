@@ -95,6 +95,12 @@ describe('the task', () => {
   const run = async (nowMs = NOW) => {
     scheduler = new FakeScheduler()
     const task: DueTask = { id: summaryTaskId(DAY), kind: 'today-summary', gen: 1, dueAtMs: nowMs, payload: null, attempts: 0 }
+    // Its own next run is asked for as the running task, so a newer check's end is never written over.
+    const real = scheduler.schedule.bind(scheduler)
+    scheduler.schedule = (t, running?: Pick<DueTask, 'gen'>) => {
+      if (t.id === task.id) expect(running).toBe(task)
+      real(t)
+    }
     expect(await todaySummary(task, { nowMs, env: { DB: db, HUB_CONNECT: connect } as unknown as Env, scheduler })).toEqual({ done: true })
   }
   const posts = async () => (await db.prepare('SELECT * FROM outbox_actions WHERE chat_id = ?').bind(SUMMARY_CHAT).all<OutboxActionRow>()).results

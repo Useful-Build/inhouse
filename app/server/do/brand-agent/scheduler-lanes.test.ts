@@ -7,7 +7,8 @@
 //  5. the alarm spins while a lane runs, or stands in the past for a task nobody may run;
 //  6. a handler that throws, a crash before the commit or a result that can't be stored rejects unhandled, leaves the lane
 //     shut for good, or runs the task again at once;
-//  7. `authority-sweep` no longer goes first.
+//  7. a running task that re-arms itself writes over a newer schedule of its id, or undoes a cancel;
+//  8. `authority-sweep` no longer goes first.
 import { fc, test } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -18,17 +19,19 @@ import { SEND_KIND, sendTaskId } from '../../outbox/send-task.ts'
 import { insertGrant } from '../../permissions/test-support.ts'
 import { POLICY_REV } from '../../permissions/policy.ts'
 import { checkDay, stockRead } from '../../stock/plan.ts'
-import { STOCK_TASK } from '../../stock/task.ts'
+import { STOCK_TASK, stockReads } from '../../stock/task.ts'
+import { FIGURES_TASK, todayFigures } from '../../today/figures-task.ts'
 import { deferred } from '../../testing/brand-agent/core-harness.ts'
 import type { Deferred } from '../../testing/brand-agent/core-harness.ts'
 import { quiet } from '../../testing/in-flight.ts'
+import { RunnerPool } from '../runner/pool.ts'
 import { BrandAgent } from './index.ts'
 import { FALLBACK_ALARM_MS, TASK_LANES, alarmPort, backoffMs, createScheduler } from './scheduler.ts'
 import type { AlarmPort, SqlScheduler, TaskHandler } from './scheduler.ts'
 
 /** Far past the wall clock, so the runtime never fires an alarm of its own. */
 const T = 4_102_444_800_000
-const LANES = { slow: 'one', after: 'one', other: 'two' }
+const LANES = { slow: 'one', after: 'one', other: 'two', 'pool-retry': 'two', [STOCK_TASK]: 'one', [FIGURES_TASK]: 'one' }
 type Handlers = Record<string, TaskHandler<{ nowMs: number }>>
 type Options = Partial<Pick<Parameters<typeof createScheduler>[0], 'afterHandler' | 'alarm'>>
 
@@ -67,6 +70,9 @@ function rig(handlers: Handlers, fn: (r: Rig) => Promise<void>, options: (state:
     await fn(r)
   })
 }
+
+/** No stock read stored, whatever an earlier test read. */
+const noStock = () => env.DB.batch(['stock_sales_days', 'stock_levels'].map(t => env.DB.prepare(`DELETE FROM ${t}`)))
 
 /** A handler that waits to be let go, one gate a run. */
 function gated() {
@@ -212,6 +218,86 @@ describe('never twice at once', () => {
   })
 })
 
+describe('a running task that re-arms itself', () => {
+  it.each([
+    ['nothing happened meanwhile: it runs again when it asked to', () => {}, [{ payload_json: '"re-arm"', due_at_ms: T + 60_000 }]],
+    ['it was scheduled again: the newer one stays', (s: SqlScheduler) => s.schedule({ id: 's', kind: 'slow', dueAtMs: T, payload: 'newer' }), [{ payload_json: '"newer"', due_at_ms: T }]],
+    ['it was cancelled: it stays cancelled', (s: SqlScheduler) => s.cancel('s'), []],
+  ])('%s', async (_name, meanwhile, left) => {
+    const go = deferred()
+    let sched!: SqlScheduler
+    await rig({ slow: async t => { await go.promise; sched.schedule({ id: t.id, kind: t.kind, dueAtMs: T + 60_000, payload: 're-arm' }, t); return { done: true } } }, async r => {
+      sched = r.sched
+      sched.schedule({ id: 's', kind: 'slow', dueAtMs: T, payload: 'first' })
+      await sched.alarm()
+      meanwhile(sched)
+      go.resolve()
+      await r.settled()
+      expect(r.state.storage.sql.exec('SELECT payload_json, due_at_ms FROM due_tasks').toArray()).toEqual(left)
+      expect(await r.alarm()).toBe(left[0]?.due_at_ms ?? null)
+    })
+  })
+
+  it("a newer store check's stock reads run after an older check's stop at the page cap, and its plan is whole", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await noStock()
+    const newer = { slotKey: 'b', claimedAtMs: T + 1_000 }
+    let pages = 0
+    let r!: Rig
+    const hub = { callTool: async (_scope: unknown, name: string, args: Record<string, unknown>) => {
+      if (++pages === 1) {
+        r.clock.now = newer.claimedAtMs
+        r.sched.schedule({ id: STOCK_TASK, kind: STOCK_TASK, dueAtMs: r.clock.now, payload: newer })
+      }
+      if (name === 'stock_levels_page') return { ok: true, value: { data: { currency: 'USD', gone: [], items: (args.ids as string[]).map(id => ({ id, sku: null, product: 'Cap', variant: 'Large', tracked: true, available: 5, incoming: 0, vendor: null, unitCost: null })) } } }
+      return { ok: true, value: { data: { days: [{ date: args.from, units: [{ variant: '1', n: 1 }] }], longOrders: [], nextCursor: pages <= 40 ? String(pages) : null } } }
+    } }
+    await rig({ [STOCK_TASK]: (t, c) => stockReads(t, { nowMs: c.nowMs, env: { ...env, HUB: hub } as never, scheduler: r.sched }) }, async rigged => {
+      r = rigged
+      r.sched.schedule({ id: STOCK_TASK, kind: STOCK_TASK, dueAtMs: T, payload: { slotKey: 'a', claimedAtMs: T } })
+      await r.sched.alarm()
+      await r.settled()
+      expect(pages).toBe(40)
+      expect(JSON.parse(r.state.storage.sql.exec<{ p: string }>('SELECT payload_json AS p FROM due_tasks').one().p)).toEqual(newer)
+      await r.sched.alarm()
+      await r.settled()
+      expect(r.rows()).toEqual([])
+      expect((await stockRead(env.DB, 'America/New_York', checkDay('America/New_York', newer.claimedAtMs), newer.claimedAtMs))?.variants).toHaveLength(1)
+    })
+  })
+
+  it('a runner slot freed during a placement pass is offered at once, not after the usual wait', async () => {
+    let pool!: RunnerPool
+    await rig({ 'pool-retry': async t => { await pool.retryQueue(t); return { done: true } } }, async r => {
+      pool = new RunnerPool({
+        sql: r.state.storage.sql, scheduler: r.sched, now: () => r.clock.now, size: 2, runner: () => { throw new Error('no runner is asked') },
+        hooks: { placementExpired: () => {}, retryPlacement: () => { pool.turnEnded('runner-0', 't_other') } },
+      })
+      r.state.storage.sql.exec("INSERT INTO pool_queue (turn_id, queued_at_ms) VALUES ('t_waits', ?)", T)
+      r.sched.schedule({ id: 'pool-retry', kind: 'pool-retry', dueAtMs: T })
+      await r.sched.alarm()
+      await r.settled()
+      expect(r.rows()).toMatchObject([{ id: 'pool-retry', due_at_ms: T }])
+    })
+  })
+
+  it("a newer check's figures survive an older check's rate limit", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    let r!: Rig
+    const hub = { callTool: async () => {
+      r.sched.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: T, payload: { slotKey: 'b' } })
+      return { ok: false, error: { code: 'rate_limited', message: 'slow down' } }
+    } }
+    await rig({ [FIGURES_TASK]: (t, c) => todayFigures(t, { nowMs: c.nowMs, env: { ...env, HUB: hub } as never, scheduler: r.sched }) }, async rigged => {
+      r = rigged
+      r.sched.schedule({ id: FIGURES_TASK, kind: FIGURES_TASK, dueAtMs: T, payload: { slotKey: 'a' } })
+      await r.sched.alarm()
+      await r.settled()
+      expect(r.state.storage.sql.exec('SELECT payload_json, due_at_ms FROM due_tasks').toArray()).toEqual([{ payload_json: '{"slotKey":"b"}', due_at_ms: T }])
+    })
+  })
+})
+
 describe('an object that stops while a lane runs', () => {
   it('leaves an alarm that wakes it, and the task runs again with nobody doing anything', async () => {
     const slow = gated()
@@ -285,6 +371,34 @@ describe('a lane that goes wrong', () => {
       expect(r.rows()).toMatchObject([{ id: 's', attempts: 10, state: 'quarantined' }])
       expect(await r.alarm()).toBeNull()
       expect(errors.mock.calls.map(c => c[0] as unknown)).toEqual([{ event: 'due_task_quarantined', kind: 'slow', why: 'attempts' }])
+    })
+  })
+
+  it("a lane's run lasts until its alarm is stored, and an alarm that can't be stored is its own failure, never a later pass's", async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const slow = gated()
+    const write = deferred()
+    let next: (() => Promise<void>) | null = null
+    await rig({ slow: slow.handler }, async r => {
+      r.sched.schedule({ id: 's', kind: 'slow', dueAtMs: T })
+      r.sched.schedule({ id: 'later', kind: 'plain', dueAtMs: T + 500 })
+      await r.sched.alarm()
+      let over = false
+      const asked = deferred()
+      next = () => { asked.resolve(); return write.promise }
+      void r.lanes[0]!.then(() => { over = true })
+      slow.gates[0]!.resolve()
+      await asked.promise
+      await quiet()
+      expect(over).toBe(false)
+      write.reject(new Error('storage down'))
+      await r.lanes[0]
+      expect(errors.mock.calls.map(c => (c[0] as { event: string }).event)).toEqual(['scheduler_alarm_failed'])
+      expect(await r.alarm(), 'the alarm from before still stands').toBe(T + 500)
+      await expect(r.sched.settled()).resolves.toBeUndefined()
+    }, state => {
+      const real = alarmPort(state.storage)
+      return { alarm: { ...real, set: at => { const once = next; next = null; return once === null ? real.set(at) : once() } } }
     })
   })
 
@@ -447,6 +561,7 @@ describe('an approval during a store check', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: T })
     vi.spyOn(console, 'log').mockImplementation(() => {})
     await world(env.DB)
+    await noStock()
     const id = await approvedWrite()
     let pages = 0
     let pagesWhenSent: number | null = null
