@@ -515,4 +515,15 @@ describe("a resumed spare (a started chat's, its session resumed from the chat's
     expect(timingOf(events)).toBeDefined()
     expect(timingOf(events)?.spare_why).toBeUndefined()
   })
+
+  it('a first start on a chat whose resumed spare is refused records no spare_why, not `none`', async () => {
+    const root = await toolsRoot()
+    const { start, cp } = await answered(root)
+    await resumedSpare(root, start, cp)
+    const events = await postAsking(root, { ...start, runId: runStart().runId })
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spareEnded(root)).toEqual(['not a resume'])
+    expect(timingOf(events)).toBeDefined()
+    expect(timingOf(events)?.spare_why).toBeUndefined()
+  })
 })
