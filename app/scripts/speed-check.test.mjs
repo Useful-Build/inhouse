@@ -200,3 +200,15 @@ describe('the speed bench judge', () => {
     }
   })
 })
+
+// qa/run.mjs puts a flow's `qa-include` in front of it and live-qa pastes both inside one `try` block, where a name both
+// declare is a syntax error that no file shows alone.
+describe('every QA flow, assembled as the runner does it', () => {
+  const qaDir = path.join(import.meta.dirname, '../../qa')
+  const read = file => fs.readFileSync(path.join(qaDir, file), 'utf8')
+  const AsyncFunction = (async () => {}).constructor
+  test.each(['preview', 'house'].flatMap(dir => fs.readdirSync(path.join(qaDir, dir)).map(f => `${dir}/${f}`)))('%s parses', flow => {
+    const include = /^\/\/ qa-include: ([\w./-]+)$/m.exec(read(flow))?.[1]
+    expect(() => new AsyncFunction(`try {\n${include ? read(include) : ''}${read(flow)}\n} finally {}`)).not.toThrow()
+  })
+})

@@ -3,6 +3,7 @@
 // shows has to be written down in one of those files, so a persona word that reaches a screen is in the scan's reach,
 // in milliseconds and without a browser. What it can't see is saved browser storage from an old version: e2e/state.spec.ts
 // keeps that check ("Saved storage holding old values ... loads cleanly").
+// Nor does it see words joined at run time or split over lines, or what .md, .txt, .csv and .sql files hold.
 // "Ava" is a word in any case (labels are uppercased in CSS); "morning email" is a phrase. A line that has to name the
 // old words (the migration that maps an old saved value) is allowed by its exact text, and an entry that no longer
 // matches a line fails, so the list can't go stale.

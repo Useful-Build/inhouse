@@ -28,9 +28,9 @@ export function closeOpenedAfterEach() {
   test.afterEach(async () => { for (const c of opened.splice(0)) await c.close() })
 }
 
-export async function newContext(browser: Browser, timezoneId?: string): Promise<BrowserContext> {
+export async function newContext(browser: Browser): Promise<BrowserContext> {
   const { viewport, hasTouch, isMobile, userAgent, deviceScaleFactor } = test.info().project.use
-  const context = await browser.newContext({ viewport, hasTouch, isMobile, userAgent, deviceScaleFactor, ...(timezoneId ? { timezoneId } : {}) })
+  const context = await browser.newContext({ viewport, hasTouch, isMobile, userAgent, deviceScaleFactor })
   opened.push(context)
   return context
 }
@@ -42,8 +42,8 @@ export async function openAs(context: BrowserContext, page: Page, who: Who, hash
 }
 
 /** A new tab for someone, loaded. */
-export async function pageFor(browser: Browser, who: Who, hash = '', timezoneId?: string): Promise<Page> {
-  const context = await newContext(browser, timezoneId)
+export async function pageFor(browser: Browser, who: Who, hash = ''): Promise<Page> {
+  const context = await newContext(browser)
   const page = await context.newPage()
   await openAs(context, page, who, hash)
   return page
