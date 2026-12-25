@@ -1,6 +1,9 @@
 // The storage calls a test's own isolate has running, so a harness can wait for them instead of sleeping. Importing this
 // file wraps the methods of the D1 and R2 classes behind the test bindings, so every call is counted: the engine's, a
 // store's, a wrapper's over `env.DB`. Each test file has its own isolate, so nothing outside the importing file changes.
+// Not counted, so a test that needs one of these awaits it itself: reading an R2 object's body (a large one takes longer
+// than the turns below), a call to another Durable Object or service, a timer, and a batch on a D1 session. A call whose
+// object is aborted part way never settles, so every later wait in that file runs to its test's timeout.
 import { env } from 'cloudflare:workers'
 
 const running = new Set<Promise<unknown>>()
@@ -14,10 +17,11 @@ function track(proto: object, methods: readonly string[]): void {
       configurable: true, writable: true,
       value(this: unknown, ...args: unknown[]) {
         const call = (real as (...a: unknown[]) => Promise<unknown>).apply(this, args)
-        // Settles with the call, never rejects: the caller has the call's own promise and its error.
-        const over = call.then(() => {}, () => {}).then(() => { running.delete(over) })
+        let done!: () => void
+        const over = new Promise<void>(resolve => { done = resolve })
         running.add(over)
-        return call
+        // The caller gets the promise this follows, so a rejection nobody handles is still reported as unhandled.
+        return call.finally(() => { running.delete(over); done() })
       },
     })
   }
