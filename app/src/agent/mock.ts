@@ -3,7 +3,8 @@
 // the same AgentClient interface.
 import { problems } from './data'
 import { draftTimes, foundByRoutine, loadSkillBodies } from './data'
-import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, SlackClient, LiveFrame, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
+import type { MessagePart } from '../../shared/contract/chat'
+import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, SlackClient, LiveFrame, RunFrame, SendTurnResult, Instant, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { readWav } from '../../shared/dictation/wav'
 import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'

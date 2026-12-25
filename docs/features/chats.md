@@ -766,13 +766,18 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             nothing), and "Couldn't load this task. Try again" when nothing could be read; a link to a
             chat the server doesn't have, or that was deleted since, keeps that loading state while the app says
             "That task isn't available" and moves on to the newest chat (its rows never show); a chat Recent tasks
-            still lists whose read finds it gone shows "Couldn't load this task. Try again"; a routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
+            still lists whose read finds it gone shows "Couldn't load this task. Try again"; a stored part of a type this
+            tab's build doesn't know (a tab left open across a deploy or a rollback) is one quiet line in its turn,
+            "Reload to see this part" with a Reload button, and the rest of the task (or of a routine's run) shows as
+            ever; a known part with a bad shape still fails the read; a routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
             failed read offers Retry (not kept for good); an answer's steps are read when its row comes near the view;
             Activity's empty words show only when neither its action rows nor its lines show anything
   Covered:  src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
             e2e/real/list-states.spec.ts, e2e/activity-empty.spec.ts, e2e/no-persona.spec.ts (the bell's skeleton and a
             send in the Loading scenario); a gone or deleted chat: src/state/chat-known.test.ts, src/state/chat-open.test.ts,
-            e2e/real/start-errors.spec.ts; a first turn still to begin: src/screens/chat/fix-opens.test.ts
+            e2e/real/start-errors.spec.ts; a first turn still to begin: src/screens/chat/fix-opens.test.ts;
+            a part this build doesn't know: src/agent/http/chat-client.test.ts, src/agent/http/routines.test.ts,
+            src/screens/chat/unknown-part.test.ts
 
 Chat: near and at the spending cap (S-45)
   Path:     the demo (Cap reached) -> any chat -> Send; product: a brand with little of its monthly cap left
