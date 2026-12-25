@@ -65,6 +65,8 @@ export async function putSlack(c: SlackRouteCtx): Promise<Response> {
       continue
     }
     const r = await bot('channel', { channelId: id })
+    // The bot may read any public channel, so a scope refusal says this one is private.
+    if (!r.ok && r.error.code === 'scope_mismatch') return apiError('conflict', { reason: 'not_public', current: { channelId: id } })
     if (!r.ok) return r.error.code === 'connect_refused' ? apiError('conflict', { reason: 'not_found', current: { channelId: id } }) : hubError(r.error.code)
     const reason = r.value.shared ? 'shared_channel' : r.value.archived ? 'archived' : r.value.private ? 'not_public' : null
     if (reason !== null) return apiError('conflict', { reason, current: { channelId: id } })

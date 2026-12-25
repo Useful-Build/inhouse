@@ -155,6 +155,51 @@ describe('checkpoint and repair', () => {
     expect(await b.checkpoint()).toMatchObject({ ok: false, error: expect.stringMatching(/^load for the check failed/) })
   })
 
+  it.each([
+    ['a 500', () => Promise.resolve(new Response('{"error":"failed"}', { status: 500 }))],
+    ['a dropped connection', () => Promise.reject(new TypeError('fetch failed'))],
+    ['a body cut short', () => Promise.resolve(new Response('{"entries":[{"type":"us', { status: 200 }))],
+  ])('one check load that meets %s is made again: the transcript is not called damaged', async (_what, blip) => {
+    const egress = fakeEgress()
+    let loads = 0
+    const a = createStoreAdapter({ fetch: (url, init) => (url.endsWith('/store/load') && loads++ === 0 ? blip() : egress.fetch(url, init)), proxyUrl: PROXY_URL })
+    await sdkAppend(a, key, [{ type: 'user', uuid: 'x' }])
+    expect(await a.checkpoint()).toEqual({ ok: true, entries: 1, repaired: 0, main: { mainEntries: 1, lastUuid: 'x', lastUuidIndex: 0 } })
+    expect(loads).toBe(2)
+  })
+
+  it('a turn that wrote nothing: its one load is made again too', async () => {
+    const egress = fakeEgress()
+    egress.parts.set(JSON.stringify([key.projectKey, key.sessionId, null]), new Map([['000000000000001-000000', [{ type: 'user', uuid: 'old' }]]]))
+    const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL })
+    await a.store.load(key)
+    let loads = 0
+    egress.fail = (_m, p) => (p === '/store/load' && loads++ === 0 ? 502 : null)
+    expect(await a.checkpoint()).toEqual({ ok: true, entries: 0, repaired: 0, main: { mainEntries: 1, lastUuid: 'old', lastUuidIndex: 0 } })
+  })
+
+  it('a repair that meets one more 503 is made again, under the same part', async () => {
+    const egress = fakeEgress()
+    let appends = 0
+    egress.fail = (_m, p) => (p === '/store/append' && appends++ < 4 ? 503 : null)
+    const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL })
+    expect(await sdkAppend(a, key, [{ type: 'user', uuid: 'x' }])).toBe(false)
+    expect(await a.checkpoint()).toMatchObject({ ok: true, entries: 1, repaired: 1 })
+    expect(egress.entries(key)).toEqual([{ type: 'user', uuid: 'x' }])
+  })
+
+  it.each([401, 403, 413])('a %i, on a repair or a check load, is final: asked once', async (status) => {
+    for (const path of ['/store/append', '/store/load']) {
+      const egress = fakeEgress()
+      const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL })
+      egress.fail = (_m, p) => (p === path ? status : null)
+      await sdkAppend(a, key, [{ type: 'user', uuid: 'x' }])
+      const before = egress.calls.length
+      expect(await a.checkpoint()).toMatchObject({ ok: false, error: expect.stringContaining(`: ${status}`) })
+      expect(egress.calls.slice(before)).toEqual([`POST ${path}`])
+    }
+  })
+
   it('checks every key the run wrote, subagent transcripts included', async () => {
     const egress = fakeEgress()
     const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL })

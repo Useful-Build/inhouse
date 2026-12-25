@@ -99,6 +99,16 @@ describe('the input schema', () => {
   ])('refuses %s', (_, v) => expect(ok(v)).toBe(false))
 })
 
+describe('the bell limit of a run', () => {
+  it('the member past the tenth is refused, with the bell limit as the reason and no word of Slack', async () => {
+    const { scope } = await setup()
+    const members = Array.from({ length: 11 }, (_, i) => `m_ns_bell_${i}`)
+    for (const id of members) await person(db, id, 'member')
+    const lines = text(await send({ to: { members }, title: 'Stock count', text: 'It starts at noon.', format: 'message' }, scope, undefined)).split('\n')
+    expect(lines).toEqual([...members.slice(0, 10).map(id => `${id}: sent`), `${members[10]}: refused: run_cap (10 bell notices per run)`])
+  })
+})
+
 describe('a post to a listed channel follows the same rule as any Slack post (M2-N, Q3 = A)', () => {
   beforeEach(() => { u += 1 })
 

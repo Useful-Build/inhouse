@@ -317,6 +317,12 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       return row ? { ...file(row), ownerId: row.owner_id } : null
     },
 
+    /** A saved output's preview by the output's id, its chat deleted or not: for a caller that has already checked the Library lists it. */
+    async outputPreview(id: string): Promise<StoredFile['preview']> {
+      const row = await first<Row>(db, stmt("SELECT * FROM chat_files WHERE id = ? AND kind = 'output' AND state = 'saved'", id))
+      return row ? file(row).preview : null
+    },
+
     /**
      * The saved `input` rows of this chat for these ids, in the order asked (`FileLedgerPort.inputsOf`: route 29 builds a
      * turn's attachments from them), or the ids that aren't one.

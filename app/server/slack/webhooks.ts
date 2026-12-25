@@ -3,7 +3,8 @@
 // 2026-12-23: https://docs.slack.dev/apis/events-api (a 2xx within three seconds, else up to three retries) and
 // https://docs.slack.dev/interactivity/handling-user-interaction. So an event is kept, answered 200, and dealt with after.
 import { apiError, apiJson } from '../http.ts'
-import type { WebhookHandler } from '../webhooks/serve.ts'
+import { safeError } from '../safe-error.ts'
+import type { WebhookContext, WebhookHandler } from '../webhooks/serve.ts'
 import { askOf } from './event.ts'
 import type { Ask } from './event.ts'
 import { CHANGE_FIELD } from './cards.ts'
@@ -12,6 +13,7 @@ import { dealWith } from './deliveries.ts'
 import { fixPressOf, takeFixPress } from './fix.ts'
 import { inboxDeps } from './inbox.ts'
 import { mentioned } from './read.ts'
+import { roomOf } from './room.ts'
 import { readSigned } from './signature.ts'
 import { messageKey, slackStore } from './store.ts'
 import type { SlackStore } from './store.ts'
@@ -38,12 +40,27 @@ export const slackEvents: WebhookHandler = async c => {
   if (on === null || found === null || !(found.tagged || await followsUp(store, on.teamId, found.ask))) return apiJson({ ok: true })
   // A tag in a channel comes twice: as `app_mention`, which may leave out the files, and as `message`, which reaches only a
   // channel the bot is in. So where it was turned on the second one counts, and elsewhere the first, to say it isn't on.
-  if (found.mention && channels.some(ch => ch.id === found.ask.channelId)) return apiJson({ ok: true })
+  if (found.mention && channels.some(ch => ch.id === found.ask.channelId)) {
+    c.ctx.waitUntil(takeLoneMention(c, store, channels, found.ask))
+    return apiJson({ ok: true })
+  }
   const key = messageKey(found.ask.channelId, found.ask.ts)
   if (await store.receive(key, found.ask, c.nowMs)) {
     c.ctx.waitUntil(dealWith(inboxDeps(c.env, c.requestId), key))
   }
   return apiJson({ ok: true })
+}
+
+/** A tag in a picked channel that is no longer open, as one made private since: its `message` may never come, so the mention is taken. */
+async function takeLoneMention(c: WebhookContext, store: SlackStore, channels: readonly { id: string }[], ask: Ask): Promise<void> {
+  const d = inboxDeps(c.env, c.requestId)
+  const key = messageKey(ask.channelId, ask.ts)
+  try {
+    if (await roomOf(d, channels, ask) === 'open') return
+    if (await store.receive(key, ask, c.nowMs)) await dealWith(d, key)
+  } catch (err) {
+    console.error({ event: 'slack_mention_unchecked', requestId: c.requestId, key, error: safeError(err) })
+  }
 }
 
 /** A message without a tag is for Inhouse only in a thread it works in, from the person whose task it is, and not when it names someone else. */
