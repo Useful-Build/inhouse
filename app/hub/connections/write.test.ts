@@ -777,50 +777,7 @@ describe('listWriteTools (N46)', () => {
   })
 
   it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {
-    const hash = 'a'.repeat(64)
-    const liveRec: ConnectionRecord = {
-      v: 4,
-      kind: 'mcp_runtime',
-      accountId: 'mcp:slug',
-      slug: 'slug',
-      removed: false,
-      generation: 1,
-      policyRev: 2,
-      binding: {
-        transport: 'https',
-        path: 'none',
-        connector: null,
-        destinations: { mcp: MODERN_OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
-        key: null,
-        era: 'modern',
-        settings: {},
-      },
-      key: null,
-      client: null,
-      token: null,
-      refresh: null,
-      tools: [{
-        name: 'notes_write',
-        hubName: 'slug_notes_write',
-        title: null,
-        description: 'Add a note.',
-        inputSchema: { type: 'object', properties: {} },
-        readOnlyHint: false,
-        defHash: hash,
-        mode: 'write',
-        confirmedHash: hash,
-        confirmedGen: 1,
-        hidden: null,
-      }],
-      list: null,
-      trusted: false,
-      paused: false,
-      state: 'live',
-      preparedBy: 'mem_test',
-      preparedAtMs: 1,
-      lastError: null,
-      listed: true,
-    }
+    const liveRec = writeToolsRecord({ generation: 1, listed: true, paused: false, trusted: false, state: 'live', policyRev: 2, tools: [tool('a'.repeat(64), 1)] })
     // Positive control: live, listed, unpaused with 1 callable write tool lists 1.
     expect(writeToolsOf(liveRec)).toHaveLength(1)
     // Every non-live state lists nothing.
@@ -972,19 +929,6 @@ describe('exhaustive matrix and properties (fast-check)', () => {
   it('a write tool confirmed in an earlier generation, for the hash it has now, is still a write tool', () => {
     // The property's shrunk counterexample from seed -770369067: a new sign-in or key moved the connection to
     // generation 2, and the tool confirmed in generation 1 keeps its confirm, as decision 0033 says.
-    const tool = (hash: string, confirmedGen: number): ConnectionToolRecord => ({
-      name: 't_one',
-      hubName: 'slug_t_one',
-      title: null,
-      description: 'desc',
-      inputSchema: { type: 'object', properties: {} },
-      readOnlyHint: null,
-      defHash: hash,
-      mode: 'write',
-      confirmedHash: hash,
-      confirmedGen,
-      hidden: null,
-    })
     checkWriteToolsOf({
       generation: 2,
       listed: true,
@@ -1007,6 +951,20 @@ type WriteToolsCase = {
   policyRev: number
   tools: ConnectionToolRecord[]
 }
+
+const tool = (hash: string, confirmedGen: number): ConnectionToolRecord => ({
+  name: 't_one',
+  hubName: 'slug_t_one',
+  title: null,
+  description: 'desc',
+  inputSchema: { type: 'object', properties: {} },
+  readOnlyHint: null,
+  defHash: hash,
+  mode: 'write',
+  confirmedHash: hash,
+  confirmedGen,
+  hidden: null,
+})
 
 function writeToolsRecord({ generation, listed, paused, trusted, state, policyRev, tools }: WriteToolsCase): ConnectionRecord {
   return {

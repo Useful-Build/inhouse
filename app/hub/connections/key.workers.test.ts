@@ -20,6 +20,7 @@ import { objectOps } from './hooks'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { ConnWorld, firstAdmin, server } from './testing/kit'
 import { shopifyReadProvider } from '../packs/ecommerce-shopify/read-provider'
+import { refusedWith } from '../oauth/testing/flow-kit'
 
 const E = env as unknown as { LOADER: WorkerLoader }
 const ID = 'mcp:orders'
@@ -73,12 +74,6 @@ async function world() {
   return { api, seen, w, core, outputs, raw, setKey }
 }
 
-const refusedWith = (r: HubResult<unknown>): string => {
-  expect(r.ok, JSON.stringify(r)).toBe(false)
-  const e = (r as { ok: false; error: { code: string; message: string } }).error
-  expect(e.code).toBe('connect_refused')
-  return e.message.slice('connect refused by the provider: '.length)
-}
 
 describe("a built connector's key", () => {
   it('a list needs none, a read waits for one; a wrong key is refused by the connector\'s own check and saved nowhere; the right one is saved, the tools confirmed, and a read reaches the service with it', async () => {

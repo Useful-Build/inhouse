@@ -13,7 +13,7 @@ import { objectOps } from './hooks'
 import { connectionReads } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
 import type { ConnectionRecord } from './record'
-import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
+import { binding, ConnWorld, firstAdmin, server, answering } from './testing/kit'
 
 const REVIEWED = `https://${HOSTS.modern}/open/mcp`
 const BUCKET = 'media-bucket.storage.example'
@@ -42,15 +42,6 @@ async function ready(slug: string, url: string) {
   expect((await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: `mcp:${slug}` })).ok).toBe(true)
   const r = record(slug)
   expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: `mcp:${slug}`, generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'notes_search', defHash: r.tools.find(t => t.name === 'notes_search')!.defHash, mode: 'read' }] })).toMatchObject({ ok: true })
-}
-/** The fixture's own answer (so the call reached it), its result's fields replaced with `fields`. */
-const answering = (fields: Record<string, unknown>) => async (req: Request, next: Upstream) => {
-  const call = (await req.clone().text()).includes('"tools/call"')
-  const res = await next(req)
-  if (!call) return res
-  const body = (await res.json()) as { result: Record<string, unknown> }
-  Object.assign(body.result, fields)
-  return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
 const reads = () => connectionReads(w.deps(), undefined)
 const file = (n: number) => ({ url: `https://${BUCKET}/runs/7/${n}.thumb.jpg?sig=a`, full_url: `https://${BUCKET}/runs/7/${n}.png?sig=a` })

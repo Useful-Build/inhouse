@@ -12,7 +12,7 @@
 //  6. an Admin gives a key where the connection doesn't allow it, or a hand-registered app where an Admin gave it;
 //  7. the hand-registered app is written in a shape the sign-in doesn't read, or on a live login.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FIXTURE_APP, issuerOf, endpointBaseOf, type ProfileId } from '../../test/upstreams/mcp/as'
+import { FIXTURE_APP, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
 import { HELPDESK_KEY } from '../../test/upstreams/mcp/helpdesk'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { MODERN_BEARER_KEY } from '../../test/upstreams/mcp/modern'
@@ -29,6 +29,7 @@ import { READ_CALL, READ_TOOLS } from './read'
 import { keyCredential, keyCredentialFor } from './key'
 import type { ConnectionRecord } from './record'
 import { admin, ConnWorld, destinations, fixtureResolver, firstAdmin, server } from './testing/kit'
+import { refusedWith, codeOf, prep, signinDestinations } from '../oauth/testing/flow-kit'
 
 const HELPDESK = `https://${HOSTS.helpdesk}`
 const MCP = `${HELPDESK}/mcp`
@@ -82,13 +83,6 @@ async function setKey(x: World, key: string, over: { actor?: ConnectionActor; id
   x.outputs.push(r)
   return r
 }
-const refusedWith = (r: HubResult<unknown>): string => {
-  expect(r.ok, JSON.stringify(r)).toBe(false)
-  const e = (r as { ok: false; error: { code: string; message: string } }).error
-  expect(e.code).toBe('connect_refused')
-  return e.message.slice('connect refused by the provider: '.length)
-}
-const codeOf = (r: HubResult<unknown>): string => (r.ok ? 'ok' : r.error.code)
 
 const tools = (x: World, id = ID) => G.listConnectionTools(x.w.deps(), server, { actor: firstAdmin, accountId: id })
 const confirm = (x: World, modes: Record<string, 'read' | 'write' | 'off'>, id = ID) => {
@@ -489,21 +483,7 @@ describe('an Admin gives a key (who may is the product\'s access matrix)', () =>
 })
 
 describe('the hand-registered app (kind `client`)', () => {
-  const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
-  function signinDestinations(p: ProfileId): ConnectionDestinations {
-    const ep = endpointBaseOf(p)
-    const iu = new URL(issuerOf(p))
-    return {
-      mcp: ENDPOINT(p),
-      metadata: [`${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`, `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`],
-      issuer: issuerOf(p), authorize: `${ep}/authorize`, token: `${ep}/token`, registration: p === 'noreg' ? null : `${ep}/register`, revoke: `${ep}/revoke`,
-    }
-  }
-  async function prepSignin(x: World, slug: string, p: ProfileId): Promise<string> {
-    const r = await G.prepareConnection(x.w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: signinDestinations(p), settings: {} } })
-    expect(r.ok, JSON.stringify(r)).toBe(true)
-    return `mcp:${slug}`
-  }
+  const prepSignin = (x: World, slug: string, p: ProfileId) => prep(x.w, slug, signinDestinations(p))
   const giveApp = (x: World, id: string, app: { clientId: string; clientSecret: string | null } = { clientId: FIXTURE_APP.clientId, clientSecret: FIXTURE_APP.clientSecret }, actor = firstAdmin) =>
     G.setConnectionCredential(x.w.deps(), server, { actor, accountId: id, credential: { kind: 'client', ...app } })
   const clientsOf = async (x: World, id: string) => {

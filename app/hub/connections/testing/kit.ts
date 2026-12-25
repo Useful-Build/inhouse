@@ -162,3 +162,13 @@ export class ConnWorld {
 
 /** A promise a test settles by hand. */
 export const deferred = <T = void>() => Promise.withResolvers<T>()
+
+/** The fixture's own answer (so the call reached it), its result's fields replaced with `fields`. */
+export const answering = (fields: Record<string, unknown>) => async (req: Request, next: Upstream) => {
+  const call = (await req.clone().text()).includes('"tools/call"')
+  const res = await next(req)
+  if (!call) return res
+  const body = (await res.json()) as { result: Record<string, unknown> }
+  Object.assign(body.result, fields)
+  return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+}

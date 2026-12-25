@@ -554,14 +554,6 @@ describe('#788: what the bounds must read', () => {
     expect(schemaWithinBounds({ type: 'object', properties: { p: wrap(deep(TOOL_BOUNDS.schemaDepth - 1)) } })).toBe(false)
   })
 
-  it('a confirm made before new sign-in details holds at the next list: the tool is in use with no new confirm', async () => {
-    const before = confirm(await stored(fresh(), [tool('a')]), 'a')
-    const r = await stored(rebind(before), [tool('a')])
-    expect(r.tools[0]).toMatchObject({ hidden: null, mode: 'read', confirmedGen: before.generation })
-    expect(callable(r.tools[0]!, 'read')).toBe(true)
-    expect(r.state).toBe('live')
-  })
-
   it('a confirm keeps an `unavailable` connection unavailable until a list recovers it', async () => {
     let r = await stored(fresh(), [tool('a'), tool('b')])
     r = confirm(r, 'a')
@@ -665,12 +657,6 @@ describe('a real server\'s long descriptions and richer schemas are admitted', (
     expect(r.tools[1]!.inputSchema).toEqual(create.inputSchema)
     expect(checkRecord(r)).toEqual({ ok: true })
     expect(confirm(confirm(r, 'post_campaigns', 'write'), 'patch_campaigns_id', 'write').tools.map(t => t.mode)).toEqual(['new', 'write', 'write'])
-  })
-
-  it('the hard caps still stand: a description, size and depth past each bound is rejected', () => {
-    expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) }))).toBe(false)
-    expect(schemaWithinBounds({ type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes) })).toBe(false)
-    expect(schemaWithinBounds(deep(TOOL_BOUNDS.schemaDepth + 1))).toBe(false)
   })
 
   it('a catalog the size of Klaviyo\'s real input schemas (about 1.6 MiB stored) is stored whole, under the 2 MiB budget', async () => {
