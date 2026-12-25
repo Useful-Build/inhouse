@@ -22,9 +22,9 @@ import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { JobEngine } from './jobs/engine.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import type { JobDeps } from './jobs/types.ts'
-import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
+import { finishedEvent, parkedTurnIdOf, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs, TURN_MAX_MS } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
-import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
+import type { CoreDeps, Extra, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Resume, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
 import { PrestartNotes, rolloverChat, type RolloverDeps } from './prestart.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
@@ -417,6 +417,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       'inhouse.cut_cause': t.cut_cause ?? undefined, 'inhouse.person_stop': t.person_stop === 1, 'inhouse.interrupt_asked': t.interrupt_asked === 1,
       'inhouse.duration_ms': Math.max(0, now - t.created_at_ms),
     }, span => markOutcome(span, t.outcome ?? state, t.outcome === 'failed'))
+    this.dropAnswered(t)
     // PR 5, ask B: the turn's end task, in this same synchronous step (one implicit SQLite transaction), so no path can
     // store a final turn without it. `ensure`: a second final write can't move or replace it.
     // A deferral is not the turn's end (#168 r1 item 5): when this turn's own `deferred` (turns.deferred_json) left the
@@ -658,9 +659,31 @@ export abstract class AgentCoreState extends AgentCoreStatics {
    */
   protected abandonWait(cs: ChatStateRow, failure: string) {
     this.fireParked(cs, failure)
-    this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
-      checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, cs.chat_id)
+    this.freshSession(cs.chat_id)
     const run = this.liveRun(cs.chat_id)
     if (run !== null) this.advance(run)
+  }
+
+  /**
+   * A person ended an answered question's turn (Stop, an interrupt, a job's Cancel) before its query ran: the session
+   * still ends in the call that asked, and whatever resumes it runs that call again with the stored answer, so the chat's
+   * next message would carry the stopped task on first. It starts fresh instead, reset in the turn's own last step, before
+   * `advance` claims that message. Kept when the turn's query ran or saved past that call, and for an end nobody asked for
+   * (a failure, our cut) or one a job carries on after: the answer is still owed there.
+   */
+  private dropAnswered(t: TurnRow) {
+    if (t.resume_json === null || t.query_ran === 1 || t.held_prompt === 1 || this.chatState(t.chat_id)?.session !== 'resumable') return
+    // `person_stop` isn't set by a `now` message, which interrupts the turn (or ends a held one) to be answered in its place.
+    const byPerson = t.person_stop === 1 || (t.cut_cause === null && (t.interrupt_asked === 1 || t.outcome === 'interrupted'))
+    if (!byPerson) return
+    // The asking turn may not have let go yet: the checkpoint its `released` brings must not put that session back.
+    const { questionId } = JSON.parse(t.resume_json) as Resume
+    this.sql.exec("UPDATE turns SET abandoned = 'answer_stopped' WHERE turn_id = ? AND state NOT IN ('ended', 'cancelled')", parkedTurnIdOf(questionId))
+    this.freshSession(t.chat_id)
+  }
+
+  private freshSession(chatId: string) {
+    this.sql.exec(`UPDATE chat_state SET session = 'none', session_id = NULL, checkpoint_main_entries = NULL,
+      checkpoint_last_uuid = NULL, checkpoint_last_uuid_index = NULL, waiting_json = NULL WHERE chat_id = ?`, chatId)
   }
 }

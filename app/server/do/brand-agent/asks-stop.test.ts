@@ -10,7 +10,9 @@
 //     to start again: another result queued behind it, or one that settles later;
 //  6. a card two turns asked for is called off with only one of them, so the turn nobody stopped never hears of it;
 //  7. and 9.: what the agent is told and asked for afterwards, in asks-owed.test.ts;
-//  8. a Stop that lands while a result's turn is being submitted is missed.
+//  8. a Stop that lands while a result's turn is being submitted is missed;
+// 10. an answered question's turn stopped before its query ran leaves the chat's session at the call that asked, so the next
+//     message carries the stopped task on before it is read; or an end nobody asked for, or one after the query ran, drops it.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { rowOf, world } from '../../outbox/test-support.ts'
 import { deferred, ev, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
@@ -397,5 +399,109 @@ describe('a Stop that lands while a result turn is being submitted (failure 8)',
     await pass
     expect(results(h, chat)).toEqual([])
     expect(await reportOf(id)).toBe('none')
+  }))
+})
+
+describe("the message after a Stop on an answered question's turn (failure 10)", () => {
+  const startOf = (h: Harness, turnId: string) => JSON.parse(h.turn(turnId).start_json!) as { sessionId: string; expect: { mainEntries: number } | null; prompt: string }
+  const asksLast = [ev.started(), ev.deferred(), ev.checkpoint(2, 'u2', 1), ev.success()]
+  const answer = async (h: Harness, turnId: string, chat: string): Promise<string> => {
+    const a = await h.core.resumeDeferred(chat, 'allow', `q_${turnId.slice(2)}`)
+    if ('refused' in a) throw new Error(`resume refused: ${JSON.stringify(a)}`)
+    await settle()
+    return a.turnId
+  }
+  /** It starts on a session of its own, which holds no call to run again, with the person's words. */
+  const startsFresh = (h: Harness, asking: string, next: string) => {
+    expect(h.turn(next)).toMatchObject({ state: 'live', resume_json: null })
+    const start = startOf(h, next)
+    expect(start.expect).toBeNull()
+    expect(start.sessionId).not.toBe(h.turn(asking).session_id)
+    expect(start.prompt).toContain(h.turn(next).text)
+  }
+
+  /** Where the answer's turn stands when the person ends it, and what its runner says after. */
+  const cases: { at: string; state: string; released: boolean; place?: Harness['pool']['placeAnswer']; end: (h: Harness, turnId: string) => unknown; after: (h: Harness, turnId: string) => unknown }[] = [
+    { at: 'Stop while it is queued', state: 'queued', released: false, end: (h, t) => h.core.stop(t, by), after: () => {} },
+    { at: 'an interrupt while it is queued', state: 'queued', released: false, end: (h, t) => h.core.interrupt(t, by), after: () => {} },
+    { at: 'Stop while it waits for a runner', state: 'starting', released: true, place: { queued: true }, end: (h, t) => h.core.stop(t, by), after: () => {} },
+    { at: 'Stop while its placement is out', state: 'starting', released: true, place: () => new Promise(() => {}), end: (h, t) => h.core.stop(t, by), after: (h, t) => h.push(t, ev.released(null, false)) },
+    { at: 'Stop while it is live, before its query', state: 'live', released: true, end: (h, t) => h.core.stop(t, by), after: (h, t) => h.push(t, ev.released(null, false)) },
+    { at: 'Stop while it is live, its runner naming the session it resumed', state: 'live', released: true, end: (h, t) => h.core.stop(t, by), after: (h, t) => h.push(t, ev.released(cp(2), false)) },
+    { at: 'Stop while it is live, its runner never heard again', state: 'live', released: true, end: (h, t) => h.core.stop(t, by), after: h => h.tick(61_000) },
+    { at: 'an interrupt while it is live, before its query', state: 'live', released: true, end: (h, t) => h.core.interrupt(t, by), after: (h, t) => h.push(t, ev.failed('interrupted'), ev.released(null, false)) },
+  ]
+  it.each(cases)('one queued behind the question starts fresh: $at', c => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    const mine = await send(h, chat)
+    h.push(turnId, ...asksLast, ...(c.released ? [ev.released(cp(2))] : []))
+    await settle()
+    expect(h.turn(mine).state).toBe('queued')
+    if (c.place !== undefined) h.pool.placeAnswer = c.place
+    const resumed = await answer(h, turnId, chat)
+    expect(h.turn(resumed).state).toBe(c.state)
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    expect(c.end(h, resumed)).toEqual({ ok: true })
+    await c.after(h, resumed)
+    // The asking turn's own release comes after the Stop, with the session as the question left it.
+    if (!c.released) h.push(turnId, ev.released(cp(2)))
+    await settle()
+    startsFresh(h, turnId, mine)
+  }))
+
+  it.each([true, false])("one queued behind a long job's question starts fresh after Cancel (the asking turn released: %s)", released => inAgent(async h => {
+    wireJobs(h)
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...maxTurns(1))
+    await settle()
+    await h.tick(0)
+    const step = h.turns().find(x => x.chat_id === chat && x.state === 'live')!.turn_id
+    const mine = await send(h, chat)
+    h.push(step, ...asksLast, ...(released ? [ev.released(cp(2))] : []))
+    await settle()
+    const resumed = await answer(h, step, chat)
+    expect(h.turn(resumed)).toMatchObject({ state: released ? 'live' : 'queued', job_id: jobsOf(h)[0]!.job_id })
+    h.core.cancelJob(jobsOf(h)[0]!.job_id, by)
+    h.push(released ? resumed : step, ev.released(released ? null : cp(2), !released))
+    await settle()
+    startsFresh(h, step, mine)
+  }))
+
+  it('one the person writes after the Stop starts fresh', () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast)
+    await settle()
+    expect(h.core.stop(await answer(h, turnId, chat), by)).toEqual({ ok: true })
+    h.push(turnId, ev.released(cp(2)))
+    await settle()
+    startsFresh(h, turnId, await send(h, chat))
+  }))
+
+  it('one sent to take its place starts fresh', () => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast, ev.released(cp(2)))
+    await settle()
+    const resumed = await answer(h, turnId, chat)
+    const mine = await h.submit(chat, 'key-takes-its-place', { member: by.memberId, priority: 'now' })
+    if ('refused' in mine) throw new Error(`submit refused: ${JSON.stringify(mine)}`)
+    h.push(resumed, ev.failed('interrupted'), ev.released(null, false))
+    await settle()
+    startsFresh(h, turnId, mine.turnId)
+  }))
+
+  it.each([
+    { what: 'the Stop came after its query ran', events: [ev.started(), ev.text('On it.')], stop: true, end: [ev.released(cp(3))], entries: 3 },
+    { what: 'the session moved on before the Stop', events: [ev.started()], stop: true, end: [ev.released(cp(3), false)], entries: 3 },
+    { what: 'the turn failed by itself, its answer still owed', events: [ev.started()], stop: false, end: [ev.failed('protocol'), ev.released(null, false)], entries: 2 },
+  ])('keeps the session when $what', c => inAgent(async h => {
+    const { turnId, chat } = await liveTurn(h)
+    h.push(turnId, ...asksLast, ev.released(cp(2)))
+    await settle()
+    const resumed = await answer(h, turnId, chat)
+    h.push(resumed, ...c.events)
+    if (c.stop) expect(h.core.stop(resumed, by)).toEqual({ ok: true })
+    h.push(resumed, ...c.end)
+    await settle()
+    expect(startOf(h, await send(h, chat))).toMatchObject({ sessionId: h.turn(turnId).session_id, expect: { mainEntries: c.entries } })
   }))
 })

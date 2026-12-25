@@ -20,7 +20,11 @@ Chat: ask a question
             never the rest of the task, and a Stop on that turn ends it and what's queued behind it. When that turn can't
             start yet and the person writes first, their answer's turn is told the change and it isn't drafted a second
             time. Stop on a turn that only carries a task on (a change's result, an answered question) ends the
-            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. A
+            whole task, so no other change of it starts a turn; a result's turn stopped before it ran shows nothing. An
+            answered question's turn stopped before it ran (Stop, or Cancel on its job) stays ended for the next message
+            too, one already queued or one typed later: that message gets its own answer, in a fresh session (the chat
+            keeps its messages, and the agent is told it was restarted and gets the saved notes again), and a Delete
+            chosen on a card of that turn deletes nothing. A
             card another answer still waits on, not stopped, still gets its result; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
@@ -31,9 +35,11 @@ Chat: ask a question
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts, src/screens/chat/view.test.ts and history.test.ts (the words of each
             end, live and after a reload), src/screens/chat/bubbles.test.ts (what Retry hides),
             server/do/brand-agent/asks-stop.test.ts (a change's result after a Stop, a cancelled job, a limit and a
-            damaged session; a Stop on a turn that carries a task on; a shared card), asks-owed.test.ts beside it (what the
+            damaged session; a Stop on a turn that carries a task on; the message after a Stop on an answered question's
+            turn; a shared card), saved-notes.test.ts (the notes after that Stop) and asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
+            server/questions/library-delete.test.ts (Delete on a card, then Stop),
             src/screens/chat/result-view.test.ts and server/do/brand-agent/projection.test.ts (a result's turn that never ran), server/do/brand-agent/core.test.ts (a file a stop kept from being saved)
   Gaps:     files the agent had finished but not yet saved when Stop was pressed are named, not kept
 

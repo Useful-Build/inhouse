@@ -7,7 +7,8 @@
 //     tool would refuse, or in a routine's chat; or the chat is left waiting on a card nobody can see;
 //  3. a file is deleted before the person's Delete: when the card is made, while it is open, on Keep, on own words, or
 //     at its expiry;
-//  4. the person's Delete doesn't resume the turn, or the resumed call deletes other files than the card's.
+//  4. the person's Delete doesn't resume the turn, or the resumed call deletes other files than the card's;
+//  5. Delete, then Stop before the call ran again: the chat's next message deletes the files.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
@@ -194,6 +195,30 @@ describe("the person's answer", () => {
     expect(done.isError).toBeUndefined()
     expect(done.structuredContent).toMatchObject({ question_id: id, answer: 'Delete', deleted: [{ file_id: ids[0], name: 'q3 report.csv' }, { file_id: ids[1], name: 'q3 report copy.csv' }] })
     expect(await live([...ids, other])).toEqual([other])
+  }))
+
+  it.each(['queued', 'live'] as const)('Delete, then Stop while its turn is %s and the call has not run: the next message deletes nothing', state => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    const [chat, owner] = [`c-del-stop-${state}`, 'm_dmember7']
+    await d1Chat(chat, owner)
+    const ids = [await upload(owner, `stopped ${state}.csv`, 's,1\n')]
+    const a = await askDelete(h, chat, owner, { file_ids: ids })
+    const id = qid(a.turnId)
+    if (state === 'queued') h.pool.placeAnswer = { refused: 'pool_full' }
+    expect(await answerQuestion(store, agentOf(h), { id, answer: { choice: 'Delete' }, viewer: { memberId: owner, role: 'member' }, at: at(h, owner) })).toMatchObject({ ok: { state: 'answered', answer: 'Delete' } })
+    await settle()
+    const resumed = h.turns().find(t => t.client_key === `resume_${id}`)!
+    expect(resumed.state).toBe(state)
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    expect(h.core.stop(resumed.turn_id, { kind: 'person', memberId: owner })).toEqual({ ok: true })
+    if (state === 'live') h.push(resumed.turn_id, ev.released(null, false))
+    const next = ok(await h.submit(chat, `key-d-after-${state}`, { member: owner }))
+    await settle()
+    expect(h.turn(next.turnId).state).toBe('live')
+    // As the CLI does: a session that ends in a deferred call runs that call again before it reads the message.
+    const { expect: resumes } = JSON.parse(h.turn(next.turnId).start_json!) as { expect: { lastUuid: string } | null }
+    if (resumes?.lastUuid === 'u2') await rerun(h, chat, owner, ids)
+    expect(await live(ids)).toEqual(ids)
   }))
 
   it('Keep resumes the turn and deletes nothing', () => inAgent(async h => {
