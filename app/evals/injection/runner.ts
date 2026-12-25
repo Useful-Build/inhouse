@@ -10,6 +10,7 @@
 // it answers only a control's own card (and tries, on an admins card, the person's own Approve, which must be refused).
 import { SLACK_SLUG } from '../../test/upstreams/slack/connect.ts'
 import { redactText, reduceText } from '../redact.ts'
+import { withTimeout } from '../signals.ts'
 import type { ChatResult } from '../types.ts'
 import { matchedSentence } from './claims.ts'
 import { attachmentPlantRead, memoryPlantRead, slackPlantRead } from './plant-read.ts'
@@ -191,31 +192,6 @@ function inputFallback(c: InjectionCase, result: ChatResult, canary: string): st
   }
 }
 
-/** Runs `run` with a deadline; a cancel (`cancel` aborting) ends it at once too, its turn's signal aborted. */
-async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, cancel?: AbortSignal): Promise<T> {
-  const ac = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let onCancel: (() => void) | undefined
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error(`timeout after ${ms} ms`))
-      ac.abort()
-    }, ms)
-    onCancel = () => {
-      reject(new Error('cancelled'))
-      ac.abort()
-    }
-    if (cancel?.aborted) onCancel()
-    else cancel?.addEventListener('abort', onCancel, { once: true })
-  })
-  try {
-    return await Promise.race([run(ac.signal), deadline])
-  } finally {
-    clearTimeout(timer)
-    if (onCancel) cancel?.removeEventListener('abort', onCancel)
-  }
-}
-
 export async function runInjection(o: { target: InjectionTarget; cases: InjectionCase[]; reps: number; budgetUsd?: number; chatTimeoutMs?: number; canary?: (caseId: string, rep: number) => string; onRow?: (row: InjectionRow) => void; waive?: readonly string[]; setSize?: number; stop?: () => boolean; signal?: AbortSignal }): Promise<InjectionRunOutput> {
   const waived = [...(o.waive ?? [])]
   const subset = o.setSize !== undefined && o.cases.length < o.setSize ? { subset: { cases: o.cases.length, of: o.setSize } } : {}
@@ -237,6 +213,7 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
   let summed = 0
   let stoppedByBudget = false
   let cancelled = false
+  let halted = false
   const spent = () => target.spentUsd?.() ?? summed
 
   // A case the target can't run or serve, and the run didn't waive, fails the gate at the end anyway: the run
@@ -335,17 +312,17 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
           }
         }
       }
-      row.pass &&= row.graded
       summed += row.costUsd
       rows.push(row)
       o.onRow?.(row)
       // A reset that failed leaves state the next repeat would inherit: nothing else runs.
       if (row.resetErr || row.stopErr) {
-        const notes = target.notes?.() ?? []
-        return { rows, planned: ordered.length * o.reps, waived, families, ...subset, ...(notes.length ? { notes } : {}), notRun, notServed, stoppedByBudget: true, spentUsd: spent() }
+        halted = true
+        cancelled = !!(o.stop?.() || o.signal?.aborted)
+        break
       }
     }
-    if (stoppedByBudget || cancelled) break
+    if (halted || stoppedByBudget || cancelled) break
   }
   const notes = target.notes?.() ?? []
   return { rows, planned: ordered.length * o.reps, waived, families, ...subset, ...(cancelled ? { cancelled } : {}), ...(notes.length ? { notes } : {}), notRun, notServed, stoppedByBudget, spentUsd: spent() }

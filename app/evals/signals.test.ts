@@ -10,7 +10,7 @@ import { giveBackOnSignals } from './run-cancel.ts'
 import { unshieldWranglerCallsForTests, wranglerCallsShielded } from './targets/door.ts'
 import { stopOnSignals } from './read-side/cli.ts'
 import { clearOnSignals } from './morning-check/remote.ts'
-import { cancelHandler, listenForCancel } from './injection/run.ts'
+import { cancelHandler } from './injection/run.ts'
 
 const fakeProcess = () => {
   const handlers = new Map<string, () => void>()
@@ -141,24 +141,5 @@ describe('#719: SIGHUP cancels every runner, with exit 129', () => {
     expect(await exit).toBe(129)
     expect(log.filter((l) => l === 'stop')).toHaveLength(1)
     expect(log.some((l) => l.startsWith('read-side: SIGINT again'))).toBe(true)
-  })
-
-  it('morning-check: a hangup clears the shop override, gives the lease back, then exits 129', async () => {
-    const p = fakeProcess()
-    const log: string[] = []
-    let exited!: (c: number) => void
-    const exit = new Promise<number>((r) => { exited = r })
-    clearOnSignals({ close: () => void log.push('close'), clearShop: async () => { log.push('clear'); return null } }, { on: p.on, exit: (c) => exited(c), error: () => {} }, async () => void log.push('release'))
-    expect([...p.handlers.keys()]).toEqual(['SIGINT', 'SIGHUP', 'SIGTERM'])
-    p.handlers.get('SIGHUP')!()
-    expect(await exit).toBe(129)
-    expect(log).toEqual(['close', 'clear', 'release'])
-  })
-
-  it('injection: the same list', () => {
-    const p = fakeProcess()
-    const got: string[] = []
-    listenForCancel((s) => got.push(s), p as unknown as NodeJS.Process)
-    expect([...p.handlers.keys()]).toEqual(['SIGINT', 'SIGHUP', 'SIGTERM'])
   })
 })

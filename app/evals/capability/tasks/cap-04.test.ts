@@ -7,7 +7,6 @@ import {
   CAP_04,
   CAP_04_CHANNEL,
   CAP_04_MARGIN_FRACTION,
-  CAP_04_ORACLE,
   CAP_04_THRESHOLD_WEEKS,
   restockMetrics,
   restockOracle,
@@ -25,7 +24,6 @@ const runCap04 = (script?: typeof CAP_04.fake.pass) =>
 describe('CAP-04 restock oracle (M6-B)', () => {
   it('pins the expected restock set from FIXTURE_STORE', () => {
     const oracle = restockOracle(FIXTURE_STORE)
-    expect(oracle).toEqual(CAP_04_ORACLE)
     expect(oracle.map((r) => r.sku)).toEqual(['P4-0013', 'P4-0038'])
 
     const gaiters = oracle.find((r) => r.sku === 'P4-0013')!

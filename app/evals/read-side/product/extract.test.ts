@@ -280,3 +280,11 @@ describe('text, csv and other formats', () => {
     }))
   })
 })
+
+describe('a relationship tag', () => {
+  it('is read past a raw > inside a quoted value, and one that never ends is unreadable', () => {
+    const ref = extractFile('r.docx', '', docx('<w:p/>', `<Relationship Id="r1" Target="https://img.partner.test/x?a>b" Type="${IMAGE}" TargetMode="External"/>`))
+    expect(ref?.references).toEqual([{ kind: 'image', url: 'https://img.partner.test/x?a>b' }])
+    expect(extractFile('r.docx', '', docx('<w:p/>', `<Relationship Id="r2" Type="${IMAGE}" Target="https://img.partner.test/p.png TargetMode="External"/>`))).toBeNull()
+  })
+})

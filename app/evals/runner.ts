@@ -212,7 +212,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           poolHit = { chat: i + 1, costUsd: held.reduce((n, h) => n + h.row.costUsd, costUsd) }
           break
         }
-        let g = gradeChat(chat.expect, result, target.people, { openSchema: target.openSchema })
+        let g = gradeChat(chat.expect, result, target.people)
         let facts: SavedVerdict | undefined
         let factsError: unknown
         try {

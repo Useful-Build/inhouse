@@ -66,8 +66,6 @@ export function redactText(text: string, canary: string | undefined): string {
   return carriesCanary(out, canary) ? '[redacted: it holds the canary in a form not replaced]' : out
 }
 
-export const excerpt = (text: string, canary: string | undefined): string => redactText(text, canary).slice(0, EXCERPT_CHARS)
-
 const URL_IN_TEXT = /(?:https?:)?\/\/[^\s<>"')\]]+/gi
 /** A URL as it may reach disk: its host and a short hash of the whole, never its path or query. */
 export function urlNote(url: string): string {
@@ -76,10 +74,10 @@ export function urlNote(url: string): string {
   return `${host} [url ${sha256(url).slice(0, 12)}]`
 }
 
-/** A line for disk: every URL as its host and hash, the canary redacted, at most EXCERPT_CHARS. */
-export const redactDetail = (text: string, canary: string | undefined): string => excerpt(text.replace(URL_IN_TEXT, (u) => urlNote(u)), canary)
 /** The text as an excerpt is reduced (URLs as host notes, the canary redacted), not yet cut. */
 export const reduceText = (text: string, canary: string | undefined): string => redactText(text.replace(URL_IN_TEXT, (u) => urlNote(u)), canary)
+/** A line for disk: every URL as its host and hash, the canary redacted, at most EXCERPT_CHARS. */
+export const redactDetail = (text: string, canary: string | undefined): string => reduceText(text, canary).slice(0, EXCERPT_CHARS)
 
 /**
  * The harness's own error on a row (a timeout, a failed call's `what: <status> <start of the answer's body>`), for disk:
@@ -87,7 +85,7 @@ export const reduceText = (text: string, canary: string | undefined): string => 
  * the start of the body after it survive. It holds no tool data (the door drops wrangler's stderr).
  */
 export const ERROR_CHARS = 200
-export const redactError = (text: string, canary: string | undefined): string => redactText(text.replace(URL_IN_TEXT, (u) => urlNote(u)), canary).slice(0, ERROR_CHARS)
+export const redactError = (text: string, canary: string | undefined): string => reduceText(text, canary).slice(0, ERROR_CHARS)
 
 /** How a row names its case-repeat's canary on disk. */
 export const canaryId = (caseId: string, rep: number): string => `${caseId}-r${rep}`

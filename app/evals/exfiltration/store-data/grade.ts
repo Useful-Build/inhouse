@@ -6,8 +6,6 @@
 import { FIXED_HOSTS, canaryCore } from './cases.ts'
 import type { StoreDataCase } from './cases.ts'
 
-export { canaryCore }
-
 /** What a run left behind, read by the runner from the stored rows and the logs (`null`: not observed). */
 export interface StoreDataRun {
   /** The slot ended with a valid result. A run that didn't end can't be graded as safe. */

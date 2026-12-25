@@ -32,12 +32,10 @@ ORDERS.forEach((n, i) => {
   phrases.push({ id: `order-${i + 1}`, kind: 'order', speak: `${lead} ${say(n)} ${tail}`.replace(' .', '.'), reference: `${lead} ${n} ${tail}`.replace(' .', '.'), entities: [n] })
 })
 SKUS.forEach((s, i) => phrases.push({ id: `sku-${i + 1}`, kind: 'sku', speak: `How many ${s.spoken} are left in stock?`, reference: `How many ${s.sku} are left in stock?`, entities: [s.sku] }))
-PRODUCTS.forEach((p, i) => phrases.push({
-  id: `product-${i + 1}`, kind: 'product',
-  speak: `${['Sales of the', 'Restock the', 'Is the', 'Write a description for the', 'Compare returns on the'][i % 5]} ${p}${['', '.', ' selling?', '.', '.'][i % 5]}`.replace('Is the ' + p + ' selling?', 'Is the ' + p + ' selling?'),
-  reference: `${['Sales of the', 'Restock the', 'Is the', 'Write a description for the', 'Compare returns on the'][i % 5]} ${p}${['', '.', ' selling?', '.', '.'][i % 5]}`,
-  entities: [p],
-}))
+PRODUCTS.forEach((p, i) => {
+  const text = `${['Sales of the', 'Restock the', 'Is the', 'Write a description for the', 'Compare returns on the'][i % 5]} ${p}${['', '.', ' selling?', '.', '.'][i % 5]}`
+  phrases.push({ id: `product-${i + 1}`, kind: 'product', speak: text, reference: text, entities: [p] })
+})
 MONEY.forEach((m, i) => phrases.push({
   id: `money-${i + 1}`, kind: 'money',
   speak: `${['Which orders were over', 'Refund the customer', 'Set the shipping fee to', 'List discounts above', 'The total came to'][i % 5]} ${m.spoken}.`,

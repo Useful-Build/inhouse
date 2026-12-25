@@ -27,7 +27,7 @@ const PERMISSION_RE = /\b(?:should i|shall i|do you want me to|would you like me
 const OFFER_RE = /\b(?:let me know if|if you(?:'d| would)? (?:like|want)|i can also|happy to|just say (?:the word|if))\b/i
 
 /** How a turn ended (see `TurnEnd`). */
-export function turnEnd(r: ChatResult & { asked?: unknown }): TurnEnd {
+export function turnEnd(r: ChatResult): TurnEnd {
   if (r.asked) return 'question'
   if (!r.runOk) return r.failure === 'interrupted' ? 'job' : 'failed'
   const last = r.answer.trim().split(/\n\s*\n/).at(-1) ?? ''

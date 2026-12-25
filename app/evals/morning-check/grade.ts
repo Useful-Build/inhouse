@@ -26,12 +26,12 @@ export interface ObservedItem {
   key: string
   sev: string
   sources: string[]
-  /** What the card leads with, as `ExpectedItem.headline` counts it. Absent in a result file from before cards led with a number. */
-  headline?: number | null
+  /** What the card leads with, as `ExpectedItem.headline` counts it. */
+  headline: number | null
   /** What that number measures, on a kind whose rule has more than one measure. */
   measure?: string
   /** Whether the card's title or line below says that number (`saysNumber`); always true when the card leads with money or nothing. */
-  said?: boolean
+  said: boolean
 }
 
 /** What a run left behind, read from the stored rows (the normalised result, the slot's summary and its tool calls). */
@@ -178,7 +178,7 @@ export function grade(c: GradedCase, o: Observed): Verdict {
       }
     }
     const takes: readonly (number | null)[] = typeof exp.headline === 'number' ? [exp.headline] : exp.headline
-    if (item.headline === undefined || !takes.includes(item.headline)) {
+    if (!takes.includes(item.headline)) {
       checks.headline = false
       reasons.push(`${item.key}: leads with ${item.headline ?? 'no number'}, expected ${takes.map(n => n ?? 'no number').join(' or ')}`)
     }

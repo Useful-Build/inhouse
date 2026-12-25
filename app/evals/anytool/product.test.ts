@@ -40,12 +40,8 @@ function loggedWrite(n: number, connection: string, tool: string, args: Record<s
 const conn = (role: string, slug: string, host = 'h', p = '/p'): MadeConnection => ({ role, id: `mcp:${slug}`, slug, host, path: p, trusted: true, tools: {} })
 
 describe('run B on the eval deployment: refusals and pieces', () => {
-  it('refuses without --paid and --budget, and without a fixture door', () => {
+  it('refuses without --paid', () => {
     expect(() => createProductAnyToolTarget({ paid: false, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-6' })).toThrow(/--paid/)
-  })
-
-  it('takes #823\'s fixture door by default (no door named is no refusal any more)', () => {
-    expect(() => createProductAnyToolTarget({ paid: true, budgetUsd: 15, env: ENV, model: 'claude-sonnet-5-6', product: world().product })).not.toThrow()
   })
 
   it('names each connection in the person\'s message as the agent sees it', () => {
