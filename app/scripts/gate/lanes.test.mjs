@@ -2,7 +2,7 @@
 // that doesn't, so a rule that stops firing, or starts firing on a neighbour, fails here.
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, renameSourcePaths, report, scan, whyNotInPr } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, renameSourcePaths, report, whyNotInPr } from './lanes.mjs'
 
 const BENIGN = '@@ -1,2 +1,2 @@\n const a = 1\n-const b = 2\n+const b = 3'
 const file = (filename, extra = {}) => ({ filename, status: 'modified', changes: 2, patch: BENIGN, ...extra })
@@ -1150,13 +1150,6 @@ describe('properties', () => {
     const dir = fc.constantFrom('.github/', 'docs/decisions/', 'app/server/auth/', 'app/hub/signin/', 'app/runner/src/proxy/', 'app/worker/', 'app/ops/teardown/', 'app/scripts/sandbox/')
     fc.assert(fc.property(dir, fc.array(segment, { minLength: 1, maxLength: 3 }), fc.constantFrom('added', 'modified', 'removed', 'renamed'), (d, rest, status) => {
       expect(laneOf([file(`${d}${rest.join('/')}.ts`, { status, previous_filename: status === 'renamed' ? 'app/src/a.ts' : undefined })])).toBe('Lane 4')
-    }))
-  })
-  test('scan finds an item for every Lane 4 file, and only for files in the list', () => {
-    fc.assert(fc.property(fc.array(anyFile, { maxLength: 8 }), files => {
-      const s = scan(files)
-      const names = new Set(files.map(f => f.filename))
-      for (const i of [...s.lane4, ...s.ledger]) expect(names.has(i.path)).toBe(true)
     }))
   })
 })

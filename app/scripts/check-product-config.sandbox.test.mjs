@@ -716,8 +716,7 @@ describe('(P4) --hub: the connector hub\'s sandbox config (failure 13)', () => {
   test('the hub\'s own config files never pass as a sandbox hub, as written or as plain JSON', () => {
     for (const name of ['wrangler.hub.jsonc', 'wrangler.hub.test.jsonc']) {
       const file = fileURLToPath(new URL(`../${name}`, import.meta.url))
-      let text
-      try { text = readFileSync(file, 'utf8') } catch { continue } // the hub's configs arrive with P4; nothing to read before
+      const text = readFileSync(file, 'utf8')
       for (const mode of [PR12_HUB, CANDIDATE_HUB, [...EVAL, '--hub']]) {
         expect(run([...mode, file]).status, name).toBe(2)
         const r = run([...mode, write(JSON.parse(stripJsonc(text)))])
