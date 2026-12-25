@@ -270,11 +270,11 @@ export function resumeFacts(row: Pick<OutboxActionRow, 'id' | 'state' | 'operati
  * is said with it (`laterWait`: as `changeAskedWords`').
  */
 function cameOf(row: OutboxActionRow, steps: readonly StepRow[] | null, owner: string, laterWait: boolean): string {
-  const { result, toolError, failCode, failReason, part, readable, changeNote } = resumeFacts(row, owner)
+  const { result, toolError, failCode, failReason, part, readable, changeNote, byAdmin } = resumeFacts(row, owner)
   const cards = (steps ?? [row]).map(s => JSON.parse(s.card_json) as StoredCard)
   const title = steps === null ? cards[0]!.title : stepsTitle(steps.length, cards.map(c => c.label))
   const came = part !== null ? 'was only partly done'
-    : outcome(row.state, result, toolError, failReason === null ? failCode : null, row.operation === OWN_OPERATION).replace(`. ${ORDER_NEXT}`, '')
+    : outcome(row.state, result, toolError, failReason === null ? failCode : null, row.operation === OWN_OPERATION, byAdmin).replace(`. ${ORDER_NEXT}`, '')
       + (row.state === 'waiting' && readable ? ` (approval_id: ${row.id})` : '')
   return steps !== null && (row.state === 'sent' || row.state === 'failed')
     ? `A fix you asked for as one card has a result: "${title}". ${stepsWords(steps, readable ? row.id : null)}`
