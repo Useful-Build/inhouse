@@ -476,7 +476,7 @@ describe('a waiting answer says who approves and where (failure 15)', () => {
       expect(saved.text).toContain(`). ${words} Don't rely on it until then.`)
       const id = await approved(`Approved rule ${k}`)
       expect((await call(who, 'memory_update', { memory_id: id, text: `Changed rule ${k}` }, turn)).text)
-        .toBe(`Proposed (memory_id: ${id}). The approved words still count for the team until an admin agrees: "Approved rule ${k}". ${words} In this task, go by what the person told you.`)
+        .toBe(`Proposed (memory_id: ${id}). The approved words still count for the team until an admin agrees: "Approved rule ${k}". ${words}${who === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.'}`)
       const gone = await approved(`Retired rule ${k}`)
       expect((await call(who, 'memory_forget', { memory_id: gone }, turn)).text)
         .toBe(`Proposed to the admins (memory_id: ${gone}). The fact still counts until one agrees.${who === SYSTEM_MEMBER_ID ? '' : ' Tell the person so in a few words.'} ${words}`)

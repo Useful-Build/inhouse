@@ -132,7 +132,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('proposed' in r) {
         await bells(deps).somethingWaits(scope.nowMs)
         return answer(
-          `Proposed (memory_id: ${memory_id}). The approved words still count for the team until an admin agrees: "${r.proposed.text}". ${await whoApproves(scope, deps)} In this task, go by what the person told you.${replacedBy(r.replaced)}${hasContact(t)}`,
+          `Proposed (memory_id: ${memory_id}). The approved words still count for the team until an admin agrees: "${r.proposed.text}". ${await whoApproves(scope, deps)}${scope.memberId === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.'}${replacedBy(r.replaced)}${hasContact(t)}`,
           { fact: { ...shown(r.proposed), proposed: t } },
         )
       }
