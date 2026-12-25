@@ -87,16 +87,18 @@ function batchWords(ops: readonly WriteOperationKey[]): string[] {
   ]
 }
 
+const ELSE_UNREAD = "Which other changes are switched on couldn't be checked for this message. If the person asks for one, say that and ask them to send the message again in a moment; never say it is switched off or can't be done here."
+
 /**
  * The acting line with these operations enabled (sorted, each once) and these connections' write tools listed (by slug;
  * M4-G). With neither: the no-actions line. `scripts`: `code_run` is listed (Shopify connected), so a script's writes
- * are worded too.
+ * are worded too. `unread`: the enabled operations couldn't be read, so what else can be changed isn't known.
  */
-export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false): string {
+export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: readonly NamedConnection[] = [], scripts = false, unread = false): string {
   if (ops.length === 0 && connectedWrites.length === 0) return NO_ACTIONS_LINE
   const changes = [...ops.map(named), ...(connectedWrites.length > 0 ? [connectedChange(connectedWrites)] : [])]
   return [
-    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.`,
+    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. ${unread ? ELSE_UNREAD : "Nothing else in the brand's apps can be changed; for anything else, say you can't do it here."}`,
     "Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action.",
     ...approverWords(ops),
     ...(connectedWrites.length > 0 ? [CONNECTED_WRITE_WORDS] : []),

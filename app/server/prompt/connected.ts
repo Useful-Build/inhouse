@@ -530,7 +530,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
     // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
-    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts, opsUnread), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK

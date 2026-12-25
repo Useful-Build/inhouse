@@ -588,6 +588,19 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     }
   })
 
+  it("a failed operations read beside a connected tool's changes names those, and says the others couldn't be checked", async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const desk: PromptConnection = { slug: 'desk', name: 'Helpdesk', about: '', trusted: false, reads: 1, writes: 2 }
+    const d = { ...depsFor('ok', async () => { throw new Error('d1') }), connections: async () => ({ list: [desk], dropped: 0 }) }
+    const p = await turnSystemPrompt(d, 't_ops_conn')
+    expect(p.actions).toBe(true)
+    expect(p.text).toContain('make a change through a write tool of a tool connected by address')
+    expect(p.text).toContain("Which other changes are switched on couldn't be checked for this message.")
+    expect(p.text).not.toContain("Nothing else in the brand's apps can be changed")
+    // Read, the line says it as before.
+    expect((await turnSystemPrompt({ ...d, operations: async () => [] }, 't_ops_read')).text).toContain("Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.")
+  })
+
   it('literal: an enabled operation on the built path and on the fallback', async () => {
     quiet()
     const on = await turnSystemPrompt(depsFor('ok', async () => ['shopify.order.tag_add']), 't_on')
