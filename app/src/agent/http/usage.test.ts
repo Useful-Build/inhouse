@@ -23,7 +23,7 @@ function server(answers: Record<string, { status: number; body: unknown }>) {
 }
 
 describe('usage reads', () => {
-  test('this month, then each earlier month the server lists, newest first', async () => {
+  test('this month with no month named, an earlier one by its key, and the months the server lists as sent', async () => {
     const s = server({
       '/api/usage': { status: 200, body: month('2026-11', 'November', 473, ['2026-11', '2026-10', '2026-09']) },
       '/api/usage?month=2026-10': { status: 200, body: month('2026-10', 'October', 200) },
